@@ -363,12 +363,8 @@ uint32_t crc32_8(const void* data, size_t len, uint32_t prev_value)
 uint32_t crc32_8_last8(const void *data, size_t len, uint32_t prev_value)
 {
     size_t min = MIN(len, 8);
-    void *src = (char*)data + (len-min);
-#ifdef _ALIGN_MEM_ACCESS
     uint64_t temp; // aligned
-    memcpy(&temp, src, min);
-    src = &temp;
-#endif
-    return crc32_8(src, min, prev_value);
+    memcpy(&temp, (char*)data + (len - min), min);
+    return crc32_8(&temp, min, prev_value);
 }
 

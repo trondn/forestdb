@@ -26,31 +26,14 @@
 #include <fcntl.h>
 
 #include "forestdb_endian.h"
-/* Large File Support */
-#define _LARGE_FILE 1
-#ifndef _FILE_OFFSET_BITS
-#  define _FILE_OFFSET_BITS 64
-#elif (_FILE_OFFSET_BITS != 64)
-#error "bad things"
-#endif
-#define _LARGEFILE_SOURCE 1
-#ifndef O_LARGEFILE
-# define O_LARGEFILE 0
-#endif
 
-#ifndef _MSC_VER
-#include <stdbool.h>
-#else
-#ifndef __cplusplus
-#pragma once
-#define false (0)
-#define true (1)
-#define bool int
-#endif
+// O_LARGEFILE is Linux specific (and has no effect on 64 bit platforms)
+#ifndef O_LARGEFILE
+#define O_LARGEFILE 0
 #endif
 
 #ifdef HAVE_JEMALLOC
-#ifdef WIN32
+#ifdef _WIN32
 /* jemalloc.h tries to include strings.h, but on win32
    that is our own "hacked" version that provides stuff
    we use elsewhere in the system. By including that
@@ -64,7 +47,7 @@
 
 #include <jemalloc/jemalloc.h>
 
-#ifdef WIN32
+#ifdef _WIN32
 #undef STRINGS_H
 #endif
 
@@ -88,509 +71,171 @@
 #define aligned_free(addr) je_aligned_free(addr)
 #endif //HAVE_JEMALLOC
 
-#ifdef __APPLE__
-    #include <inttypes.h>
-    #include <alloca.h>
-    #include <TargetConditionals.h>
-    #include <AvailabilityMacros.h>
+#include <inttypes.h>
+#include <stdint.h>
+#include <stdlib.h>
 
-    #define INLINE extern inline
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__linux__)
+#error "ForestDB only supports Linux, macOS and Windows"
+#endif
+#if defined(_WIN32) && !defined(_MSC_VER)
+#error "ForestDB only supports MSVC on Windows"
+#endif
+static_assert(sizeof(void*) == 8, "ForestDB only supports 64 bit platforms");
 
-    #define _X64 "llx"
-    #define _F64 "lld"
-    #define _FSEC "ld"
-    #define _FUSEC "d"
+#define INLINE inline
 
-    #define _ARCH_O_DIRECT (0x0)
+#define _X64 PRIx64
+#define _F64 PRIu64
 
-    #if TARGET_CPU_ARM
-    #define _ALIGN_MEM_ACCESS
-    #endif
+#ifdef _WIN32
+#include <Winsock2.h>
 
-    #define malloc_align(addr, align, size)                     \
-        {if ( 0 != posix_memalign(&(addr), (align), (size)) ) { \
-            (addr) = NULL;                                      \
-         } }
-    #define free_align(addr) free(addr)
+#include "gettimeofday_vs.h"
 
-    #ifndef spin_t
-        // spinlock
-        #include <libkern/OSAtomic.h>
-        #ifndef MAC_OS_X_VERSION_10_12
-            #define MAC_OS_X_VERSION_10_12 101200
-        #endif
-        #if MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_12
-            #include <os/lock.h>
-            #define spin_t os_unfair_lock
-            #define spin_lock(arg) os_unfair_lock_lock(arg)
-            #define spin_trylock(arg) os_unfair_lock_trylock(arg)
-            #define spin_unlock(arg) os_unfair_lock_unlock(arg)
-            #define SPIN_INITIALIZER OS_UNFAIR_LOCK_INIT
-            #define spin_init(arg) *(arg) = OS_UNFAIR_LOCK_INIT
-        #else
-            #define spin_t OSSpinLock
-            #define spin_lock(arg) OSSpinLockLock(arg)
-            #define spin_trylock(arg) OSSpinLockTry(arg)
-            #define spin_unlock(arg) OSSpinLockUnlock(arg)
-            #define SPIN_INITIALIZER (spin_t)(0)
-            #define spin_init(arg) *(arg) = (spin_t)(0)
-        #endif
-        #define spin_destroy(arg)
-    #endif
-    #ifndef mutex_t
-        // mutex
-        #include <pthread.h>
-        #define mutex_t pthread_mutex_t
-        #define mutex_init(arg) pthread_mutex_init(arg, NULL)
-        #define mutex_lock(arg) pthread_mutex_lock(arg)
-        #define mutex_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define mutex_unlock(arg) pthread_mutex_unlock(arg)
-        #define MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
-        #define mutex_destroy(arg) pthread_mutex_destroy(arg)
-    #endif
-    #ifndef thread_t
-            // thread
-        #include <pthread.h>
-        #define thread_t pthread_t
-        #define thread_cond_t pthread_cond_t
-        #define thread_create(tid, func, args) \
-            pthread_create((tid), NULL, (func), (args))
-        #define thread_join(tid, ret) pthread_join(tid, ret)
-        #define thread_cancel(tid) pthread_cancel(tid)
-        #define thread_exit(code) pthread_exit(code)
-        #define thread_cond_init(cond) pthread_cond_init(cond, NULL)
-        #define thread_cond_destroy(cond) pthread_cond_destroy(cond)
-        #define thread_cond_wait(cond, mutex) pthread_cond_wait(cond, mutex)
-        #define thread_cond_timedwait(cond, mutex, ms) \
-            { \
-            struct timespec ts = convert_reltime_to_abstime(ms); \
-            pthread_cond_timedwait(cond, mutex, &ts); \
-            }
-        #define thread_cond_signal(cond) pthread_cond_signal(cond)
-        #define thread_cond_broadcast(cond) pthread_cond_broadcast(cond)
-    #endif
-
-#elif __ANDROID__
-    #include <inttypes.h>
-    #include <alloca.h>
-
-    #define INLINE static __inline
-
-    #define _X64 "llx"
-    #define _F64 "lld"
-    #define _FSEC "ld"
-    #define _FUSEC "ld"
-
-    #define _ARCH_O_DIRECT (O_DIRECT)
-    #define malloc_align(addr, align, size) \
-        (addr = memalign((align), (size)))
-    #define free_align(addr) free(addr)
-
-    #ifndef spin_t
-        // spinlock
-        #include <pthread.h>
-        #define spin_t pthread_mutex_t
-        #define spin_init(arg) pthread_mutex_init(arg, NULL)
-        #define spin_lock(arg) pthread_mutex_lock(arg)
-        #define spin_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define spin_unlock(arg) pthread_mutex_unlock(arg)
-        #define spin_destroy(arg) pthread_mutex_destroy(arg)
-        #define SPIN_INITIALIZER ((spin_t)PTHREAD_MUTEX_INITIALIZER)
-    #endif
-    #ifndef mutex_t
-        // mutex
-        #include <pthread.h>
-        #define mutex_t pthread_mutex_t
-        #define mutex_init(arg) pthread_mutex_init(arg, NULL)
-        #define mutex_lock(arg) pthread_mutex_lock(arg)
-        #define mutex_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define mutex_unlock(arg) pthread_mutex_unlock(arg)
-        #define MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
-        #define mutex_destroy(arg) pthread_mutex_destroy(arg)
-    #endif
-    #ifndef thread_t
-        // thread
-        #include <pthread.h>
-        #define thread_t pthread_t
-        #define thread_cond_t pthread_cond_t
-        #define thread_create(tid, func, args) \
-            pthread_create((tid), NULL, (func), (args))
-        #define thread_join(tid, ret) pthread_join(tid, ret)
-        #define thread_cancel(tid) pthread_cancel(tid)
-        #define thread_exit(code) pthread_exit(code)
-        #define thread_cond_init(cond) pthread_cond_init(cond, NULL)
-        #define thread_cond_destroy(cond) pthread_cond_destroy(cond)
-        #define thread_cond_wait(cond, mutex) pthread_cond_wait(cond, mutex)
-        #define thread_cond_timedwait(cond, mutex, ms) \
-            { \
-            struct timespec ts = convert_reltime_to_abstime(ms); \
-            pthread_cond_timedwait(cond, mutex, &ts); \
-            }
-        #define thread_cond_signal(cond) pthread_cond_signal(cond)
-        #define thread_cond_broadcast(cond) pthread_cond_broadcast(cond)
-    #endif
-
-    #ifdef assert
-        #undef assert
-    #endif
-    #define assert(a) (a)
-
-#elif __linux__
-    #include <inttypes.h>
-    #include <alloca.h>
-
-    #define INLINE __inline
-
-    #define _X64 PRIx64
-    #define _F64 PRIu64
-    #define _FSEC "ld"
-    #define _FUSEC "ld"
-
-    #define _ARCH_O_DIRECT (O_DIRECT)
-
-    #define malloc_align(addr, align, size)                     \
-        {if ( 0 != posix_memalign(&(addr), (align), (size)) ) { \
-            (addr) = NULL;                                      \
-         } }
-    #define free_align(addr) free(addr)
-
-    #ifndef spin_t
-        // spinlock
-        #include <pthread.h>
-        #define spin_t pthread_spinlock_t
-        #define spin_init(arg) pthread_spin_init(arg, PTHREAD_PROCESS_SHARED)
-        #define spin_lock(arg) pthread_spin_lock(arg)
-        #define spin_trylock(arg) \
-            (pthread_spin_trylock(arg) == 0)
-        #define spin_unlock(arg) pthread_spin_unlock(arg)
-        #define spin_destroy(arg) pthread_spin_destroy(arg)
-        #if defined(__i386__) || defined(__x86_64__)
-            #define SPIN_INITIALIZER (spin_t)(1)
-        #elif defined(__arm__) || defined(__aarch64__)
-            #define SPIN_INITIALIZER (spin_t)(0)
-        #else
-            #error Unsupported architecture for SPIN_INITIALIZER
-        #endif
-    #endif
-    #ifndef mutex_t
-        // mutex
-        #include <pthread.h>
-        #define mutex_t pthread_mutex_t
-        #define mutex_init(arg) pthread_mutex_init(arg, NULL)
-        #define mutex_lock(arg) pthread_mutex_lock(arg)
-        #define mutex_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define mutex_unlock(arg) pthread_mutex_unlock(arg)
-        #define MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
-        #define mutex_destroy(arg) pthread_mutex_destroy(arg)
-    #endif
-    #ifndef thread_t
-        // thread
-        #include <pthread.h>
-        #define thread_t pthread_t
-        #define thread_cond_t pthread_cond_t
-        #define thread_create(tid, func, args) \
-            pthread_create((tid), NULL, (func), (args))
-        #define thread_join(tid, ret) pthread_join(tid, ret)
-        #define thread_cancel(tid) pthread_cancel(tid)
-        #define thread_exit(code) pthread_exit(code)
-        #define thread_cond_init(cond) pthread_cond_init(cond, NULL)
-        #define thread_cond_destroy(cond) pthread_cond_destroy(cond)
-        #define thread_cond_wait(cond, mutex) pthread_cond_wait(cond, mutex)
-        #define thread_cond_timedwait(cond, mutex, ms) \
-            { \
-            struct timespec ts = convert_reltime_to_abstime(ms); \
-            pthread_cond_timedwait(cond, mutex, &ts); \
-            }
-        #define thread_cond_signal(cond) pthread_cond_signal(cond)
-        #define thread_cond_broadcast(cond) pthread_cond_broadcast(cond)
-    #endif
-
-#elif defined(WIN32) || defined(_WIN32)
-    // mingw compatiable
-
-    #define _FSEC "ld"
-    #define _FUSEC "ld"
-
-    #define _ARCH_O_DIRECT (0x0)
-
-#ifdef _MSC_VER
-    // visual studio CL compiler
-    #include <Winsock2.h>
-    #include "gettimeofday_vs.h"
-    #define INLINE static inline
-    //#define alloca(size) _alloca(size)
-    #define _X64 "llx"
-    #define _F64 "llu"
 #ifndef _CRT_SECURE_NO_WARNINGS
-    #define _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
 #endif
-    #define gettimeofday gettimeofday_vs
-    #define sleep(sec) Sleep((sec)*1000)
-    typedef unsigned long mode_t;
-    #include <BaseTsd.h>
-    typedef SSIZE_T ssize_t;
+#define gettimeofday gettimeofday_vs
+#define sleep(sec) Sleep((sec) * 1000)
+typedef unsigned long mode_t;
+#include <BaseTsd.h>
+typedef SSIZE_T ssize_t;
+
+#define _FSEC "ld"
+#define _FUSEC "ld"
+
+#define _ARCH_O_DIRECT (0x0)
+
+#define malloc_align(addr, align, size) \
+    (addr = (void*)_aligned_malloc((size), (align)))
+#define free_align(addr) _aligned_free(addr)
+#else // Linux and macOS
+#include <alloca.h>
+#include <pthread.h>
+
+#define _FSEC "ld"
+#ifdef __APPLE__
+// suseconds_t is a 32 bit integer on Darwin
+#define _FUSEC "d"
 #else
-    #include <inttypes.h>
-    #include <windows.h>
-    #define _X64 PRIx64
-    #define _F64 PRIu64
-    #define INLINE __inline
+#define _FUSEC "ld"
 #endif
-    #include <stdint.h>
-    #include <stdlib.h>
-    #define malloc_align(addr, align, size) \
-        (addr = (void*)_aligned_malloc((size), (align)))
-    #define free_align(addr) _aligned_free(addr)
 
-    #ifndef spin_t
-        // spinlock
-        #define spin_t CRITICAL_SECTION
-        #define spin_init(arg) InitializeCriticalSection(arg)
-        #define spin_lock(arg) EnterCriticalSection(arg)
-        #define spin_trylock(arg) TryEnterCriticalSection(arg)
-        #define spin_unlock(arg) LeaveCriticalSection(arg)
-        #define spin_destroy(arg) DeleteCriticalSection(arg)
-    #endif
-    #ifndef mutex_t
-        // mutex
-        #define mutex_t CRITICAL_SECTION
-        #define mutex_init(arg) InitializeCriticalSection(arg)
-        #define mutex_lock(arg) EnterCriticalSection(arg)
-        #define mutex_trylock(arg) TryEnterCriticalSection(arg)
-        #define mutex_unlock(arg) LeaveCriticalSection(arg)
-        #define mutex_destroy(arg) DeleteCriticalSection(arg)
-    #endif
-    #ifndef thread_t
-        // thread
-        #define thread_t HANDLE
-        #define thread_cond_t CONDITION_VARIABLE
-        #define thread_create(tid, func, args) \
-            { \
-            DWORD __dt__; \
-            *(tid) = CreateThread(NULL, 0, \
-                (LPTHREAD_START_ROUTINE)(func), (args), 0, &__dt__); \
-            }
-        #define thread_join(tid, ret) WaitForSingleObject(tid, INFINITE)
-        #define thread_cancel(tid) TerminateThread(tid, 0);
-        #define thread_exit(code) ExitThread(code)
-        #define thread_cond_init(cond) InitializeConditionVariable(cond)
-        #define thread_cond_destroy(cond) (void)cond
-        #define thread_cond_wait(cond, mutex) SleepConditionVariableCS(cond, mutex, INFINITE)
-        #define thread_cond_timedwait(cond, mutex, msec) \
-            SleepConditionVariableCS(cond, mutex, msec)
-        #define thread_cond_signal(cond) WakeConditionVariable(cond)
-        #define thread_cond_broadcast(cond) WakeAllConditionVariable(cond)
-    #endif
-
-#elif __CYGWIN__
-    // cygwin compatiable
-    #include <inttypes.h>
-    #include <alloca.h>
-
-    #define INLINE __inline
-
-    #define _X64 PRIx64
-    #define _F64 PRIu64
-    #define _FSEC "ld"
-    #define _FUSEC "ld"
-
-    #define _ARCH_O_DIRECT (0x0)
-
-    #define malloc_align(addr, align, size) \
-        (addr = (void *)memalign((align), (size)))
-    #define free_align(addr) free(addr)
-
-    #ifndef spin_t
-        // spinlock
-        #include <pthread.h>
-        #define spin_t pthread_spinlock_t
-        #define spin_init(arg) pthread_spin_init(arg, PTHREAD_PROCESS_SHARED)
-        #define spin_lock(arg) pthread_spin_lock(arg)
-        #define spin_trylock(arg) \
-            (pthread_spin_trylock(arg) == 0)
-        #define spin_unlock(arg) pthread_spin_unlock(arg)
-        #define spin_destroy(arg) pthread_spin_destroy(arg)
-        #define SPIN_INITIALIZER (spin_t)(1)
-    #endif
-    #ifndef mutex_t
-        // mutex
-        #include <pthread.h>
-        #define mutex_t pthread_mutex_t
-        #define mutex_init(arg) pthread_mutex_init(arg, NULL)
-        #define mutex_lock(arg) pthread_mutex_lock(arg)
-        #define mutex_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define mutex_unlock(arg) pthread_mutex_unlock(arg)
-        #define MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
-        #define mutex_destroy(arg) pthread_mutex_destroy(arg)
-    #endif
-    #ifndef thread_t
-        // thread
-        #include <pthread.h>
-        #define thread_t pthread_t
-        #define thread_cond_t pthread_cond_t
-        #define thread_create(tid, func, args) \
-            pthread_create((tid), NULL, (func), (args))
-        #define thread_join(tid, ret) pthread_join(tid, ret)
-        #define thread_cancel(tid) pthread_cancel(tid)
-        #define thread_exit(code) pthread_exit(code)
-        #define thread_cond_init(cond) pthread_cond_init(cond, NULL)
-        #define thread_cond_destroy(cond) pthread_cond_destroy(cond)
-        #define thread_cond_wait(cond, mutex) pthread_cond_wait(cond, mutex)
-        #define thread_cond_timedwait(cond, mutex, ms) \
-            { \
-            struct timespec ts = convert_reltime_to_abstime(ms); \
-            pthread_cond_timedwait(cond, mutex, &ts); \
-            }
-        #define thread_cond_signal(cond) pthread_cond_signal(cond)
-        #define thread_cond_broadcast(cond) pthread_cond_broadcast(cond)
-    #endif
-
-#elif __sun
-    #include <inttypes.h>
-    #include <alloca.h>
-
-    #define INLINE __inline
-
-    #define _X64 PRIx64
-    #define _F64 PRIu64
-    #define _FSEC "ld"
-    #define _FUSEC "ld"
-
-    /* Solaris don't have flag to open to set direct io, but
-       rather use directio() afterwards to enable it. lets look
-       into that later on.
-    */
-    #define _ARCH_O_DIRECT (0)
-
-    #define malloc_align(addr, align, size)                     \
-        {if ( 0 != posix_memalign(&(addr), (align), (size)) ) { \
-            (addr) = NULL;                                      \
-         } }
-    #define free_align(addr) free(addr)
-
-    #ifndef spin_t
-        // spinlock
-        // There isn't much point of keeping a separate
-        // spinlock datatype, because the mutexes on
-        // solaris is adaptive anyway and will spin
-        // initially.
-        #include <pthread.h>
-        #define spin_t pthread_mutex_t
-        #define spin_init(arg) pthread_mutex_init(arg, NULL)
-        #define spin_lock(arg) pthread_mutex_lock(arg)
-        #define spin_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define spin_unlock(arg) pthread_mutex_unlock(arg)
-        #define spin_destroy(arg) pthread_mutex_destroy(arg)
-        #define SPIN_INITIALIZER PTHREAD_MUTEX_INITIALIZER
-    #endif
-    #ifndef mutex_t
-        // mutex
-        #include <pthread.h>
-        #define mutex_t pthread_mutex_t
-        #define mutex_init(arg) pthread_mutex_init(arg, NULL)
-        #define mutex_lock(arg) pthread_mutex_lock(arg)
-        #define mutex_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define mutex_unlock(arg) pthread_mutex_unlock(arg)
-        #define MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
-        #define mutex_destroy(arg) pthread_mutex_destroy(arg)
-    #endif
-    #ifndef thread_t
-        // thread
-        #include <pthread.h>
-        #define thread_t pthread_t
-        #define thread_cond_t pthread_cond_t
-        #define thread_create(tid, func, args) \
-            pthread_create((tid), NULL, (func), (args))
-        #define thread_join(tid, ret) pthread_join(tid, ret)
-        #define thread_cancel(tid) pthread_cancel(tid)
-        #define thread_exit(code) pthread_exit(code)
-        #define thread_cond_init(cond) pthread_cond_init(cond, NULL)
-        #define thread_cond_destroy(cond) pthread_cond_destroy(cond)
-        #define thread_cond_wait(cond, mutex) pthread_cond_wait(cond, mutex)
-        #define thread_cond_timedwait(cond, mutex, ms) \
-            { \
-            struct timespec ts = convert_reltime_to_abstime(ms); \
-            pthread_cond_timedwait(cond, mutex, &ts); \
-            }
-        #define thread_cond_signal(cond) pthread_cond_signal(cond)
-        #define thread_cond_broadcast(cond) pthread_cond_broadcast(cond)
-    #endif
-
-#elif __FreeBSD__
-    #include <inttypes.h>
-
-    #define INLINE __inline
-
-    #define _X64 PRIx64
-    #define _F64 PRIu64
-    #define _FSEC "ld"
-    #define _FUSEC "ld"
-
-    #define _ARCH_O_DIRECT (O_DIRECT)
-
-    #define malloc_align(addr, align, size)                     \
-        {if ( 0 != posix_memalign(&(addr), (align), (size)) ) { \
-            (addr) = NULL;                                      \
-         } }
-    #define free_align(addr) free(addr)
-
-    #ifndef spin_t
-        // spinlock
-        #include <pthread.h>
-        #define spin_t pthread_mutex_t
-        #define spin_init(arg) pthread_mutex_init(arg, NULL)
-        #define spin_lock(arg) pthread_mutex_lock(arg)
-        #define spin_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define spin_unlock(arg) pthread_mutex_unlock(arg)
-        #define spin_destroy(arg) pthread_mutex_destroy(arg)
-        #define SPIN_INITIALIZER PTHREAD_MUTEX_INITIALIZER
-    #endif
-    #ifndef mutex_t
-        // mutex
-        #include <pthread.h>
-        #define mutex_t pthread_mutex_t
-        #define mutex_init(arg) pthread_mutex_init(arg, NULL)
-        #define mutex_lock(arg) pthread_mutex_lock(arg)
-        #define mutex_trylock(arg) \
-            (pthread_mutex_trylock(arg) == 0)
-        #define mutex_unlock(arg) pthread_mutex_unlock(arg)
-        #define MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
-        #define mutex_destroy(arg) pthread_mutex_destroy(arg)
-    #endif
-    #ifndef thread_t
-        // thread
-        #include <pthread.h>
-        #define thread_t pthread_t
-        #define thread_cond_t pthread_cond_t
-        #define thread_create(tid, func, args) \
-            pthread_create((tid), NULL, (func), (args))
-        #define thread_join(tid, ret) pthread_join(tid, ret)
-        #define thread_cancel(tid) pthread_cancel(tid)
-        #define thread_exit(code) pthread_exit(code)
-        #define thread_cond_init(cond) pthread_cond_init(cond, NULL)
-        #define thread_cond_destroy(cond) pthread_cond_destroy(cond)
-        #define thread_cond_wait(cond, mutex) pthread_cond_wait(cond, mutex)
-        #define thread_cond_timedwait(cond, mutex, ms) \
-            { \
-            struct timespec ts = convert_reltime_to_abstime(ms); \
-            pthread_cond_timedwait(cond, mutex, &ts); \
-            }
-        #define thread_cond_signal(cond) pthread_cond_signal(cond)
-        #define thread_cond_broadcast(cond) pthread_cond_broadcast(cond)
-    #endif
-
-
+#ifdef __linux__
+#define _ARCH_O_DIRECT (O_DIRECT)
 #else
-#pragma error "Unknown architecture"
-    #define INLINE make_error
+// macOS uses fcntl(F_NOCACHE) instead of an open flag
+#define _ARCH_O_DIRECT (0x0)
+#endif
+
+#define malloc_align(addr, align, size)                      \
+    {                                                        \
+        if (0 != posix_memalign(&(addr), (align), (size))) { \
+            (addr) = NULL;                                   \
+        }                                                    \
+    }
+#define free_align(addr) free(addr)
+#endif
+
+// spinlock
+#ifndef spin_t
+#if defined(_WIN32)
+#define spin_t CRITICAL_SECTION
+#define spin_init(arg) InitializeCriticalSection(arg)
+#define spin_lock(arg) EnterCriticalSection(arg)
+#define spin_trylock(arg) TryEnterCriticalSection(arg)
+#define spin_unlock(arg) LeaveCriticalSection(arg)
+#define spin_destroy(arg) DeleteCriticalSection(arg)
+#elif defined(__APPLE__)
+#include <os/lock.h>
+#define spin_t os_unfair_lock
+#define spin_lock(arg) os_unfair_lock_lock(arg)
+#define spin_trylock(arg) os_unfair_lock_trylock(arg)
+#define spin_unlock(arg) os_unfair_lock_unlock(arg)
+#define SPIN_INITIALIZER OS_UNFAIR_LOCK_INIT
+#define spin_init(arg) *(arg) = OS_UNFAIR_LOCK_INIT
+#define spin_destroy(arg)
+#else // Linux
+#define spin_t pthread_spinlock_t
+#define spin_init(arg) pthread_spin_init(arg, PTHREAD_PROCESS_SHARED)
+#define spin_lock(arg) pthread_spin_lock(arg)
+#define spin_trylock(arg) (pthread_spin_trylock(arg) == 0)
+#define spin_unlock(arg) pthread_spin_unlock(arg)
+#define spin_destroy(arg) pthread_spin_destroy(arg)
+#if defined(__x86_64__)
+#define SPIN_INITIALIZER (spin_t)(1)
+#elif defined(__aarch64__)
+#define SPIN_INITIALIZER (spin_t)(0)
+#else
+#error Unsupported architecture for SPIN_INITIALIZER
+#endif
+#endif
+#endif
+
+#ifdef _WIN32
+#ifndef mutex_t
+// mutex
+#define mutex_t CRITICAL_SECTION
+#define mutex_init(arg) InitializeCriticalSection(arg)
+#define mutex_lock(arg) EnterCriticalSection(arg)
+#define mutex_trylock(arg) TryEnterCriticalSection(arg)
+#define mutex_unlock(arg) LeaveCriticalSection(arg)
+#define mutex_destroy(arg) DeleteCriticalSection(arg)
+#endif
+#ifndef thread_t
+// thread
+#define thread_t HANDLE
+#define thread_cond_t CONDITION_VARIABLE
+#define thread_create(tid, func, args)                                        \
+    {                                                                         \
+        DWORD __dt__;                                                         \
+        *(tid) = CreateThread(                                                \
+                NULL, 0, (LPTHREAD_START_ROUTINE)(func), (args), 0, &__dt__); \
+    }
+#define thread_join(tid, ret) WaitForSingleObject(tid, INFINITE)
+#define thread_cancel(tid) TerminateThread(tid, 0);
+#define thread_exit(code) ExitThread(code)
+#define thread_cond_init(cond) InitializeConditionVariable(cond)
+#define thread_cond_destroy(cond) (void)cond
+#define thread_cond_wait(cond, mutex) \
+    SleepConditionVariableCS(cond, mutex, INFINITE)
+#define thread_cond_timedwait(cond, mutex, msec) \
+    SleepConditionVariableCS(cond, mutex, msec)
+#define thread_cond_signal(cond) WakeConditionVariable(cond)
+#define thread_cond_broadcast(cond) WakeAllConditionVariable(cond)
+#endif
+#else
+#ifndef mutex_t
+// mutex
+#define mutex_t pthread_mutex_t
+#define mutex_init(arg) pthread_mutex_init(arg, NULL)
+#define mutex_lock(arg) pthread_mutex_lock(arg)
+#define mutex_trylock(arg) (pthread_mutex_trylock(arg) == 0)
+#define mutex_unlock(arg) pthread_mutex_unlock(arg)
+#define MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
+#define mutex_destroy(arg) pthread_mutex_destroy(arg)
+#endif
+#ifndef thread_t
+// thread
+#define thread_t pthread_t
+#define thread_cond_t pthread_cond_t
+#define thread_create(tid, func, args) \
+    pthread_create((tid), NULL, (func), (args))
+#define thread_join(tid, ret) pthread_join(tid, ret)
+#define thread_cancel(tid) pthread_cancel(tid)
+#define thread_exit(code) pthread_exit(code)
+#define thread_cond_init(cond) pthread_cond_init(cond, NULL)
+#define thread_cond_destroy(cond) pthread_cond_destroy(cond)
+#define thread_cond_wait(cond, mutex) pthread_cond_wait(cond, mutex)
+#define thread_cond_timedwait(cond, mutex, ms)               \
+    {                                                        \
+        struct timespec ts = convert_reltime_to_abstime(ms); \
+        pthread_cond_timedwait(cond, mutex, &ts);            \
+    }
+#define thread_cond_signal(cond) pthread_cond_signal(cond)
+#define thread_cond_broadcast(cond) pthread_cond_broadcast(cond)
+#endif
 #endif
 
 #endif
