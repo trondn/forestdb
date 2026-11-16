@@ -18,40 +18,30 @@
 #ifndef _JSAHN_BTREE_KV_H
 #define _JSAHN_BTREE_KV_H
 
-#include <stdio.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
 #include "common.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+// ptr may be unaligned; memcpy() is compiled to a single load
 INLINE uint32_t deref32(const void *ptr)
 {
-#ifdef _ALIGN_MEM_ACCESS
-    // 4-byte align check (rightmost 2 bits must be '00')
-    if ( (size_t)ptr & 0x3 ) {
-        uint32_t value;
-        memcpy(&value, ptr, sizeof(uint32_t));
-        return value;
-    }
-#endif
-    return *(uint32_t*)ptr;
+    uint32_t value;
+    memcpy(&value, ptr, sizeof(uint32_t));
+    return value;
 }
 
+// ptr may be unaligned; memcpy() is compiled to a single load
 INLINE uint64_t deref64(const void *ptr)
 {
-#ifdef _ALIGN_MEM_ACCESS
-    // 8-byte align check (rightmost 3 bits must be '000')
-    // Not sure whether 8-byte integer should be aligned in
-    // 8-byte boundary or just 4-byte boundary.
-    if ( (size_t)ptr & 0x7 ) {
-        uint64_t value;
-        memcpy(&value, ptr, sizeof(uint64_t));
-        return value;
-    }
-#endif
-    return *(uint64_t*)ptr;
+    uint64_t value;
+    memcpy(&value, ptr, sizeof(uint64_t));
+    return value;
 }
 
 struct btree_kv_ops;
