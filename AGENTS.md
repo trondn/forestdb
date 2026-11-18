@@ -27,8 +27,8 @@ Welcome to the Couchbase _ForestDB_ project.
 
 ForestDB is a key-value storage engine whose main index structure is
 the HB+-Trie (Hierarchical B+-Tree based Trie). The committed README.md
-provides a high-level overview of the project and its features, and
-INSTALL.md describes dependencies and standalone builds:
+provides a high-level overview of the project and its features. It is
+only built as part of the Couchbase Server build (see Building hints):
 
 @README.md
 
