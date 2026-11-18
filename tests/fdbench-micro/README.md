@@ -1,15 +1,11 @@
 # fdbench-micro
 forestdb micro benchmark testing
 
-**dependencies**
-See: https://github.com/couchbase/forestdb/blob/master/INSTALL.md#dependencies
+The benchmark is built as part of the `forestdb_everything` target in
+the Couchbase Server build (run from the root of the repository):
 
- *NOTE: make install* of forestdb libraries is required prior to run
-
-**Standalone**
 ```bash
-mkdir build && cd build
-cmake ../
-make
-./fdb_bench
+ninja -C ../build forestdb_everything
+cd ../build/forestdb/tests/fdbench-micro
+./fdb_microbench
 ```

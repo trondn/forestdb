@@ -25,7 +25,9 @@ Please visit the [ForestDB wiki](https://github.com/couchbaselabs/forestdb/wiki)
 
 ## How to build
 
-See INSTALL.MD
+ForestDB is built as part of the Couchbase Server build, which provides
+the compiler settings and third party dependencies (snappy, jemalloc,
+...). It cannot be built on its own.
 
 ## How to Use
 
@@ -34,12 +36,7 @@ Please refer to [Public APIs](https://github.com/couchbaselabs/forestdb/wiki/Pub
 ## How to contribute code
 
 1. Sign the [Couchbase Contributor License
-Agreement](http://review.couchbase.org/static/individual_agreement.html)
-1. Submit code changes via either a Github PR or via Gerrit (for Gerrit usage, see [Instructions](https://github.com/couchbase/couchbase-spark-connector/blob/master/CONTRIBUTING.md#preparing-for-contribution) from the couchbase-spark-connector project.)
-
-# Note regarding master branch
-The 'master' git branch of forestdb contains a number of changes which ultimately were not kept for production builds of Couchbase Server. Production builds were kept on an earlier release branch named 'watson' corresponding to Couchbase Server 4.5. Couchbase Server 5.0, 5.1, 5.5, and 6.0 added some bug fixes on branches made from 'watson', namely 'spock' and 'vulcan'. For Couchbase Server 6.5 and forward, a new branch 'cb-master' was created from the then-current 'vulcan' branch.
-
-'cb-master' should be seen as the equivalent of 'master' for all Couchbase Server production build purposes. Any additional production bug fixes will go there, and release-specific branches will be made from there when necessary.
-
-The current 'master' branch is left untouched and unsupported, for use by community users who may depend on the work done there.
+   Agreement](http://review.couchbase.org/static/individual_agreement.html)
+1. Submit code changes via Gerrit at
+   [review.couchbase.org](https://review.couchbase.org). GitHub is a
+   mirror only and pull requests are not accepted.
