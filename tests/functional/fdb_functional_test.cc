@@ -4580,36 +4580,18 @@ void invalid_get_byoffset_test()
 
     {
         uint8_t buf[4096];
-        FILE* fd = fopen("./dummy2", "r");
+        FILE* fp = fopen("./dummy2", "rb");
+        TEST_CHK(fp != nullptr);
         int64_t offset = 0;
-#if !defined(WIN32) && !defined(_WIN32)
-        while (pread(fileno(fd), buf, 4096, offset) == 4096) {
+        while (fread(buf, 1, sizeof(buf), fp) == sizeof(buf)) {
             if (buf[4095] == BLK_MARKER_BNODE) {
                 // This means this block was an index block
                 // (last byte of the block is 0xff)
                 break;
             }
-            offset += 4096;
+            offset += sizeof(buf);
         }
-        fclose(fd);
-#else
-        DWORD bytesread;
-        OVERLAPPED winoffs;
-        memset(&winoffs, 0, sizeof(winoffs));
-        winoffs.Offset = offset & 0xFFFFFFFF;
-        winoffs.OffsetHigh = ((uint64_t)offset >> 32) & 0x7FFFFFFF;
-        while (ReadFile(fd, buf, 4096, &bytesread, &winoffs)) {
-            if (buf[4095] == BLK_MARKER_BNODE) {
-                // This means this block was an index block
-                // (last byte of the block is 0xff)
-                break;
-            }
-            offset += 4096;
-            winoffs.Offset = offset & 0xFFFFFFFF;
-            winoffs.OffsetHigh = ((uint64_t)offset >> 32) & 0x7FFFFFFF;
-        }
-        fclose(fd);
-#endif
+        fclose(fp);
 
         // Set doc's offset to that of the index block
         rdoc->offset = offset;

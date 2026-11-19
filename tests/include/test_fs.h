@@ -89,3 +89,11 @@ bool move_path(const char* from, const char* to);
  * @return true on success, false otherwise
  */
 bool make_directory(const char* path);
+
+/**
+ * Check if a file or directory exists.
+ *
+ * @param path the path to check
+ * @return true if the path exists, false otherwise
+ */
+bool path_exists(const char* path);

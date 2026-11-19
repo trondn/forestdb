@@ -137,3 +137,8 @@ bool make_directory(const char* path) {
     }
     return true;
 }
+
+bool path_exists(const char* path) {
+    std::error_code ec;
+    return std::filesystem::exists(path, ec);
+}

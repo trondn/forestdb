@@ -313,6 +313,12 @@ void compaction_delete_old_test()
     fdb_kvs_close(db);
     status = fdb_close(dbfile);
 
+    // The original file is removed in the background after it is closed
+    // (by name on Windows), so the rename below may fail or the renamed
+    // file may get removed while the removal is pending. Shut down to
+    // complete the pending removal.
+    fdb_shutdown();
+
     // rename the compacted file back to original file
     TEST_CHK(move_path("./original_dir/compact_test2",
                        "./original_dir/compact_test1"));
@@ -504,6 +510,12 @@ void compact_rename_to_original_test()
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
+    // The original file is removed in the background after it is closed
+    // (by name on Windows), so the rename below may fail or the renamed
+    // file may get removed while the removal is pending. Shut down to
+    // complete the pending removal.
+    fdb_shutdown();
+
     // rename the compacted file back to original file
     TEST_CHK(move_path("./original_dir/compact_test.compact",
                        "./original_dir/compact_test1"));
@@ -689,6 +701,12 @@ void compact_with_reopen_test()
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
+    // The original 'compact_test1' is removed in the background after it
+    // is closed, and on Windows it can't be replaced by the rename below
+    // while the removal is pending (the file is still open). Shut down to
+    // complete the pending removal.
+    fdb_shutdown();
+
     TEST_CHK(move_path("compact_test2", "compact_test1"));
     fdb_open(&dbfile, "./compact_test1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -790,7 +808,17 @@ void compact_with_reopen_test()
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
-    TEST_CHK(move_path("compact_test1", "compact_test.fdb"));
+    // Closing 'compact_test1.4' renames it back to 'compact_test1' only if
+    // the background removal of the original 'compact_test1' has completed
+    // (which is timing dependent, and on Windows the removal takes longer
+    // as the compactor thread has to delete the file). Shut down to
+    // complete any pending removal, and rename the file holding the data.
+    fdb_shutdown();
+    if (path_exists("compact_test1")) {
+        TEST_CHK(move_path("compact_test1", "compact_test.fdb"));
+    } else {
+        TEST_CHK(move_path("compact_test1.4", "compact_test.fdb"));
+    }
     fdb_open(&dbfile, "./compact_test.fdb", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
@@ -1436,6 +1464,12 @@ void auto_recover_compact_ok_test()
     fdb_kvs_close(db_new);
     fdb_close(dbfile);
     fdb_close(dbfile_new);
+
+    // The original file is removed in the background after it is closed
+    // (by name on Windows), so the rename below may fail or the renamed
+    // file may get removed while the removal is pending. Shut down to
+    // complete the pending removal.
+    fdb_shutdown();
 
     // restore the old file after close is done ..
     TEST_CHK(move_path("compact_test11", "compact_test1"));
