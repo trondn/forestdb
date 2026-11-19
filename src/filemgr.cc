@@ -62,9 +62,7 @@ static volatile unsigned int initial_lock_status = 0;
 static spin_t initial_lock;
 #endif
 
-
-static volatile uint8_t filemgr_initialized = 0;
-extern volatile uint8_t bgflusher_initialized;
+static atomic_uint8_t filemgr_initialized(0);
 static struct filemgr_config global_config;
 static struct hash hash;
 static spin_t filemgr_openlock;

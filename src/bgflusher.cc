@@ -48,7 +48,7 @@
 #endif
 
 // variables for initialization
-volatile uint8_t bgflusher_initialized = 0;
+static atomic_uint8_t bgflusher_initialized(0);
 static mutex_t bgf_lock;
 
 static size_t num_bgflusher_threads = DEFAULT_NUM_BGFLUSHER_THREADS;
@@ -59,7 +59,7 @@ static size_t sleep_duration = FDB_BGFLUSHER_SLEEP_DURATION;
 static mutex_t sync_mutex;
 static thread_cond_t sync_cond;
 
-static volatile uint8_t bgflusher_terminate_signal = 0;
+static atomic_uint8_t bgflusher_terminate_signal(0);
 
 static struct avl_tree openfiles;
 

@@ -54,7 +54,7 @@
 #define MAX_FNAMELEN (FDB_MAX_FILENAME_LEN)
 
 // variables for initialization
-static volatile uint8_t compactor_initialized = 0;
+static atomic_uint8_t compactor_initialized(0);
 mutex_t cpt_lock;
 
 static size_t num_compactor_threads = DEFAULT_NUM_COMPACTOR_THREADS;
