@@ -14,7 +14,7 @@ struct plock_node {
     void *lock;
     void *start;
     void *len;
-    volatile uint32_t wcount; // waiting count
+    uint32_t wcount; // waiting count, protected by plock->lock
     struct list_elem le;
 };
 
