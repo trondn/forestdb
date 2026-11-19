@@ -51,7 +51,7 @@ CONFIGURE_FILE (${CMAKE_CURRENT_SOURCE_DIR}/src/config.cmake.h
 LIST(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/Modules")
 
 ADD_DEFINITIONS(-D_DOC_COMP=1)
-include_directories(AFTER ${SNAPPY_INCLUDE_DIR})
+include_directories(AFTER SYSTEM ${SNAPPY_INCLUDE_DIR})
 
 if (WIN32)
    # The rest of Couchbase server use tcmalloc as the memory
@@ -63,7 +63,7 @@ if (WIN32)
 endif (WIN32)
 
 if (MEMORY_ALLOCATOR)
-    include_directories(AFTER ${MALLOC_INCLUDE_DIR})
+    include_directories(AFTER SYSTEM ${MALLOC_INCLUDE_DIR})
 endif (MEMORY_ALLOCATOR)
 
 INCLUDE(FindAsyncIOLib)
