@@ -512,7 +512,6 @@ static void test_multi_readers(multi_reader_type reader_type,
     TEST_INIT();
     memleak_start();
 
-    int r;
     int num_docs = 100000;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -520,8 +519,7 @@ static void test_multi_readers(multi_reader_type reader_type,
     size_t n_readers = num_readers;
 
     // remove previous extended_test files
-    r = system(SHELL_DEL" test.fdb* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("test.fdb");
 
     fdb_config fconfig = getDefaultConfig();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -590,15 +588,13 @@ static void test_writer_multi_readers(writer_type wtype,
     TEST_INIT();
     memleak_start();
 
-    int r;
     int num_docs = 100000;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
 
     // remove previous extended_test files
-    r = system(SHELL_DEL" test.fdb* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("test.fdb");
 
     fdb_config fconfig = getDefaultConfig();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -686,7 +682,6 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
     TEST_INIT();
     memleak_start();
 
-    int r;
     int num_docs = 100000;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -694,8 +689,7 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
     size_t n_readers = num_readers;
 
     // remove previous extended_test files
-    r = system(SHELL_DEL" test.fdb* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("test.fdb");
 
     rollback_done = false;
 
@@ -781,15 +775,13 @@ static void test_rollback_compaction(const char *test_name) {
     TEST_INIT();
     memleak_start();
 
-    int r;
     int num_docs = 100000;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
 
     // remove previous extended_test files
-    r = system(SHELL_DEL" test.fdb* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("test.fdb");
 
     rollback_done = false;
 
@@ -929,6 +921,7 @@ void run_tests_with_encryption(fdb_encryption_algorithm_t encryption) {
 }
 
 int main() {
+    enter_test_directory("fdb_extended_test");
     test_filename = "./test.fdb_a";
     run_tests_with_encryption(FDB_ENCRYPTION_NONE);
     test_filename = "./test.fdb_b";

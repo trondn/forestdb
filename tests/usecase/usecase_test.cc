@@ -599,10 +599,7 @@ void test_readers_writers_with_handle_pool(int nhandles,
     TEST_INIT();
     memleak_start();
 
-    int r;
-
-    r = system(SHELL_DEL " usecase_file* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("usecase_file");
 
     if (nfiles < 1) {
         fprintf(stderr, "[ERROR] Invalid number of files: %d!", nfiles);
@@ -674,8 +671,7 @@ void test_readers_writers_with_handle_pool(int nhandles,
     fdb_shutdown();
 
 #ifndef __DEBUG_USECASE
-    r = system(SHELL_DEL " usecase_file* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("usecase_file");
 #endif
 
     memleak_end();
@@ -683,6 +679,7 @@ void test_readers_writers_with_handle_pool(int nhandles,
 }
 
 int main() {
+    enter_test_directory("usecase_test");
 
     /* Test single writer with multiple readers sharing a common
        pool of file handles, over single file for 30 seconds */

@@ -13,7 +13,7 @@ target_link_libraries(e2etest ${PTHREAD_LIB} ${LIBM}
 set_target_properties(e2etest PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
 # add test target
-add_test(e2etest e2etest)
+forestdb_add_test(e2etest)
 ADD_CUSTOM_TARGET(e2etests
     COMMAND ctest
 )

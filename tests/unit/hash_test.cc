@@ -174,6 +174,7 @@ void twohash_test()
 
 int main()
 {
+    enter_test_directory("hash_test");
     //basic_test();
     string_hash_test();
     //twohash_test();

@@ -15,6 +15,21 @@ set(USECASE_TEST_DIR ${CMAKE_CURRENT_SOURCE_DIR}/usecase)
 include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 include_directories(BEFORE ${PROJECT_SOURCE_DIR}/tests/stats-agg)
 
+# Portable file system helpers used by the tests (see test_fs.h)
+add_library(forestdb_test_fs STATIC
+            ${CMAKE_CURRENT_SOURCE_DIR}/include/test_fs.cc)
+target_include_directories(forestdb_test_fs
+                           PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(forestdb_test_fs PUBLIC platform)
+set_target_properties(forestdb_test_fs PROPERTIES EXCLUDE_FROM_ALL TRUE)
+
+# Register a test program. Each program calls enter_test_directory() to
+# run in a uniquely named directory of its own (see test_fs.h).
+function(forestdb_add_test name)
+    target_link_libraries(${name} forestdb_test_fs)
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
 # import each test suite
 add_subdirectory("${UNIT_TEST_DIR}")
 add_subdirectory("${FUNCTIONAL_TEST_DIR}")

@@ -35,7 +35,7 @@ void basic_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile, *dbfile_rdonly;
     fdb_kvs_handle *db;
@@ -47,8 +47,7 @@ void basic_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy test files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // Get the ForestDB version
     const char *version = fdb_get_lib_version();
@@ -88,8 +87,7 @@ void basic_test()
     fdb_close(dbfile);
 
     // reopen db
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
     fdb_open(&dbfile, "./dummy1",&fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc, (void *) "basic_test");
@@ -290,15 +288,13 @@ void init_test()
     TEST_INIT();
     memleak_start();
 
-    int r;
     fdb_status status;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
 
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     status = fdb_init(&fconfig);
     TEST_CHK(status == FDB_RESULT_SUCCESS);
@@ -322,7 +318,6 @@ void set_get_max_keylen()
     TEST_INIT();
     memleak_start();
 
-    int r;
     static const int len = FDB_MAX_KEYLEN;
     char keybuf[len];
     void *rvalue;
@@ -336,9 +331,7 @@ void set_get_max_keylen()
     fdb_config fconfig = fdb_get_default_config();
     fconfig.chunksize = 16;
 
-
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     for (int i = 0; i < len; ++i) {
         keybuf[i] = *achar;
@@ -387,8 +380,7 @@ void config_test()
     char fname[256];
 
     // remove previous dummy test files
-    int r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     bcache_space_used = fdb_get_buffer_cache_used();
     TEST_CHK(bcache_space_used == 0);
@@ -453,14 +445,12 @@ void delete_reopen_test()
     TEST_INIT();
     memleak_start();
 
-    int r;
     fdb_file_handle *fh;
     fdb_kvs_handle *db;
     fdb_status status;
     fdb_config fconfig;
 
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fconfig = fdb_get_default_config();
     fconfig.buffercache_size = 0;
@@ -528,7 +518,6 @@ void deleted_doc_get_api_test()
     TEST_INIT();
     memleak_start();
 
-    int r;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc _doc;
@@ -539,8 +528,7 @@ void deleted_doc_get_api_test()
     fdb_kvs_config kvs_config;
     char keybuf[256], bodybuf[256];
 
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     memset(doc, 0, sizeof(fdb_doc));
     doc->key = &keybuf[0];
@@ -624,7 +612,6 @@ void deleted_doc_stat_test()
     TEST_INIT();
     memleak_start();
 
-    int r;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc _doc;
@@ -636,8 +623,7 @@ void deleted_doc_stat_test()
     fdb_kvs_config kvs_config;
     char keybuf[256], bodybuf[256];
 
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     memset(doc, 0, sizeof(fdb_doc));
     doc->key = &keybuf[0];
@@ -694,7 +680,7 @@ void complete_delete_test()
 {
     TEST_INIT();
 
-    int i, r, n = 1000;
+    int i, n = 1000;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_iterator *fit;
@@ -708,8 +694,7 @@ void complete_delete_test()
 
     sprintf(path, "./dummy1");
 
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     config = fdb_get_default_config();
     config.buffercache_size = 0;
@@ -752,7 +737,7 @@ void large_batch_write_no_commit_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 500000;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -762,8 +747,7 @@ void large_batch_write_no_commit_test()
     fdb_kvs_config kvs_config;
     char keybuf[256], metabuf[256], bodybuf[256];
 
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // open dbfile
     fconfig = fdb_get_default_config();
@@ -809,7 +793,6 @@ void set_get_meta_test()
     TEST_INIT();
     memleak_start();
 
-    int r;
     char keybuf[256];
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -823,8 +806,7 @@ void set_get_meta_test()
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // open db
     fdb_open(&dbfile, "./dummy1", &fconfig);
@@ -874,10 +856,17 @@ void long_filename_test()
     TEST_INIT();
     memleak_start();
 
-    int i, j, r;
-    int n=15, m=1000;
+    int i, m = 1000;
+    const int n = 15;
     char keyword[] = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    char filename[4096], cmd[4096], temp[4096];
+    char filename[4096], dirname[4096], temp[4096];
+#if defined(WIN32) || defined(_WIN32)
+    const char separator[] = "\\";
+    const size_t max_dirname_len = 250;
+#else
+    const char separator[] = "/";
+    const size_t max_dirname_len = 1018;
+#endif
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_config config;
@@ -889,7 +878,7 @@ void long_filename_test()
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
-    sprintf(temp, SHELL_DMT"%s", keyword);
+    sprintf(temp, "%s%s", separator, keyword);
 
     // filename longer than 1024 bytes
     sprintf(filename, "%s", keyword);
@@ -901,25 +890,18 @@ void long_filename_test()
 
     // make nested directories for long path
     // but shorter than 1024 bytes (windows: 256 bytes)
-    sprintf(cmd, SHELL_RMDIR" %s", keyword);
-    r = system(cmd);
-    (void)r;
-    for (i=0;i<n;++i) {
-        sprintf(cmd, SHELL_MKDIR" %s", keyword);
-        for (j=0;j<i;++j){
-            strcat(cmd, temp);
+    remove_path(keyword);
+    sprintf(dirname, "%s", keyword);
+    for (i = 1; i < n; ++i) {
+        if (strlen(dirname) + strlen(temp) > max_dirname_len) {
+            break;
         }
-        if (strlen(cmd) > SHELL_MAX_PATHLEN) break;
-        r = system(cmd);
-        (void)r;
+        strcat(dirname, temp);
     }
+    TEST_CHK(make_directory(dirname));
 
     // create DB file
-    sprintf(filename, "%s", keyword);
-    for (j=0;j<i-1;++j){
-        strcat(filename, temp);
-    }
-    strcat(filename, SHELL_DMT"dbfile");
+    sprintf(filename, "%s%sdbfile", dirname, separator);
     s = fdb_open(&dbfile, filename, &config);
     TEST_CHK(s == FDB_RESULT_SUCCESS);
     s = fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -950,9 +932,7 @@ void long_filename_test()
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
-    sprintf(cmd, SHELL_RMDIR" %s", keyword);
-    r = system(cmd);
-    (void)r;
+    remove_path(keyword);
 
     memleak_end();
     TEST_RESULT("long filename test");
@@ -985,7 +965,7 @@ void seq_tree_exception_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -997,8 +977,7 @@ void seq_tree_exception_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1072,8 +1051,7 @@ void seq_tree_exception_test()
     }
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // open db
     fconfig.seqtree_opt = FDB_SEQTREE_USE;
@@ -1129,7 +1107,7 @@ void wal_commit_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -1140,8 +1118,7 @@ void wal_commit_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1233,7 +1210,7 @@ void db_close_and_remove()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -1243,8 +1220,7 @@ void db_close_and_remove()
     fdb_kvs_config kvs_config;
     char keybuf[256], metabuf[256], bodybuf[256];
 
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // open dbfile
     fconfig = fdb_get_default_config();
@@ -1271,8 +1247,7 @@ void db_close_and_remove()
     fdb_close(dbfile);
 
     // remove dbfile
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // re-open read-only
     fconfig.flags = FDB_OPEN_FLAG_RDONLY;
@@ -1290,7 +1265,7 @@ void db_drop_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 3;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -1301,8 +1276,7 @@ void db_drop_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1334,8 +1308,7 @@ void db_drop_test()
     fdb_close(dbfile);
 
     // Remove the database file manually.
-    r = system(SHELL_DEL " dummy1 > errorlog.txt");
-    (void)r;
+    remove_path("dummy1");
 
     // Open the empty db with the same name.
     fdb_open(&dbfile, "./dummy1", &fconfig);
@@ -1387,7 +1360,7 @@ void db_destroy_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 30;
     fdb_file_handle *dbfile, *dbfile2;
     fdb_kvs_handle *db, *db2;
@@ -1400,8 +1373,7 @@ void db_destroy_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fconfig = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -1492,17 +1464,14 @@ void db_destroy_test_full_path()
     memleak_start();
     randomize();
 
-    int r;
     fdb_file_handle *dbfile;
     fdb_config config;
     fdb_status s;
     char path[256];
-    char cmd[256];
 
     sprintf(path, "/tmp/fdb_destroy_test_%d", random(10000));
 
-    sprintf(cmd, "rm -rf %s*", path);
-    r = system(cmd); (void)r;
+    remove_files_with_prefix(path);
 
     config = fdb_get_default_config();
     config.compaction_mode = FDB_COMPACTION_AUTO;
@@ -1545,8 +1514,7 @@ void operational_stats_test(bool multi_kv)
     real_doc.body = &bodybuf;
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1837,7 +1805,7 @@ void multi_thread_test(
     TEST_INIT();
 
     size_t nwrites, nreads;
-    int i, r;
+    int i;
     int n = nwriters + nreaders;;
     thread_t *tid = alca(thread_t, n);
     void **thread_ret = alca(void *, n);
@@ -1857,8 +1825,7 @@ void multi_thread_test(
     char keybuf[1024], metabuf[1024], bodybuf[1024], temp[1024];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" " FILENAME "* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix(FILENAME);
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1973,7 +1940,7 @@ void *multi_thread_client_shutdown(void *args)
 
     TEST_INIT();
 
-    int i, r;
+    int i;
     int nclients;
     fdb_file_handle *tdbfile;
     fdb_status status;
@@ -1986,8 +1953,7 @@ void *multi_thread_client_shutdown(void *args)
     { // parent
         memleak_start();
 
-        r = system(SHELL_DEL" dummy* > errorlog.txt");
-        (void)r;
+        remove_files_with_prefix("dummy");
         nclients = 2;
         tid = alca(thread_t, nclients);
         thread_ret = alca(void *, nclients);
@@ -2026,7 +1992,7 @@ void *multi_thread_kvs_client(void *args)
 
     TEST_INIT();
 
-    int i, j, r;
+    int i, j;
     int n = 50;
     int nclients = 20;
     int *tid_args = alca(int, nclients);
@@ -2048,8 +2014,7 @@ void *multi_thread_kvs_client(void *args)
     { // parent
         memleak_start();
 
-        r = system(SHELL_DEL" dummy* > errorlog.txt");
-        (void)r;
+        remove_files_with_prefix("dummy");
 
         // init dbfile
         fconfig = fdb_get_default_config();
@@ -2157,7 +2122,7 @@ void *multi_thread_fhandle_share(void *args)
     TEST_INIT();
     fdb_status status;
     int n = 2000;
-    int i, r;
+    int i;
     char tmpbuf[32];
     typedef struct {
         fdb_file_handle *dbfile;
@@ -2178,8 +2143,7 @@ void *multi_thread_fhandle_share(void *args)
         fdb_kvs_config kvs_config;
         fdb_config fconfig;
 
-        r = system(SHELL_DEL" func_test* > errorlog.txt");
-        (void)r;
+        remove_files_with_prefix("func_test");
 
         // Shared File Handle data...
         fconfig = fdb_get_default_config();
@@ -2282,7 +2246,7 @@ void incomplete_block_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 2;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -2293,8 +2257,7 @@ void incomplete_block_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2385,7 +2348,7 @@ void custom_compare_primitive_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -2398,8 +2361,7 @@ void custom_compare_primitive_test()
     double key_double, key_double_prev;
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2506,7 +2468,7 @@ void custom_compare_variable_test()
 
     memleak_start();
 
-    int i, j, r;
+    int i, j;
     int n = 1000;
     int count;
     fdb_file_handle *dbfile;
@@ -2522,8 +2484,7 @@ void custom_compare_variable_test()
     char prev_key[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2700,7 +2661,7 @@ void custom_compare_commit_compact(bool eqkeys)
 
     memleak_start();
 
-    int i, j, r;
+    int i, j;
     int count;
     int n = 10;
     static const int len = 1024;
@@ -2715,8 +2676,7 @@ void custom_compare_commit_compact(bool eqkeys)
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fconfig.buffercache_size = 0;
     fconfig.wal_threshold = 1024;
@@ -2726,11 +2686,7 @@ void custom_compare_commit_compact(bool eqkeys)
 
     kvs_config.custom_cmp = _cmp_variable;
 
-
-
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
-
+    remove_files_with_prefix("dummy");
 
     // open db
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
@@ -2814,8 +2770,7 @@ void custom_seqnum_test(bool multi_kv)
     real_doc.body = &bodybuf;
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2928,7 +2883,7 @@ void doc_compression_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     int dummy_len = 32;
     fdb_file_handle *dbfile;
@@ -2940,8 +2895,7 @@ void doc_compression_test()
     char keybuf[256], metabuf[256], bodybuf[256], temp[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3078,7 +3032,7 @@ void read_doc_by_offset_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 100;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -3089,8 +3043,7 @@ void read_doc_by_offset_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3203,7 +3156,7 @@ void purge_logically_deleted_doc_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -3214,8 +3167,8 @@ void purge_logically_deleted_doc_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* fdb_test_config.json > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
+    remove_path("fdb_test_config.json");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3350,7 +3303,7 @@ void api_wrapper_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     size_t valuelen;
     void *value;
@@ -3361,8 +3314,7 @@ void api_wrapper_test()
     char keybuf[256], bodybuf[256], temp[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3443,7 +3395,7 @@ void flush_before_commit_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 30;
     fdb_file_handle *dbfile, *dbfile_txn;
     fdb_kvs_handle *db, *db_txn;
@@ -3453,8 +3405,7 @@ void flush_before_commit_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3581,7 +3532,7 @@ void flush_before_commit_multi_writers_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile1, *dbfile2;
     fdb_kvs_handle *db1, *db2;
@@ -3594,8 +3545,7 @@ void flush_before_commit_multi_writers_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fconfig = fdb_get_default_config();
     fconfig.buffercache_size = 0;
@@ -3728,7 +3678,7 @@ void auto_commit_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 5000;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -3739,8 +3689,7 @@ void auto_commit_test()
     size_t valuelen;
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3820,8 +3769,7 @@ void auto_commit_space_used_test()
     char fname[32];
 
     // remove previous func_test test files
-    int r = system(SHELL_DEL" func_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("func_test");
 
     fconfig = fdb_get_default_config();
     fconfig.buffercache_size= 0;
@@ -3860,7 +3808,7 @@ void last_wal_flush_header_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 30;
     fdb_file_handle *dbfile, *dbfile_txn1, *dbfile_txn2;
     fdb_kvs_handle *db, *db_txn1, *db_txn2;
@@ -3871,8 +3819,7 @@ void last_wal_flush_header_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4070,7 +4017,7 @@ void long_key_test()
     TEST_INIT();
     memleak_start();
 
-    int i, j, k, idx, r;
+    int i, j, k, idx;
     int l=3, n=100, m=10;// l: # length groups, n: # prefixes, m: # postfixes
     int keylen_limit;
     fdb_file_handle *dbfile;
@@ -4084,8 +4031,7 @@ void long_key_test()
     char metabuf[256], bodybuf[256], temp[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4180,7 +4126,7 @@ void open_multi_files_kvs_test()
     TEST_INIT();
     memleak_start();
 
-    int i, j, r;
+    int i, j;
     int vb;
     int n = 10;
     int n_files = 8;
@@ -4197,8 +4143,7 @@ void open_multi_files_kvs_test()
     fdb_status status;
 
     // remove previous dummy test files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4321,7 +4266,6 @@ void get_byoffset_diff_kvs_test()
 {
     TEST_INIT();
     memleak_start();
-    int r;
     uint64_t offset2;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *db2;
@@ -4330,8 +4274,7 @@ void get_byoffset_diff_kvs_test()
     char keybuf[256], bodybuf[256];
 
     // remove previous dummy test files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4387,7 +4330,7 @@ void rekey_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     size_t valuelen;
     void *value;
@@ -4398,8 +4341,7 @@ void rekey_test()
     char keybuf[256], bodybuf[256], temp[256];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4490,7 +4432,6 @@ void invalid_get_byoffset_test()
     TEST_INIT();
     memleak_start();
 
-    int r;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc *rdoc;
@@ -4499,8 +4440,7 @@ void invalid_get_byoffset_test()
     fdb_kvs_config kvs_config;
     char keybuf[256], bodybuf[256];
 
-    r = system(SHELL_DEL " dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // open dbfile
     fconfig = fdb_get_default_config();
@@ -4743,8 +4683,7 @@ void dirty_index_consistency_test()
     memleak_start();
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     config = fdb_get_default_config();
     config.buffercache_size = 0;
@@ -4835,8 +4774,7 @@ void apis_with_invalid_handles_test() {
     memleak_start();
 
     // remove previous dummy files
-    int r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -4889,7 +4827,7 @@ void kvs_deletion_without_commit()
 {
 
     TEST_INIT();
-    int n_dbs=100, i, r;
+    int n_dbs = 100, i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db[100], *default_db;
     fdb_config config;
@@ -4901,8 +4839,7 @@ void kvs_deletion_without_commit()
     memleak_start();
 
     // remove previous dummy files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -4988,8 +4925,7 @@ void corrupt_databuffer_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy test files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // Get the ForestDB version
     const char *version = fdb_get_lib_version();
@@ -5262,8 +5198,7 @@ void corrupt_index_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous dummy test files
-    r = system(SHELL_DEL" dummy* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("dummy");
 
     // Get the ForestDB version
     const char *version = fdb_get_lib_version();
@@ -5489,6 +5424,7 @@ void corrupt_index_test()
 }
 
 int main(){
+    enter_test_directory("fdb_functional_test");
     basic_test();
     init_test();
     set_get_max_keylen();

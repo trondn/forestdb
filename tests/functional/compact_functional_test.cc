@@ -104,7 +104,7 @@ void compaction_callback_test(bool multi_kv)
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 1000;
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile;
@@ -126,8 +126,7 @@ void compaction_callback_test(bool multi_kv)
     fconfig.multi_kv_instances = multi_kv;
 
     // remove all previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // open db
     fdb_open(&dbfile, "./compact_test1", &fconfig);
@@ -252,7 +251,7 @@ void compaction_delete_old_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 3;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -263,21 +262,16 @@ void compaction_delete_old_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // create a directory
-    r = system(SHELL_MKDIR" original_dir > errorlog.txt");
-    (void)r;
+    TEST_CHK(make_directory("original_dir"));
 
     // create a backup directory
-    r = system(SHELL_MKDIR" backup_dir > errorlog.txt");
-    (void)r;
+    TEST_CHK(make_directory("backup_dir"));
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" ./original_dir/compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("./original_dir/compact_test");
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" ./backup_dir/compact_test* > errorlog.txt");
-    (void)r;
-
+    remove_files_with_prefix("./backup_dir/compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -320,12 +314,12 @@ void compaction_delete_old_test()
     status = fdb_close(dbfile);
 
     // rename the compacted file back to original file
-    r = system(SHELL_MOVE " ./original_dir/compact_test2 ./original_dir/compact_test1 > errorlog.txt");
-    (void)r;
+    TEST_CHK(move_path("./original_dir/compact_test2",
+                       "./original_dir/compact_test1"));
 
     // backup the original file
-    r = system(SHELL_COPY " ./original_dir/compact_test1 ./backup_dir/compact_test1 > errorlog.txt");
-    (void)r;
+    TEST_CHK(copy_path("./original_dir/compact_test1",
+                       "./backup_dir/compact_test1"));
 
     fconfig.flags = 0;
 
@@ -365,7 +359,7 @@ void compact_to_new_directory()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 3;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -377,21 +371,16 @@ void compact_to_new_directory()
     size_t fpos;
 
     // create a directory
-    r = system(SHELL_MKDIR" original_dir > errorlog.txt");
-    (void)r;
+    TEST_CHK(make_directory("original_dir"));
 
     // create a backup directory
-    r = system(SHELL_MKDIR" backup_dir > errorlog.txt");
-    (void)r;
+    TEST_CHK(make_directory("backup_dir"));
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" ./original_dir/compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("./original_dir/compact_test");
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" ./backup_dir/compact_test* > errorlog.txt");
-    (void)r;
-
+    remove_files_with_prefix("./backup_dir/compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -459,7 +448,7 @@ void compact_rename_to_original_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 3;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -470,12 +459,10 @@ void compact_rename_to_original_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // create a directory
-    r = system(SHELL_MKDIR" original_dir > errorlog.txt");
-    (void)r;
+    TEST_CHK(make_directory("original_dir"));
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" ./original_dir/compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("./original_dir/compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -518,8 +505,8 @@ void compact_rename_to_original_test()
     fdb_close(dbfile);
 
     // rename the compacted file back to original file
-    r = system(SHELL_MOVE " ./original_dir/compact_test.compact ./original_dir/compact_test1 > errorlog.txt");
-    (void)r;
+    TEST_CHK(move_path("./original_dir/compact_test.compact",
+                       "./original_dir/compact_test1"));
 
     fconfig.flags = 0;
 
@@ -547,7 +534,7 @@ void compact_wo_reopen_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 3;
     fdb_file_handle *dbfile, *dbfile_new;
     fdb_kvs_handle *db;
@@ -559,8 +546,7 @@ void compact_wo_reopen_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -650,7 +636,7 @@ void compact_with_reopen_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 100;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -661,8 +647,7 @@ void compact_with_reopen_test()
     char keybuf[256], metabuf[256], bodybuf[256], temp[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -704,8 +689,7 @@ void compact_with_reopen_test()
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
-    r = system(SHELL_MOVE " compact_test2 compact_test1 > errorlog.txt");
-    (void)r;
+    TEST_CHK(move_path("compact_test2", "compact_test1"));
     fdb_open(&dbfile, "./compact_test1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
@@ -806,8 +790,7 @@ void compact_with_reopen_test()
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
-    r = system(SHELL_MOVE " compact_test1 compact_test.fdb > errorlog.txt");
-    (void)r;
+    TEST_CHK(move_path("compact_test1", "compact_test.fdb"));
     fdb_open(&dbfile, "./compact_test.fdb", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
@@ -851,7 +834,7 @@ void compact_reopen_named_kvs()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 100;
     int nkvdocs;
     fdb_file_handle *dbfile;
@@ -863,8 +846,7 @@ void compact_reopen_named_kvs()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -931,7 +913,7 @@ void compact_reopen_with_iterator()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 9;
     int count = 0;
     int nkvdocs;
@@ -946,8 +928,7 @@ void compact_reopen_with_iterator()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1066,8 +1047,7 @@ void estimate_space_upto_test(bool multi_kv)
     fconfig.block_reusing_threshold = 0;
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // open db
     fdb_open(&dbfile, "./compact_test1", &fconfig);
@@ -1230,8 +1210,7 @@ void compact_upto_test(bool multi_kv)
     fconfig.block_reusing_threshold = 0;
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // open db
     fdb_open(&dbfile, "./compact_test1", &fconfig);
@@ -1383,7 +1362,7 @@ void auto_recover_compact_ok_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 3;
     fdb_file_handle *dbfile, *dbfile_new;
     fdb_kvs_handle *db;
@@ -1395,8 +1374,7 @@ void auto_recover_compact_ok_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL " compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1440,8 +1418,7 @@ void auto_recover_compact_ok_test()
     fdb_compact(dbfile, (char *) "./compact_test2");
 
     // save the old file after compaction is done ..
-    r = system(SHELL_COPY " compact_test1 compact_test11 > errorlog.txt");
-    (void)r;
+    TEST_CHK(copy_path("compact_test1", "compact_test11"));
 
     // now insert third doc: it should go to the newly compacted file.
     sprintf(keybuf, "key%d", i);
@@ -1461,8 +1438,7 @@ void auto_recover_compact_ok_test()
     fdb_close(dbfile_new);
 
     // restore the old file after close is done ..
-    r = system(SHELL_MOVE " compact_test11 compact_test1 > errorlog.txt");
-    (void)r;
+    TEST_CHK(move_path("compact_test11", "compact_test1"));
 
     // now open the old saved compacted file, it should automatically recover
     // and use the new file since compaction was done successfully
@@ -1528,7 +1504,7 @@ void unlink_after_compaction_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *snap;
@@ -1539,8 +1515,7 @@ void unlink_after_compaction_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL " compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1616,7 +1591,7 @@ void db_compact_overwrite()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 30;
     fdb_file_handle *dbfile, *dbfile2;
     fdb_kvs_handle *db, *db2;
@@ -1631,8 +1606,7 @@ void db_compact_overwrite()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL " compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fconfig = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -1755,7 +1729,7 @@ void *db_compact_during_doc_delete(void *args)
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 100;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -1778,8 +1752,7 @@ void *db_compact_during_doc_delete(void *args)
     if (args == NULL)
     { // parent
 
-        r = system(SHELL_DEL" compact_test* > errorlog.txt");
-        (void)r;
+        remove_files_with_prefix("compact_test");
 
         status = fdb_open(&dbfile, "./compact_test1", &fconfig);
         TEST_CHK(status == FDB_RESULT_SUCCESS);
@@ -1861,7 +1834,7 @@ void compaction_daemon_test(size_t time_sec)
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10000;
     int compaction_threshold = 30;
     int escape = 0;
@@ -1877,8 +1850,7 @@ void compaction_daemon_test(size_t time_sec)
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1951,8 +1923,7 @@ void compaction_daemon_test(size_t time_sec)
 
     // ---- handling when metafile is removed ------------
     // remove meta file
-    r = system(SHELL_DEL" compact_test.meta > errorlog.txt");
-    (void)r;
+    remove_path("compact_test.meta");
     // reopen db file
     status = fdb_open(&dbfile, "compact_test", &fconfig);
     TEST_CHK(status == FDB_RESULT_SUCCESS);
@@ -1977,8 +1948,7 @@ void compaction_daemon_test(size_t time_sec)
 
     // ---- handling when metafile points to non-exist file ------------
     // remove meta file
-    r = system(SHELL_MOVE" compact_test.0 compact_test.23 > errorlog.txt");
-    (void)r;
+    TEST_CHK(move_path("compact_test.0", "compact_test.23"));
     // reopen db file
     status = fdb_open(&dbfile, "compact_test", &fconfig);
     TEST_CHK(status == FDB_RESULT_SUCCESS);
@@ -2202,7 +2172,7 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
 
     memleak_start();
 
-    int i, r;
+    int i;
     fdb_file_handle *file;
     fdb_kvs_handle *kvs;
     fdb_status status;
@@ -2210,8 +2180,7 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
     fdb_kvs_config kvs_config;
     struct timeval ts_begin, ts_cur, ts_gap;
 
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // Open Database File
     config = fdb_get_default_config();
@@ -2279,7 +2248,7 @@ void auto_compaction_with_custom_cmp_function()
 
     memleak_start();
 
-    int i, r, n=10000;
+    int i, n = 10000;
     char keybuf[256], bodybuf[256];
     uint64_t max_filesize = 0;
     fdb_file_handle *file;
@@ -2291,8 +2260,7 @@ void auto_compaction_with_custom_cmp_function()
     char *kvs_names[] = {NULL};
     fdb_custom_cmp_variable functions[] = {_compact_test_keycmp};
 
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // Open Database File
     config = fdb_get_default_config();
@@ -2432,7 +2400,7 @@ void compaction_with_concurrent_transaction_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     size_t valuelen;
     char keybuf[256], bodybuf[256];
@@ -2452,8 +2420,7 @@ void compaction_with_concurrent_transaction_test()
                                  FDB_CS_END;
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // open db
     fdb_open(&dbfile, "./compact_test1", &fconfig);
@@ -2612,7 +2579,7 @@ void compaction_with_concurrent_update_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile, *dbfile2, *dbfile3;
@@ -2634,8 +2601,7 @@ void compaction_with_concurrent_update_test()
                                  FDB_CS_END | FDB_CS_MOVE_DOC;
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // open db
     fdb_open(&dbfile, "./compact_test1", &fconfig);
@@ -2797,7 +2763,7 @@ void compact_deleted_doc_test()
 {
     TEST_INIT();
     memleak_start();
-    int i, r;
+    int i;
     int n = 10; // if changing this change the callback too
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *cb_db;
@@ -2808,8 +2774,7 @@ void compact_deleted_doc_test()
     size_t valuelen;
 
     // remove previous compact_test files
-    r = system(SHELL_DEL " compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2863,7 +2828,7 @@ void compact_upto_twice_test()
 {
     TEST_INIT();
     memleak_start();
-    int i, r;
+    int i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_snapshot_info_t *markers;
@@ -2872,8 +2837,7 @@ void compact_upto_twice_test()
     char keybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL " compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2921,7 +2885,7 @@ void wal_delete_compact_upto_test()
 {
     TEST_INIT();
     memleak_start();
-    int i, r;
+    int i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_snapshot_info_t *markers;
@@ -2933,8 +2897,7 @@ void wal_delete_compact_upto_test()
     size_t valuelen;
 
     // remove previous compact_test files
-    r = system(SHELL_DEL " compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3013,7 +2976,7 @@ void compact_upto_post_snapshot_test()
 {
     TEST_INIT();
     memleak_start();
-    int i, r;
+    int i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *snap_db;
     fdb_snapshot_info_t *markers;
@@ -3025,8 +2988,7 @@ void compact_upto_post_snapshot_test()
     char keybuf[256];
 
     // remove previous compact_test files
-    r = system(SHELL_DEL " compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3116,7 +3078,7 @@ void compact_upto_overwrite_test(int opt)
     TEST_INIT();
 
     int n = 10, value_len=32;
-    int i, r, idx, c;
+    int i, idx, c;
     char cmd[256];
     char key[256], *value;
     char keystr[] = "key%06d";
@@ -3135,9 +3097,7 @@ void compact_upto_overwrite_test(int opt)
     fdb_commit_opt_t commit_opt;
     uint64_t n_markers;
 
-    sprintf(cmd, SHELL_DEL " compact_test* > errorlog.txt");
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     memleak_start();
 
@@ -3322,7 +3282,7 @@ void compact_with_snapshot_open_test()
   TEST_INIT();
   memleak_start();
 
-  int i, r;
+  int i;
   int n = 100000;
   char keybuf[256], bodybuf[256];
   fdb_file_handle *dbfile;
@@ -3342,8 +3302,7 @@ void compact_with_snapshot_open_test()
                                FDB_CS_FLUSH_WAL |
                                FDB_CS_END;
   // remove previous compact_test files
-  r = system(SHELL_DEL" compact_test* > errorlog.txt");
-  (void)r;
+  remove_files_with_prefix("compact_test");
 
   // open two handles for kvs
   fdb_open(&dbfile, "./compact_test1", &fconfig);
@@ -3432,7 +3391,7 @@ void compact_with_snapshot_open_multi_kvs_test()
     TEST_INIT();
     memleak_start();
 
-    int i, j, r;
+    int i, j;
     int n = 1000;
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile;
@@ -3454,8 +3413,7 @@ void compact_with_snapshot_open_multi_kvs_test()
                                  FDB_CS_END;
 
     // remove previous compact_test files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // open two handles for kvs
     fdb_open(&dbfile, "./compact_test1", &fconfig);
@@ -3557,15 +3515,14 @@ void compaction_cancellation_test(compaction_test_mode mode)
 
     memleak_start();
 
-    int i, r, n=100000;
+    int i, n = 100000;
     fdb_file_handle *file;
     fdb_kvs_handle *kvs;
     fdb_status status;
     fdb_config config;
     fdb_kvs_config kvs_config;
 
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     // Open Database File
     config = fdb_get_default_config();
@@ -3698,8 +3655,7 @@ void compact_upto_with_circular_reuse_test()
     memleak_start();
 
     // remove previous dummy files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     config = fdb_get_default_config();
     config.buffercache_size = 0;
@@ -3792,7 +3748,6 @@ void compact_upto_last_wal_flush_bid_check()
 {
     TEST_INIT();
     int i, j;
-    int r;
     int ndocs=1000;
     int ncommit=20;
     fdb_file_handle *dbfile;
@@ -3805,8 +3760,7 @@ void compact_upto_last_wal_flush_bid_check()
     memleak_start();
 
     // remove previous dummy files
-    r = system(SHELL_DEL" compact_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("compact_test");
 
     config = fdb_get_default_config();
     config.num_keeping_headers = 20;
@@ -3863,6 +3817,7 @@ void compact_upto_last_wal_flush_bid_check()
 }
 
 int main(){
+    enter_test_directory("compact_functional_test");
     int i;
 
     compact_deleted_doc_test();

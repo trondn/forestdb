@@ -128,16 +128,8 @@ void e2e_fdb_shutdown(storage_t *st){
 void rm_storage_fs()
 {
     // remove previous dummy files
-    int r;
-    char cmd[64];
-
-    sprintf(cmd, SHELL_DEL" %s*>errorlog.txt", E2EDB_MAIN);
-    r = system(cmd);
-    (void)r;
-
-    sprintf(cmd, SHELL_DEL" %s*>errorlog.txt", E2EDB_RECORDS);
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix(E2EDB_MAIN);
+    remove_files_with_prefix(E2EDB_RECORDS);
 }
 
 /*

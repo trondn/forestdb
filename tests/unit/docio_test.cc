@@ -42,7 +42,6 @@ void basic_test()
 
     uint64_t offset;
     uint32_t docsize;
-    int r;
     int blocksize = 128;
     struct docio_handle handle;
     struct filemgr *file;
@@ -64,8 +63,7 @@ void basic_test()
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    r = system(SHELL_DEL " docio_testfile");
-    (void)r;
+    remove_path("docio_testfile");
     filemgr_open_result result = filemgr_open(fname, get_filemgr_ops(), &config, NULL);
     file = result.file;
     docio_init(&handle, file, false);
@@ -123,10 +121,10 @@ void basic_test()
 
 int main()
 {
-    #ifdef _MEMPOOL
-        mempool_init();
-    #endif
-
+    enter_test_directory("docio_test");
+#ifdef _MEMPOOL
+    mempool_init();
+#endif
 
     basic_test();
 

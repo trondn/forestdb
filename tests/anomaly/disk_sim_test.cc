@@ -377,8 +377,7 @@ void indexer_pattern_test()
     disk_sim_cb->fsync_cb = &fsync_cb;
 
     // remove previous anomaly_test files
-    r = system(SHELL_DEL" " TEST_FILENAME " > errorlog.txt");
-    (void)r;
+    remove_path(TEST_FILENAME);
 
     // Reset anomalous behavior stats..
     filemgr_ops_anomalous_init(disk_sim_cb, &db);
@@ -447,6 +446,7 @@ void indexer_pattern_test()
 }
 
 int main(){
+    enter_test_directory("disk_sim_test");
     indexer_pattern_test();
 
     return 0;

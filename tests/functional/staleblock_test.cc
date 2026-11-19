@@ -38,7 +38,7 @@
 void verify_stale_block_reuse_test() {
     TEST_INIT();
 
-    int i, r;
+    int i;
     fdb_file_handle* dbfile;
     fdb_kvs_handle* db, *lazy;
     fdb_status status;
@@ -46,8 +46,7 @@ void verify_stale_block_reuse_test() {
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     size_t fileSize1, fileSize2;
 
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     // init
     fconfig.compaction_threshold = 0;
@@ -118,7 +117,6 @@ void verify_staleblock_reuse_param_test() {
     memleak_start();
 
     uint64_t i;
-    int r;
     const int kv = 512;
     char keybuf[kv];
     char bodybuf[kv];
@@ -136,8 +134,7 @@ void verify_staleblock_reuse_param_test() {
 
 start_data_loading:
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fdb_open(&dbfile, "./staleblktest1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -209,7 +206,7 @@ void reuse_with_snapshot_test() {
     TEST_INIT();
     memleak_start();
 
-    int i, n, r;
+    int i, n;
     const int kv = 512;
     char keybuf[kv];
     char bodybuf[kv];
@@ -228,8 +225,7 @@ void reuse_with_snapshot_test() {
     fconfig.num_keeping_headers = 10;
 
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fdb_open(&dbfile, "./staleblktest1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -326,7 +322,7 @@ void verify_minimum_num_keeping_headers_param_test() {
     memleak_start();
     TEST_INIT();
 
-    int i, r;
+    int i;
     fdb_file_handle* dbfile;
     fdb_kvs_handle* db;
     fdb_kvs_handle* snap_db;
@@ -335,8 +331,7 @@ void verify_minimum_num_keeping_headers_param_test() {
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_file_info file_info;
 
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     // init
     fconfig.compaction_threshold = 0;
@@ -409,7 +404,7 @@ void verify_high_num_keeping_headers_param_test() {
     memleak_start();
     TEST_INIT();
 
-    int i, r;
+    int i;
     int low_seq = 0;
     int nheaders=100;
     char keybuf[16];
@@ -424,8 +419,7 @@ void verify_high_num_keeping_headers_param_test() {
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_file_info file_info;
 
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     // init
     fconfig.compaction_threshold = 0;
@@ -502,7 +496,7 @@ void snapshot_before_block_reuse_test(bool inmem) {
     memleak_start();
     TEST_INIT();
 
-    int i, j, n, r;
+    int i, j, n;
     void *rvalue;
     size_t rvalue_len;
     char bodybuf[256];
@@ -514,8 +508,7 @@ void snapshot_before_block_reuse_test(bool inmem) {
     sb_decision_t sb_decision;
     fdb_file_info file_info;
 
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fconfig.num_keeping_headers = 1;
     status = fdb_open(&dbfile, "./staleblktest1", &fconfig);
@@ -616,7 +609,7 @@ void snapshot_after_block_reuse_test() {
     memleak_start();
     TEST_INIT();
 
-    int i, r;
+    int i;
     int low_seq = 0;
     int nheaders=5;
     char keybuf[16];
@@ -629,8 +622,7 @@ void snapshot_after_block_reuse_test() {
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_file_info file_info;
 
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     // init
     fconfig.compaction_threshold = 0;
@@ -701,7 +693,7 @@ void snapshot_inmem_before_block_reuse_test() {
     memleak_start();
     TEST_INIT();
 
-    int i, j, n, r;
+    int i, j, n;
     void *rvalue;
     size_t rvalue_len;
     fdb_file_handle* dbfile;
@@ -712,8 +704,7 @@ void snapshot_inmem_before_block_reuse_test() {
     sb_decision_t sb_decision;
     fdb_file_info file_info;
 
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fconfig.num_keeping_headers = 1;
     status = fdb_open(&dbfile, "./staleblktest1", &fconfig);
@@ -807,7 +798,7 @@ void variable_value_size_test() {
     memleak_start();
 
     uint64_t i;
-    int j, n, r;
+    int j, n;
     const int ndocs = 3;
     int blen;
     char keybuf[256];
@@ -827,8 +818,7 @@ void variable_value_size_test() {
     fconfig.block_reusing_threshold = 65;
 
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fdb_open(&dbfile, "./staleblktest1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -947,7 +937,7 @@ void rollback_with_num_keeping_headers() {
     TEST_INIT();
     memleak_start();
 
-    int i, n, r;
+    int i, n;
     char keybuf[256];
     char bodybuf[1024];
     fdb_status status;
@@ -964,8 +954,7 @@ void rollback_with_num_keeping_headers() {
     fconfig.num_keeping_headers = 1;
 
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fdb_open(&dbfile, "./staleblktest1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -1056,8 +1045,7 @@ void crash_and_recover_with_num_keeping_test() {
     fconfig.num_keeping_headers = nheaders;
 
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fdb_open(&dbfile, "./staleblktest1file.1", &fconfig);
     fdb_kvs_open(dbfile, &db, "./staleblktest1", &kvs_config);
@@ -1180,7 +1168,7 @@ void reuse_on_delete_test() {
     TEST_INIT();
     memleak_start();
 
-    int i, r, ndocs;
+    int i, ndocs;
     int nheaders = 10;
     char keybuf[256];
     char bodybuf[512];
@@ -1198,8 +1186,7 @@ void reuse_on_delete_test() {
     fconfig.num_keeping_headers = nheaders;
 
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fdb_open(&dbfile, "./staleblktest1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -1273,7 +1260,7 @@ void fragmented_reuse_test() {
     TEST_INIT();
     memleak_start();
 
-    int i, r, ndocs;
+    int i, ndocs;
     int nheaders = 10;
     char keybuf[256];
     char bodybuf[512];
@@ -1293,8 +1280,7 @@ void fragmented_reuse_test() {
     fconfig.num_keeping_headers = nheaders;
 
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fdb_open(&dbfile, "./staleblktest1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -1387,7 +1373,7 @@ void enter_reuse_via_separate_kvs_test() {
     TEST_INIT();
     memleak_start();
 
-    int i, r, ndocs;
+    int i, ndocs;
     int nheaders = 10;
     char keybuf[256];
     char bodybuf[512];
@@ -1407,8 +1393,7 @@ void enter_reuse_via_separate_kvs_test() {
     fconfig.num_keeping_headers = nheaders;
 
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     fdb_open(&dbfile, "./staleblktest1", &fconfig);
     fdb_kvs_open(dbfile, &db, "db", &kvs_config);
@@ -1522,7 +1507,6 @@ void superblock_recovery_test() {
     TEST_INIT();
     memleak_start();
 
-    int r;
     uint64_t i, num_markers;
     void *rvalue;
     size_t rvalue_len;
@@ -1540,8 +1524,7 @@ void superblock_recovery_test() {
     fdb_file_info file_info;
 
     // remove previous staleblktest files
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     status = fdb_open(&dbfile, "./staleblktest1", &fconfig);
     TEST_STATUS(status);
@@ -1646,7 +1629,7 @@ void reclaim_rollback_point_test() {
     memleak_start();
     TEST_INIT();
 
-    int i, r;
+    int i;
     int low_seq = 0;
     int nheaders=5;
     int ndocs=30000;
@@ -1662,8 +1645,7 @@ void reclaim_rollback_point_test() {
     void *value_out;
     size_t valuelen_out;
 
-    r = system(SHELL_DEL" staleblktest* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("staleblktest");
 
     // init
     fconfig.compaction_threshold = 0;
@@ -1765,6 +1747,7 @@ void reclaim_rollback_point_test() {
 }
 
 int main() {
+    enter_test_directory("staleblock_test");
     /* Test if basic stale block re-use is functional */
     verify_stale_block_reuse_test();
 

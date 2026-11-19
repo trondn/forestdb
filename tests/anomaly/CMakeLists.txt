@@ -67,8 +67,8 @@ target_link_libraries(disk_sim_test ${PTHREAD_LIB} ${LIBM}
 set_target_properties(disk_sim_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
 # add test target
-add_test(fdb_anomaly_test fdb_anomaly_test)
-add_test(disk_sim_test disk_sim_test)
+forestdb_add_test(fdb_anomaly_test)
+forestdb_add_test(disk_sim_test)
 
 ADD_CUSTOM_TARGET(anomaly_tests
     COMMAND ctest

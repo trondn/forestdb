@@ -193,7 +193,6 @@ void multi_writers(const char *test_name) {
     int64_t writer_shard_size = NUM_DOCS / NUM_WRITERS;
     fdb_file_handle *dbfile;
     fdb_config fconfig;
-    int r;
     fdb_status status;
     struct writer_thread_args *wargs = alca(struct writer_thread_args,
                                        num_writers);
@@ -205,8 +204,7 @@ void multi_writers(const char *test_name) {
     struct timeval ts_begin, ts_cur, ts_gap;
 
     // remove previous test files
-    r = system(SHELL_DEL TEST_FILENAME "* > errorlog.txt");
-    (void) r;
+    remove_files_with_prefix(TEST_FILENAME);
 
     printf("\nLoading %" _F64 " docs %d key length %d bodylen."
            " Buffercache %" _F64 "MB. Target docsize %" _F64 "MB...",
