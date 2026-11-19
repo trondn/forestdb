@@ -674,7 +674,10 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
 
 #ifndef SPIN_INITIALIZER
 INLINE void init_initial_lock_status() {
-    // Note that only Windows passes through this routine
+    // Note that only Windows passes through this routine. The lock is
+    // initialized only once and never destroyed (like on the other
+    // platforms where it is statically initialized), as other threads
+    // may still use it while (or after) ForestDB is shut down.
     if (!fdb_initialized) {
         if (InterlockedCompareExchange(&initial_lock_status, 1, 0) == 0) {
             // atomically initialize spin lock only once
@@ -8328,17 +8331,7 @@ fdb_status fdb_shutdown()
     fdb_status ret = FDB_RESULT_SUCCESS;
     if (fdb_initialized) {
 
-#ifndef SPIN_INITIALIZER
-        // Windows: check if spin lock is already destroyed.
-        if (InterlockedCompareExchange(&initial_lock_status, 1, 2) == 2) {
-            spin_lock(&initial_lock);
-        } else {
-            // ForestDB is already shut down
-            return ret;
-        }
-#else
         spin_lock(&initial_lock);
-#endif
 
         if (!fdb_initialized) {
             // ForestDB is already shut down
@@ -8358,10 +8351,6 @@ fdb_status fdb_shutdown()
 #endif
             fdb_initialized = 0;
             spin_unlock(&initial_lock);
-#ifndef SPIN_INITIALIZER
-            spin_destroy(&initial_lock);
-            initial_lock_status = 0;
-#endif
         } else { // some file may be still open...
             spin_unlock(&initial_lock);
         }
