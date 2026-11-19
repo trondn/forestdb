@@ -345,6 +345,24 @@ INLINE void filemgr_incr_ref_count(struct filemgr *file) {
  */
 struct filemgr* filemgr_get_instance(const char* filename);
 
+/**
+ * Check if the file with the given name has been compacted and is
+ * waiting to be removed (while other handles still refer to it).
+ *
+ * @param filename File name to check.
+ * @return true if the file is open and its removal is pending.
+ */
+bool filemgr_is_removal_pending(const char* filename);
+
+/**
+ * Compare the directory parts of two file names.
+ *
+ * @param file1 First file name.
+ * @param file2 Second file name.
+ * @return 0 if both files are in the same directory, non-zero otherwise.
+ */
+int compare_directory_paths(char* file1, char* file2);
+
 filemgr_open_result filemgr_open(char *filename,
                                  struct filemgr_ops *ops,
                                  struct filemgr_config *config,

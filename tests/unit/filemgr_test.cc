@@ -71,6 +71,30 @@ void mt_init_test()
     TEST_RESULT("multi threaded initialization test");
 }
 
+/**
+ * Verify that compare_directory_paths() detects whether two files are in
+ * the same directory. Windows accepts both '/' and '\\' as separators,
+ * and mixing them must still be handled correctly.
+ */
+void compare_directory_paths_test() {
+    TEST_INIT();
+
+    TEST_CHK(compare_directory_paths((char*)"./dir/file1",
+                                     (char*)"./dir/file2") == 0);
+    TEST_CHK(compare_directory_paths((char*)"file1", (char*)"file2") == 0);
+    TEST_CHK(compare_directory_paths((char*)"./original_dir/file",
+                                     (char*)"./backup_dir/file") != 0);
+    TEST_CHK(compare_directory_paths((char*)"./dir/file", (char*)"file") != 0);
+#if defined(WIN32) || defined(_WIN32)
+    TEST_CHK(compare_directory_paths((char*)".\\dir\\file1",
+                                     (char*)"./dir/file2") == 0);
+    TEST_CHK(compare_directory_paths((char*)".\\original_dir\\file",
+                                     (char*)".\\backup_dir\\file") != 0);
+#endif
+
+    TEST_RESULT("compare directory paths test");
+}
+
 int main()
 {
     enter_test_directory("filemgr_test");
@@ -79,6 +103,7 @@ int main()
     basic_test(FDB_ENCRYPTION_NONE);
     basic_test(FDB_ENCRYPTION_BOGUS);
     mt_init_test();
+    compare_directory_paths_test();
 
     return 0;
 }
