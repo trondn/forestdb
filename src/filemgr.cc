@@ -249,7 +249,10 @@ void filemgr_init(struct filemgr_config *config)
     // initialized only once at first time
     if (!filemgr_initialized) {
 #ifndef SPIN_INITIALIZER
-        // Note that only Windows passes through this routine
+        // Note that only Windows passes through this routine. The lock is
+        // initialized only once and never destroyed (like on the other
+        // platforms where it is statically initialized), as other threads
+        // may still use it while (or after) filemgr is shut down.
         if (InterlockedCompareExchange(&initial_lock_status, 1, 0) == 0) {
             // atomically initialize spin lock only once
             spin_init(&initial_lock);
@@ -1817,23 +1820,11 @@ fdb_status filemgr_shutdown()
     void *open_file;
     if (filemgr_initialized) {
 
-#ifndef SPIN_INITIALIZER
-        // Windows: check if spin lock is already destroyed.
-        if (InterlockedCompareExchange(&initial_lock_status, 1, 2) == 2) {
-            spin_lock(&initial_lock);
-        } else {
-            // filemgr is already shut down
-            return ret;
-        }
-#else
         spin_lock(&initial_lock);
-#endif
 
         if (!filemgr_initialized) {
             // filemgr is already shut down
-#ifdef SPIN_INITIALIZER
             spin_unlock(&initial_lock);
-#endif
             return ret;
         }
 
@@ -1848,10 +1839,6 @@ fdb_status filemgr_shutdown()
             filemgr_initialized = 0;
             _filemgr_shutdown_temp_buf();
             spin_unlock(&initial_lock);
-#ifndef SPIN_INITIALIZER
-            initial_lock_status = 0;
-            spin_destroy(&initial_lock);
-#endif
         } else {
             spin_unlock(&initial_lock);
             ret = FDB_RESULT_FILE_IS_BUSY;
