@@ -553,7 +553,10 @@ void compactor_shutdown()
         a = avl_next(a);
 
         if (_compactor_check_file_removal(elem)) {
-            // remove file if removal is pended.
+            // remove file if removal is pended. The file must be closed
+            // first, as filemgr_free_func() doesn't close it (and Windows
+            // can't remove a file which is open).
+            elem->file->ops->close(elem->file->fd);
             remove(elem->file->filename);
             filemgr_free_func(&elem->file->e);
         }
@@ -709,8 +712,23 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
         mutex_unlock(&sync_mutex);
 
     } else {
-        // already exists .. just ignore
+        // already exists .. the file will be removed through the existing
+        // element.
+        elem = _get_entry(a, struct openfiles_elem, avl);
+        const bool other_instance = elem->file != file;
         mutex_unlock(&cpt_lock);
+
+        if (other_instance) {
+            // This is another instance of the same file (on Windows the
+            // old file still exists after compaction and may be opened
+            // again, for example by _fdb_open() to mark it as removal
+            // pending). It is no longer in the filemgr hash table, so
+            // close and free it; otherwise it is leaked and its open fd
+            // prevents the removal of the file on Windows.
+            file->ops->close(file->fd);
+            filemgr_remove_all_buffer_blocks(file);
+            filemgr_free_func(&file->e);
+        }
     }
     return fs;
 }
@@ -943,7 +961,16 @@ fdb_status compactor_get_actual_filename(const char *filename,
     meta_ptr = _compactor_read_metafile(path, &meta, log_callback);
 
     if (meta_ptr == NULL) {
-        if (comp_mode == FDB_COMPACTION_MANUAL && does_file_exist(filename)) {
+        // A file which has been compacted may still exist on disk until it
+        // is removed: on Windows the file can't be removed while it is
+        // open, and the removal may be done in the background by the
+        // compactor thread. Ignore such a file, and look for the latest
+        // compacted file instead, so that we resolve to the same file (and
+        // keep the original file name for in-place compaction) on all
+        // platforms.
+        if (comp_mode == FDB_COMPACTION_MANUAL && does_file_exist(filename) &&
+            !filemgr_is_removal_pending(filename) &&
+            compactor_is_file_removed(filename)) {
             strcpy(actual_filename, filename);
             return FDB_RESULT_SUCCESS;
         }

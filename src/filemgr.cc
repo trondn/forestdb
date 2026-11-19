@@ -808,6 +808,16 @@ struct filemgr* filemgr_get_instance(const char* filename)
     return file;
 }
 
+bool filemgr_is_removal_pending(const char* filename) {
+    spin_lock(&filemgr_openlock);
+    struct filemgr* file = get_instance_UNLOCKED(filename);
+    const bool pending =
+            file && atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING;
+    spin_unlock(&filemgr_openlock);
+
+    return pending;
+}
+
 filemgr_open_result filemgr_open(char *filename, struct filemgr_ops *ops,
                                  struct filemgr_config *config,
                                  err_log_callback *log_callback)
@@ -2797,25 +2807,27 @@ char *filemgr_redirect_old_file(struct filemgr *very_old_file,
     return past_filename;
 }
 
+#include <algorithm>
 #include <string>
 int compare_directory_paths(char *file1, char *file2) {
     std::string path1(file1);
     std::string path2(file2);
     std::string dir1;
     std::string dir2;
-    char sep = '/';
 #ifdef _WIN32
-    sep = '\\';
+    // Windows accepts both '/' and '\\' as directory separators
+    std::replace(path1.begin(), path1.end(), '\\', '/');
+    std::replace(path2.begin(), path2.end(), '\\', '/');
 #endif
 
-    size_t i = path1.rfind(sep, path1.length());
+    size_t i = path1.rfind('/');
     if (i != std::string::npos) {
         dir1 = path1.substr(0,i);
     } else {
         dir1 = ".";
     }
 
-    i = path2.rfind(sep, path2.length());
+    i = path2.rfind('/');
     if (i != std::string::npos) {
         dir2 = path2.substr(0,i);
     } else {

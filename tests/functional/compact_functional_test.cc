@@ -856,6 +856,108 @@ void compact_with_reopen_test()
     TEST_RESULT("compaction with reopen test");
 }
 
+/**
+ * Verify that opening a database by its original name while the file it
+ * was compacted from still exists on disk (waiting to be removed, which
+ * is the case on Windows as an open file can't be removed) resolves to
+ * the latest compacted file and keeps the original name. A subsequent
+ * in-place compaction must then treat the original name as the name to
+ * rename the compacted file back to, and not the name of the
+ * intermediate compacted file.
+ */
+void compact_open_with_pending_removal_test() {
+    TEST_INIT();
+
+    memleak_start();
+
+    const int num_docs = 10;
+    fdb_file_handle *dbfile, *old_dbfile;
+    fdb_kvs_handle *db, *old_db;
+    fdb_doc *doc, *rdoc;
+    fdb_file_info info;
+    char keybuf[256], bodybuf[256];
+
+    // remove previous compact_test files
+    remove_files_with_prefix("compact_test");
+    remove_path("stale_compact_test1");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.buffercache_size = 16777216;
+    fconfig.wal_threshold = 1024;
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+    fconfig.compaction_threshold = 0;
+
+    TEST_STATUS(fdb_open(&dbfile, "./compact_test1", &fconfig));
+    TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
+    for (int idx = 0; idx < num_docs; ++idx) {
+        sprintf(keybuf, "key%d", idx);
+        sprintf(bodybuf, "body%d", idx);
+        TEST_STATUS(fdb_doc_create(&doc,
+                                   keybuf,
+                                   strlen(keybuf),
+                                   NULL,
+                                   0,
+                                   bodybuf,
+                                   strlen(bodybuf)));
+        TEST_STATUS(fdb_set(db, doc));
+        fdb_doc_free(doc);
+    }
+    TEST_STATUS(fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+
+    // Keep a handle open on the original file, so that its removal stays
+    // pending after the compaction
+    TEST_STATUS(fdb_open(&old_dbfile, "./compact_test1", &fconfig));
+    TEST_STATUS(fdb_kvs_open_default(old_dbfile, &old_db, &kvs_config));
+
+    // In-place compaction to 'compact_test1.1'. On POSIX the original file
+    // is unlinked as part of the compaction, whereas on Windows it stays
+    // on disk until it is removed. Put a copy of it back in place to get
+    // the same state on all platforms.
+    TEST_CHK(copy_path("compact_test1", "stale_compact_test1"));
+    TEST_STATUS(fdb_compact(dbfile, NULL));
+    if (path_exists("compact_test1")) {
+        remove_path("stale_compact_test1");
+    } else {
+        TEST_CHK(move_path("stale_compact_test1", "compact_test1"));
+    }
+    TEST_STATUS(fdb_kvs_close(db));
+    TEST_STATUS(fdb_close(dbfile));
+
+    // Open the database with its original name
+    TEST_STATUS(fdb_open(&dbfile, "./compact_test1", &fconfig));
+    TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
+    TEST_STATUS(fdb_get_file_info(dbfile, &info));
+    TEST_CHK(!strcmp("./compact_test1.1", info.filename));
+
+    // In-place compaction to 'compact_test1.2'. As the original file is
+    // still open by the other handle, closing 'compact_test1.2' must not
+    // rename it. (It used to be renamed to 'compact_test1.1' when the
+    // stale file was opened, as the original name was lost).
+    TEST_STATUS(fdb_compact(dbfile, NULL));
+    for (int idx = 0; idx < num_docs; ++idx) {
+        sprintf(keybuf, "key%d", idx);
+        sprintf(bodybuf, "body%d", idx);
+        TEST_STATUS(fdb_doc_create(
+                &rdoc, keybuf, strlen(keybuf), NULL, 0, NULL, 0));
+        TEST_STATUS(fdb_get(db, rdoc));
+        TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
+        fdb_doc_free(rdoc);
+    }
+    TEST_STATUS(fdb_kvs_close(db));
+    TEST_STATUS(fdb_close(dbfile));
+    TEST_CHK(path_exists("compact_test1.2"));
+    TEST_CHK(!path_exists("compact_test1.1"));
+
+    TEST_STATUS(fdb_kvs_close(old_db));
+    TEST_STATUS(fdb_close(old_dbfile));
+    TEST_STATUS(fdb_shutdown());
+
+    memleak_end();
+
+    TEST_RESULT("compaction open with pending removal test");
+}
+
 void compact_reopen_named_kvs()
 {
     TEST_INIT();
@@ -3871,6 +3973,7 @@ int main(){
     compaction_callback_test(false); // single kv instance mode
     compact_wo_reopen_test();
     compact_with_reopen_test();
+    compact_open_with_pending_removal_test();
 #if !defined(THREAD_SANITIZER)
     compact_reopen_with_iterator();
 #endif
