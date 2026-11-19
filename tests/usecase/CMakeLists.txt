@@ -13,7 +13,7 @@ target_link_libraries(usecase_test ${PTHREAD_LIB} ${LIBM}
 set_target_properties(usecase_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
 # add test target
-add_test(usecase_test usecase_test)
+forestdb_add_test(usecase_test)
 ADD_CUSTOM_TARGET(usecase_tests
     COMMAND ctest
 )

@@ -196,7 +196,6 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
     int num_inmem_snaps = 4;
     int inmem_snap_freq = 10;
     int num_docs = NUM_FRUITS*1000;
-    int r;
     fdb_status status;
     struct writer_thread_args *wargs = alca(struct writer_thread_args,
                                        num_writers);
@@ -205,8 +204,7 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
     void **thread_ret = alca(void *, num_writers);
 
     // remove previous test files
-    r = system(SHELL_DEL TEST_FILENAME "* > errorlog.txt");
-    (void) r;
+    remove_files_with_prefix(TEST_FILENAME);
 
     for (int i = num_writers - 1; i >= 0; --i) {
         // Writer Thread Config:

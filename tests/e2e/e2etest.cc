@@ -1410,7 +1410,7 @@ void e2e_concurrent_reader_writer(bool do_compaction) {
 void e2e_multi_dbfile_concurrent_wr() {
     TEST_INIT();
     memleak_start();
-    int i, r;
+    int i;
     int nf = 16;
     char buf[64];
     thread_t *tid_wr = alca(thread_t, nf);
@@ -1420,8 +1420,7 @@ void e2e_multi_dbfile_concurrent_wr() {
     fdb_status status;
     randomize();
     rm_storage_fs();
-    r = system(SHELL_DEL" e2edb_ex* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("e2edb_ex");
 
     // create dbfiles
     fdb_config fconfig = fdb_get_default_config();
@@ -1467,7 +1466,7 @@ void e2e_multi_kvs_concurrent_wr() {
     fdb_status status;
     randomize();
     rm_storage_fs();
-    r = system(SHELL_DEL" e2edb_main > errorlog.txt");
+    remove_path("e2edb_main");
     fdb_iterator *it;
     (void)r;
 
@@ -1534,8 +1533,7 @@ void e2e_multi_kvs_concurrent_wr() {
 
     memleak_end();
 
-    r = system(SHELL_DEL" e2edb_main > errorlog.txt");
-    (void)r;
+    remove_path("e2edb_main");
 
     TEST_RESULT("TEST: e2e multi kvs concurrent wr test");
 }
@@ -1543,7 +1541,7 @@ void e2e_multi_kvs_concurrent_wr() {
 void e2e_multi_kvs_concurrent_wr_compact() {
     TEST_INIT();
     memleak_start();
-    int i, j, r;
+    int i, j;
     int nf = 4;
     char buf[64];
 
@@ -1554,8 +1552,7 @@ void e2e_multi_kvs_concurrent_wr_compact() {
     fdb_status status;
     randomize();
     rm_storage_fs();
-    r = system(SHELL_DEL" e2edb_ex* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("e2edb_ex");
 
     // create dbfile
     fdb_config fconfig = fdb_get_default_config();
@@ -1608,6 +1605,7 @@ void e2e_multi_kvs_concurrent_wr_compact() {
 }
 
 int main() {
+    enter_test_directory("e2etest");
 
     // Note: following tests are temporarily disabled due to
     // the keeping header violation issue by rollback/snapshot API.

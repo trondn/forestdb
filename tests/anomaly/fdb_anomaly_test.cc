@@ -64,7 +64,7 @@ void write_failure_test()
 
     memleak_start();
 
-    int i, j, idx, r;
+    int i, j, idx;
     int n=300, m=20; // n: # prefixes, m: # postfixes
     int keylen_limit;
     fdb_file_handle *dbfile;
@@ -84,8 +84,7 @@ void write_failure_test()
     write_fail_cb->pwrite_cb = &pwrite_failure_cb;
 
     // remove previous anomaly_test files
-    r = system(SHELL_DEL" anomaly_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("anomaly_test");
 
     // Reset anomalous behavior stats..
     filemgr_ops_anomalous_init(write_fail_cb, &fail_ctx);
@@ -199,7 +198,7 @@ void read_failure_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n=300;
     int keylen_limit;
     fdb_file_handle *dbfile;
@@ -219,8 +218,7 @@ void read_failure_test()
     read_fail_cb->pread_cb = &pread_failure_cb;
 
     // remove previous anomaly_test files
-    r = system(SHELL_DEL" anomaly_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("anomaly_test");
 
     // Reset anomalous behavior stats..
     filemgr_ops_anomalous_init(read_fail_cb, &fail_ctx);
@@ -397,7 +395,7 @@ void handle_busy_test()
     memleak_start();
 
     int n = 32;
-    int i = 0, r;
+    int i = 0;
 
     char keybuf[16], metabuf[16], bodybuf[16];
     fdb_doc **doc = alca(fdb_doc *, n);
@@ -413,8 +411,7 @@ void handle_busy_test()
     write_hang_cb->pwrite_cb = &pwrite_hang_cb;
 
     // remove previous anomaly_test files
-    r = system(SHELL_DEL" anomaly_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("anomaly_test");
 
     memset(&data, 0, sizeof(struct shared_data));
 
@@ -602,7 +599,7 @@ void copy_file_range_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int N = 5000; // total docs after append batch delta
     int n = N/2;
     bool append_delta = true;
@@ -623,8 +620,8 @@ void copy_file_range_test()
     memset(&cb_args, 0x0, sizeof(struct cb_cmp_args));
 
     // remove previous dummy files
-    r = system(SHELL_DEL" anomaly_test1a anomaly_test1b > errorlog.txt");
-    (void)r;
+    remove_path("anomaly_test1a");
+    remove_path("anomaly_test1b");
 
     fdb_config fconfig = fdb_get_default_config();
     fconfig.compaction_cb = cb_compact;
@@ -723,7 +720,7 @@ void copy_file_range_test()
 void read_old_file()
 {
     TEST_INIT();
-    int n=200, i, r;
+    int n = 200, i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_config config;
@@ -736,8 +733,7 @@ void read_old_file()
     memleak_start();
 
     // remove previous dummy files
-    r = system(SHELL_DEL" anomaly_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("anomaly_test");
 
     config = fdb_get_default_config();
     config.buffercache_size = 0;
@@ -797,7 +793,7 @@ void read_old_file()
 void corrupted_header_correct_superblock_test()
 {
     TEST_INIT();
-    int n=200, n_commits=4, i, j, r;
+    int n = 200, n_commits = 4, i, j;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_config config;
@@ -810,8 +806,7 @@ void corrupted_header_correct_superblock_test()
     memleak_start();
 
     // remove previous dummy files
-    r = system(SHELL_DEL" anomaly_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("anomaly_test");
 
     config = fdb_get_default_config();
     config.buffercache_size = 0;
@@ -902,7 +897,7 @@ void compaction_failure_hangs_rollback_test()
 {
     TEST_INIT();
 
-    int i, r;
+    int i;
     int n=300; // n: # prefixes, m: # postfixes
     fdb_file_handle *dbfile, *dbfile_comp;
     fdb_kvs_handle *db;
@@ -918,8 +913,7 @@ void compaction_failure_hangs_rollback_test()
     commit_fail_cb->fsync_cb = &fsync_failure_cb;
 
     // remove previous anomaly_test files
-    r = system(SHELL_DEL" anomaly_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("anomaly_test");
 
     // Reset anomalous behavior stats..
     filemgr_ops_anomalous_init(commit_fail_cb, &fail_ctx);
@@ -994,7 +988,7 @@ void compaction_failure_recompact_remove_test()
 {
     TEST_INIT();
 
-    int i, r;
+    int i;
     int n=300; // n: # prefixes, m: # postfixes
     fdb_file_handle *dbfile, *dbfile_comp;
     fdb_kvs_handle *db;
@@ -1010,8 +1004,7 @@ void compaction_failure_recompact_remove_test()
     commit_fail_cb->fsync_cb = &fsync_failure_cb;
 
     // remove previous anomaly_test files
-    r = system(SHELL_DEL" anomaly_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("anomaly_test");
 
     // Reset anomalous behavior stats..
     filemgr_ops_anomalous_init(commit_fail_cb, &fail_ctx);
@@ -1064,10 +1057,9 @@ void compaction_failure_recompact_remove_test()
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
     // remove the failed compacted file
-    r = system(SHELL_DEL" anomaly_test_compact_rm_2 > errorlog.txt");
-    (void)r;
+    remove_path("anomaly_test_compact_rm_2");
 
-     // shutdown
+    // shutdown
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
     fconfig.flags = 0;
@@ -1100,7 +1092,7 @@ void compaction_failure_recompact_test()
 {
     TEST_INIT();
 
-    int i, r;
+    int i;
     int n=300; // n: # prefixes, m: # postfixes
     fdb_file_handle *dbfile, *dbfile_comp;
     fdb_kvs_handle *db;
@@ -1116,8 +1108,7 @@ void compaction_failure_recompact_test()
     commit_fail_cb->fsync_cb = &fsync_failure_cb;
 
     // remove previous anomaly_test files
-    r = system(SHELL_DEL" anomaly_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("anomaly_test");
 
     // Reset anomalous behavior stats..
     filemgr_ops_anomalous_init(commit_fail_cb, &fail_ctx);
@@ -1206,6 +1197,7 @@ void compaction_failure_recompact_test()
 }
 
 int main(){
+    enter_test_directory("fdb_anomaly_test");
 
     /**
      * Commented out this test for now; it copies consecutive document blocks

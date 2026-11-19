@@ -37,7 +37,7 @@ void iterator_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;;
@@ -49,8 +49,7 @@ void iterator_test()
     char keybuf[256], metabuf[256], bodybuf[256], temp[256];
 
     // remove  all previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -335,8 +334,7 @@ void iterator_with_concurrent_updates_test()
     char keybuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     // open db1, db2, db3 on the same file
     fconfig = fdb_get_default_config();
@@ -416,7 +414,7 @@ void iterator_compact_uncommitted_db()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile;
@@ -430,8 +428,7 @@ void iterator_compact_uncommitted_db()
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     // open db
     fdb_open(&dbfile, "./iterator_test1", &fconfig);
@@ -490,7 +487,7 @@ void iterator_seek_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;
@@ -502,8 +499,7 @@ void iterator_seek_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -804,7 +800,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     TEST_INIT();
 
     int n = 30;
-    int i, r, c;
+    int i, c;
     int *doc_status = alca(int, n); // 0:HB+trie, 1:WAL, 2:deleted
     char cmd[256];
     char key[256], value[256];
@@ -822,9 +818,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     fdb_status s;
     uint64_t mask = 0x11111111111; //0x11111111111
 
-    sprintf(cmd, SHELL_DEL " iterator_test*");
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     memleak_start();
 
@@ -1406,8 +1400,7 @@ void iterator_extreme_key_test()
     TEST_INIT();
 
     int n = 30;
-    int i, r, c;
-    char cmd[256];
+    int i, c;
     char key[256], value[256];
     char keyBuf[256], valueBuf[256];
     fdb_file_handle *dbfile;
@@ -1418,9 +1411,7 @@ void iterator_extreme_key_test()
     fdb_iterator *fit;
     fdb_status s;
 
-    sprintf(cmd, SHELL_DEL " iterator_test*");
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     memleak_start();
 
@@ -1533,7 +1524,7 @@ void iterator_inmem_snapshot_seek_test(bool flush_wal)
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 5;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -1546,8 +1537,7 @@ void iterator_inmem_snapshot_seek_test(bool flush_wal)
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1690,7 +1680,7 @@ void iterator_no_deletes_test()
 
     TEST_INIT();
     memleak_start();
-    int i, r, n = 10;
+    int i, n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle  *kv;
     char keybuf[256], bodybuf[256];
@@ -1700,8 +1690,7 @@ void iterator_no_deletes_test()
     fdb_status status;
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1770,7 +1759,6 @@ void iterator_set_del_docs_test()
     TEST_INIT();
     memleak_start();
 
-    int r;
     int i, j, k, n=100;
     int expected_doc_count=0;
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -1783,8 +1771,7 @@ void iterator_set_del_docs_test()
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_doc **doc = alca(fdb_doc*, n);
     fdb_doc *vdoc;
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fconfig.wal_threshold = 1024;
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
@@ -1854,7 +1841,7 @@ void iterator_del_next_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -1871,8 +1858,7 @@ void iterator_del_next_test()
     rdoc->flags = 0;
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1974,7 +1960,7 @@ void sequence_iterator_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     int count;
     fdb_file_handle *dbfile;
@@ -1987,8 +1973,7 @@ void sequence_iterator_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2212,7 +2197,7 @@ void sequence_iterator_duplicate_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 100;
     int count;
     fdb_file_handle *dbfile;
@@ -2226,8 +2211,7 @@ void sequence_iterator_duplicate_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2330,7 +2314,7 @@ void sequence_iterator_range_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     int count;
     fdb_file_handle *dbfile;
@@ -2344,8 +2328,7 @@ void sequence_iterator_range_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2465,7 +2448,7 @@ void reverse_sequence_iterator_test()
 
     memleak_start();
 
-    int i, r, count;
+    int i, count;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -2477,8 +2460,7 @@ void reverse_sequence_iterator_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2623,7 +2605,7 @@ void reverse_sequence_iterator_kvs_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r, count;
+    int i, count;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *kv1, *kv2;
@@ -2637,8 +2619,7 @@ void reverse_sequence_iterator_kvs_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2828,7 +2809,7 @@ void reverse_iterator_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -2840,8 +2821,7 @@ void reverse_iterator_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3002,7 +2982,7 @@ void reverse_seek_to_max_nokey(void)
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 100;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -3014,8 +2994,7 @@ void reverse_seek_to_max_nokey(void)
     char keybuf[16];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3102,7 +3081,7 @@ void iterator_seek_wal_only_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;
@@ -3114,8 +3093,7 @@ void iterator_seek_wal_only_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3355,7 +3333,7 @@ void iterator_after_wal_threshold()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 6;
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile;
@@ -3370,8 +3348,7 @@ void iterator_after_wal_threshold()
     fconfig.seqtree_opt = FDB_SEQTREE_USE; // enable seqtree since get_byseq
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     // open db
     fdb_open(&dbfile, "./iterator_test1", &fconfig);
@@ -3426,7 +3403,6 @@ void iterator_manual_wal_flush()
     TEST_INIT();
     memleak_start();
 
-    int r;
     unsigned char key1[] =       { 8,  5, 62, 62, 52, 50, 48, 49,
                                   45,  0,  6, 49,  0,  0,  0};
     unsigned char key2[] =       { 8,  5, 62, 62, 52, 50, 48, 49,
@@ -3447,8 +3423,7 @@ void iterator_manual_wal_flush()
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     // open db
     fdb_open(&dbfile, "./iterator_test1", &fconfig);
@@ -3546,7 +3521,7 @@ void sequence_iterator_seek_test(bool multi_kv)
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -3558,8 +3533,7 @@ void sequence_iterator_seek_test(bool multi_kv)
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3693,7 +3667,7 @@ void iterator_concurrent_compaction()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile, *dbfile2;
@@ -3711,8 +3685,7 @@ void iterator_concurrent_compaction()
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
 
     // remove previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     // open db
     fdb_open(&dbfile, "./iterator_test1", &fconfig);
@@ -3775,8 +3748,7 @@ void iterator_offset_access_test()
     TEST_INIT();
     memleak_start();
 
-
-    int i, r;
+    int i;
     int n = 1000;
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile;
@@ -3787,8 +3759,7 @@ void iterator_offset_access_test()
     fdb_iterator *it;
 
     // remove  all previous iterator_test files
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3907,7 +3878,7 @@ void iterator_offset_access_test()
 void iterator_deleted_doc_right_before_the_end_test()
 {
     TEST_INIT();
-    int i, r;
+    int i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_iterator *fit;
@@ -3923,8 +3894,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     config.buffercache_size = 0;
     kvs_config = fdb_get_default_kvs_config();
 
-    sprintf(cmd, SHELL_DEL " %s*", "./dummy");
-    r = system(cmd); (void)r;
+    remove_files_with_prefix("./dummy");
 
     fdb_open(&dbfile, "./dummy", &config);
     fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
@@ -4012,7 +3982,6 @@ void iterator_uncommited_seeks()
 {
     TEST_INIT();
 
-    int r;
 
     fdb_status status;
     fdb_kvs_handle *db;
@@ -4026,8 +3995,7 @@ void iterator_uncommited_seeks()
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
 
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
     TEST_STATUS(fdb_open(&dbfile, "./iterator_test1", &fconfig));
     TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
 
@@ -4088,7 +4056,7 @@ void iterator_init_using_substring_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_iterator *fit;
@@ -4096,14 +4064,13 @@ void iterator_init_using_substring_test()
     fdb_config config;
     fdb_kvs_config kvs_config;
     fdb_status s; (void)s;
-    char valuebuf[256], cmd[256];
+    char valuebuf[256];
 
     config = fdb_get_default_config();
     config.buffercache_size = 0;
     kvs_config = fdb_get_default_kvs_config();
 
-    sprintf(cmd, SHELL_DEL " %s*", "./iterator_test");
-    r = system(cmd); (void)r;
+    remove_files_with_prefix("./iterator_test");
 
     s = fdb_open(&dbfile, "./iterator_test1", &config);
     TEST_CHK(s == FDB_RESULT_SUCCESS);
@@ -4159,7 +4126,6 @@ void iterator_seek_to_max_key_with_deletes_test() {
     TEST_INIT();
     memleak_start();
 
-    int r;
 
     fdb_status status;
     fdb_kvs_handle *db;
@@ -4171,8 +4137,7 @@ void iterator_seek_to_max_key_with_deletes_test() {
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
 
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
     TEST_STATUS(fdb_open(&dbfile, "./iterator_test1", &fconfig));
     TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
 
@@ -4219,7 +4184,6 @@ void iterator_seek_to_min_key_with_deletes_test() {
     TEST_INIT();
     memleak_start();
 
-    int r;
 
     fdb_status status;
     fdb_kvs_handle *db;
@@ -4231,8 +4195,7 @@ void iterator_seek_to_min_key_with_deletes_test() {
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
 
-    r = system(SHELL_DEL" iterator_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("iterator_test");
     TEST_STATUS(fdb_open(&dbfile, "./iterator_test1", &fconfig));
     TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
 
@@ -4260,6 +4223,7 @@ void iterator_seek_to_min_key_with_deletes_test() {
     TEST_RESULT("iterator seek to max test");
 }
 int main(){
+    enter_test_directory("iterator_functional_test");
     iterator_test();
     iterator_with_concurrent_updates_test();
     iterator_compact_uncommitted_db();

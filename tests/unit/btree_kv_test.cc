@@ -876,6 +876,7 @@ void kv_bid_to_value_to_bid_test(btree_kv_ops *kv_ops)
 
 int main()
 {
+    enter_test_directory("btree_kv_test");
     int i;
 
     #ifdef _MEMPOOL

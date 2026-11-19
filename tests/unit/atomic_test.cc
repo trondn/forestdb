@@ -190,6 +190,7 @@ void multi_thread_test(int num_threads)
 
 int main()
 {
+    enter_test_directory("atomic_test");
     basic_test();
     multi_thread_test(8);
 

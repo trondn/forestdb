@@ -1276,10 +1276,11 @@ void kv_bid_to_value_to_bid_test()
 
 int main()
 {
+    enter_test_directory("btree_str_kv_test");
 
-    #ifdef _MEMPOOL
-        mempool_init();
-    #endif
+#ifdef _MEMPOOL
+    mempool_init();
+#endif
 
     kv_set_key_test();
     kv_get_key_test();

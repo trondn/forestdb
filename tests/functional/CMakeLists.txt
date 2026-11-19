@@ -88,7 +88,7 @@ cb_add_test_executable(big_concurrency_test
                ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
-target_link_libraries(big_concurrency_test ${PTHREAD_LIB} ${LIBM}
+target_link_libraries(big_concurrency_test forestdb_test_fs ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES} ${ASYNC_IO_LIB}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
                       ${LIBRT} ${CRYPTO_LIB}
@@ -102,7 +102,7 @@ cb_add_test_executable(big_compaction_test
                ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
-target_link_libraries(big_compaction_test ${PTHREAD_LIB} ${LIBM}
+target_link_libraries(big_compaction_test forestdb_test_fs ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES} ${ASYNC_IO_LIB}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
                       ${LIBRT} ${CRYPTO_LIB}
@@ -125,13 +125,13 @@ target_link_libraries(staleblock_test ${PTHREAD_LIB} ${LIBM}
 set_target_properties(staleblock_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
 # add test target
-add_test(fdb_functional_test fdb_functional_test)
-add_test(fdb_extended_test fdb_extended_test)
-add_test(compact_functional_test compact_functional_test)
-add_test(iterator_functional_test iterator_functional_test)
-add_test(mvcc_functional_test mvcc_functional_test)
-add_test(multi_kv_functional_test multi_kv_functional_test)
-add_test(staleblock_test staleblock_test)
+forestdb_add_test(fdb_functional_test)
+forestdb_add_test(fdb_extended_test)
+forestdb_add_test(compact_functional_test)
+forestdb_add_test(iterator_functional_test)
+forestdb_add_test(mvcc_functional_test)
+forestdb_add_test(multi_kv_functional_test)
+forestdb_add_test(staleblock_test)
 
 
 ADD_CUSTOM_TARGET(functional_tests

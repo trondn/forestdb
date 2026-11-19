@@ -53,7 +53,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     TEST_INIT();
 
     int n = 100;
-    int i, r;
+    int i;
     char key[256], meta[256], value[256];
     char keystr[] = "key%06d";
     char metastr[] = "meta%06d";
@@ -76,9 +76,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     fdb_kvs_info kvs_info;
     fdb_status s;
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -515,9 +513,7 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     fdb_iterator *it;
     fdb_status s;
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -703,9 +699,7 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     fdb_status s;
     fdb_seqnum_t seqnum;
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -935,7 +929,7 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     TEST_INIT();
 
     int n = 100;
-    int i, r;
+    int i;
     char key[256], value[256];
     char keystr[] = "key%06d";
     char valuestr[] = "value%08d(%s)";
@@ -952,9 +946,7 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
                                            _multi_kv_test_keycmp,
                                            _multi_kv_test_keycmp};
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -1313,7 +1305,7 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
     TEST_INIT();
 
     int n = 100;
-    int i, r;
+    int i;
     char key[256], value[256];
     char keystr[] = "key%06d";
     char valuestr[] = "value%08d(%s)";
@@ -1326,9 +1318,7 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
     fdb_doc *doc;
     fdb_status s;
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -1490,7 +1480,7 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
     TEST_INIT();
 
     int n = 100;
-    int i, r;
+    int i;
     char key[256], value[256];
     char keystr[] = "key%06d";
     char valuestr[] = "value%08d(%s)";
@@ -1507,9 +1497,7 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
                                            _multi_kv_test_keycmp,
                                            _multi_kv_test_keycmp};
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -1794,7 +1782,7 @@ void multi_kv_custom_cmp_test()
     TEST_INIT();
 
     int n = 1000;
-    int i, r;
+    int i;
     char key[256], value[256];
     char keyBuf[256], valueBuf[256];
     char keystr[] = "key%06d";
@@ -1807,9 +1795,7 @@ void multi_kv_custom_cmp_test()
     fdb_iterator *it;
     fdb_status s;
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -2085,7 +2071,7 @@ void multi_kv_fdb_open_custom_cmp_test()
     TEST_INIT();
 
     int n = 1000;
-    int i, r;
+    int i;
     char key[256], value[256];
     char keystr[] = "key%06d";
     char valuestr[] = "value%08d(%s)";
@@ -2101,9 +2087,7 @@ void multi_kv_fdb_open_custom_cmp_test()
                                            _multi_kv_test_keycmp,
                                            NULL};
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -2218,7 +2202,7 @@ void multi_kv_use_existing_mode_test()
     TEST_INIT();
 
     int n = 1000;
-    int i, r;
+    int i;
     char key[256], value[256];
     char keystr[] = "key%06d";
     char valuestr[] = "value%08d(%s)";
@@ -2229,9 +2213,7 @@ void multi_kv_use_existing_mode_test()
     fdb_doc *doc;
     fdb_status s;
 
-    sprintf(value, SHELL_DEL" multi_kv_test*");
-    r = system(value);
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     memleak_start();
 
@@ -2367,8 +2349,7 @@ void multi_kv_open_test()
     fdb_kvs_config kvs_config;
 
     // remove previous multi_kv_test files
-    int r = system(SHELL_DEL" multi_kv_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     fconfig = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -2406,7 +2387,7 @@ void multi_kv_close_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile1;
     fdb_kvs_handle *db1, *db2, *db3, *db4, *db5;
@@ -2419,8 +2400,7 @@ void multi_kv_close_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous multi_kv_test files
-    r = system(SHELL_DEL" multi_kv_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("multi_kv_test");
 
     fconfig = fdb_get_default_config();
     fconfig.buffercache_size = 0;
@@ -2508,6 +2488,7 @@ void multi_kv_close_test()
 }
 
 int main(){
+    enter_test_directory("multi_kv_functional_test");
     int i, j;
     uint8_t opt;
     size_t chunksize;

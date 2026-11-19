@@ -89,9 +89,7 @@ void basic_test2()
     int i;
     uint8_t buf[4096];
     char *fname = (char *) "./bcache_testfile";
-    int r;
-    r = system(SHELL_DEL " bcache_testfile");
-    (void)r;
+    remove_path("bcache_testfile");
 
     memset(&config, 0, sizeof(config));
     config.blocksize = 4096;
@@ -198,14 +196,12 @@ void multi_thread_test(
     uint64_t i, j;
     uint32_t crc;
     uint8_t *buf;
-    int r;
     char *fname = (char *) "./bcache_testfile";
     thread_t *tid = alca(thread_t, n);
     struct worker_args *args = alca(struct worker_args, n);
     void **ret = alca(void *, n);
 
-    r = system(SHELL_DEL " bcache_testfile");
-    (void)r;
+    remove_path("bcache_testfile");
 
     memleak_start();
 
@@ -255,6 +251,7 @@ void multi_thread_test(
 
 int main()
 {
+    enter_test_directory("bcache_test");
     basic_test2();
 #if !defined(THREAD_SANITIZER)
     /**

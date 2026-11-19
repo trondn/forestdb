@@ -185,15 +185,15 @@ cb_add_test_executable(btree_kv_test
 target_link_libraries(btree_kv_test ${LIBM} ${MALLOC_LIBRARIES})
 
 # add test target
-add_test(hash_test hash_test)
-add_test(bcache_test bcache_test)
-add_test(atomic_test atomic_test)
-add_test(filemgr_test filemgr_test)
-add_test(btreeblock_test btreeblock_test)
-add_test(docio_test docio_test)
-add_test(hbtrie_test hbtrie_test)
-add_test(btree_str_kv_test btree_str_kv_test)
-add_test(btree_kv_test btree_kv_test)
+forestdb_add_test(hash_test)
+forestdb_add_test(bcache_test)
+forestdb_add_test(atomic_test)
+forestdb_add_test(filemgr_test)
+forestdb_add_test(btreeblock_test)
+forestdb_add_test(docio_test)
+forestdb_add_test(hbtrie_test)
+forestdb_add_test(btree_str_kv_test)
+forestdb_add_test(btree_kv_test)
 ADD_CUSTOM_TARGET(unit_tests
     COMMAND ctest
 )

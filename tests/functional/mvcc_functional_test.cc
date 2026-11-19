@@ -36,7 +36,6 @@ void rollback_secondary_kvs()
     TEST_INIT();
     memleak_start();
 
-    int r;
     void *value_out;
     size_t valuelen_out;
 
@@ -46,8 +45,7 @@ void rollback_secondary_kvs()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *kv1, *kv2;
 
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
     fdb_kvs_open_default(dbfile, &kv1, &kvs_config);
@@ -93,7 +91,7 @@ void multi_version_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 2;
     fdb_file_handle *dbfile, *dbfile_new;
     fdb_kvs_handle *db;
@@ -105,8 +103,7 @@ void multi_version_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove all previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -243,8 +240,7 @@ void crash_recovery_test(bool walflush)
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -359,7 +355,7 @@ void snapshot_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 20;
     int count;
     fdb_file_handle *dbfile;
@@ -375,8 +371,7 @@ void snapshot_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -387,8 +382,7 @@ void snapshot_test()
     fconfig.compaction_threshold = 0;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     status = fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -646,7 +640,7 @@ void snapshot_stats_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 20;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -659,8 +653,7 @@ void snapshot_stats_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -670,8 +663,7 @@ void snapshot_stats_test()
     fconfig.compaction_threshold = 0;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     status = fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -748,8 +740,7 @@ void snapshot_with_uncomitted_data_test()
     TEST_INIT();
 
     int n = 10, value_len=32;
-    int i, r, idx;
-    char cmd[256];
+    int i, idx;
     char key[256], *value;
     char keystr[] = "key%06d";
     char valuestr[] = "value%d";
@@ -761,9 +752,7 @@ void snapshot_with_uncomitted_data_test()
     fdb_seqnum_t seqnum;
     fdb_status s; (void)s;
 
-    sprintf(cmd, SHELL_DEL " mvcc_test* > errorlog.txt");
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     memleak_start();
 
@@ -896,7 +885,7 @@ void in_memory_snapshot_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 20;
     int count;
     fdb_file_handle *dbfile;
@@ -912,8 +901,7 @@ void in_memory_snapshot_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -923,8 +911,7 @@ void in_memory_snapshot_test()
     fconfig.compaction_threshold = 0;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     status = fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -1093,7 +1080,6 @@ void in_memory_snapshot_cleanup_test()
 
     memleak_start();
 
-    int r;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db1, *snap_db2, *snap_db3;
@@ -1105,8 +1091,7 @@ void in_memory_snapshot_cleanup_test()
     char keybuf[32], metabuf[32], bodybuf[32];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1116,8 +1101,7 @@ void in_memory_snapshot_cleanup_test()
     fconfig.block_reusing_threshold = 0;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     status = fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -1234,8 +1218,7 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     TEST_INIT();
 
     int n = 300, value_len=32;
-    int i, r, idx, c;
-    char cmd[256];
+    int i, idx, c;
     char key[256], *value;
     char keystr[] = "k%05d";
     char keystr2[] = "k%06d";
@@ -1248,9 +1231,7 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     fdb_iterator *fit, *fit_normal, *fit_clone;
     fdb_doc *doc;
 
-    sprintf(cmd, SHELL_DEL " mvcc_test* > errorlog.txt");
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     memleak_start();
 
@@ -1592,8 +1573,7 @@ void in_memory_snapshot_compaction_test()
     TEST_INIT();
 
     int n = 10, value_len=32;
-    int i, r, c, idx;
-    char cmd[256];
+    int i, c, idx;
     char key[256], *value;
     char keystr[] = "k%05d";
     char valuestr[] = "value%08d";
@@ -1609,9 +1589,7 @@ void in_memory_snapshot_compaction_test()
     fdb_status s;
     struct cb_inmem_snap_args cargs;
 
-    sprintf(cmd, SHELL_DEL " mvcc_test* > errorlog.txt");
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     memleak_start();
 
@@ -1727,7 +1705,7 @@ void snapshot_clone_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 20;
     int count;
     fdb_file_handle *dbfile;
@@ -1744,8 +1722,7 @@ void snapshot_clone_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1756,8 +1733,7 @@ void snapshot_clone_test()
     fconfig.compaction_threshold = 0;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     status = fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -2037,7 +2013,7 @@ void snapshot_parallel_clone_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int num_cloners = 30; // parallel snapshot clone operations
     int n = 20480; // 10 dirty wal flushes at least
     fdb_file_handle *dbfile;
@@ -2052,8 +2028,7 @@ void snapshot_parallel_clone_test()
     char keybuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2063,8 +2038,7 @@ void snapshot_parallel_clone_test()
     fconfig.compaction_threshold = 0;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     status = fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -2160,8 +2134,7 @@ void snapshot_markers_in_file_test(bool multi_kv)
     fconfig.block_reusing_threshold = 0;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -2313,8 +2286,7 @@ void snapshot_without_seqtree(bool multi_kv)
     fconfig.seqtree_opt = FDB_SEQTREE_NOT_USE;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -2430,7 +2402,7 @@ void snapshot_with_deletes_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -2444,16 +2416,14 @@ void snapshot_with_deletes_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fconfig.buffercache_size = 0;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     status = fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -2572,7 +2542,6 @@ void rollback_forward_seqnum()
     TEST_INIT();
     memleak_start();
 
-    int r;
     int i, n=100;
     int rb1_seqnum, rb2_seqnum;
     char keybuf[256];
@@ -2586,8 +2555,7 @@ void rollback_forward_seqnum()
     fdb_doc **doc = alca(fdb_doc*, n+1);
     fdb_doc *rdoc = NULL;
     fdb_status status;
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fconfig.wal_threshold = n;
     fconfig.seqtree_opt = FDB_SEQTREE_USE; // enable seqtree since get_byseq
@@ -2684,7 +2652,7 @@ void rollback_test(bool multi_kv)
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 20;
     int count;
     fdb_file_handle *dbfile, *dbfile_txn;
@@ -2699,8 +2667,7 @@ void rollback_test(bool multi_kv)
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -2712,8 +2679,7 @@ void rollback_test(bool multi_kv)
     fconfig.multi_kv_instances = multi_kv;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -2875,11 +2841,9 @@ void rollback_and_snapshot_test()
     fdb_kvs_config kvs_config;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db,  *snapshot;
-    int r;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // MB-12530 open db
     config = fdb_get_default_config();
@@ -2962,7 +2926,6 @@ void rollback_ncommits()
     TEST_INIT();
     memleak_start();
 
-    int r;
     int i, j, n=100;
     int ncommits=10;
     char keybuf[256];
@@ -2972,8 +2935,7 @@ void rollback_ncommits()
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_status status;
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fconfig.wal_threshold = 1024;
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
@@ -3029,7 +2991,7 @@ void transaction_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile, *dbfile_txn1, *dbfile_txn2, *dbfile_txn3;
     fdb_kvs_handle *db, *db_txn1, *db_txn2, *db_txn3;
@@ -3040,8 +3002,7 @@ void transaction_test()
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3361,7 +3322,7 @@ void transaction_simple_api_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     size_t valuelen;
     void *value;
@@ -3372,8 +3333,7 @@ void transaction_simple_api_test()
     char keybuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3544,7 +3504,7 @@ void transaction_in_memory_snapshot_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 10;
     fdb_file_handle *dbfile, *dbfile_txn1;
     fdb_kvs_handle *db, *db_txn1;
@@ -3553,8 +3513,7 @@ void transaction_in_memory_snapshot_test()
     char keybuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3710,7 +3669,7 @@ void concurrent_writer_iterator_test()
 
     memleak_start();
 
-    int i, r;
+    int i;
     int n = 100;
     int num_threads = 1;
     fdb_file_handle *dbfile;
@@ -3720,8 +3679,7 @@ void concurrent_writer_iterator_test()
     char keybuf[16];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3787,7 +3745,6 @@ void rollback_prior_to_ops(bool walflush)
     TEST_INIT();
     memleak_start();
 
-    int r;
     int i, j, n=100;
     int expected_doc_count = 0;
     int rb_seqnum;
@@ -3802,8 +3759,7 @@ void rollback_prior_to_ops(bool walflush)
     fdb_doc *rdoc = NULL, *vdoc;
     fdb_status status;
 
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fconfig.wal_threshold = 1024;
     fconfig.seqtree_opt = FDB_SEQTREE_USE; // enable seqtree since get_byseq
@@ -4029,7 +3985,7 @@ void snapshot_concurrent_compaction_test()
     TEST_INIT();
     memleak_start();
 
-    int i, j, idx, r;
+    int i, j, idx;
     int n = 100;
     int commit_term = n/2;
     char keybuf[256], bodybuf[256];
@@ -4049,8 +4005,7 @@ void snapshot_concurrent_compaction_test()
                                  FDB_CS_END;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -4105,8 +4060,7 @@ void rollback_to_zero_test(bool multi_kv)
     char kv_name[8];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4262,8 +4216,7 @@ void rollback_to_zero_after_compact_test(bool multi_kv)
     char kv_name[8];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4414,8 +4367,7 @@ void rollback_to_wal_test(bool multi_kv)
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4529,8 +4481,7 @@ void rollback_all_test(bool multi_kv)
     char kv_name[8];
 
     // remove previous dummy files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4746,10 +4697,9 @@ void auto_compaction_snapshots_test()
     int num_compactions = 0;
     char str[64];
 
-    int i, r;
+    int i;
 
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // Open Database File
     config = fdb_get_default_config();
@@ -4843,14 +4793,13 @@ void *rollback_during_ops_test(void * args)
     void *thread_ret;
     bool walflush = true;
     char str[15];
-    int i, r;
+    int i;
     int n = 10000;
 
     if (args == NULL)
     { // parent
 
-        r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-        (void)r;
+        remove_files_with_prefix("mvcc_test");
 
         // Open Database File
         config = fdb_get_default_config();
@@ -4968,7 +4917,7 @@ void in_memory_snapshot_rollback_test()
     TEST_INIT();
     memleak_start();
 
-    int i, r;
+    int i;
     char str[15];
     fdb_file_handle *file;
     fdb_kvs_handle *kvs, *snap_db;
@@ -4980,8 +4929,7 @@ void in_memory_snapshot_rollback_test()
     fdb_kvs_info kvs_info;
     fdb_seqnum_t c, rollback_to = 3;
 
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     config = fdb_get_default_config();
     status = fdb_open(&file, "mvcc_test1", &config);
@@ -5043,7 +4991,7 @@ void rollback_drop_multi_files_kvs_test()
     TEST_INIT();
     memleak_start();
 
-    int i, j, r;
+    int i, j;
     int vb;
     int n = 10;
     int n_files = 8;
@@ -5058,8 +5006,7 @@ void rollback_drop_multi_files_kvs_test()
     fdb_status status;
 
     // remove previous test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -5222,8 +5169,7 @@ void rollback_without_seqtree(bool multi_kv)
     fconfig.seqtree_opt = FDB_SEQTREE_NOT_USE;
 
     // remove previous mvcc_test files
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     // open db
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
@@ -5348,8 +5294,7 @@ void tx_crash_recover_test()
     const char *test_file = "./mvcc_test2";
     const char *test_file_c = "./mvcc_test3";
 
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     config = fdb_get_default_config();
     status = fdb_open(&file, test_file, &config);
@@ -5440,7 +5385,6 @@ void drop_kv_on_snap_iterator_test(){
     TEST_INIT();
     memleak_start();
 
-    int r;
 
     fdb_status status;
     fdb_file_handle *f1;
@@ -5450,8 +5394,7 @@ void drop_kv_on_snap_iterator_test(){
     fdb_doc *rdoc = NULL;
     fdb_iterator *iterator;
 
-    r = system(SHELL_DEL" mvcc_test* > errorlog.txt");
-    (void)r;
+    remove_files_with_prefix("mvcc_test");
 
     fdb_open(&f1, "./mvcc_test1", &fconfig);
     fdb_kvs_open_default(f1, &kv2, &kvs_config);
@@ -5503,6 +5446,7 @@ void drop_kv_on_snap_iterator_test(){
 }
 
 int main(){
+    enter_test_directory("mvcc_functional_test");
 
     concurrent_writer_iterator_test();
     in_memory_snapshot_cleanup_test();

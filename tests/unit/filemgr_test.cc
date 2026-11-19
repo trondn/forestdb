@@ -73,8 +73,8 @@ void mt_init_test()
 
 int main()
 {
-    int r = system(SHELL_DEL" filemgr_testfile");
-    (void)r;
+    enter_test_directory("filemgr_test");
+    remove_path("filemgr_testfile");
 
     basic_test(FDB_ENCRYPTION_NONE);
     basic_test(FDB_ENCRYPTION_BOGUS);

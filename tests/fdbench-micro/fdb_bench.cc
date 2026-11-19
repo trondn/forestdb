@@ -209,11 +209,11 @@ void deletes(fdb_kvs_handle *db, int pos) {
 void do_bench() {
 
     TEST_INIT();
-    int i, j, r;
+    int i, j;
     int n_loops = 5;
     int n_kvs = 16;
 
-    char cmd[64], fname[64], dbname[64];
+    char fname[64], dbname[64];
     int n2_kvs = n_kvs * n_kvs;
 
     // file handlers
@@ -240,9 +240,7 @@ void do_bench() {
         ctx[i].stat_itr_close = &sa->t_stats[3][i];
     }
 
-    sprintf(cmd, "rm bench* > errorlog.txt");
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix("bench");
 
     // setup
     fconfig.compaction_mode = FDB_COMPACTION_MANUAL;
@@ -382,9 +380,7 @@ void do_bench() {
     fdb_shutdown();
 
     (void)status;
-    sprintf(cmd, "rm bench* > errorlog.txt");
-    r = system(cmd);
-    (void)r;
+    remove_files_with_prefix("bench");
 
     TEST_RESULT("Benchmark done");
 }
@@ -396,6 +392,7 @@ void do_bench() {
  *  Performs unit benchmarking with 16 dbfiles each with max 16 kvs
  */
 int main(int argc, char* args[]) {
+    enter_test_directory("fdb_microbench");
 
     do_bench();
 }

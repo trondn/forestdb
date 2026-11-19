@@ -105,15 +105,14 @@ void basic_test()
     struct hbtrie_iterator it;
     size_t keylen;
 
-    int i, n=7, rr;
+    int i, n = 7;
     char **key = alca(char*, n);
     const char *key_ori[] = {"aaaa", "aaab", "aaac", "aba", "aaba", "bbbb", "aaac"};
     for (i=0;i<n;++i) {
         key[i] = alca(char, 256);
     }
 
-    rr = system(SHELL_DEL " hbtrie_testfile");
-    (void)rr;
+    remove_path("hbtrie_testfile");
 
     memset(&doc, 0, sizeof(struct docio_object));
     doc.key = (void*)keybuf;
@@ -219,7 +218,7 @@ void large_test()
     uint8_t valuebuf[8];
     hbtrie_result r;
 
-    int i, k, n=100000, m=1, rr;
+    int i, k, n = 100000, m = 1;
     size_t keylen = 8;
     char **key;
     uint64_t *offset;
@@ -241,8 +240,7 @@ void large_test()
     config.num_wal_shards = 8;
 
     DBG("filemgr, bcache init .. \n");
-    rr = system(SHELL_DEL" hbtrie_testfile");
-    (void)rr;
+    remove_path("hbtrie_testfile");
     filemgr_open_result result = filemgr_open((char *) "./hbtrie_testfile",
                                               get_filemgr_ops(), &config, NULL);
     file = result.file;
@@ -381,7 +379,7 @@ void skew_basic_test()
 
     memleak_start();
 
-    int i, n=22, rr;
+    int i, n = 22;
     const char *key_const[] = {
         "aaaaaaa_",
         "aaaaaaa_aaaaaaa_",
@@ -416,8 +414,7 @@ void skew_basic_test()
     }
     _skew_key_ptr = key_cpy;
 
-    rr = system(SHELL_DEL " hbtrie_testfile");
-    (void)rr;
+    remove_path("hbtrie_testfile");
 
     memset(&config, 0, sizeof(config));
     config.blocksize = blocksize;
@@ -572,7 +569,7 @@ void hbtrie_reverse_iterator_test()
 {
     TEST_INIT();
 
-    int ksize = 8, vsize = 8, r, n=30, c;
+    int ksize = 8, vsize = 8, n = 30, c;
     int nodesize = 256;
     uint64_t i, v, v_out;
     char key[256], key_temp[256];
@@ -586,8 +583,7 @@ void hbtrie_reverse_iterator_test()
     filemgr_open_result fr;
     char *fname = (char *) "./hbtrie_testfile";
 
-    r = system(SHELL_DEL" hbtrie_testfile");
-    (void)r;
+    remove_path("hbtrie_testfile");
     memleak_start();
 
     memset(&config, 0, sizeof(config));
@@ -731,7 +727,7 @@ void hbtrie_partial_update_test()
 {
     TEST_INIT();
 
-    int ksize = 8, vsize = 8, r, n=27;
+    int ksize = 8, vsize = 8, n = 27;
     int nodesize = 256;
     uint64_t i, v, v_out;
     uint64_t v1[3], v2[9];
@@ -747,8 +743,7 @@ void hbtrie_partial_update_test()
 
     memleak_start();
 
-    r = system(SHELL_DEL" hbtrie_testfile");
-    (void)r;
+    remove_path("hbtrie_testfile");
 
     memset(&config, 0, sizeof(config));
     config.blocksize = nodesize;
@@ -886,6 +881,7 @@ void hbtrie_partial_update_test()
 }
 
 int main(){
+    enter_test_directory("hbtrie_test");
 #ifdef _MEMPOOL
     mempool_init();
 #endif

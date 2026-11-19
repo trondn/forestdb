@@ -14,7 +14,7 @@ set_target_properties(fdb_microbench PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
 
 # add test target
-add_test(fdb_microbench fdb_microbench)
+forestdb_add_test(fdb_microbench)
 ADD_CUSTOM_TARGET(fdbench-micro
     COMMAND ctest
 )
