@@ -54,7 +54,7 @@ void print_header(fdb_kvs_handle *db)
 
     printf("DB header info:\n");
 
-    db->file->get_header(header_buf, &header_len, NULL, NULL, NULL);
+    header_len = db->file->get_header(header_buf).len;
     version = db->file->version;
     if (header_len > 0) {
         fdb_fetch_header(version, header_buf, &trie_root_bid, &seq_root_bid,

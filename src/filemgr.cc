@@ -1024,59 +1024,38 @@ void filemgr::set_seqnum(fdb_seqnum_t seqnum) {
     header.seqnum = seqnum;
 }
 
-void* filemgr::get_header(void* buf,
-                          size_t* len,
-                          bid_t* header_bid,
-                          fdb_seqnum_t* seqnum,
-                          filemgr_header_revnum_t* header_revnum) {
+filemgr_header_info filemgr::get_header(void* buf) {
+    filemgr_header_info info;
     spin_lock(&lock);
 
     if (header.size > 0) {
-        if (buf == NULL) {
-            buf = (void*)malloc(header.size);
-        }
         memcpy(buf, header.data, header.size);
     }
-
-    if (len) {
-        *len = header.size;
-    }
-    if (header_bid) {
-        *header_bid = get_header_bid();
-    }
-    if (seqnum) {
-        *seqnum = header.seqnum;
-    }
-    if (header_revnum) {
-        *header_revnum = header.revnum;
-    }
+    info.bid = get_header_bid();
+    info.len = header.size;
+    info.seqnum = header.seqnum;
+    info.revnum = header.revnum;
+    info.version = version;
 
     spin_unlock(&lock);
 
-    return buf;
+    return info;
 }
 
-fdb_status filemgr::fetch_header(uint64_t bid,
-                                 void* buf,
-                                 size_t* len,
-                                 fdb_seqnum_t* seqnum,
-                                 filemgr_header_revnum_t* header_revnum,
-                                 uint64_t* deltasize,
-                                 uint64_t* version,
-                                 uint64_t* sb_bmp_revnum,
-                                 err_log_callback* log_callback) {
+std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
+        bid_t bid, void* buf, err_log_callback* log_callback) {
     uint8_t *_buf;
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_header_len_t hdr_len;
     uint64_t _deltasize, _bmp_revnum;
     filemgr_magic_t magic;
     fdb_status status = FDB_RESULT_SUCCESS;
-
-    *len = 0;
+    filemgr_header_info info;
+    info.bid = bid;
 
     if (!bid || bid == BLK_NOT_FOUND) {
         // No other header available
-        return FDB_RESULT_SUCCESS;
+        return info;
     }
 
     _buf = (uint8_t *)_filemgr_get_temp_buf();
@@ -1092,7 +1071,7 @@ fdb_status filemgr::fetch_header(uint64_t bid,
                 bid,
                 filename);
         _filemgr_release_temp_buf(_buf);
-        return status;
+        return std::unexpected(status);
     }
     memcpy(marker, _buf + blocksize - BLK_MARKER_SIZE, BLK_MARKER_SIZE);
 
@@ -1107,7 +1086,7 @@ fdb_status filemgr::fetch_header(uint64_t bid,
                 bid, file->filename);
         */
         _filemgr_release_temp_buf(_buf);
-        return FDB_RESULT_READ_FAIL;
+        return std::unexpected(FDB_RESULT_READ_FAIL);
     }
     memcpy(&magic,
            _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic),
@@ -1126,7 +1105,7 @@ fdb_status filemgr::fetch_header(uint64_t bid,
                 filename,
                 ver_get_latest_magic());
         _filemgr_release_temp_buf(_buf);
-        return FDB_RESULT_FILE_CORRUPTION;
+        return std::unexpected(FDB_RESULT_FILE_CORRUPTION);
     }
     memcpy(&hdr_len,
            _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) - sizeof(hdr_len),
@@ -1134,56 +1113,45 @@ fdb_status filemgr::fetch_header(uint64_t bid,
     hdr_len = _endian_decode(hdr_len);
 
     memcpy(buf, _buf, hdr_len);
-    *len = hdr_len;
-    *version = magic;
+    info.len = hdr_len;
+    info.version = magic;
 
-    if (header_revnum) {
-        // copy the DB header revnum
-        filemgr_header_revnum_t _revnum;
-        memcpy(&_revnum, _buf + hdr_len, sizeof(_revnum));
-        *header_revnum = _endian_decode(_revnum);
-    }
-    if (seqnum) {
-        // copy default KVS's seqnum
-        fdb_seqnum_t _seqnum;
-        memcpy(&_seqnum, _buf + hdr_len + sizeof(filemgr_header_revnum_t),
-               sizeof(_seqnum));
-        *seqnum = _endian_decode(_seqnum);
-    }
+    // copy the DB header revnum
+    filemgr_header_revnum_t _revnum;
+    memcpy(&_revnum, _buf + hdr_len, sizeof(_revnum));
+    info.revnum = _endian_decode(_revnum);
+
+    // copy default KVS's seqnum
+    fdb_seqnum_t _seqnum;
+    memcpy(&_seqnum,
+           _buf + hdr_len + sizeof(filemgr_header_revnum_t),
+           sizeof(_seqnum));
+    info.seqnum = _endian_decode(_seqnum);
 
     if (ver_is_atleast_magic_001(magic)) {
-        if (deltasize) {
-            memcpy(&_deltasize,
-                   _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
-                           sizeof(hdr_len) - sizeof(bid) - sizeof(_deltasize),
-                   sizeof(_deltasize));
-            *deltasize = _endian_decode(_deltasize);
-        }
+        memcpy(&_deltasize,
+               _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                       sizeof(hdr_len) - sizeof(bid) - sizeof(_deltasize),
+               sizeof(_deltasize));
+        info.deltasize = _endian_decode(_deltasize);
     }
 
-    if (sb_bmp_revnum && ver_superblock_support(magic)) {
+    if (ver_superblock_support(magic)) {
         memcpy(&_bmp_revnum,
                _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
                        sizeof(hdr_len) - sizeof(bid) - sizeof(_deltasize) -
                        sizeof(_bmp_revnum),
                sizeof(_bmp_revnum));
-        *sb_bmp_revnum = _endian_decode(_bmp_revnum);
+        info.sb_bmp_revnum = _endian_decode(_bmp_revnum);
     }
 
     _filemgr_release_temp_buf(_buf);
 
-    return status;
+    return info;
 }
 
-uint64_t filemgr::fetch_prev_header(uint64_t bid,
-                                    void* buf,
-                                    size_t* len,
-                                    fdb_seqnum_t* seqnum,
-                                    filemgr_header_revnum_t* revnum,
-                                    uint64_t* deltasize,
-                                    uint64_t* version,
-                                    uint64_t* sb_bmp_revnum,
-                                    err_log_callback* log_callback) {
+std::optional<filemgr_header_info> filemgr::fetch_prev_header(
+        bid_t bid, void* buf, err_log_callback* log_callback) {
     uint8_t *_buf;
     uint8_t marker[BLK_MARKER_SIZE];
     fdb_seqnum_t _seqnum;
@@ -1192,13 +1160,11 @@ uint64_t filemgr::fetch_prev_header(uint64_t bid,
     filemgr_magic_t magic;
     bid_t _prev_bid, prev_bid;
     uint64_t _deltasize, _bmp_revnum;
-    int found = 0;
-
-    *len = 0;
+    std::optional<filemgr_header_info> info;
 
     if (!bid || bid == BLK_NOT_FOUND) {
         // No other header available
-        return bid;
+        return info;
     }
     _buf = (uint8_t *)_filemgr_get_temp_buf();
 
@@ -1331,44 +1297,37 @@ uint64_t filemgr::fetch_prev_header(uint64_t bid,
         memcpy(&_seqnum,
                _buf + hdr_len + sizeof(filemgr_header_revnum_t),
                sizeof(fdb_seqnum_t));
+        info.emplace();
         if (ver_is_atleast_magic_001(magic)) {
-            if (deltasize) {
-                memcpy(&_deltasize,
-                       _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
-                               sizeof(hdr_len) - sizeof(prev_bid) -
-                               sizeof(_deltasize),
-                       sizeof(_deltasize));
-                *deltasize = _endian_decode(_deltasize);
-            }
+            memcpy(&_deltasize,
+                   _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                           sizeof(hdr_len) - sizeof(prev_bid) -
+                           sizeof(_deltasize),
+                   sizeof(_deltasize));
+            info->deltasize = _endian_decode(_deltasize);
         }
 
-        if (sb_bmp_revnum && ver_superblock_support(magic)) {
+        if (ver_superblock_support(magic)) {
             memcpy(&_bmp_revnum,
                    _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
                            sizeof(hdr_len) - sizeof(bid) - sizeof(_deltasize) -
                            sizeof(_bmp_revnum),
                    sizeof(_bmp_revnum));
-            *sb_bmp_revnum = _endian_decode(_bmp_revnum);
+            info->sb_bmp_revnum = _endian_decode(_bmp_revnum);
         }
 
-        if (revnum) {
-            *revnum = prev_revnum;
-        }
-        *seqnum = _endian_decode(_seqnum);
-        *len = hdr_len;
-        *version = magic;
-        found = 1;
+        info->bid = bid;
+        info->revnum = prev_revnum;
+        info->seqnum = _endian_decode(_seqnum);
+        info->len = hdr_len;
+        info->version = magic;
         break;
     } while (false); // no repetition
 
-    if (!found) { // no other header found till end of file
-        *len = 0;
-        bid = BLK_NOT_FOUND;
-    }
-
     _filemgr_release_temp_buf(_buf);
 
-    return bid;
+    // std::nullopt if no other header was found till the end of the file
+    return info;
 }
 
 /**

@@ -24,6 +24,8 @@
 #include <sys/time.h>
 #endif
 
+#include <vector>
+
 #ifdef __APPLE__
 #include <string>
 #include <map>
@@ -268,49 +270,21 @@ void fdb_fetch_header(uint64_t version,
 INLINE filemgr_header_revnum_t _fdb_get_header_revnum(fdb_kvs_handle *handle, bid_t bid)
 {
     uint8_t *buf = alca(uint8_t, handle->file->blocksize);
-    uint64_t version;
-    size_t header_len;
-    fdb_seqnum_t seqnum;
-    filemgr_header_revnum_t revnum = 0;
-    fdb_status fs;
-
-    fs = handle->file->fetch_header(bid,
-                                    buf,
-                                    &header_len,
-                                    &seqnum,
-                                    &revnum,
-                                    NULL,
-                                    &version,
-                                    NULL,
-                                    &handle->log_callback);
-    if (fs != FDB_RESULT_SUCCESS) {
+    auto header = handle->file->fetch_header(bid, buf, &handle->log_callback);
+    if (!header) {
         return 0;
     }
-    return revnum;
+    return header->revnum;
 }
 
 INLINE filemgr_header_revnum_t _fdb_get_bmp_revnum(fdb_kvs_handle *handle, bid_t bid)
 {
     uint8_t *buf = alca(uint8_t, handle->file->blocksize);
-    uint64_t version, bmp_revnum = 0;
-    size_t header_len;
-    fdb_seqnum_t seqnum;
-    filemgr_header_revnum_t revnum;
-    fdb_status fs;
-
-    fs = handle->file->fetch_header(bid,
-                                    buf,
-                                    &header_len,
-                                    &seqnum,
-                                    &revnum,
-                                    NULL,
-                                    &version,
-                                    &bmp_revnum,
-                                    &handle->log_callback);
-    if (fs != FDB_RESULT_SUCCESS) {
+    auto header = handle->file->fetch_header(bid, buf, &handle->log_callback);
+    if (!header) {
         return 0;
     }
-    return bmp_revnum;
+    return header->sb_bmp_revnum;
 }
 
 void fdb_dummy_log_callback(int err_code, const char *err_msg, void *ctx_data)
@@ -1720,27 +1694,25 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     // set handle->last_hdr_bid to the block id of required header, so rewind..
     bid_t last_hdr_bid = atomic_get_uint64_t(&handle->last_hdr_bid);
     if (handle->shandle && last_hdr_bid) {
-        status = handle->file->fetch_header(last_hdr_bid,
-                                            header_buf,
-                                            &header_len,
-                                            &seqnum,
-                                            &latest_header_revnum,
-                                            &deltasize,
-                                            &version,
-                                            NULL,
-                                            &handle->log_callback);
-        if (status != FDB_RESULT_SUCCESS) {
+        auto header = handle->file->fetch_header(
+                last_hdr_bid, header_buf, &handle->log_callback);
+        if (!header) {
             free(handle->filename);
             handle->filename = NULL;
             handle->file->close(false, handle->filename, &handle->log_callback);
-            return status;
+            return header.error();
         }
+        header_len = header->len;
+        seqnum = header->seqnum;
+        latest_header_revnum = header->revnum;
+        deltasize = header->deltasize;
+        version = header->version;
     } else { // Normal open
-        handle->file->get_header(header_buf,
-                                 &header_len,
-                                 &last_hdr_bid,
-                                 &seqnum,
-                                 &latest_header_revnum);
+        const auto header = handle->file->get_header(header_buf);
+        header_len = header.len;
+        last_hdr_bid = header.bid;
+        seqnum = header.seqnum;
+        latest_header_revnum = header.revnum;
         atomic_store_uint64_t(&handle->last_hdr_bid, last_hdr_bid);
         version = handle->file->version;
     }
@@ -1891,19 +1863,19 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
             // Reverse scan the file to locate the DB header with seqnum marker
             header_revnum = latest_header_revnum;
             while (header_len && seqnum != handle->max_seqnum) {
-                hdr_bid =
-                        handle->file->fetch_prev_header(hdr_bid,
-                                                        header_buf,
-                                                        &header_len,
-                                                        &seqnum,
-                                                        &header_revnum,
-                                                        NULL,
-                                                        &version,
-                                                        NULL,
-                                                        &handle->log_callback);
-                if (header_len == 0) {
-                    continue; // header doesn't exist
+                auto prev = handle->file->fetch_prev_header(
+                        hdr_bid, header_buf, &handle->log_callback);
+                if (!prev) {
+                    // header doesn't exist
+                    hdr_bid = BLK_NOT_FOUND;
+                    header_len = 0;
+                    continue;
                 }
+                hdr_bid = prev->bid;
+                header_len = prev->len;
+                seqnum = prev->seqnum;
+                header_revnum = prev->revnum;
+                version = prev->version;
                 fdb_fetch_header(version, header_buf, &trie_root_bid,
                                  &seq_root_bid, &stale_root_bid,
                                  &ndocs, &ndeletes, &nlivenodes,
@@ -2852,13 +2824,12 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
 {
     uint64_t cur_revnum = handle->file->get_header_revnum();
     if (handle->cur_header_revnum != cur_revnum) {
-        void *header_buf = NULL;
-        size_t header_len;
-        bid_t hdr_bid;
-        filemgr_header_revnum_t revnum;
-
-        header_buf = handle->file->get_header(
-                NULL, &header_len, &hdr_bid, NULL, &revnum);
+        std::vector<uint8_t> buffer(handle->file->blocksize);
+        void* header_buf = buffer.data();
+        const auto header = handle->file->get_header(header_buf);
+        const size_t header_len = header.len;
+        const bid_t hdr_bid = header.bid;
+        const filemgr_header_revnum_t revnum = header.revnum;
         if (header_len > 0) {
             uint64_t header_flags, dummy64, version;
             bid_t idtree_root;
@@ -2929,10 +2900,6 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
             atomic_store_uint64_t(&handle->last_hdr_bid,
                                   handle->file->get_header_bid());
         }
-
-        if (header_buf) {
-            free(header_buf);
-        }
     } else {
         if (handle == handle->fhandle->root) {
             // MB-20091: Commits use root handle that points to default kv store
@@ -2985,7 +2952,7 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
             handle->file->fhandle_add(handle->fhandle);
 
         } else {
-            handle->file->get_header(buf, &header_len, NULL, NULL, NULL);
+            header_len = handle->file->get_header(buf).len;
             fdb_fetch_header(handle->file->version, buf,
                              &trie_root_bid, &seq_root_bid, &stale_root_bid,
                              &ndocs, &ndeletes, &nlivenodes, &datasize,
@@ -5395,7 +5362,6 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
         bid_t last_hdr_bid,
         fdb_seqnum_t last_seq,
         size_t* prob) {
-    size_t header_len = 0;
     bid_t old_hdr_bid = 0;
     fdb_seqnum_t old_seqnum = 0;
     filemgr_header_revnum_t old_hdr_revnum = 0;
@@ -5431,18 +5397,15 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     old_hdr_revnum = last_hdr_revnum;
 
     while (marker_revnum < old_hdr_revnum) {
-        old_hdr_bid = rhandle->file->fetch_prev_header(old_hdr_bid,
-                                                       NULL,
-                                                       &header_len,
-                                                       &old_seqnum,
-                                                       &old_hdr_revnum,
-                                                       NULL,
-                                                       &version,
-                                                       NULL,
-                                                       log_callback);
-        if (!header_len) { // LCOV_EXCL_START
+        auto prev = rhandle->file->fetch_prev_header(
+                old_hdr_bid, NULL, log_callback);
+        if (!prev) { // LCOV_EXCL_START
             return FDB_RESULT_READ_FAIL;
         } // LCOV_EXCL_STOP
+        old_hdr_bid = prev->bid;
+        old_seqnum = prev->seqnum;
+        old_hdr_revnum = prev->revnum;
+        version = prev->version;
 
         if (rhandle->config.block_reusing_threshold > 0 &&
             rhandle->config.block_reusing_threshold < 100) {
@@ -5825,21 +5788,10 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                                           blocksize)) {
                 // Read the KV sequence numbers from the old file's commit header
                 // and copy them into the new_file.
-                size_t len = 0;
-                uint64_t version;
-                fdb_seqnum_t seqnum = 0;
-                uint64_t local_bmp_revnum;
-
-                fs = handle->file->fetch_header(offset / blocksize,
-                                                hdr_buf,
-                                                &len,
-                                                &seqnum,
-                                                NULL,
-                                                NULL,
-                                                &version,
-                                                &local_bmp_revnum,
-                                                NULL);
-                if (fs != FDB_RESULT_SUCCESS) {
+                auto header = handle->file->fetch_header(
+                        offset / blocksize, hdr_buf, NULL);
+                if (!header) {
+                    fs = header.error();
                     // Invalid and corrupted header.
                     free(doc);
                     free(old_offset_array);
@@ -5850,7 +5802,9 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                     return fs;
                 }
 
-                if (local_bmp_revnum != cur_bmp_revnum) {
+                const uint64_t version = header->version;
+                const fdb_seqnum_t seqnum = header->seqnum;
+                if (header->sb_bmp_revnum != cur_bmp_revnum) {
                     // different version of superblock BMP revnum
                     // we have to ignore this header to preserve the
                     // order of header sequence.
@@ -7435,12 +7389,10 @@ LIBFDB_API
 size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
                                     fdb_snapshot_marker_t marker)
 {
-    uint64_t deltasize;
     size_t ret = 0;
     fdb_kvs_handle *handle;
     struct filemgr *file;
-    bid_t hdr_bid = BLK_NOT_FOUND, prev_bid;
-    size_t header_len;
+    bid_t hdr_bid = BLK_NOT_FOUND;
     uint8_t header_buf[FDB_BLOCKSIZE];
     bid_t trie_root_bid = BLK_NOT_FOUND;
     bid_t seq_root_bid = BLK_NOT_FOUND;
@@ -7452,9 +7404,7 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
     uint64_t last_wal_flush_hdr_bid;
     uint64_t kv_info_offset;
     uint64_t header_flags;
-    uint64_t version;
     char *compacted_filename;
-    fdb_seqnum_t seqnum;
     file_status_t fstatus;
     fdb_status status;
 
@@ -7473,44 +7423,34 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
 
     // Start loading from current header
     file = handle->file;
-    header_len = handle->file->header.size;
 
     // Reverse scan the file only summing up the delta.....
     while (marker <= hdr_bid) {
+        std::optional<filemgr_header_info> header;
         if (hdr_bid == BLK_NOT_FOUND) {
             hdr_bid = handle->last_hdr_bid;
-            status = file->fetch_header(hdr_bid,
-                                        header_buf,
-                                        &header_len,
-                                        NULL,
-                                        NULL,
-                                        &deltasize,
-                                        &version,
-                                        NULL,
-                                        &handle->log_callback);
+            auto fetched = file->fetch_header(
+                    hdr_bid, header_buf, &handle->log_callback);
+            if (!fetched) {
+                fdb_log(&handle->log_callback,
+                        fetched.error(),
+                        "Failure to fetch DB header.");
+                return 0;
+            }
+            header = *fetched;
         } else {
-            prev_bid = file->fetch_prev_header(hdr_bid,
-                                               header_buf,
-                                               &header_len,
-                                               &seqnum,
-                                               NULL,
-                                               &deltasize,
-                                               &version,
-                                               NULL,
-                                               &handle->log_callback);
-            hdr_bid = prev_bid;
+            header = file->fetch_prev_header(
+                    hdr_bid, header_buf, &handle->log_callback);
+            hdr_bid = header ? header->bid : BLK_NOT_FOUND;
         }
-        if (status != FDB_RESULT_SUCCESS) {
-            fdb_log(&handle->log_callback, status,
-                    "Failure to fetch DB header.");
-            return 0;
-        }
-        if (header_len == 0) {
+        if (!header || header->len == 0) {
             status = FDB_RESULT_KV_STORE_NOT_FOUND; // can't work without header
             fdb_log(&handle->log_callback, status, "Failure to find DB header.");
             return 0;
         }
 
+        const uint64_t deltasize = header->deltasize;
+        const uint64_t version = header->version;
         fdb_fetch_header(version, header_buf, &trie_root_bid, &seq_root_bid,
                          &stale_root_bid, &ndocs, &ndeletes, &nlivenodes, &datasize,
                          &last_wal_flush_hdr_bid, &kv_info_offset,
@@ -7692,33 +7632,30 @@ fdb_status fdb_get_all_snap_markers(fdb_file_handle *fhandle,
             break;
         }
 
+        std::optional<filemgr_header_info> header;
         if (i == 0) {
-            status = handle->file->fetch_header(handle->last_hdr_bid,
-                                                header_buf,
-                                                &header_len,
-                                                NULL,
-                                                &revnum,
-                                                NULL,
-                                                &version,
-                                                NULL,
-                                                &handle->log_callback);
+            auto fetched = handle->file->fetch_header(
+                    handle->last_hdr_bid, header_buf, &handle->log_callback);
+            if (fetched) {
+                header = *fetched;
+            }
         } else {
             if ((uint64_t)i >= array_size) {
                 break;
             }
-            hdr_bid = handle->file->fetch_prev_header(hdr_bid,
-                                                      header_buf,
-                                                      &header_len,
-                                                      &seqnum,
-                                                      &revnum,
-                                                      NULL,
-                                                      &version,
-                                                      NULL,
-                                                      &handle->log_callback);
+            header = handle->file->fetch_prev_header(
+                    hdr_bid, header_buf, &handle->log_callback);
+            if (header) {
+                hdr_bid = header->bid;
+                seqnum = header->seqnum;
+            }
         }
-        if (header_len == 0) {
+        if (!header || header->len == 0) {
             break; // header doesn't exist, terminate iteration
         }
+        header_len = header->len;
+        revnum = header->revnum;
+        version = header->version;
         if (ver_superblock_support(version) &&
             revnum < sb_get_min_live_revnum(handle->file)) {
             break; // eariler than the last block reclaiming

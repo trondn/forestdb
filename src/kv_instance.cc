@@ -1159,7 +1159,6 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
     uint64_t dummy64;
     uint64_t version;
     uint64_t kv_info_offset;
-    size_t len;
     bid_t hdr_bid;
     fdb_seqnum_t seqnum = SEQNUM_NOT_USED;
     fdb_kvs_id_t id = 0;
@@ -1179,15 +1178,13 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
     }
 
     // read header
-    file->fetch_header(hdr_bid,
-                       buf,
-                       &len,
-                       &seqnum,
-                       NULL,
-                       NULL,
-                       &version,
-                       NULL,
-                       &handle->log_callback);
+    auto header = file->fetch_header(hdr_bid, buf, &handle->log_callback);
+    if (!header) {
+        // the header can't be read
+        return seqnum;
+    }
+    seqnum = header->seqnum;
+    version = header->version;
     if (id > 0) { // non-default KVS
         // read last KVS header
         fdb_fetch_header(version, buf, &dummy64, &dummy64,
@@ -2585,13 +2582,11 @@ fdb_status fdb_free_kvs_name_list(fdb_kvs_name_list *kvs_name_list)
 stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
 {
     uint8_t *hdr_buf = alca(uint8_t, handle->config.blocksize);
-    size_t i, hdr_len;
+    size_t i;
     uint64_t n_headers;
     bid_t hdr_bid, last_wal_bid;
     filemgr_header_revnum_t hdr_revnum;
     filemgr_header_revnum_t cur_revnum;
-    filemgr_magic_t magic;
-    fdb_seqnum_t seqnum;
     fdb_file_handle *fhandle = NULL;
     stale_header_info ret;
     struct avl_node *a;
@@ -2662,21 +2657,15 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
         }
 
         for (i=0; i<n_headers; ++i) {
-            hdr_bid = handle->file->fetch_prev_header(hdr_bid,
-                                                      hdr_buf,
-                                                      &hdr_len,
-                                                      &seqnum,
-                                                      &hdr_revnum,
-                                                      NULL,
-                                                      &magic,
-                                                      NULL,
-                                                      &handle->log_callback);
-            if (hdr_len) {
-                ret.revnum = hdr_revnum;
-                ret.bid = hdr_bid;
-            } else {
+            auto prev = handle->file->fetch_prev_header(
+                    hdr_bid, hdr_buf, &handle->log_callback);
+            if (!prev) {
                 break;
             }
+            hdr_bid = prev->bid;
+            hdr_revnum = prev->revnum;
+            ret.revnum = prev->revnum;
+            ret.bid = prev->bid;
         }
     }
 
@@ -2686,29 +2675,35 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
     uint64_t dummy64;
     char *new_filename;
 
-    handle->file->fetch_header(ret.bid,
-                               hdr_buf,
-                               &hdr_len,
-                               &seqnum,
-                               &hdr_revnum,
-                               NULL,
-                               &magic,
-                               NULL,
-                               &handle->log_callback);
-    fdb_fetch_header(magic, hdr_buf, &dummy64, &dummy64, &dummy64, &dummy64,
-                     &dummy64, &dummy64, &dummy64, &last_wal_bid, &dummy64,
-                     &dummy64, &new_filename, NULL);
+    // If the header can't be read (e.g. because it isn't written to the
+    // file yet), there is no WAL flushing header to preserve (BID 0), and
+    // the revnum of the previous header (hdr_revnum) is used.
+    last_wal_bid = 0;
+    auto header =
+            handle->file->fetch_header(ret.bid, hdr_buf, &handle->log_callback);
+    if (header && header->len) {
+        fdb_fetch_header(header->version,
+                         hdr_buf,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &last_wal_bid,
+                         &dummy64,
+                         &dummy64,
+                         &new_filename,
+                         NULL);
+    }
 
     if (last_wal_bid != BLK_NOT_FOUND) {
-        handle->file->fetch_header(last_wal_bid,
-                                   hdr_buf,
-                                   &hdr_len,
-                                   &seqnum,
-                                   &hdr_revnum,
-                                   NULL,
-                                   &magic,
-                                   NULL,
-                                   &handle->log_callback);
+        auto wal_header = handle->file->fetch_header(
+                last_wal_bid, hdr_buf, &handle->log_callback);
+        if (wal_header && wal_header->len) {
+            hdr_revnum = wal_header->revnum;
+        }
         ret.bid = last_wal_bid;
         ret.revnum = hdr_revnum;
     } else {
