@@ -128,40 +128,53 @@ typedef struct {
     bool locked;
 } mutex_lock_t;
 
+/**
+ * A file managed by the file manager.
+ *
+ * The objects are created by filemgr_open() and shared by all the handles
+ * which open the same file (see ref_count). A default constructed object
+ * owns nothing but its locks, and the destructor frees everything the
+ * object owns (it doesn't close the file descriptor).
+ */
 struct filemgr {
-    char *filename; // Current file name.
-    atomic_uint32_t ref_count;
-    uint8_t fflags;
-    uint16_t filename_len;
-    uint32_t blocksize;
-    int fd;
-    atomic_uint64_t pos;
-    atomic_uint64_t last_commit;
-    atomic_uint64_t last_writable_bmp_revnum;
-    atomic_uint64_t num_invalidated_blocks;
-    atomic_uint8_t io_in_prog;
-    struct wal *wal;
-    struct filemgr_header header;
-    FileOps* ops;
-    struct hash_elem e;
-    atomic_uint8_t status;
-    struct filemgr_config *config;
+    filemgr();
+    ~filemgr();
+    filemgr(const filemgr&) = delete;
+    filemgr& operator=(const filemgr&) = delete;
 
-    char *old_filename;                 // Old file name before compaction
-    char *new_filename;                 // New file name after compaction
+    char* filename = nullptr; // Current file name.
+    atomic_uint32_t ref_count{0};
+    uint8_t fflags = 0;
+    uint16_t filename_len = 0;
+    uint32_t blocksize = 0;
+    int fd = -1;
+    atomic_uint64_t pos{0};
+    atomic_uint64_t last_commit{0};
+    atomic_uint64_t last_writable_bmp_revnum{0};
+    atomic_uint64_t num_invalidated_blocks{0};
+    atomic_uint8_t io_in_prog{0};
+    struct wal* wal = nullptr;
+    struct filemgr_header header{};
+    FileOps* ops = nullptr;
+    struct hash_elem e{};
+    atomic_uint8_t status{0};
+    struct filemgr_config* config = nullptr;
 
-    std::atomic<struct fnamedic_item *> bcache;
-    fdb_txn global_txn;
-    bool in_place_compaction;
-    struct kvs_header *kv_header;
-    void (*free_kv_header)(struct filemgr *file); // callback function
-    atomic_uint32_t throttling_delay;
+    char* old_filename = nullptr; // Old file name before compaction
+    char* new_filename = nullptr; // New file name after compaction
+
+    std::atomic<struct fnamedic_item*> bcache{nullptr};
+    fdb_txn global_txn{};
+    bool in_place_compaction = false;
+    struct kvs_header* kv_header = nullptr;
+    void (*free_kv_header)(struct filemgr* file) = nullptr; // callback function
+    atomic_uint32_t throttling_delay{0};
 
     // File format version
-    filemgr_magic_t version;
+    filemgr_magic_t version = 0;
 
     // superblock
-    struct superblock *sb;
+    struct superblock* sb = nullptr;
 
 #ifdef _LATENCY_STATS
     struct latency_stat lat_stats[FDB_LATENCY_NUM_STATS];
@@ -171,37 +184,36 @@ struct filemgr {
     spin_t lock;
 
     // lock for data consistency
-    struct plock plock;
+    struct plock plock{};
 
     // mutex for synchronization among multiple writers.
-    mutex_lock_t writer_lock;
+    mutex_lock_t writer_lock{};
 
     // CRC the file is using.
-    crc_mode_e crc_mode;
-
+    crc_mode_e crc_mode = CRC_DEFAULT;
 
     // temporary in-memory list of stale blocks
-    struct list *stale_list;
+    struct list* stale_list = nullptr;
     // in-memory clone of system docs for reusable block info
     // (they are pointed to by stale-block-tree)
-    struct avl_tree stale_info_tree;
+    struct avl_tree stale_info_tree{};
     // temporary tree for merging stale regions
-    struct avl_tree mergetree;
-    std::atomic<bool> stale_info_tree_loaded;
+    struct avl_tree mergetree{};
+    std::atomic<bool> stale_info_tree_loaded{false};
 
     // in-memory index for a set of dirty index block updates
-    struct avl_tree dirty_update_idx;
+    struct avl_tree dirty_update_idx{};
     // counter for the set of dirty index updates
-    atomic_uint64_t dirty_update_counter;
+    atomic_uint64_t dirty_update_counter{0};
     // latest dirty (immutable but not committed yet) update
-    struct filemgr_dirty_update_node *latest_dirty_update;
+    struct filemgr_dirty_update_node* latest_dirty_update = nullptr;
     // spin lock for dirty_update_idx
     spin_t dirty_update_lock;
 
     /**
      * Index for fdb_file_handle belonging to the same filemgr handle.
      */
-    struct avl_tree fhandle_idx;
+    struct avl_tree fhandle_idx{};
     /**
      * Spin lock for file handle index.
      */
@@ -352,7 +364,6 @@ fdb_status filemgr_close(struct filemgr *file,
                          err_log_callback *log_callback);
 
 void filemgr_remove_all_buffer_blocks(struct filemgr *file);
-void filemgr_free_func(struct hash_elem *h);
 
 inline bid_t filemgr_get_next_alloc_block(struct filemgr* file) {
     return atomic_get_uint64_t(&file->pos) / file->blocksize;
