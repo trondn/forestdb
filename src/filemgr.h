@@ -86,10 +86,11 @@ struct filemgr_config {
 #else
 #define LATENCY_STAT_START() \
      uint64_t begin=get_monotonic_ts();
-#define LATENCY_STAT_END(file, type)\
-    do {\
-        uint64_t end = get_monotonic_ts();\
-        filemgr_update_latency_stat(file, type, ts_diff(begin, end));} while(0)
+#define LATENCY_STAT_END(file, type)                            \
+    do {                                                        \
+        uint64_t end = get_monotonic_ts();                      \
+        (file)->update_latency_stat(type, ts_diff(begin, end)); \
+    } while (0)
 
 struct latency_stat {
     atomic_uint32_t lat_min;
@@ -625,6 +626,40 @@ struct filemgr {
                           err_log_callback* log_callback,
                           bool read_on_cache_miss);
 
+#ifdef _LATENCY_STATS
+    /**
+     * Copy the latency stats of this file to the destination file.
+     *
+     * @param dest Pointer to the destination file manager
+     */
+    void migrate_latency_stats(struct filemgr* dest);
+
+    /**
+     * Update a latency stat of the file.
+     *
+     * @param type Type of a latency stat to be updated
+     * @param val New value of a latency stat
+     */
+    void update_latency_stat(fdb_latency_stat_type type, uint32_t val);
+
+    /**
+     * Get a latency stat of the file.
+     *
+     * @param type Type of a latency stat to be retrieved
+     * @param stat Pointer to the stats instance to be populated
+     */
+    void get_latency_stat(fdb_latency_stat_type type, fdb_latency_stat* stat);
+
+#ifdef _LATENCY_STATS_DUMP_TO_FILE
+    /**
+     * Write all the latency stats of the file to the stat log file.
+     *
+     * @param log_callback Pointer to the log callback function
+     */
+    void dump_latency_stat(err_log_callback* log_callback);
+#endif // _LATENCY_STATS_DUMP_TO_FILE
+#endif // _LATENCY_STATS
+
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
     uint8_t fflags = 0;
@@ -787,49 +822,6 @@ void filemgr_init_latency_stat(struct latency_stat *val);
  * @param val Pointer to a latency stats instance to be destroyed
  */
 void filemgr_destroy_latency_stat(struct latency_stat *val);
-
-/**
- * Migrate the latency stats from the source file to the destination file
- *
- * @param src Pointer to the source file manager
- * @param dest Pointer to the destination file manager
- */
-void filemgr_migrate_latency_stats(struct filemgr *src,
-                                   struct filemgr *dest);
-
-/**
- * Update the latency stats for a given file manager
- *
- * @param file Pointer to the file manager whose latency stats need to be updated
- * @param type Type of a latency stat to be updated
- * @param val New value of a latency stat
- */
-void filemgr_update_latency_stat(struct filemgr *file,
-                                 fdb_latency_stat_type type,
-                                 uint32_t val);
-
-/**
- * Get the latency stats from a given file manager
- *
- * @param file Pointer to the file manager
- * @param type Type of a latency stat to be retrieved
- * @param stat Pointer to the stats instance to be populated
- */
-void filemgr_get_latency_stat(struct filemgr *file,
-                              fdb_latency_stat_type type,
-                              fdb_latency_stat *stat);
-
-#ifdef _LATENCY_STATS_DUMP_TO_FILE
-/**
- * Write all the latency stats for a given file manager to a stat log file
- *
- * @param file Pointer to the file manager
- * @param log_callback Pointer to the log callback function
- */
-void filemgr_dump_latency_stat(struct filemgr *file,
-                               err_log_callback *log_callback);
-
-#endif // _LATENCY_STATS_DUMP_TO_FILE
 #endif // _LATENCY_STATS
 
 fdb_status filemgr_destroy_file(char *filename,

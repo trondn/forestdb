@@ -4669,7 +4669,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     fdb_assert(handle->op_stats, 0, 0);
 #ifdef _LATENCY_STATS
     // Migrate latency stats from old file to new file..
-    filemgr_migrate_latency_stats(old_file, new_file);
+    old_file->migrate_latency_stats(new_file);
 #endif // _LATENCY_STATS
 
     // Mark the old file as "remove_pending".
@@ -7397,7 +7397,7 @@ fdb_status fdb_get_latency_stats(fdb_file_handle *fhandle,
     }
 
 #ifdef _LATENCY_STATS
-    filemgr_get_latency_stat(fhandle->root->file, type, stat);
+    fhandle->root->file->get_latency_stat(type, stat);
 #endif // _LATENCY_STATS
 
     return FDB_RESULT_SUCCESS;
