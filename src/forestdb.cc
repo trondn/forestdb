@@ -1684,14 +1684,14 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     }
 
     handle->fileops = get_filemgr_ops();
-    filemgr_open_result result = filemgr::open((char*)actual_filename,
-                                               handle->fileops,
-                                               &fconfig,
-                                               &handle->log_callback);
-    if (result.rv != FDB_RESULT_SUCCESS) {
-        return (fdb_status) result.rv;
+    auto opened = filemgr::open((char*)actual_filename,
+                                handle->fileops,
+                                &fconfig,
+                                &handle->log_callback);
+    if (!opened) {
+        return opened.error();
     }
-    handle->file = result.file;
+    handle->file = *opened;
 
     if (config->compaction_mode == FDB_COMPACTION_MANUAL &&
         strcmp(filename, actual_filename)) {
@@ -2260,12 +2260,12 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 dummy_cb.callback = fdb_dummy_log_callback;
                 dummy_cb.ctx_data = NULL;
                 fconfig.options = FILEMGR_READONLY;
-                filemgr_open_result result = filemgr::open(
+                auto old_file = filemgr::open(
                         prev_filename, handle->fileops, &fconfig, &dummy_cb);
-                if (result.file) {
-                    result.file->remove_pending(handle->file,
+                if (old_file) {
+                    (*old_file)->remove_pending(handle->file,
                                                 &handle->log_callback);
-                    result.file->close(
+                    (*old_file)->close(
                             0, handle->filename, &handle->log_callback);
                 }
             }
@@ -6299,7 +6299,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     struct btree *new_staletree = NULL, *old_staletree;
     struct hbtrie *new_seqtrie = NULL;
     struct kvs_stat kvs_stat;
-    filemgr_open_result result;
     size_t filename_len;
     // Copy the incoming handle into the handle that is being reset
     *handle = *handle_in;
@@ -6449,18 +6448,18 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     fconfig.options |= FILEMGR_CREATE;
 
     // open same file again, so the root kv handle can be redirected to this
-    result = filemgr::open((char*)handle->filename,
-                           handle->fileops,
-                           &fconfig,
-                           &handle->log_callback);
-    if (result.rv != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
+    auto reopened = filemgr::open((char*)handle->filename,
+                                  handle->fileops,
+                                  &fconfig,
+                                  &handle->log_callback);
+    if (!reopened) { // LCOV_EXCL_START
         handle->file->unlock_writer();
         free(handle->filename);
         free(new_bhandle);
         free(new_dhandle);
         free(new_trie);
         free(handle->seqtrie);
-        return (fdb_status) result.rv;
+        return reopened.error();
     } // LCOV_EXCL_STOP
 
     // Shutdown WAL
@@ -6517,21 +6516,16 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     fconfig.options |= FILEMGR_CREATE;
 
     // open new file
-    filemgr_open_result result = filemgr::open((char*)new_filename,
-                                               handle->fileops,
-                                               &fconfig,
-                                               &handle->log_callback);
-    if (result.rv != FDB_RESULT_SUCCESS) {
+    auto opened = filemgr::open((char*)new_filename,
+                                handle->fileops,
+                                &fconfig,
+                                &handle->log_callback);
+    if (!opened) {
         handle->file->unlock_writer();
-        return (fdb_status) result.rv;
+        return opened.error();
     }
 
-    new_file = result.file;
-
-    if (new_file == NULL) {
-        handle->file->unlock_writer();
-        return FDB_RESULT_OPEN_FAIL;
-    }
+    new_file = *opened;
 
     new_file->fhandle_add(handle->fhandle);
 

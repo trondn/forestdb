@@ -95,7 +95,6 @@ static void * bgflusher_thread(void *voidargs)
         mutex_lock(&bgf_lock);
         a = avl_first(&openfiles);
         while(a) {
-            filemgr_open_result ffs;
             elem = _get_entry(a, struct openfiles_elem, avl);
             file = elem->file;
             if (!file) {
@@ -110,9 +109,9 @@ static void * bgflusher_thread(void *voidargs)
             } else {
                 elem->background_flush_in_progress = true;
                 log_callback = elem->log_callback;
-                ffs = filemgr::open(
+                auto opened = filemgr::open(
                         file->filename, file->ops, file->config, log_callback);
-                fs = (fdb_status)ffs.rv;
+                fs = opened ? FDB_RESULT_SUCCESS : opened.error();
                 mutex_unlock(&bgf_lock);
                 if (fs == FDB_RESULT_SUCCESS) {
                     num_blocks += file->flush_immutable(log_callback);

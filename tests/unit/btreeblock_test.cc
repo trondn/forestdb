@@ -55,9 +55,7 @@ void basic_test()
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
     remove_path("btreeblock_testfile");
-    filemgr_open_result result =
-            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
     btreeblk_init(&btree_handle, file, nodesize);
 
     btree_init(&btree, (void*)&btree_handle, btreeblk_get_ops(),
@@ -147,9 +145,7 @@ void iterator_test()
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
     remove_path("btreeblock_testfile");
-    filemgr_open_result result =
-            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
     btreeblk_init(&btree_handle, file, nodesize);
 
     btree_init(&btree, (void*)&btree_handle, btreeblk_get_ops(),
@@ -227,9 +223,7 @@ void two_btree_test()
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    filemgr_open_result result =
-            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
     btreeblk_init(&btreeblk_handle, file, nodesize);
 
     btree_init(&btree_a, (void*)&btreeblk_handle, btreeblk_get_ops(),
@@ -275,9 +269,7 @@ void range_test()
     fconfig.num_wal_shards = 8;
 
     remove_path("btreeblock_testfile");
-    filemgr_open_result result =
-            filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
 
     btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), btree_kv_get_ku64_vu64(),
@@ -329,7 +321,6 @@ void subblock_test()
     int blocksize = 4096;
     char *fname = (char *) "./btreeblock_testfile";
     char keybuf[256], valuebuf[256], temp[256];
-    filemgr_open_result result;
     btree_result br;
     bid_t bid;
     size_t subblock_no, idx;
@@ -349,8 +340,7 @@ void subblock_test()
 
     // btree initialization using large metadata test
     remove_path("btreeblock_testfile");
-    result = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     meta.data = (void*)malloc(4096);
 
     meta.size = 120;
@@ -409,8 +399,7 @@ void subblock_test()
 
     // coverage: enlarge case 1-1
     remove_path("btreeblock_testfile");
-    result = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
                blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
@@ -433,8 +422,7 @@ void subblock_test()
 
     // coverage: enlarge case 1-2, move case 1
     remove_path("btreeblock_testfile");
-    result = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
                blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
@@ -459,8 +447,7 @@ void subblock_test()
     // coverage: enlarge case 1-1, 2-1, 2-2, 3-1
     nbtrees = 2;
     remove_path("btreeblock_testfile");
-    result = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     for (i=0;i<nbtrees;++i){
         btree_init(&btree_arr[i], (void*)&bhandle, btreeblk_get_ops(), ops,
@@ -488,8 +475,7 @@ void subblock_test()
     // coverage: enlarge case 1-2, 2-1, 3-1, move case 1, 2-1, 2-2
     nbtrees = 2;
     remove_path("btreeblock_testfile");
-    result = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     for (i=0;i<nbtrees;++i){
         btree_init(&btree_arr[i], (void*)&bhandle, btreeblk_get_ops(), ops,
@@ -520,8 +506,7 @@ void subblock_test()
     // coverage: enlarge case 1-1, 2-1, 3-2, move case 1, 2-1
     nbtrees = 7;
     remove_path("btreeblock_testfile");
-    result = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     for (i=0;i<nbtrees;++i){
         btree_init(&btree_arr[i], (void*)&bhandle, btreeblk_get_ops(), ops,
@@ -544,8 +529,7 @@ void subblock_test()
     // coverage: enlarge case 1-1, 1-2, 2-1, 3-2, move case 1, 2-1
     nbtrees = 7;
     remove_path("btreeblock_testfile");
-    result = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     for (i=0;i<nbtrees;++i){
         btree_init(&btree_arr[i], (void*)&bhandle, btreeblk_get_ops(), ops,
@@ -582,7 +566,6 @@ void btree_reverse_iterator_test()
     struct filemgr_config config;
     struct btree_kv_ops *kv_ops;
     btree_result br;
-    filemgr_open_result fr;
     uint64_t i;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
@@ -593,8 +576,7 @@ void btree_reverse_iterator_test()
     config.blocksize = nodesize;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    fr = filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = fr.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
 
     btreeblk_init(&bhandle, file, nodesize);
     kv_ops = btree_kv_get_kb64_vb64(NULL);
