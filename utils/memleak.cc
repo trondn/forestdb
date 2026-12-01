@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdlib.h>
-#if !defined(__APPLE__) && !defined(__FreeBSD__)
+#ifndef __APPLE__
 #include <malloc.h>
 #endif
 
@@ -257,7 +257,6 @@ void * memleak_calloc(size_t nmemb, size_t size, char *file, size_t line)
 
 #if !defined(WIN32)
 
-#if !defined(__ANDROID__)
 // posix only
 // LCOV_EXCL_START
 LIBMEMLEAK_API
@@ -275,20 +274,6 @@ int memleak_posix_memalign(void **memptr, size_t alignment, size_t size, char *f
     return ret;
 }
 // LCOV_EXCL_STOP
-#else // not __ANDROID__
-LIBMEMLEAK_API
-void * memleak_memalign(size_t size, size_t alignment, char *file, size_t line)
-{
-    void *addr = memalign(alignment, size);
-    if (addr && start_sw)
-    {
-        spin_lock(&lock);
-        _memleak_add_to_index(addr, size, file, line, INIT_VAL);
-        spin_unlock(&lock);
-    }
-    return addr;
-}
-#endif
 
 #else // not WIN32
 
