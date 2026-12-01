@@ -47,9 +47,7 @@ void basic_test()
     config.ncacheblock = 5;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    filemgr_open_result result =
-            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
 
     for (i=0;i<5;++i) {
         file->alloc(NULL);
@@ -96,9 +94,7 @@ void basic_test2()
     config.flag = 0x0;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    filemgr_open_result result =
-            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
 
     for (i=0;i<5;++i) {
         file->alloc(NULL);
@@ -214,9 +210,7 @@ void multi_thread_test(
     config.flag = 0x0;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    filemgr_open_result result =
-            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
 
     for (i=0;i<(uint64_t)nblocks;++i) {
         memcpy(buf, &i, sizeof(i));

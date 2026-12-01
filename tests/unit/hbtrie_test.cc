@@ -127,9 +127,9 @@ void basic_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    filemgr_open_result result = filemgr::open(
-            (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(
+                   (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL)
+                   .value();
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
 
@@ -241,9 +241,9 @@ void large_test()
 
     DBG("filemgr, bcache init .. \n");
     remove_path("hbtrie_testfile");
-    filemgr_open_result result = filemgr::open(
-            (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(
+                   (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL)
+                   .value();
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
 
@@ -422,9 +422,9 @@ void skew_basic_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    filemgr_open_result result = filemgr::open(
-            (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(
+                   (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL)
+                   .value();
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
 
@@ -576,7 +576,6 @@ void hbtrie_reverse_iterator_test()
     struct hbtrie_iterator hit;
     struct filemgr_config config;
     hbtrie_result hr;
-    filemgr_open_result fr;
     char *fname = (char *) "./hbtrie_testfile";
 
     remove_path("hbtrie_testfile");
@@ -587,8 +586,7 @@ void hbtrie_reverse_iterator_test()
     config.chunksize = ksize;
     config.num_wal_shards = 8;
 
-    fr = filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = fr.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
 
     btreeblk_init(&bhandle, file, nodesize);
     hbtrie_init(&trie, ksize, vsize, nodesize, BLK_NOT_FOUND,
@@ -732,7 +730,6 @@ void hbtrie_partial_update_test()
     struct hbtrie trie;
     struct filemgr_config config;
     hbtrie_result hr;
-    filemgr_open_result fr;
     char *fname = (char *) "./hbtrie_testfile";
 
     remove_path("hbtrie_testfile");
@@ -743,8 +740,7 @@ void hbtrie_partial_update_test()
     config.chunksize = ksize;
     config.num_wal_shards = 8;
 
-    fr = filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = fr.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
 
     btreeblk_init(&bhandle, file, nodesize);
     hbtrie_init(&trie, ksize, vsize, nodesize, BLK_NOT_FOUND,

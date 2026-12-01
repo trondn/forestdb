@@ -747,17 +747,17 @@ bool filemgr::is_removal_pending(const char* filename) {
     return pending;
 }
 
-filemgr_open_result filemgr::open(char* filename,
-                                  FileOps* ops,
-                                  struct filemgr_config* config,
-                                  err_log_callback* log_callback) {
+std::expected<filemgr*, fdb_status> filemgr::open(
+        char* filename,
+        FileOps* ops,
+        struct filemgr_config* config,
+        err_log_callback* log_callback) {
     struct filemgr *file = NULL;
     struct hash_elem *e = NULL;
     bool create = config->options & FILEMGR_CREATE;
     int file_flag = 0x0;
     int fd = -1;
     fdb_status status;
-    filemgr_open_result result = {NULL, FDB_RESULT_OPEN_FAIL};
 
     filemgr::init(config);
 
@@ -772,9 +772,7 @@ filemgr_open_result filemgr::open(char* filename,
         if (atomic_incr_uint32_t(&file->ref_count) > 1 &&
             atomic_get_uint8_t(&file->status) != FILE_CLOSED) {
             spin_unlock(&filemgr_openlock);
-            result.file = file;
-            result.rv = FDB_RESULT_SUCCESS;
-            return result;
+            return file;
         }
 
         spin_lock(&file->lock);
@@ -811,8 +809,7 @@ filemgr_open_result filemgr::open(char* filename,
                                        "OPEN",
                                        filename);
                         spin_unlock(&filemgr_openlock);
-                        result.rv = FDB_RESULT_NO_SUCH_FILE;
-                        return result;
+                        return std::unexpected(FDB_RESULT_NO_SUCH_FILE);
                     }
                 } else {
                     _log_errno_str(log_callback,
@@ -823,8 +820,7 @@ filemgr_open_result filemgr::open(char* filename,
                     atomic_decr_uint32_t(&file->ref_count);
                     spin_unlock(&file->lock);
                     spin_unlock(&filemgr_openlock);
-                    result.rv = open_status;
-                    return result;
+                    return std::unexpected(open_status);
                 }
             } else { // Reopening the closed file is succeed.
                 atomic_store_uint8_t(&file->status, FILE_NORMAL);
@@ -837,9 +833,7 @@ filemgr_open_result filemgr::open(char* filename,
                 spin_unlock(&file->lock);
                 spin_unlock(&filemgr_openlock);
 
-                result.file = file;
-                result.rv = FDB_RESULT_SUCCESS;
-                return result;
+                return file;
             }
         } else { // file is already opened.
 
@@ -851,9 +845,7 @@ filemgr_open_result filemgr::open(char* filename,
 
             spin_unlock(&file->lock);
             spin_unlock(&filemgr_openlock);
-            result.file = file;
-            result.rv = FDB_RESULT_SUCCESS;
-            return result;
+            return file;
         }
     }
 
@@ -869,8 +861,7 @@ filemgr_open_result filemgr::open(char* filename,
         _log_errno_str(
                 log_callback, open_status, "OPEN", filename, opened.error());
         spin_unlock(&filemgr_openlock);
-        result.rv = open_status;
-        return result;
+        return std::unexpected(open_status);
     }
     fd = *opened;
     file = new filemgr();
@@ -901,8 +892,7 @@ filemgr_open_result filemgr::open(char* filename,
         file->ops->close(file->fd);
         delete file;
         spin_unlock(&filemgr_openlock);
-        result.rv = seek_status;
-        return result;
+        return std::unexpected(seek_status);
     }
     const cs_off_t offset = *eof;
     atomic_init_uint64_t(&file->last_commit, offset);
@@ -931,8 +921,7 @@ filemgr_open_result filemgr::open(char* filename,
             file->ops->close(file->fd);
             delete file;
             spin_unlock(&filemgr_openlock);
-            result.rv = status;
-            return result;
+            return std::unexpected(status);
         }
 
         // read header
@@ -946,8 +935,7 @@ filemgr_open_result filemgr::open(char* filename,
             file->ops->close(file->fd);
             delete file;
             spin_unlock(&filemgr_openlock);
-            result.rv = status;
-            return result;
+            return std::unexpected(status);
         }
 
         if (file->sb &&
@@ -992,12 +980,10 @@ filemgr_open_result filemgr::open(char* filename,
         file->fflags &= ~FILEMGR_SYNC;
     }
 
-    result.file = file;
-    result.rv = FDB_RESULT_SUCCESS;
     fdb_log(log_callback, FDB_RESULT_SUCCESS, "Forestdb opened database file %s",
             filename);
 
-    return result;
+    return file;
 }
 
 uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {

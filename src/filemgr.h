@@ -182,11 +182,6 @@ typedef fdb_status (*register_file_removal_func)(
         struct filemgr* file, err_log_callback* log_callback);
 typedef bool (*check_file_removal_func)(const char* filename);
 
-typedef struct {
-    struct filemgr* file;
-    int rv;
-} filemgr_open_result;
-
 /**
  * A file managed by the file manager.
  *
@@ -751,12 +746,13 @@ struct filemgr {
      * @param ops The file operations to use.
      * @param config The configuration to use.
      * @param log_callback Pointer to the log callback function.
-     * @return The file and FDB_RESULT_SUCCESS, or the error.
+     * @return The file, or the error.
      */
-    static filemgr_open_result open(char* filename,
-                                    FileOps* ops,
-                                    struct filemgr_config* config,
-                                    err_log_callback* log_callback);
+    static std::expected<filemgr*, fdb_status> open(
+            char* filename,
+            FileOps* ops,
+            struct filemgr_config* config,
+            err_log_callback* log_callback);
 
     /**
      * Shut down the file manager and free all the files.

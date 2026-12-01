@@ -64,9 +64,7 @@ void basic_test()
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
     remove_path("docio_testfile");
-    filemgr_open_result result =
-            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
-    file = result.file;
+    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
     docio_init(&handle, file, false);
 
     docsize = _set_doc(&doc, (char *) "this_is_key", (char *) "this_is_metadata",
