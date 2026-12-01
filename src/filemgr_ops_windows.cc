@@ -23,7 +23,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "filemgr.h"
 #include "filemgr_ops.h"
 
 #if defined(WIN32) || defined(_WIN32)

@@ -863,15 +863,4 @@ void _init_op_stats(struct kvs_ops_stat *stat);
 struct kvs_ops_stat *filemgr_get_ops_stats(struct filemgr *file,
                                           struct kvs_info *info);
 
-/**
- * Convert a given errno value to the corresponding fdb_status value.
- *
- * @param errno_value errno value
- * @param default_status Default fdb_status value to be returned if
- *        there is no corresponding fdb_status value for a given errno value.
- * @return fdb_status value that corresponds to a given errno value
- */
-fdb_status convert_errno_to_fdb_status(int errno_value,
-                                       fdb_status default_status);
-
 fdb_status filemgr_invalidate_dbheader(struct filemgr *file, bid_t bid, err_log_callback *log_callback);
