@@ -128,6 +128,10 @@ typedef struct {
     bool locked;
 } mutex_lock_t;
 
+typedef char* filemgr_redirect_hdr_func(struct filemgr* old_file,
+                                        uint8_t* buf,
+                                        struct filemgr* new_file);
+
 /**
  * A file managed by the file manager.
  *
@@ -141,6 +145,106 @@ struct filemgr {
     ~filemgr();
     filemgr(const filemgr&) = delete;
     filemgr& operator=(const filemgr&) = delete;
+
+    size_t get_ref_count();
+
+    void incr_ref_count() {
+        atomic_incr_uint32_t(&ref_count);
+    }
+
+    bool set_kv_header(struct kvs_header* kv_header,
+                       void (*free_kv_header)(struct filemgr* file));
+
+    struct kvs_header* get_kv_header();
+
+    file_status_t get_file_status() {
+        return atomic_get_uint8_t(&status);
+    }
+
+    void update_file_status(file_status_t status);
+
+    /**
+     * Updates the old_filename and new_filename of the current instance,
+     * with the arguments (non-null) provided.
+     *
+     * Returns false if oldFileName has already been set.
+     */
+    bool update_file_linkage(const char* old_filename,
+                             const char* new_filename);
+
+    void set_compaction_state(struct filemgr* new_file, file_status_t status);
+
+    void remove_pending(struct filemgr* new_file,
+                        err_log_callback* log_callback);
+
+    struct filemgr* search_stale_links();
+
+    char* redirect_old_file(struct filemgr* new_file,
+                            filemgr_redirect_hdr_func redirect_func);
+
+    struct kvs_ops_stat* migrate_op_stats(struct filemgr* new_file,
+                                          struct kvs_info* kvs);
+
+    struct kvs_ops_stat* get_ops_stats(struct kvs_info* info);
+
+    bool is_rollback_on();
+
+    void set_rollback(uint8_t new_val);
+
+    /**
+     * Set the file manager's flag to cancel the compaction task that is
+     * currently running.
+     *
+     * @param cancel True if the compaction should be cancelled.
+     */
+    void set_cancel_compaction(bool cancel);
+
+    /**
+     * Return true if a compaction cancellation is requested.
+     *
+     * @return True if a compaction cancellation is requested.
+     */
+    bool is_compaction_cancellation_requested();
+
+    void set_successfully_compacted();
+
+    bool is_successfully_compacted();
+
+    void set_in_place_compaction(bool in_place_compaction);
+
+    bool is_in_place_compaction_set();
+
+    void set_throttling_delay(uint64_t delay_us);
+
+    uint32_t get_throttling_delay();
+
+    void set_io_inprog() {
+        atomic_incr_uint8_t(&io_in_prog);
+    }
+
+    void clear_io_inprog() {
+        atomic_decr_uint8_t(&io_in_prog);
+    }
+
+    /**
+     * Add a FDB file handle into the superblock's global index.
+     *
+     * @param fhandle Pointer to FDB file handle.
+     * @return True if successfully added.
+     */
+    bool fhandle_add(void* fhandle);
+
+    /**
+     * Remove a FDB file handle from the superblock's global index.
+     *
+     * @param fhandle Pointer to FDB file handle.
+     * @return True if successfully removed.
+     */
+    bool fhandle_remove(void* fhandle);
+
+    uint64_t get_pos() {
+        return atomic_get_uint64_t(&pos);
+    }
 
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
@@ -278,17 +382,6 @@ void filemgr_set_sb_operation(struct sb_ops ops);
 
 uint64_t filemgr_get_bcache_used_space(void);
 
-bool filemgr_set_kv_header(struct filemgr *file, struct kvs_header *kv_header,
-                           void (*free_kv_header)(struct filemgr *file));
-
-struct kvs_header* filemgr_get_kv_header(struct filemgr *file);
-
-size_t filemgr_get_ref_count(struct filemgr *file);
-
-inline void filemgr_incr_ref_count(struct filemgr* file) {
-    atomic_incr_uint32_t(&file->ref_count);
-}
-
 /**
  * Get filemgr instance corresponding to the given file name.
  *
@@ -418,14 +511,6 @@ int filemgr_is_writable(struct filemgr *file, bid_t bid);
 
 void filemgr_remove_file(struct filemgr *file);
 
-inline void filemgr_set_io_inprog(struct filemgr* file) {
-    atomic_incr_uint8_t(&file->io_in_prog);
-}
-
-inline void filemgr_clear_io_inprog(struct filemgr* file) {
-    atomic_decr_uint8_t(&file->io_in_prog);
-}
-
 fdb_status filemgr_commit(struct filemgr *file, bool sync,
                           err_log_callback *log_callback);
 /**
@@ -446,24 +531,6 @@ fdb_status filemgr_sync(struct filemgr *file, bool sync_option,
                         err_log_callback *log_callback);
 
 fdb_status filemgr_shutdown();
-void filemgr_update_file_status(struct filemgr *file, file_status_t status);
-
-/**
- * Updates the old_filename and new_filename of the current instance,
- * with the arguments (non-null) provided.
- *
- * Returns false if oldFileName has already been set.
- */
-bool filemgr_update_file_linkage(struct filemgr *file,
-                                 const char *old_filename,
-                                 const char *new_filename);
-
-void filemgr_set_compaction_state(struct filemgr *old_file,
-                                  struct filemgr *new_file,
-                                  file_status_t status);
-void filemgr_remove_pending(struct filemgr *old_file,
-                            struct filemgr *new_file,
-                            err_log_callback *log_callback);
 
 /**
  * Return name of the latency stat given its type.
@@ -530,52 +597,9 @@ void filemgr_dump_latency_stat(struct filemgr *file,
 #endif // _LATENCY_STATS_DUMP_TO_FILE
 #endif // _LATENCY_STATS
 
-struct kvs_ops_stat *filemgr_migrate_op_stats(struct filemgr *old_file,
-                                              struct filemgr *new_file,
-                                              struct kvs_info *kvs);
 fdb_status filemgr_destroy_file(char *filename,
                                 struct filemgr_config *config,
                                 struct hash *destroy_set);
-
-struct filemgr *filemgr_search_stale_links(struct filemgr *cur_file);
-typedef char *filemgr_redirect_hdr_func(struct filemgr *old_file,uint8_t *buf,
-                                        struct filemgr *new_file);
-
-char *filemgr_redirect_old_file(struct filemgr *very_old_file,
-                                struct filemgr *new_file,
-                                filemgr_redirect_hdr_func redirect_func);
-inline file_status_t filemgr_get_file_status(struct filemgr* file) {
-    return atomic_get_uint8_t(&file->status);
-}
-inline uint64_t filemgr_get_pos(struct filemgr* file) {
-    return atomic_get_uint64_t(&file->pos);
-}
-
-bool filemgr_is_rollback_on(struct filemgr *file);
-void filemgr_set_rollback(struct filemgr *file, uint8_t new_val);
-
-/**
- * Set the file manager's flag to cancel the compaction task that is currently running.
- *
- * @param file Pointer to the file manager instance
- * @param cancel True if the compaction should be cancelled.
- */
-void filemgr_set_cancel_compaction(struct filemgr *file, bool cancel);
-
-/**
- * Return true if a compaction cancellation is requested.
- *
- * @param file Pointer to the file manager instance
- * @return True if a compaction cancellation is requested.
- */
-bool filemgr_is_compaction_cancellation_requested(struct filemgr *file);
-
-void filemgr_set_successfully_compacted(struct filemgr *file);
-bool filemgr_is_successfully_compacted(struct filemgr *file);
-
-void filemgr_set_in_place_compaction(struct filemgr *file,
-                                     bool in_place_compaction);
-bool filemgr_is_in_place_compaction_set(struct filemgr *file);
 
 void filemgr_mutex_openlock(struct filemgr_config *config);
 void filemgr_mutex_openunlock(void);
@@ -585,9 +609,6 @@ bool filemgr_mutex_trylock(struct filemgr *file);
 void filemgr_mutex_unlock(struct filemgr *file);
 
 bool filemgr_is_commit_header(void *head_buffer, size_t blocksize);
-
-void filemgr_set_throttling_delay(struct filemgr *file, uint64_t delay_us);
-uint32_t filemgr_get_throttling_delay(struct filemgr *file);
 
 inline void filemgr_set_stale_list(struct filemgr* file,
                                    struct list* stale_list) {
@@ -654,24 +675,6 @@ struct filemgr_fhandle_idx_node {
      */
     struct avl_node avl;
 };
-
-/**
- * Add a FDB file handle into the superblock's global index.
- *
- * @param file Pointer to filemgr handle.
- * @param fhandle Pointer to FDB file handle.
- * @return True if successfully added.
- */
-bool filemgr_fhandle_add(struct filemgr *file, void *fhandle);
-
-/**
- * Remove a FDB file handle from the superblock's global index.
- *
- * @param file Pointer to filemgr handle.
- * @param fhandle Pointer to FDB file handle.
- * @return True if successfully removed.
- */
-bool filemgr_fhandle_remove(struct filemgr *file, void *fhandle);
 
 /**
  * Initialize global structures for dirty update management.
@@ -845,8 +848,5 @@ fdb_status filemgr_read_dirty(struct filemgr *file,
                               struct filemgr_dirty_update_node *node_writer,
                               err_log_callback *log_callback,
                               bool read_on_cache_miss);
-
-struct kvs_ops_stat *filemgr_get_ops_stats(struct filemgr *file,
-                                          struct kvs_info *info);
 
 fdb_status filemgr_invalidate_dbheader(struct filemgr *file, bid_t bid, err_log_callback *log_callback);

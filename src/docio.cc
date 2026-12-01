@@ -840,7 +840,7 @@ static int64_t _docio_read_doc_component(struct docio_handle *handle,
             rest_len -= restsize;
 
             if (rest_len > 0 &&
-                bid >= filemgr_get_pos(handle->file) / handle->file->blocksize) {
+                bid >= handle->file->get_pos() / handle->file->blocksize) {
                 // no more data in the file .. the file is corrupted
                 fdb_log(log_callback, FDB_RESULT_FILE_CORRUPTION,
                         "Fatal error!!! Database file '%s' is corrupted.",
@@ -1225,11 +1225,15 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
         doc->doc_offset = _endian_decode(doc_offset);
         // The offset of the actual document that pointed by this commit marker
         // should not be greater than the file size.
-        if (doc->doc_offset > filemgr_get_pos(handle->file)) {
-            fdb_log(log_callback, FDB_RESULT_FILE_CORRUPTION,
-                    "File corruption: Offset %" _F64 " of the actual doc pointed by the "
-                    "commit marker is greater than the size %" _F64 " of a database file '%s'",
-                    doc->doc_offset, filemgr_get_pos(handle->file),
+        if (doc->doc_offset > handle->file->get_pos()) {
+            fdb_log(log_callback,
+                    FDB_RESULT_FILE_CORRUPTION,
+                    "File corruption: Offset %" _F64
+                    " of the actual doc pointed by the "
+                    "commit marker is greater than the size %" _F64
+                    " of a database file '%s'",
+                    doc->doc_offset,
+                    handle->file->get_pos(),
                     handle->file->filename);
             free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
             return (int64_t) FDB_RESULT_FILE_CORRUPTION;

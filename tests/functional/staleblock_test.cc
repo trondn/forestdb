@@ -1296,14 +1296,14 @@ void fragmented_reuse_test() {
     TEST_CHK(sb_decision == SBD_NONE);
 
     // manual compaction
-    fpos = filemgr_get_pos(db->file);
+    fpos = db->file->get_pos();
     status = fdb_compact(dbfile, "staleblktest_compact");
     TEST_STATUS(status);
     // MB-20091 : refresh db over to new file since compact won't do it
     status = fdb_get_kvs_info(db, &kvs_info);
     TEST_STATUS(status);
     TEST_CHK(kvs_info.doc_count > 0);
-    TEST_CHK(fpos > filemgr_get_pos(db->file));
+    TEST_CHK(fpos > db->file->get_pos());
 
     // making additional 25% of file stale should NOT go into
     // block reuse.  without compaction we would be 50% stale

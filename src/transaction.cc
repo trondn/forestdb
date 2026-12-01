@@ -62,7 +62,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
         filemgr_mutex_lock(handle->file);
         fdb_sync_db_header(handle);
 
-        if (filemgr_is_rollback_on(handle->file)) {
+        if (handle->file->is_rollback_on()) {
             // deny beginning transaction during rollback
             filemgr_mutex_unlock(handle->file);
             atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
@@ -70,7 +70,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
         }
 
         file = handle->file;
-        fstatus = filemgr_get_file_status(file);
+        fstatus = file->get_file_status();
         if (fstatus == FILE_REMOVED_PENDING) {
             // we must not create transaction on this file
             // file status was changed by other thread .. start over
@@ -85,7 +85,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
     handle->txn->handle = handle;
     handle->txn->txn_id = ++transaction_id;
 
-    if (filemgr_get_file_status(handle->file) != FILE_COMPACT_OLD) {
+    if (handle->file->get_file_status() != FILE_COMPACT_OLD) {
         // keep previous header's BID
         handle->txn->prev_hdr_bid = handle->last_hdr_bid;
     } else {
@@ -147,7 +147,7 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
         filemgr_mutex_lock(file);
         fdb_sync_db_header(handle);
 
-        fstatus = filemgr_get_file_status(file);
+        fstatus = file->get_file_status();
         if (fstatus == FILE_REMOVED_PENDING) {
             // we must not abort transaction on this file
             // file status was changed by other thread .. start over
@@ -207,7 +207,7 @@ fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
             filemgr_mutex_lock(file);
             fdb_sync_db_header(handle);
 
-            fstatus = filemgr_get_file_status(file);
+            fstatus = file->get_file_status();
             if (fstatus == FILE_REMOVED_PENDING) {
                 // we must not commit transaction on this file
                 // file status was changed by other thread .. start over

@@ -319,7 +319,7 @@ INLINE void _fdb_restore_wal(fdb_kvs_handle *handle,
     uint64_t last_wal_flush_hdr_bid = handle->last_wal_flush_hdr_bid;
     uint64_t hdr_off = hdr_bid * FDB_BLOCKSIZE;
     uint64_t offset = 0; //assume everything from first block needs restoration
-    uint64_t filesize = filemgr_get_pos(handle->file);
+    uint64_t filesize = handle->file->get_pos();
     uint64_t doc_scan_limit;
     uint64_t start_bmp_revnum, stop_bmp_revnum;
     uint64_t cur_bmp_revnum = (uint64_t)-1;
@@ -654,7 +654,7 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
                 new_filename, new_file->old_filename);
         // remove self: WARNING must not close this handle if snapshots
         // are yet to open this file
-        filemgr_remove_pending(old_file, new_db.file, &new_db.log_callback);
+        old_file->remove_pending(new_db.file, &new_db.log_callback);
         filemgr_close(old_file, 0, handle->filename, &handle->log_callback);
         free(new_db.filename);
         return FDB_RESULT_FAIL_BY_COMPACTION;
@@ -666,7 +666,7 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
     fdb_log(&handle->log_callback, FDB_RESULT_SUCCESS,
             "Partially compacted file '%s' could not be used for recovery. Using old file %s.",
                 new_filename, handle->file->filename);
-    filemgr_remove_pending(new_db.file, handle->file, &handle->log_callback);
+    new_db.file->remove_pending(handle->file, &handle->log_callback);
     _fdb_close(&new_db);
 
     return FDB_RESULT_SUCCESS;
@@ -850,7 +850,7 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
     fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
     if (fs == FDB_RESULT_SUCCESS) {
         *ptr_fhandle = fhandle;
-        filemgr_fhandle_add(handle->file, fhandle);
+        handle->file->fhandle_add(fhandle);
         LATENCY_STAT_END(handle->file, FDB_LATENCY_OPEN);
     } else {
         *ptr_fhandle = NULL;
@@ -932,7 +932,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
     if (fs == FDB_RESULT_SUCCESS) {
         *ptr_fhandle = fhandle;
-        filemgr_fhandle_add(handle->file, fhandle);
+        handle->file->fhandle_add(fhandle);
     } else {
         *ptr_fhandle = NULL;
         free(handle);
@@ -974,7 +974,7 @@ fdb_status fdb_open_for_compactor(fdb_file_handle **ptr_fhandle,
     fdb_status fs = _fdb_open(handle, filename, FDB_VFILENAME, fconfig);
     if (fs == FDB_RESULT_SUCCESS) {
         *ptr_fhandle = fhandle;
-        filemgr_fhandle_add(handle->file, fhandle);
+        handle->file->fhandle_add(fhandle);
     } else {
         *ptr_fhandle = NULL;
         free(handle);
@@ -1168,7 +1168,7 @@ fdb_snapshot_open_start:
         // is only present in the new_file. So we must retry the snapshot
         // open attempt IFF _fdb_open indicates FDB_RESULT_NO_DB_INSTANCE..
         if (fs == FDB_RESULT_NO_DB_INSTANCE && fstatus == FILE_COMPACT_OLD) {
-            if (filemgr_get_file_status(file) == FILE_REMOVED_PENDING) {
+            if (file->get_file_status() == FILE_REMOVED_PENDING) {
                 goto fdb_snapshot_open_start;
             }
         }
@@ -1222,10 +1222,10 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     }
 
     filemgr_mutex_lock(handle_in->file);
-    filemgr_set_rollback(handle_in->file, 1); // disallow writes operations
+    handle_in->file->set_rollback(1); // disallow writes operations
     // All transactions should be closed before rollback
     if (wal_txn_exists(handle_in->file)) {
-        filemgr_set_rollback(handle_in->file, 0);
+        handle_in->file->set_rollback(0);
         filemgr_mutex_unlock(handle_in->file);
         atomic_cas_uint8_t(&handle_in->handle_busy, 1, 0);
         return FDB_RESULT_FAIL_BY_TRANSACTION;
@@ -1234,12 +1234,12 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     // If compaction is running, wait until it is aborted.
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
-    file_status_t fstatus = filemgr_get_file_status(handle_in->file);
+    file_status_t fstatus = handle_in->file->get_file_status();
     while (fstatus == FILE_COMPACT_OLD) {
         filemgr_mutex_unlock(handle_in->file);
         decaying_usleep(&sleep_time, 1000000);
         filemgr_mutex_lock(handle_in->file);
-        fstatus = filemgr_get_file_status(handle_in->file);
+        fstatus = handle_in->file->get_file_status();
     }
     if (fstatus == FILE_REMOVED_PENDING) {
         filemgr_mutex_unlock(handle_in->file);
@@ -1254,7 +1254,7 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     // requested snapshot marker, it means the snapshot is not yet visible
     // even via the current fdb_kvs_handle
     if (seqnum > handle_in->seqnum) {
-        filemgr_set_rollback(handle_in->file, 0); // allow mutations
+        handle_in->file->set_rollback(0); // allow mutations
         atomic_cas_uint8_t(&handle_in->handle_busy, 1, 0);
         return FDB_RESULT_NO_DB_INSTANCE;
     }
@@ -1276,7 +1276,7 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                        &config);
     }
 
-    filemgr_set_rollback(handle_in->file, 0); // allow mutations
+    handle_in->file->set_rollback(0); // allow mutations
     if (fs == FDB_RESULT_SUCCESS) {
         // rollback the file's sequence number
         filemgr_mutex_lock(handle_in->file);
@@ -1357,10 +1357,10 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     }
 
     filemgr_mutex_lock(super_handle->file);
-    filemgr_set_rollback(super_handle->file, 1); // disallow writes operations
+    super_handle->file->set_rollback(1); // disallow writes operations
     // All transactions should be closed before rollback
     if (wal_txn_exists(super_handle->file)) {
-        filemgr_set_rollback(super_handle->file, 0);
+        super_handle->file->set_rollback(0);
         filemgr_mutex_unlock(super_handle->file);
         return FDB_RESULT_FAIL_BY_TRANSACTION;
     }
@@ -1368,12 +1368,12 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     // If compaction is running, wait until it is aborted.
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
-    file_status_t fstatus = filemgr_get_file_status(super_handle->file);
+    file_status_t fstatus = super_handle->file->get_file_status();
     while (fstatus == FILE_COMPACT_OLD) {
         filemgr_mutex_unlock(super_handle->file);
         decaying_usleep(&sleep_time, 1000000);
         filemgr_mutex_lock(super_handle->file);
-        fstatus = filemgr_get_file_status(super_handle->file);
+        fstatus = super_handle->file->get_file_status();
     }
     if (fstatus == FILE_REMOVED_PENDING) {
         filemgr_mutex_unlock(super_handle->file);
@@ -1415,7 +1415,7 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
         filemgr_mutex_unlock(handle->file);
     }
 
-    filemgr_set_rollback(file, 0); // allow mutations
+    file->set_rollback(0); // allow mutations
     handle->shandle = NULL; // just a dummy handle never allocated
 
     if (fs == FDB_RESULT_SUCCESS) {
@@ -1496,7 +1496,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     handle_out->file = handle_in->file;
     // Note that the file ref count will be decremented when the cloned snapshot
     // is closed through filemgr_close().
-    filemgr_incr_ref_count(handle_out->file);
+    handle_out->file->incr_ref_count();
 
     bool filename_allocated = false;
     if (handle_out->filename) {
@@ -1686,9 +1686,9 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         // 1) compaction mode is manual, and
         // 2) actual filename is different to the filename given by user.
         // In this case, set the in-place compaction flag.
-        filemgr_set_in_place_compaction(handle->file, true);
+        handle->file->set_in_place_compaction(true);
     }
-    if (filemgr_is_in_place_compaction_set(handle->file)) {
+    if (handle->file->is_in_place_compaction_set()) {
         // This file was in-place compacted.
         // set 'handle->filename' to the original filename to trigger file renaming
         compactor_get_virtual_filename(filename, virtual_filename);
@@ -1770,14 +1770,14 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         // Retrieve seqnum for multi-kv mode
         if (handle->kvs && handle->kvs->id > 0) {
             if (kv_info_offset != BLK_NOT_FOUND) {
-                if (!filemgr_get_kv_header(handle->file)) {
+                if (!handle->file->get_kv_header()) {
                     struct kvs_header *kv_header;
                     _fdb_kvs_header_create(&kv_header);
                     // KV header already exists but not loaded .. read & import
                     fdb_kvs_header_read(kv_header, handle->dhandle,
                                         kv_info_offset, version, false);
-                    if (!filemgr_set_kv_header(handle->file, kv_header,
-                                               fdb_kvs_header_free)) {
+                    if (!handle->file->set_kv_header(kv_header,
+                                                     fdb_kvs_header_free)) {
                         _fdb_kvs_header_free(kv_header);
                     }
                 }
@@ -1795,7 +1795,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
             handle->fhandle->flags |= FHANDLE_ROOT_CUSTOM_CMP;
         }
         if (header_flags & FDB_FLAG_SUCCESSFULLY_COMPACTED) {
-            filemgr_set_successfully_compacted(handle->file);
+            handle->file->set_successfully_compacted();
         }
         // use existing setting for multi KV instance mode
         if (kv_info_offset == BLK_NOT_FOUND) {
@@ -1834,7 +1834,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 hdr_bid = BLK_NOT_FOUND;
             }
         } else {
-            hdr_bid = filemgr_get_pos(handle->file) / FDB_BLOCKSIZE;
+            hdr_bid = handle->file->get_pos() / FDB_BLOCKSIZE;
             dirty_data_exists = (hdr_bid >
                         atomic_get_uint64_t(&handle->last_hdr_bid));
         }
@@ -2014,7 +2014,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
 
     handle->cur_header_revnum = latest_header_revnum;
     if (header_revnum) {
-        if (filemgr_is_rollback_on(handle->file)) {
+        if (handle->file->is_rollback_on()) {
             // rollback mode
             // set rollback header revnum
             handle->rollback_revnum = header_revnum;
@@ -2098,7 +2098,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     }
 
     // initialize pointer to the global operational stats of this KV store
-    handle->op_stats = filemgr_get_ops_stats(handle->file, handle->kvs);
+    handle->op_stats = handle->file->get_ops_stats(handle->kvs);
     if (!handle->op_stats) {
         const char *msg = "Database open fails due to the error in retrieving "
             "the global operational stats of KV store in a database file '%s'\n";
@@ -2205,8 +2205,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         _fdb_restore_wal(handle, FDB_RESTORE_NORMAL, hdr_bid, 0);
     }
 
-    if (compacted_filename &&
-        filemgr_get_file_status(handle->file) == FILE_NORMAL &&
+    if (compacted_filename && handle->file->get_file_status() == FILE_NORMAL &&
         !(config->flags & FDB_OPEN_FLAG_RDONLY)) { // do not recover read-only
         status = _fdb_recover_compaction(handle, compacted_filename);
         if (status == FDB_RESULT_FAIL_BY_COMPACTION) {
@@ -2229,7 +2228,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
             // record the old filename into the file handle of current file
             // and REMOVE old file on the first open
             // WARNING: snapshots must have been opened before this call
-            if (filemgr_update_file_linkage(handle->file, prev_filename, NULL)) {
+            if (handle->file->update_file_linkage(prev_filename, NULL)) {
                 // Open the old file with read-only mode.
                 // (Temporarily disable log callback at this time since
                 //  the old file might be already removed.)
@@ -2242,8 +2241,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                                                           &fconfig,
                                                           &dummy_cb);
                 if (result.file) {
-                    filemgr_remove_pending(result.file, handle->file,
-                                           &handle->log_callback);
+                    result.file->remove_pending(handle->file,
+                                                &handle->log_callback);
                     filemgr_close(result.file, 0, handle->filename,
                                   &handle->log_callback);
                 }
@@ -2930,7 +2929,7 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
 {
     bool fhandle_ret;
     fdb_status fs = FDB_RESULT_SUCCESS;
-    file_status_t fstatus = filemgr_get_file_status(handle->file);
+    file_status_t fstatus = handle->file->get_file_status();
     // check whether the compaction is done
     if (fstatus == FILE_REMOVED_PENDING) {
         uint64_t ndocs, ndeletes, datasize, nlivenodes, last_wal_flush_hdr_bid;
@@ -2949,11 +2948,11 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
 
             // We don't need to maintain fhandle list for the old file
             // as there will be no more mutation on the file.
-            fhandle_ret = filemgr_fhandle_remove(handle->file, handle->fhandle);
+            fhandle_ret = handle->file->fhandle_remove(handle->fhandle);
             fs = _fdb_close(handle);
             if (fs != FDB_RESULT_SUCCESS) {
                 if (fhandle_ret) {
-                    filemgr_fhandle_add(handle->file, handle->fhandle);
+                    handle->file->fhandle_add(handle->fhandle);
                 }
                 return fs;
             }
@@ -2962,7 +2961,7 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
-            filemgr_fhandle_add(handle->file, handle->fhandle);
+            handle->file->fhandle_add(handle->fhandle);
 
         } else {
             filemgr_get_header(handle->file, buf, &header_len, NULL, NULL, NULL);
@@ -2973,11 +2972,11 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
                              &kv_info_offset, &header_flags,
                              &new_filename, NULL);
 
-            fhandle_ret = filemgr_fhandle_remove(handle->file, handle->fhandle);
+            fhandle_ret = handle->file->fhandle_remove(handle->fhandle);
             fs = _fdb_close(handle);
             if (fs != FDB_RESULT_SUCCESS) {
                 if (fhandle_ret) {
-                    filemgr_fhandle_add(handle->file, handle->fhandle);
+                    handle->file->fhandle_add(handle->fhandle);
                 }
                 return fs;
             }
@@ -2986,7 +2985,7 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
-            filemgr_fhandle_add(handle->file, handle->fhandle);
+            handle->file->fhandle_add(handle->fhandle);
         }
     }
     if (status) {
@@ -3825,7 +3824,7 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
 fdb_set_start:
     fdb_check_file_reopen(handle, NULL);
 
-    size_t throttling_delay = filemgr_get_throttling_delay(handle->file);
+    size_t throttling_delay = handle->file->get_throttling_delay();
     if (throttling_delay) {
         usleep(throttling_delay);
     }
@@ -3836,7 +3835,7 @@ fdb_set_start:
     filemgr_mutex_lock(handle->file);
     fdb_sync_db_header(handle);
 
-    if (filemgr_is_rollback_on(handle->file)) {
+    if (handle->file->is_rollback_on()) {
         filemgr_mutex_unlock(handle->file);
         atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
         return FDB_RESULT_FAIL_BY_ROLLBACK;
@@ -3845,7 +3844,7 @@ fdb_set_start:
     file = handle->file;
     dhandle = handle->dhandle;
 
-    fstatus = filemgr_get_file_status(file);
+    fstatus = file->get_file_status();
     if (fstatus == FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
@@ -4068,7 +4067,7 @@ static uint64_t _fdb_export_header_flags(fdb_kvs_handle *handle)
         // the default KVS is based on custom key order
         rv |= FDB_FLAG_ROOT_CUSTOM_CMP;
     }
-    if (filemgr_is_successfully_compacted(handle->file)) {
+    if (handle->file->is_successfully_compacted()) {
         // this file has been compacted successfully
         rv |= FDB_FLAG_SUCCESSFULLY_COMPACTED;
     }
@@ -4326,13 +4325,13 @@ fdb_commit_start:
     filemgr_mutex_lock(handle->file);
     fdb_sync_db_header(handle);
 
-    if (filemgr_is_rollback_on(handle->file)) {
+    if (handle->file->is_rollback_on()) {
         filemgr_mutex_unlock(handle->file);
         atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
         return FDB_RESULT_FAIL_BY_ROLLBACK;
     }
 
-    fstatus = filemgr_get_file_status(handle->file);
+    fstatus = handle->file->get_file_status();
     if (fstatus == FILE_REMOVED_PENDING) {
         // we must not commit this file
         // file status was changed by other thread .. start over
@@ -4625,15 +4624,14 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
 
     compactor_switch_file(old_file, new_file, &handle->log_callback);
     do { // Find all files pointing to old_file and redirect them to new file..
-        very_old_file = filemgr_search_stale_links(old_file);
+        very_old_file = old_file->search_stale_links();
         if (very_old_file) {
-            filemgr_redirect_old_file(very_old_file, new_file,
-                                      _fdb_redirect_header);
+            very_old_file->redirect_old_file(new_file, _fdb_redirect_header);
             filemgr_commit(very_old_file,
                            !(handle->config.durability_opt & FDB_DRB_ASYNC),
                            &handle->log_callback);
             // I/O errors here are not propogated since this is best-effort
-            // Since filemgr_search_stale_links() will have opened the file
+            // Since search_stale_links() will have opened the file
             // we must close it here to ensure decrement of ref counter
             filemgr_close(very_old_file, 1, very_old_file->filename,
                           &handle->log_callback);
@@ -4642,7 +4640,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
 
     // Migrate the operational statistics to the new_file, because
     // from this point onward all callers will re-open new_file
-    handle->op_stats = filemgr_migrate_op_stats(old_file, new_file, handle->kvs);
+    handle->op_stats = old_file->migrate_op_stats(new_file, handle->kvs);
     fdb_assert(handle->op_stats, 0, 0);
 #ifdef _LATENCY_STATS
     // Migrate latency stats from old file to new file..
@@ -4652,13 +4650,13 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     // Mark the old file as "remove_pending".
     // Note that a file deletion will be pended until there is no handle
     // referring the file.
-    filemgr_remove_pending(old_file, new_file, &handle->log_callback);
+    old_file->remove_pending(new_file, &handle->log_callback);
     // This mutex was acquired by the caller (i.e., _fdb_compact_file()).
     filemgr_mutex_unlock(old_file);
 
     // After compaction is done, we don't need to maintain
     // fhandle list in superblock.
-    filemgr_fhandle_remove(old_file, handle->fhandle);
+    old_file->fhandle_remove(handle->fhandle);
 
     // Don't clean up the buffer cache entries for the old file.
     // They will be cleaned up later.
@@ -4711,7 +4709,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
     uint64_t new_offset;
     uint64_t stop_offset = stop_bid * blocksize; // stopping point
     uint64_t n_moved_docs = 0;
-    uint64_t filesize = filemgr_get_pos(handle->file);
+    uint64_t filesize = handle->file->get_pos();
     uint64_t doc_scan_limit;
     uint64_t start_bmp_revnum, stop_bmp_revnum;
     uint64_t cur_bmp_revnum = (uint64_t)-1;
@@ -5060,8 +5058,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     bool locked = false;
 
     compactor_prev_bid = 0;
-    writer_prev_bid = filemgr_get_pos(handle->file) /
-                      handle->file->config->blocksize;
+    writer_prev_bid = handle->file->get_pos() / handle->file->config->blocksize;
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_BEGIN) {
@@ -5287,7 +5284,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                     if (rv < *prob) {
                         // Set the sleep time for the normal writer
                         // according to the current speed of compactor
-                        filemgr_set_throttling_delay(handle->file, delay_us);
+                        handle->file->set_throttling_delay(delay_us);
                         locked = true;
                     } else {
                         locked = false;
@@ -5302,7 +5299,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                     wal_set_dirty_status(new_file, FDB_WAL_PENDING);
                     wal_release_flushed_items(new_file, &flush_items);
                     if (locked) {
-                        filemgr_set_throttling_delay(handle->file, 0);
+                        handle->file->set_throttling_delay(0);
                     }
 
                     if (handle->config.compaction_cb &&
@@ -5318,10 +5315,10 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                     }
                 }
 
-                writer_curr_bid = filemgr_get_pos(handle->file) /
+                writer_curr_bid = handle->file->get_pos() /
                                   handle->file->config->blocksize;
-                compactor_curr_bid = filemgr_get_pos(new_file)
-                                   / new_file->config->blocksize;
+                compactor_curr_bid =
+                        new_file->get_pos() / new_file->config->blocksize;
                 _fdb_update_block_distance(writer_curr_bid, compactor_curr_bid,
                                            &writer_prev_bid,
                                            &compactor_prev_bid,
@@ -5329,11 +5326,11 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                                            handle->config.max_writer_lock_prob);
 
                 // If the rollback operation is issued, abort the compaction task.
-                if (filemgr_is_rollback_on(handle->file)) {
+                if (handle->file->is_rollback_on()) {
                     fs = FDB_RESULT_FAIL_BY_ROLLBACK;
                     break;
                 }
-                if (filemgr_is_compaction_cancellation_requested(handle->file)) {
+                if (handle->file->is_compaction_cancellation_requested()) {
                     fs = FDB_RESULT_COMPACTION_CANCELLATION;
                     break;
                 }
@@ -5662,7 +5659,7 @@ INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
         if (rv < *prob && delay_us) {
             // Set the sleep time for the normal writer
             // according to the current speed of compactor.
-            filemgr_set_throttling_delay(handle->file, delay_us);
+            handle->file->set_throttling_delay(delay_us);
             locked = true;
         }
     }
@@ -5679,7 +5676,7 @@ INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
     wal_release_flushed_items(new_handle->file, &flush_items);
 
     if (locked) {
-        filemgr_set_throttling_delay(handle->file, 0);
+        handle->file->set_throttling_delay(0);
     }
 
     if (handle->config.compaction_cb &&
@@ -5766,7 +5763,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
     offset_end = (end_hdr+1) * blocksize;
 
     compactor_bid_prev = offset / blocksize;
-    writer_bid_prev = (filemgr_get_pos(handle->file) / blocksize);
+    writer_bid_prev = (handle->file->get_pos() / blocksize);
 
     start_bmp_revnum = _fdb_get_bmp_revnum(handle, begin_hdr);
     if (last_loop) {
@@ -6026,7 +6023,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                                                       prob,
                                                       delay_us);
                             c = sum_docsize = 0;
-                            writer_curr_bid = filemgr_get_pos(handle->file) / blocksize;
+                            writer_curr_bid =
+                                    handle->file->get_pos() / blocksize;
                             compactor_curr_bid = offset / blocksize;
                             _fdb_update_block_distance(
                                 writer_curr_bid, compactor_curr_bid,
@@ -6053,11 +6051,11 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                 }
 
                 // If the rollback operation is issued, abort the compaction task.
-                if (filemgr_is_rollback_on(handle->file)) {
+                if (handle->file->is_rollback_on()) {
                     fs = FDB_RESULT_FAIL_BY_ROLLBACK;
                     break;
                 }
-                if (filemgr_is_compaction_cancellation_requested(handle->file)) {
+                if (handle->file->is_compaction_cancellation_requested()) {
                     fs = FDB_RESULT_COMPACTION_CANCELLATION;
                     break;
                 }
@@ -6111,7 +6109,7 @@ move_delta_next_loop:
         if (!distance_updated) {
             // Probability was not updated since the amount of delta was not big
             // enough. We need to update it at least once for each iteration.
-            writer_curr_bid = filemgr_get_pos(handle->file) / blocksize;
+            writer_curr_bid = handle->file->get_pos() / blocksize;
             compactor_curr_bid = offset / blocksize;
             _fdb_update_block_distance(writer_curr_bid, compactor_curr_bid,
                                        &writer_bid_prev, &compactor_bid_prev,
@@ -6185,7 +6183,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     fdb_sync_db_header(handle);
 
     // if the file is already compacted by other thread
-    if (filemgr_get_file_status(handle->file) != FILE_NORMAL ||
+    if (handle->file->get_file_status() != FILE_NORMAL ||
         handle->file->new_filename) {
         // update handle and return
         fdb_check_file_reopen(handle, NULL);
@@ -6214,7 +6212,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
                 new_filename, handle->file->filename);
         return FDB_RESULT_INVALID_ARGS;
     }
-    if (filemgr_is_rollback_on(handle->file)) {
+    if (handle->file->is_rollback_on()) {
         return FDB_RESULT_FAIL_BY_ROLLBACK;
     }
 
@@ -6232,11 +6230,11 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle *handle,
                                      struct btree *new_seqtree,
                                      struct btree *new_staletree)
 {
-    filemgr_set_compaction_state(new_file, NULL, FILE_REMOVED_PENDING);
+    new_file->set_compaction_state(NULL, FILE_REMOVED_PENDING);
     if (got_lock) {
         filemgr_mutex_unlock(new_file);
     }
-    filemgr_fhandle_remove(new_file, handle->fhandle);
+    new_file->fhandle_remove(handle->fhandle);
     filemgr_close(new_file, cleanup_cache, new_file->filename,
                   &handle->log_callback);
     // Free all the resources allocated in this function.
@@ -6501,9 +6499,9 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
         return FDB_RESULT_OPEN_FAIL;
     }
 
-    filemgr_fhandle_add(new_file, handle->fhandle);
+    new_file->fhandle_add(handle->fhandle);
 
-    filemgr_set_in_place_compaction(new_file, in_place_compaction);
+    new_file->set_in_place_compaction(in_place_compaction);
     // prevent update to the new_file
     filemgr_mutex_lock(new_file);
 
@@ -6641,7 +6639,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                                &dirty_idtree_root, &dirty_seqtree_root, true);
 
     // mark name of new file in old file
-    filemgr_set_compaction_state(handle->file, new_file, FILE_COMPACT_OLD);
+    handle->file->set_compaction_state(new_file, FILE_COMPACT_OLD);
 
     // Note: Appending KVS header must be done after flushing WAL
     //       because KVS stats info is updated during WAL flushing.
@@ -6665,7 +6663,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                     &handle->log_callback);
     wal_release_flushed_items(handle->file, &flush_items);
     if (fs != FDB_RESULT_SUCCESS) {
-        filemgr_set_compaction_state(handle->file, NULL, FILE_NORMAL);
+        handle->file->set_compaction_state(NULL, FILE_NORMAL);
         filemgr_mutex_unlock(handle->file);
         filemgr_mutex_unlock(new_file);
         _fdb_cleanup_compact_err(handle, new_file, true, true, new_bhandle,
@@ -6691,7 +6689,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     bid_t last_hdr = 0;
 
     // Mark new file as newly compacted
-    filemgr_update_file_status(new_file, FILE_COMPACT_NEW);
+    new_file->update_file_status(FILE_COMPACT_NEW);
     filemgr_mutex_unlock(handle->file);
     filemgr_mutex_unlock(new_file);
 
@@ -6732,7 +6730,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     }
 
     if (fs != FDB_RESULT_SUCCESS) {
-        filemgr_set_compaction_state(handle->file, NULL, FILE_NORMAL);
+        handle->file->set_compaction_state(NULL, FILE_NORMAL);
 
         btreeblk_reset_subblock_info(new_bhandle);
         _fdb_cleanup_compact_err(handle, new_file, true, false, new_bhandle,
@@ -6811,7 +6809,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                                      escape,
                                      &prob);
         if (fs != FDB_RESULT_SUCCESS) {
-            filemgr_set_compaction_state(handle->file, NULL, FILE_NORMAL);
+            handle->file->set_compaction_state(NULL, FILE_NORMAL);
 
             if (got_lock) {
                 filemgr_mutex_unlock(handle->file);
@@ -6875,7 +6873,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     // (we must do this due to potential dirty WAL flush
     //  during the last loop of delta move; new index root node
     //  should be stored in the DB header).
-    filemgr_set_successfully_compacted(handle->file);
+    handle->file->set_successfully_compacted();
     handle->cur_header_revnum = fdb_set_file_header(handle, true);
     if (handle->file->sb) {
         // sync superblock
@@ -6884,7 +6882,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     }
     fs = filemgr_commit(handle->file, false, &handle->log_callback);
     if (fs != FDB_RESULT_SUCCESS) {
-        filemgr_set_compaction_state(handle->file, NULL, FILE_NORMAL);
+        handle->file->set_compaction_state(NULL, FILE_NORMAL);
         filemgr_mutex_unlock(handle->file);
         filemgr_mutex_unlock(new_file);
         btreeblk_reset_subblock_info(new_bhandle);
@@ -6934,11 +6932,11 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     handle->staletree = new_staletree;
 
     // Update new_file's links
-    filemgr_update_file_linkage(new_file, old_file->filename, NULL);
+    new_file->update_file_linkage(old_file->filename, NULL);
     // Update new_file's status
-    filemgr_update_file_status(new_file, FILE_NORMAL);
+    new_file->update_file_status(FILE_NORMAL);
     // Update old_file's links
-    filemgr_update_file_linkage(old_file, NULL, new_file->filename);
+    old_file->update_file_linkage(NULL, new_file->filename);
 
     // Atomically perform
     // 1) commit new file
@@ -6947,7 +6945,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     // Note that both old_file's lock and new_file's lock are still acquired.
     fs = _fdb_commit_and_remove_pending(handle, old_file, new_file);
     if (fs != FDB_RESULT_SUCCESS) {
-        filemgr_set_compaction_state(old_file, NULL, FILE_NORMAL);
+        old_file->set_compaction_state(NULL, FILE_NORMAL);
     }
     return fs;
 }
@@ -7073,7 +7071,7 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
 
     config = handle->config;
     if (handle->config.compaction_mode != mode) {
-        if (filemgr_get_ref_count(handle->file) > 1) {
+        if (handle->file->get_ref_count() > 1) {
             // all the other handles referring this file should be closed
             return FDB_RESULT_FILE_IS_BUSY;
         }
@@ -7168,7 +7166,7 @@ fdb_status fdb_close(fdb_file_handle *fhandle)
 
     fdb_status fs;
     if (fhandle->root->config.auto_commit &&
-        filemgr_get_ref_count(fhandle->root->file) == 1) {
+        fhandle->root->file->get_ref_count() == 1) {
         // auto commit mode & the last handle referring the file
         // commit file before close only if WAL has unflushed data..
         if (wal_get_dirty_status(fhandle->root->file) == FDB_WAL_DIRTY) {
@@ -7181,13 +7179,13 @@ fdb_status fdb_close(fdb_file_handle *fhandle)
         }
     }
 
-    filemgr_fhandle_remove(fhandle->root->file, fhandle);
+    fhandle->root->file->fhandle_remove(fhandle);
     fs = _fdb_close_root(fhandle->root);
     if (fs == FDB_RESULT_SUCCESS) {
         fdb_file_handle_close_all(fhandle);
         fdb_file_handle_free(fhandle);
     } else {
-        filemgr_fhandle_add(fhandle->root->file, fhandle);
+        fhandle->root->file->fhandle_add(fhandle);
     }
     return fs;
 }
@@ -7565,7 +7563,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
     }
 
     info->space_used = fdb_estimate_space_used(fhandle);
-    info->file_size = filemgr_get_pos(handle->file);
+    info->file_size = handle->file->get_pos();
 
     // Get the number of KV store instances in a given ForestDB file.
     struct kvs_header *kv_header = handle->file->kv_header;
@@ -7768,18 +7766,18 @@ fdb_status fdb_cancel_compaction(fdb_file_handle *fhandle)
     fdb_kvs_handle *super_handle = fhandle->root;
 
     filemgr_mutex_lock(super_handle->file);
-    filemgr_set_cancel_compaction(super_handle->file, true);
+    super_handle->file->set_cancel_compaction(true);
 
     // TODO: Find a better way of cacncelling the ongoing compaction task.
     unsigned int sleep_time = 10000; // 10 ms.
-    file_status_t fstatus = filemgr_get_file_status(super_handle->file);
+    file_status_t fstatus = super_handle->file->get_file_status();
     while (fstatus == FILE_COMPACT_OLD) {
         filemgr_mutex_unlock(super_handle->file);
         decaying_usleep(&sleep_time, 1000000);
         filemgr_mutex_lock(super_handle->file);
-        fstatus = filemgr_get_file_status(super_handle->file);
+        fstatus = super_handle->file->get_file_status();
     }
-    filemgr_set_cancel_compaction(super_handle->file, false);
+    super_handle->file->set_cancel_compaction(false);
     filemgr_mutex_unlock(super_handle->file);
     return FDB_RESULT_SUCCESS;
 }
@@ -7894,7 +7892,7 @@ int fdb_validate_files(const size_t num_filenames,
             valid_file_number--;
             break;
         }
-        if (filemgr_is_successfully_compacted(fhandle->root->file) ||
+        if (fhandle->root->file->is_successfully_compacted() ||
             strcmp(fhandle->root->file->filename, entry.second.c_str())) {
             // 1) 'successfully_compacted' flag support version:
             //    -> just check flag

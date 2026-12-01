@@ -654,7 +654,7 @@ void fdb_kvs_header_copy(fdb_kvs_handle *handle,
             *new_file_kv_info_offset = new_kv_info_offset;
         }
 
-        if (!filemgr_set_kv_header(new_file, kv_header, fdb_kvs_header_free)) {
+        if (!new_file->set_kv_header(kv_header, fdb_kvs_header_free)) {
             // LCOV_EXCL_START
             _fdb_kvs_header_free(kv_header);
         } // LCOV_EXCL_STOP
@@ -1336,14 +1336,14 @@ fdb_kvs_create_start:
     filemgr_mutex_lock(root_handle->file);
     fdb_sync_db_header(root_handle);
 
-    if (filemgr_is_rollback_on(root_handle->file)) {
+    if (root_handle->file->is_rollback_on()) {
         filemgr_mutex_unlock(root_handle->file);
         return FDB_RESULT_FAIL_BY_ROLLBACK;
     }
 
     file = root_handle->file;
 
-    file_status_t fstatus = filemgr_get_file_status(file);
+    file_status_t fstatus = file->get_file_status();
     if (fstatus == FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
@@ -1400,8 +1400,7 @@ fdb_kvs_create_start:
 
     // if compaction is in-progress,
     // create a same kvs_node for the new file
-    if (filemgr_get_file_status(file) == FILE_COMPACT_OLD) {
-
+    if (file->get_file_status() == FILE_COMPACT_OLD) {
         struct filemgr *new_file = filemgr_get_instance(file->new_filename);
 
         if (new_file) {
@@ -1921,7 +1920,7 @@ fdb_kvs_remove_start:
     fdb_sync_db_header(root_handle);
 
     if (!rollback_recreate) {
-        if (filemgr_is_rollback_on(root_handle->file)) {
+        if (root_handle->file->is_rollback_on()) {
             filemgr_mutex_unlock(root_handle->file);
             return FDB_RESULT_FAIL_BY_ROLLBACK;
         }
@@ -1929,7 +1928,7 @@ fdb_kvs_remove_start:
 
     file = root_handle->file;
 
-    file_status_t fstatus = filemgr_get_file_status(file);
+    file_status_t fstatus = file->get_file_status();
     if (fstatus == FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
@@ -2133,10 +2132,10 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     }
 
     filemgr_mutex_lock(handle_in->file);
-    filemgr_set_rollback(handle_in->file, 1); // disallow writes operations
+    handle_in->file->set_rollback(1); // disallow writes operations
     // All transactions should be closed before rollback
     if (wal_txn_exists(handle_in->file)) {
-        filemgr_set_rollback(handle_in->file, 0);
+        handle_in->file->set_rollback(0);
         filemgr_mutex_unlock(handle_in->file);
         return FDB_RESULT_FAIL_BY_TRANSACTION;
     }
@@ -2144,12 +2143,12 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     // If compaction is running, wait until it is aborted.
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
-    file_status_t fstatus = filemgr_get_file_status(handle_in->file);
+    file_status_t fstatus = handle_in->file->get_file_status();
     while (fstatus == FILE_COMPACT_OLD) {
         filemgr_mutex_unlock(handle_in->file);
         decaying_usleep(&sleep_time, 1000000);
         filemgr_mutex_lock(handle_in->file);
-        fstatus = filemgr_get_file_status(handle_in->file);
+        fstatus = handle_in->file->get_file_status();
     }
     if (fstatus == FILE_REMOVED_PENDING) {
         filemgr_mutex_unlock(handle_in->file);
@@ -2164,20 +2163,20 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     // requested snapshot marker, it means the snapshot is not yet visible
     // even via the current fdb_kvs_handle
     if (seqnum > handle_in->seqnum) {
-        filemgr_set_rollback(super_handle->file, 0); // allow mutations
+        super_handle->file->set_rollback(0); // allow mutations
         return FDB_RESULT_NO_DB_INSTANCE;
     }
 
     kvs_name = _fdb_kvs_get_name(handle_in, handle_in->file);
     if (seqnum == 0) { // Handle special case of rollback to zero..
         fs = _fdb_kvs_remove(fhandle, kvs_name, true /*recreate!*/);
-        filemgr_set_rollback(super_handle->file, 0); // allow mutations
+        super_handle->file->set_rollback(0); // allow mutations
         return fs;
     }
 
     handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
     if (!handle) { // LCOV_EXCL_START
-        filemgr_set_rollback(handle_in->file, 0); // allow mutations
+        handle_in->file->set_rollback(0); // allow mutations
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
@@ -2198,7 +2197,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         fs = _fdb_open(handle, handle_in->file->filename,
                        FDB_AFILENAME, &config);
     }
-    filemgr_set_rollback(handle_in->file, 0); // allow mutations
+    handle_in->file->set_rollback(0); // allow mutations
 
     if (fs == FDB_RESULT_SUCCESS) {
         // get KV instance's sub B+trees' root node BIDs

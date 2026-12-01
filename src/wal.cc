@@ -1627,7 +1627,7 @@ static fdb_status _wal_flush(struct filemgr *file,
         spin_unlock(&file->wal->key_shards[i].lock);
     }
 
-    filemgr_set_io_inprog(file); // MB-16622:prevent parallel writes by flusher
+    file->set_io_inprog(); // MB-16622:prevent parallel writes by flusher
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct avl_tree stale_seqnum_list;
     struct avl_tree kvs_delta_stats;
@@ -1674,7 +1674,7 @@ static fdb_status _wal_flush(struct filemgr *file,
     // Update each KV store stats after WAL flush
     delta_stats_func(file, &kvs_delta_stats);
 
-    filemgr_clear_io_inprog(file);
+    file->clear_io_inprog();
     return fs;
 }
 
