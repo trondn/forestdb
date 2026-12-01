@@ -262,8 +262,7 @@ static int _file_cmp(struct hash_elem *a, struct hash_elem *b)
     return strcmp(aa->filename, bb->filename);
 }
 
-void filemgr_init(struct filemgr_config *config)
-{
+void filemgr::init(struct filemgr_config* config) {
     // global initialization
     // initialized only once at first time
     if (!filemgr_initialized) {
@@ -308,17 +307,15 @@ void filemgr_init(struct filemgr_config *config)
     }
 }
 
-void filemgr_set_lazy_file_deletion(bool enable,
-                                    register_file_removal_func regis_func,
-                                    check_file_removal_func check_func)
-{
+void filemgr::set_lazy_file_deletion(bool enable,
+                                     register_file_removal_func regis_func,
+                                     check_file_removal_func check_func) {
     lazy_file_deletion_enabled = enable;
     register_file_removal = regis_func;
     is_file_removed = check_func;
 }
 
-void filemgr_set_sb_operation(struct sb_ops ops)
-{
+void filemgr::set_sb_operation(struct sb_ops ops) {
     sb_ops = ops;
 }
 
@@ -651,8 +648,7 @@ size_t filemgr::get_ref_count() {
     return ret;
 }
 
-uint64_t filemgr_get_bcache_used_space(void)
-{
+uint64_t filemgr::get_bcache_used_space() {
     uint64_t bcache_free_space = 0;
     if (global_config.ncacheblock) { // If buffer cache is indeed configured
         bcache_free_space = bcache_get_num_free_blocks();
@@ -733,8 +729,7 @@ static filemgr* get_instance_UNLOCKED(const char *filename)
     return file;
 }
 
-struct filemgr* filemgr_get_instance(const char* filename)
-{
+struct filemgr* filemgr::get_instance(const char* filename) {
     spin_lock(&filemgr_openlock);
     struct filemgr *file = get_instance_UNLOCKED(filename);
     spin_unlock(&filemgr_openlock);
@@ -742,7 +737,7 @@ struct filemgr* filemgr_get_instance(const char* filename)
     return file;
 }
 
-bool filemgr_is_removal_pending(const char* filename) {
+bool filemgr::is_removal_pending(const char* filename) {
     spin_lock(&filemgr_openlock);
     struct filemgr* file = get_instance_UNLOCKED(filename);
     const bool pending =
@@ -752,10 +747,10 @@ bool filemgr_is_removal_pending(const char* filename) {
     return pending;
 }
 
-filemgr_open_result filemgr_open(char* filename,
-                                 FileOps* ops,
-                                 struct filemgr_config* config,
-                                 err_log_callback* log_callback) {
+filemgr_open_result filemgr::open(char* filename,
+                                  FileOps* ops,
+                                  struct filemgr_config* config,
+                                  err_log_callback* log_callback) {
     struct filemgr *file = NULL;
     struct hash_elem *e = NULL;
     bool create = config->options & FILEMGR_CREATE;
@@ -764,7 +759,7 @@ filemgr_open_result filemgr_open(char* filename,
     fdb_status status;
     filemgr_open_result result = {NULL, FDB_RESULT_OPEN_FAIL};
 
-    filemgr_init(config);
+    filemgr::init(config);
 
     // check whether file is already opened or not
     spin_lock(&filemgr_openlock);
@@ -1408,52 +1403,52 @@ static fdb_status _filemgr_close_fd(struct filemgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
-                         const char *orig_file_name,
-                         err_log_callback *log_callback)
-{
+fdb_status filemgr::close(bool cleanup_cache_onclose,
+                          const char* orig_file_name,
+                          err_log_callback* log_callback) {
     fdb_status rv = FDB_RESULT_SUCCESS;
 
-    if (atomic_decr_uint32_t(&file->ref_count) > 0) {
+    if (atomic_decr_uint32_t(&ref_count) > 0) {
         // File is still accessed by other readers or writers.
         return FDB_RESULT_SUCCESS;
     }
 
-    fdb_log(log_callback, (fdb_status)rv, "Forestdb closed database file %s",
-            file->filename);
+    fdb_log(log_callback,
+            (fdb_status)rv,
+            "Forestdb closed database file %s",
+            filename);
 
-    spin_lock(&filemgr_openlock); // Grab the filemgr lock to avoid the race with
-                                  // filemgr_open() because file->lock won't
-                                  // prevent the race condition.
+    spin_lock(&filemgr_openlock); // Grab the filemgr lock to avoid the race
+                                  // with filemgr::open() because file->lock
+                                  // won't prevent the race condition.
 
     // remove filemgr structure if no thread refers to the file
-    spin_lock(&file->lock);
-    if (atomic_get_uint32_t(&file->ref_count) == 0) {
+    spin_lock(&lock);
+    if (atomic_get_uint32_t(&ref_count) == 0) {
         if (global_config.ncacheblock > 0 &&
-            atomic_get_uint8_t(&file->status) != FILE_REMOVED_PENDING) {
-            spin_unlock(&file->lock);
+            atomic_get_uint8_t(&status) != FILE_REMOVED_PENDING) {
+            spin_unlock(&lock);
             // discard all dirty blocks belonged to this file
-            bcache_remove_dirty_blocks(file);
+            bcache_remove_dirty_blocks(this);
         } else {
             // If the file is in pending removal (i.e., FILE_REMOVED_PENDING),
             // then its dirty block entries will be cleaned up in either
             // the destructor or register_file_removal() below.
-            spin_unlock(&file->lock);
+            spin_unlock(&lock);
         }
 
-        if (wal_is_initialized(file)) {
-            wal_close(file, log_callback);
+        if (wal_is_initialized(this)) {
+            wal_close(this, log_callback);
         }
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
-        file->dump_latency_stat(log_callback);
+        dump_latency_stat(log_callback);
 #endif // _LATENCY_STATS_DUMP_TO_FILE
 
-        spin_lock(&file->lock);
+        spin_lock(&lock);
 
-        if (atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING) {
-
+        if (atomic_get_uint8_t(&status) == FILE_REMOVED_PENDING) {
             bool foreground_deletion = false;
-            struct filemgr* new_file = get_instance_UNLOCKED(file->new_filename);
+            struct filemgr* new_file = get_instance_UNLOCKED(new_filename);
 
             // immediately remove file if background remove function is not set
             if (!lazy_file_deletion_enabled ||
@@ -1469,38 +1464,38 @@ fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
 
                 // As the file is already unlinked, the file will be removed
                 // as soon as we close it.
-                rv = _filemgr_close_fd(file, log_callback);
+                rv = _filemgr_close_fd(this, log_callback);
 #if defined(WIN32) || defined(_WIN32)
                 // For Windows, we need to manually remove the file.
-                remove(file->filename);
+                remove(filename);
 #endif
                 foreground_deletion = true;
             }
 
             // we can release lock becuase no one will open this file
-            spin_unlock(&file->lock);
-            struct hash_elem *ret = hash_remove(&hash, &file->e);
+            spin_unlock(&lock);
+            struct hash_elem* ret = hash_remove(&hash, &e);
             fdb_assert(ret, 0, 0);
 
             spin_unlock(&filemgr_openlock);
 
             if (foreground_deletion) {
-                delete file;
+                delete this;
             } else {
-                register_file_removal(file, log_callback);
+                register_file_removal(this, log_callback);
             }
             return (fdb_status) rv;
         } else {
-            rv = _filemgr_close_fd(file, log_callback);
+            rv = _filemgr_close_fd(this, log_callback);
             if (cleanup_cache_onclose) {
-                if (file->in_place_compaction && orig_file_name) {
+                if (in_place_compaction && orig_file_name) {
                     uint32_t old_file_refcount = 0;
                     struct hash_elem* elem = hash_find(
                             &hash, FileNameKey(orig_file_name).elem());
 
                     // get old file's ref count if exists
                     struct filemgr* old_file =
-                            get_instance_UNLOCKED(file->old_filename);
+                            get_instance_UNLOCKED(old_filename);
                     if (old_file) {
                         old_file_refcount =
                                 atomic_get_uint32_t(&old_file->ref_count);
@@ -1513,33 +1508,33 @@ fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
                         is_file_removed(orig_file_name)) {
                         // If background file removal is not done yet, we postpone
                         // file renaming at this time.
-                        if (rename(file->filename, orig_file_name) < 0) {
+                        if (rename(filename, orig_file_name) < 0) {
                             // Note that the renaming failure is not a critical
                             // issue because the last compacted file will be automatically
                             // identified and opened in the next fdb_open call.
                             _log_errno_str(log_callback,
                                            FDB_RESULT_FILE_RENAME_FAIL,
                                            "CLOSE",
-                                           file->filename);
+                                           filename);
                         }
                     }
                 }
-                spin_unlock(&file->lock);
+                spin_unlock(&lock);
                 // Clean up global hash table, WAL index, and buffer cache.
-                struct hash_elem *ret = hash_remove(&hash, &file->e);
-                fdb_assert(ret, file, 0);
+                struct hash_elem* ret = hash_remove(&hash, &e);
+                fdb_assert(ret, this, 0);
 
                 spin_unlock(&filemgr_openlock);
 
-                delete file;
+                delete this;
                 return (fdb_status) rv;
             } else {
-                atomic_store_uint8_t(&file->status, FILE_CLOSED);
+                atomic_store_uint8_t(&status, FILE_CLOSED);
             }
         }
     }
 
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
     spin_unlock(&filemgr_openlock);
     return rv;
 }
@@ -1672,27 +1667,26 @@ static void filemgr_free_func(struct hash_elem* h) {
 
 // permanently remove file from cache (not just close)
 // LCOV_EXCL_START
-void filemgr_remove_file(struct filemgr *file, err_log_callback *log_callback)
-{
+void filemgr::remove_file(err_log_callback* log_callback) {
     struct hash_elem *ret;
 
-    if (!file || atomic_get_uint32_t(&file->ref_count) > 0) {
+    if (atomic_get_uint32_t(&ref_count) > 0) {
         return;
     }
 
     // remove from global hash table
     spin_lock(&filemgr_openlock);
-    ret = hash_remove(&hash, &file->e);
+    ret = hash_remove(&hash, &e);
     fdb_assert(ret, ret, NULL);
     spin_unlock(&filemgr_openlock);
 
-    struct filemgr *new_file = filemgr_get_instance(file->new_filename);
+    struct filemgr* new_file = filemgr::get_instance(new_filename);
 
     if (!lazy_file_deletion_enabled ||
         (new_file && new_file->in_place_compaction)) {
-        delete file;
+        delete this;
     } else {
-        register_file_removal(file, log_callback);
+        register_file_removal(this, log_callback);
     }
 }
 // LCOV_EXCL_STOP
@@ -1711,8 +1705,7 @@ void *_filemgr_is_closed(struct hash_elem *h, void *ctx) {
     return ret;
 }
 
-fdb_status filemgr_shutdown()
-{
+fdb_status filemgr::shutdown() {
     fdb_status ret = FDB_RESULT_SUCCESS;
     void *open_file;
     if (filemgr_initialized) {
@@ -2566,9 +2559,9 @@ void *_filemgr_check_stale_link(struct hash_elem *h, void *ctx) {
     spin_lock(&file->lock);
     if (atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING &&
         !strcmp(file->new_filename, cur_file->filename)) {
-        // Incrementing reference counter below is the same as filemgr_open()
+        // Incrementing reference counter below is the same as filemgr::open()
         // We need to do this to ensure that the pointer returned does not
-        // get freed outside the filemgr_open lock
+        // get freed outside the filemgr::open() lock
         atomic_incr_uint32_t(&file->ref_count);
         spin_unlock(&file->lock);
         return (void *)file;
@@ -2599,7 +2592,7 @@ char* filemgr::redirect_old_file(
     spin_lock(&lock);
 
     struct filemgr* new_file_of_very_old_file =
-            filemgr_get_instance(new_filename);
+            filemgr::get_instance(new_filename);
 
     if (header.size == 0 || !new_file_of_very_old_file) {
         spin_unlock(&lock);
@@ -2699,7 +2692,7 @@ void filemgr::remove_pending(struct filemgr* new_file,
         spin_unlock(&lock);
 
         struct filemgr* new_file_of_old_file =
-                filemgr_get_instance(new_filename);
+                filemgr::get_instance(new_filename);
 
         if (!lazy_file_deletion_enabled ||
             (new_file_of_old_file && new_file_of_old_file->in_place_compaction)) {
@@ -2707,7 +2700,7 @@ void filemgr::remove_pending(struct filemgr* new_file,
                 remove(filename);
             }
         }
-        filemgr_remove_file(this, log_callback);
+        remove_file(log_callback);
         // LCOV_EXCL_STOP
     }
 }
@@ -2728,10 +2721,9 @@ struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
 }
 
 // Note: filemgr_openlock should be held before calling this function.
-fdb_status filemgr_destroy_file(char *filename,
-                                struct filemgr_config *config,
-                                struct hash *destroy_file_set)
-{
+fdb_status filemgr::destroy_file(char* filename,
+                                 struct filemgr_config* config,
+                                 struct hash* destroy_file_set) {
     struct filemgr *file = NULL;
     struct hash to_destroy_files;
     struct hash *destroy_set = (destroy_file_set ? destroy_file_set :
@@ -2774,8 +2766,8 @@ fdb_status filemgr_destroy_file(char *filename,
         }
         spin_unlock(&file->lock);
         if (file->old_filename) {
-            status = filemgr_destroy_file(file->old_filename, config,
-                                          destroy_set);
+            status = filemgr::destroy_file(
+                    file->old_filename, config, destroy_set);
             if (status != FDB_RESULT_SUCCESS) {
                 if (!destroy_file_set) { // top level or non-recursive call
                     hash_free(destroy_set);
@@ -2865,8 +2857,8 @@ fdb_status filemgr_destroy_file(char *filename,
                     old_filename = (char *)file->header.data + old_fnamelen_off
                                    + 2 + new_filename_len;
                     if (old_filename_len) {
-                        status = filemgr_destroy_file(old_filename, config,
-                                                      destroy_set);
+                        status = filemgr::destroy_file(
+                                old_filename, config, destroy_set);
                     }
                 }
                 file->ops->close(file->fd);
@@ -2955,15 +2947,13 @@ bool filemgr::is_in_place_compaction_set()
     return ret;
 }
 
-void filemgr_mutex_openlock(struct filemgr_config *config)
-{
-    filemgr_init(config);
+void filemgr::mutex_openlock(struct filemgr_config* config) {
+    filemgr::init(config);
 
     spin_lock(&filemgr_openlock);
 }
 
-void filemgr_mutex_openunlock(void)
-{
+void filemgr::mutex_openunlock() {
     spin_unlock(&filemgr_openlock);
 }
 
@@ -2987,8 +2977,7 @@ void filemgr::unlock_writer() {
     }
 }
 
-bool filemgr_is_commit_header(void *head_buffer, size_t blocksize)
-{
+bool filemgr::is_commit_header(void* head_buffer, size_t blocksize) {
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_magic_t magic;
     marker[0] = *(((uint8_t *)head_buffer)

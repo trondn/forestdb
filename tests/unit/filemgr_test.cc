@@ -38,15 +38,17 @@ void basic_test() {
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
 
-    filemgr_open_result result = filemgr_open((char *) "./filemgr_testfile",
-                                              get_filemgr_ops(), &config, NULL);
-    result = filemgr_open((char *) "./filemgr_testfile", get_filemgr_ops(), &config, NULL);
+    filemgr_open_result result = filemgr::open(
+            (char*)"./filemgr_testfile", get_filemgr_ops(), &config, NULL);
+    result = filemgr::open(
+            (char*)"./filemgr_testfile", get_filemgr_ops(), &config, NULL);
     file = result.file;
 
     file->update_header((void*)dbheader, strlen(dbheader) + 1, true);
 
-    filemgr_close(file, true, NULL, NULL);
-    result = filemgr_open((char *) "./filemgr_testfile", get_filemgr_ops(), &config, NULL);
+    file->close(true, NULL, NULL);
+    result = filemgr::open(
+            (char*)"./filemgr_testfile", get_filemgr_ops(), &config, NULL);
     file = result.file;
 
     memcpy(buf, file->header.data, file->header.size);
@@ -54,7 +56,7 @@ void basic_test() {
 
     file->update_header((void*)dbheader2, strlen(dbheader2) + 1, true);
 
-    filemgr_close(file, true, NULL, NULL);
+    file->close(true, NULL, NULL);
 
     TEST_RESULT("basic test");
 }

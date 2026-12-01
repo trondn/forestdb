@@ -1685,7 +1685,7 @@ fdb_status sb_read_latest(struct filemgr *file,
                               file->config->blocksize);
     } else {
         // otherwise, last_commit == file->pos
-        // (already set by filemgr_open() function)
+        // (already set by filemgr::open())
     }
 
     atomic_incr_uint64_t(&file->sb->revnum);

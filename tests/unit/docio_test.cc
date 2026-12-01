@@ -64,7 +64,8 @@ void basic_test()
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
     remove_path("docio_testfile");
-    filemgr_open_result result = filemgr_open(fname, get_filemgr_ops(), &config, NULL);
+    filemgr_open_result result =
+            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
     file = result.file;
     docio_init(&handle, file, false);
 
@@ -114,7 +115,7 @@ void basic_test()
     DBG("keylen %d %s\n", keylen, keybuf);
 
     file->commit(true, NULL);
-    filemgr_close(file, true, NULL, NULL);
+    file->close(true, NULL, NULL);
 
     TEST_RESULT("basic test");
 }
