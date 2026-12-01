@@ -148,7 +148,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
 
     // first open of the DB file
     // should grab mutex to avoid race with other writer
-    filemgr_mutex_lock(file);
+    file->lock_writer();
 
     btree_iterator_init(handle->staletree, &bit, NULL);
     do {
@@ -192,7 +192,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     } while (true);
     btree_iterator_free(&bit);
 
-    filemgr_mutex_unlock(file);
+    file->unlock_writer();
 }
 
 void fdb_gather_stale_blocks(fdb_kvs_handle *handle,

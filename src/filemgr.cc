@@ -1034,7 +1034,7 @@ filemgr_header_revnum_t filemgr::get_header_revnum() {
 }
 
 // 'get_seqnum' and 'set_seqnum' have to be protected by
-// 'filemgr_mutex_lock' & 'filemgr_mutex_unlock'.
+// 'lock_writer' & 'unlock_writer'.
 fdb_seqnum_t filemgr::get_seqnum() {
     return header.seqnum;
 }
@@ -2967,25 +2967,23 @@ void filemgr_mutex_openunlock(void)
     spin_unlock(&filemgr_openlock);
 }
 
-void filemgr_mutex_lock(struct filemgr *file)
-{
-    mutex_lock(&file->writer_lock.mutex);
-    file->writer_lock.locked = true;
+void filemgr::lock_writer() {
+    mutex_lock(&writer_lock.mutex);
+    writer_lock.locked = true;
 }
 
-bool filemgr_mutex_trylock(struct filemgr *file) {
-    if (mutex_trylock(&file->writer_lock.mutex)) {
-        file->writer_lock.locked = true;
+bool filemgr::try_lock_writer() {
+    if (mutex_trylock(&writer_lock.mutex)) {
+        writer_lock.locked = true;
         return true;
     }
     return false;
 }
 
-void filemgr_mutex_unlock(struct filemgr *file)
-{
-    if (file->writer_lock.locked) {
-        file->writer_lock.locked = false;
-        mutex_unlock(&file->writer_lock.mutex);
+void filemgr::unlock_writer() {
+    if (writer_lock.locked) {
+        writer_lock.locked = false;
+        mutex_unlock(&writer_lock.mutex);
     }
 }
 

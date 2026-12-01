@@ -59,12 +59,12 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
 
     do { // repeat until file status is not REMOVED_PENDING
         fdb_check_file_reopen(handle, NULL);
-        filemgr_mutex_lock(handle->file);
+        handle->file->lock_writer();
         fdb_sync_db_header(handle);
 
         if (handle->file->is_rollback_on()) {
             // deny beginning transaction during rollback
-            filemgr_mutex_unlock(handle->file);
+            handle->file->unlock_writer();
             atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
             return FDB_RESULT_FAIL_BY_ROLLBACK;
         }
@@ -74,7 +74,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
         if (fstatus == FILE_REMOVED_PENDING) {
             // we must not create transaction on this file
             // file status was changed by other thread .. start over
-            filemgr_mutex_unlock(file);
+            file->unlock_writer();
         }
     } while (fstatus == FILE_REMOVED_PENDING);
 
@@ -100,7 +100,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
     list_init(handle->txn->items);
     wal_add_transaction(file, handle->txn);
 
-    filemgr_mutex_unlock(file);
+    file->unlock_writer();
 
     atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
     return FDB_RESULT_SUCCESS;
@@ -144,14 +144,14 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
         fdb_check_file_reopen(handle, NULL);
 
         file = handle->file;
-        filemgr_mutex_lock(file);
+        file->lock_writer();
         fdb_sync_db_header(handle);
 
         fstatus = file->get_file_status();
         if (fstatus == FILE_REMOVED_PENDING) {
             // we must not abort transaction on this file
             // file status was changed by other thread .. start over
-            filemgr_mutex_unlock(file);
+            file->unlock_writer();
         }
     } while (fstatus == FILE_REMOVED_PENDING);
 
@@ -163,7 +163,7 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
     free(handle->txn);
     handle->txn = NULL;
 
-    filemgr_mutex_unlock(file);
+    file->unlock_writer();
 
     atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
     return FDB_RESULT_SUCCESS;
@@ -204,14 +204,14 @@ fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
             fdb_check_file_reopen(handle, NULL);
 
             file = handle->file;
-            filemgr_mutex_lock(file);
+            file->lock_writer();
             fdb_sync_db_header(handle);
 
             fstatus = file->get_file_status();
             if (fstatus == FILE_REMOVED_PENDING) {
                 // we must not commit transaction on this file
                 // file status was changed by other thread .. start over
-                filemgr_mutex_unlock(file);
+                file->unlock_writer();
             }
         } while (fstatus == FILE_REMOVED_PENDING);
 
@@ -222,7 +222,7 @@ fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
         free(handle->txn);
         handle->txn = NULL;
 
-        filemgr_mutex_unlock(file);
+        file->unlock_writer();
     }
 
     return fs;

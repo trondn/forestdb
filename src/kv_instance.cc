@@ -1251,9 +1251,9 @@ fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle *handle, fdb_seqnum_t *seqnum)
 
         if (handle->kvs == NULL ||
             handle->kvs->id == 0) {
-            filemgr_mutex_lock(file);
+            file->lock_writer();
             *seqnum = file->get_seqnum();
-            filemgr_mutex_unlock(file);
+            file->unlock_writer();
         } else {
             *seqnum = fdb_kvs_get_seqnum(file, handle->kvs->id);
         }
@@ -1340,11 +1340,11 @@ static fdb_status _fdb_kvs_create(fdb_kvs_handle *root_handle,
 
 fdb_kvs_create_start:
     fdb_check_file_reopen(root_handle, NULL);
-    filemgr_mutex_lock(root_handle->file);
+    root_handle->file->lock_writer();
     fdb_sync_db_header(root_handle);
 
     if (root_handle->file->is_rollback_on()) {
-        filemgr_mutex_unlock(root_handle->file);
+        root_handle->file->unlock_writer();
         return FDB_RESULT_FAIL_BY_ROLLBACK;
     }
 
@@ -1354,7 +1354,7 @@ fdb_kvs_create_start:
     if (fstatus == FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
-        filemgr_mutex_unlock(file);
+        file->unlock_writer();
         goto fdb_kvs_create_start;
     }
 
@@ -1367,7 +1367,7 @@ fdb_kvs_create_start:
     a = avl_search(kv_header->idx_name, &query.avl_name, _kvs_cmp_name);
     if (a) { // KV name already exists
         spin_unlock(&kv_header->lock);
-        filemgr_mutex_unlock(file);
+        file->unlock_writer();
         return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_KV_INSTANCE_NAME,
                        "Failed to create KV Store '%s' as it already exists.",
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
@@ -1463,7 +1463,7 @@ fdb_kvs_create_start:
         btreeblk_reset_subblock_info(root_handle->bhandle);
     }
 
-    filemgr_mutex_unlock(file);
+    file->unlock_writer();
 
     return fs;
 }
@@ -1923,12 +1923,12 @@ fdb_status _fdb_kvs_remove(fdb_file_handle *fhandle,
 
 fdb_kvs_remove_start:
     fdb_check_file_reopen(root_handle, NULL);
-    filemgr_mutex_lock(root_handle->file);
+    root_handle->file->lock_writer();
     fdb_sync_db_header(root_handle);
 
     if (!rollback_recreate) {
         if (root_handle->file->is_rollback_on()) {
-            filemgr_mutex_unlock(root_handle->file);
+            root_handle->file->unlock_writer();
             return FDB_RESULT_FAIL_BY_ROLLBACK;
         }
     }
@@ -1939,7 +1939,7 @@ fdb_kvs_remove_start:
     if (fstatus == FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
-        filemgr_mutex_unlock(file);
+        file->unlock_writer();
         goto fdb_kvs_remove_start;
     } else if (fstatus == FILE_COMPACT_OLD) {
         // Cannot remove existing KV store during compaction.
@@ -1947,7 +1947,7 @@ fdb_kvs_remove_start:
         // should be unlinked. This can be possible in the old file during
         // compaction, but impossible in the new file, since existing documents
         // (including docs belonging to the KV store to be removed) are being moved.
-        filemgr_mutex_unlock(file);
+        file->unlock_writer();
         return FDB_RESULT_FAIL_BY_COMPACTION;
     }
 
@@ -1960,7 +1960,7 @@ fdb_kvs_remove_start:
             kv_id = 0;
             if (_fdb_kvs_any_handle_opened(fhandle, kv_id)) {
                 // there is an opened handle
-                filemgr_mutex_unlock(file);
+                file->unlock_writer();
                 return FDB_RESULT_KV_STORE_BUSY;
             }
         }
@@ -1979,7 +1979,7 @@ fdb_kvs_remove_start:
         a = avl_search(kv_header->idx_name, &query.avl_name, _kvs_cmp_name);
         if (a == NULL) { // KV name doesn't exist
             spin_unlock(&kv_header->lock);
-            filemgr_mutex_unlock(file);
+            file->unlock_writer();
             return FDB_RESULT_KV_STORE_NOT_FOUND;
         }
         node = _get_entry(a, struct kvs_node, avl_name);
@@ -1989,7 +1989,7 @@ fdb_kvs_remove_start:
             spin_unlock(&kv_header->lock);
             if (_fdb_kvs_any_handle_opened(fhandle, kv_id)) {
                 // there is an opened handle
-                filemgr_mutex_unlock(file);
+                file->unlock_writer();
                 return FDB_RESULT_KV_STORE_BUSY;
             }
             spin_lock(&kv_header->lock);
@@ -2034,7 +2034,7 @@ fdb_kvs_remove_start:
     hr = hbtrie_remove_partial(root_handle->trie, _kv_id, size_chunk);
     btreeblk_end(root_handle->bhandle);
     if (hr  == HBTRIE_CORRUPTED_RECOVERING_ERR){
-        filemgr_mutex_unlock(file);
+        file->unlock_writer();
         _fdb_invalidate_dbheader(root_handle);
         return FDB_RECOVERABLE_ERR;
     }
@@ -2045,7 +2045,7 @@ fdb_kvs_remove_start:
         hr = hbtrie_remove_partial(root_handle->seqtrie, _kv_id, size_id);
         btreeblk_end(root_handle->bhandle);
         if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
-            filemgr_mutex_unlock(file);
+            file->unlock_writer();
             _fdb_invalidate_dbheader(root_handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -2070,7 +2070,7 @@ fdb_kvs_remove_start:
         btreeblk_reset_subblock_info(root_handle->bhandle);
     }
 
-    filemgr_mutex_unlock(file);
+    file->unlock_writer();
 
     return fs;
 }
@@ -2138,12 +2138,12 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                        handle_in->file->filename);
     }
 
-    filemgr_mutex_lock(handle_in->file);
+    handle_in->file->lock_writer();
     handle_in->file->set_rollback(1); // disallow writes operations
     // All transactions should be closed before rollback
     if (wal_txn_exists(handle_in->file)) {
         handle_in->file->set_rollback(0);
-        filemgr_mutex_unlock(handle_in->file);
+        handle_in->file->unlock_writer();
         return FDB_RESULT_FAIL_BY_TRANSACTION;
     }
 
@@ -2152,16 +2152,16 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     unsigned int sleep_time = 10000; // 10 ms.
     file_status_t fstatus = handle_in->file->get_file_status();
     while (fstatus == FILE_COMPACT_OLD) {
-        filemgr_mutex_unlock(handle_in->file);
+        handle_in->file->unlock_writer();
         decaying_usleep(&sleep_time, 1000000);
-        filemgr_mutex_lock(handle_in->file);
+        handle_in->file->lock_writer();
         fstatus = handle_in->file->get_file_status();
     }
     if (fstatus == FILE_REMOVED_PENDING) {
-        filemgr_mutex_unlock(handle_in->file);
+        handle_in->file->unlock_writer();
         fdb_check_file_reopen(handle_in, NULL);
     } else {
-        filemgr_mutex_unlock(handle_in->file);
+        handle_in->file->unlock_writer();
     }
 
     fdb_sync_db_header(handle_in);
@@ -2219,7 +2219,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         size_chunk = handle->trie->chunksize;
         size_id = sizeof(fdb_kvs_id_t);
 
-        filemgr_mutex_lock(handle_in->file);
+        handle_in->file->lock_writer();
 
         // read root BID of the KV instance from the old handle
         // and overwrite into the current handle
@@ -2302,7 +2302,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         fdb_kvs_set_seqnum(handle_in->file,
                            handle_in->kvs->id, seqnum);
         handle_in->seqnum = seqnum;
-        filemgr_mutex_unlock(handle_in->file);
+        handle_in->file->unlock_writer();
 
         super_handle->rollback_revnum = handle->rollback_revnum;
         fs = _fdb_commit(super_handle, FDB_COMMIT_MANUAL_WAL_FLUSH,
@@ -2317,10 +2317,10 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             fdb_log(&handle_in->log_callback, fs,
                     "Rollback failed due to a commit failure with a sequence "
                     "number %" _F64, seqnum);
-            filemgr_mutex_lock(handle_in->file);
+            handle_in->file->lock_writer();
             fdb_kvs_set_seqnum(handle_in->file,
                                handle_in->kvs->id, old_seqnum);
-            filemgr_mutex_unlock(handle_in->file);
+            handle_in->file->unlock_writer();
             _fdb_kvs_close(handle);
             fdb_kvs_info_free(handle);
             free(handle);
