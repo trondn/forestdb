@@ -47,7 +47,6 @@
 #include "internal_types.h"
 #include "bgflusher.h"
 #include "compactor.h"
-#include "memleak.h"
 #include "time_utils.h"
 #include "timing.h"
 #include "system_resource_stats.h"

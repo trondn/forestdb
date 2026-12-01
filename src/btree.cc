@@ -14,7 +14,6 @@
 #include "list.h"
 
 #ifdef __DEBUG
-    #include "memleak.h"
 #ifndef __DEBUG_BTREE
     #undef DBG
     #undef DBGCMD

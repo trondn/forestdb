@@ -102,7 +102,6 @@ static fdb_compact_decision compaction_cb(fdb_file_handle *fhandle,
 void compaction_callback_test(bool multi_kv)
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 1000;
@@ -236,7 +235,6 @@ void compaction_callback_test(bool multi_kv)
 
     fdb_shutdown();
 
-    memleak_end();
     if (multi_kv) {
         TEST_RESULT("compaction callback function multi kv mode test");
     } else {
@@ -248,8 +246,6 @@ void compaction_callback_test(bool multi_kv)
 void compaction_delete_old_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 3;
@@ -354,16 +350,12 @@ void compaction_delete_old_test()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("compaction delete old file test");
 }
 
 void compact_to_new_directory()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 3;
@@ -443,16 +435,12 @@ void compact_to_new_directory()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("compaction delete old file test");
 }
 
 void compact_rename_to_original_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 3;
@@ -535,16 +523,12 @@ void compact_rename_to_original_test()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("compaction rename to old file test");
 }
 
 void compact_wo_reopen_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 3;
@@ -637,16 +621,12 @@ void compact_wo_reopen_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("compaction without reopen test");
 }
 
 void compact_with_reopen_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 100;
@@ -851,8 +831,6 @@ void compact_with_reopen_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("compaction with reopen test");
 }
 
@@ -867,8 +845,6 @@ void compact_with_reopen_test()
  */
 void compact_open_with_pending_removal_test() {
     TEST_INIT();
-
-    memleak_start();
 
     const int num_docs = 10;
     fdb_file_handle *dbfile, *old_dbfile;
@@ -953,16 +929,12 @@ void compact_open_with_pending_removal_test() {
     TEST_STATUS(fdb_close(old_dbfile));
     TEST_STATUS(fdb_shutdown());
 
-    memleak_end();
-
     TEST_RESULT("compaction open with pending removal test");
 }
 
 void compact_reopen_named_kvs()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 100;
@@ -1032,16 +1004,12 @@ void compact_reopen_named_kvs()
     }
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("compact reopen named kvs");
 }
 
 void compact_reopen_with_iterator()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 9;
@@ -1142,16 +1110,12 @@ void compact_reopen_with_iterator()
     }
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("compact reopen with iterator");
 }
 
 void estimate_space_upto_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, j, r;
     int n = 300;
@@ -1299,8 +1263,6 @@ void estimate_space_upto_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf, "estimate space upto marker in file test %s", multi_kv ?
                                                            "multiple kv mode:"
                                                          : "single kv mode:");
@@ -1310,8 +1272,6 @@ void estimate_space_upto_test(bool multi_kv)
 void compact_upto_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 20;
@@ -1478,8 +1438,6 @@ void compact_upto_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf, "compact upto marker in file test %s", multi_kv ?
                                                            "multiple kv mode:"
                                                          : "single kv mode:");
@@ -1489,8 +1447,6 @@ void compact_upto_test(bool multi_kv)
 void auto_recover_compact_ok_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 3;
@@ -1618,8 +1574,6 @@ void auto_recover_compact_ok_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("auto recovery after compaction test");
 }
 
@@ -1638,7 +1592,6 @@ static bool does_file_exist(const char *filename) {
 void unlink_after_compaction_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 10;
@@ -1718,14 +1671,12 @@ void unlink_after_compaction_test()
         fdb_doc_free(doc[i]);
     }
 
-    memleak_end();
     TEST_RESULT("unlink after compaction test");
 }
 
 void db_compact_overwrite()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 30;
@@ -1855,7 +1806,6 @@ void db_compact_overwrite()
 
 
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("compact overwrite");
 }
 
@@ -1863,7 +1813,6 @@ void *db_compact_during_doc_delete(void *args)
 {
 
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 100;
@@ -1947,7 +1896,6 @@ void *db_compact_during_doc_delete(void *args)
         fdb_close(dbfile);
         fdb_shutdown();
 
-        memleak_end();
         TEST_RESULT("multi thread client shutdown");
         return NULL;
     }
@@ -1967,8 +1915,6 @@ void *db_compact_during_doc_delete(void *args)
 void compaction_daemon_test(size_t time_sec)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10000;
@@ -2296,8 +2242,6 @@ void compaction_daemon_test(size_t time_sec)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("compaction daemon test");
 }
 
@@ -2305,8 +2249,6 @@ void compaction_daemon_test(size_t time_sec)
 void auto_compaction_with_concurrent_insert_test(size_t t_limit)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     fdb_file_handle *file;
@@ -2356,8 +2298,6 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     TEST_RESULT("auto compaction with concurrent insert test");
 }
 
@@ -2381,8 +2321,6 @@ static int _compact_test_keycmp(void *key1, size_t keylen1,
 void auto_compaction_with_custom_cmp_function()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, n = 10000;
     char keybuf[256], bodybuf[256];
@@ -2485,8 +2423,6 @@ void auto_compaction_with_custom_cmp_function()
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     TEST_RESULT("auto compaction with custom comparison function");
 }
 
@@ -2534,7 +2470,6 @@ static int cb_txn(fdb_file_handle *fhandle,
 void compaction_with_concurrent_transaction_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 10;
@@ -2610,7 +2545,6 @@ void compaction_with_concurrent_transaction_test()
 
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("compaction with concurrent transaction test");
 }
 
@@ -2713,7 +2647,6 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
 void compaction_with_concurrent_update_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 10;
@@ -2834,7 +2767,6 @@ void compaction_with_concurrent_update_test()
 
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("compaction with concurrent update test");
 }
 
@@ -2898,7 +2830,6 @@ static int compaction_del_cb(fdb_file_handle *fhandle,
 void compact_deleted_doc_test()
 {
     TEST_INIT();
-    memleak_start();
     int i;
     int n = 10; // if changing this change the callback too
     fdb_file_handle *dbfile;
@@ -2956,14 +2887,12 @@ void compact_deleted_doc_test()
     fdb_kvs_close(db);
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("compact deleted doc test");
 }
 
 void compact_upto_twice_test()
 {
     TEST_INIT();
-    memleak_start();
     int i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -3013,14 +2942,12 @@ void compact_upto_twice_test()
 
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("compact upto twice");
 }
 
 void wal_delete_compact_upto_test()
 {
     TEST_INIT();
-    memleak_start();
     int i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -3104,14 +3031,12 @@ void wal_delete_compact_upto_test()
     fdb_kvs_close(db);
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("compact upto with wal deletes test");
 }
 
 void compact_upto_post_snapshot_test()
 {
     TEST_INIT();
-    memleak_start();
     int i;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *snap_db;
@@ -3205,7 +3130,6 @@ void compact_upto_post_snapshot_test()
     fdb_kvs_close(snap_db);
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("compact upto post snapshot test");
 }
 
@@ -3234,8 +3158,6 @@ void compact_upto_overwrite_test(int opt)
     uint64_t n_markers;
 
     remove_files_with_prefix("compact_test");
-
-    memleak_start();
 
     value = (char*)malloc(value_len);
 
@@ -3363,8 +3285,6 @@ void compact_upto_overwrite_test(int opt)
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     sprintf(cmd, "compact upto overwrite test");
     if (opt == 0) {
         strcat(cmd, " (HB+trie)");
@@ -3416,7 +3336,6 @@ static int compaction_cb_get(fdb_file_handle *fhandle,
 void compact_with_snapshot_open_test()
 {
   TEST_INIT();
-  memleak_start();
 
   int i;
   int n = 100000;
@@ -3525,7 +3444,6 @@ static int compaction_cb_markers(fdb_file_handle *fhandle,
 void compact_with_snapshot_open_multi_kvs_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, j;
     int n = 1000;
@@ -3649,8 +3567,6 @@ void compaction_cancellation_test(compaction_test_mode mode)
 {
     TEST_INIT();
 
-    memleak_start();
-
     int i, n = 100000;
     fdb_file_handle *file;
     fdb_kvs_handle *kvs;
@@ -3766,8 +3682,6 @@ void compaction_cancellation_test(compaction_test_mode mode)
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     if (mode == COMPACTION_CANCEL_MODE) {
         TEST_RESULT("compaction cancellation test");
     } else if (mode == COMPACTION_ROLLBACK_MODE) {
@@ -3787,8 +3701,6 @@ void compact_upto_with_circular_reuse_test()
     fdb_doc *doc;
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[512];
-
-    memleak_start();
 
     // remove previous dummy files
     remove_files_with_prefix("compact_test");
@@ -3875,8 +3787,6 @@ void compact_upto_with_circular_reuse_test()
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     TEST_RESULT("compact upto with circular reuse test");
 }
 
@@ -3892,8 +3802,6 @@ void compact_upto_last_wal_flush_bid_check()
     fdb_kvs_config kvs_config;
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[512];
-
-    memleak_start();
 
     // remove previous dummy files
     remove_files_with_prefix("compact_test");
@@ -3947,7 +3855,6 @@ void compact_upto_last_wal_flush_bid_check()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     s = fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("compact upto last WAL flush bid check test");
 }

@@ -377,8 +377,6 @@ void skew_basic_test()
     size_t keylen;
     uint64_t offset, _offset;
 
-    memleak_start();
-
     int i, n = 22;
     const char *key_const[] = {
         "aaaaaaa_",
@@ -551,8 +549,6 @@ void skew_basic_test()
     filemgr_close(file, true, NULL, NULL);
     filemgr_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("skew basic test");
 }
 
@@ -584,7 +580,6 @@ void hbtrie_reverse_iterator_test()
     char *fname = (char *) "./hbtrie_testfile";
 
     remove_path("hbtrie_testfile");
-    memleak_start();
 
     memset(&config, 0, sizeof(config));
     config.blocksize = nodesize;
@@ -708,7 +703,6 @@ void hbtrie_reverse_iterator_test()
     btreeblk_free(&bhandle);
     filemgr_close(file, true, NULL, NULL);
     filemgr_shutdown();
-    memleak_end();
 
     TEST_RESULT("HB+trie reverse iterator test");
 }
@@ -740,8 +734,6 @@ void hbtrie_partial_update_test()
     hbtrie_result hr;
     filemgr_open_result fr;
     char *fname = (char *) "./hbtrie_testfile";
-
-    memleak_start();
 
     remove_path("hbtrie_testfile");
 
@@ -875,7 +867,6 @@ void hbtrie_partial_update_test()
     btreeblk_free(&bhandle);
     filemgr_close(file, true, NULL, NULL);
     filemgr_shutdown();
-    memleak_end();
 
     TEST_RESULT("HB+trie partial update test");
 }

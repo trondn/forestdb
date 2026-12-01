@@ -38,8 +38,6 @@
 #include "encryption.h"
 #include "version.h"
 
-#include "memleak.h"
-
 #ifdef __DEBUG
 #ifndef __DEBUG_FILEMGR
     #undef DBG

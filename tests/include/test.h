@@ -70,7 +70,6 @@ extern "C" {
 }
 #endif
 
-#include "memleak.h"
 #include "test_fs.h"
 
 #endif

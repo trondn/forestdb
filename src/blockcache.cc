@@ -33,8 +33,6 @@
 #include "atomic.h"
 #include "fdb_internal.h"
 
-#include "memleak.h"
-
 #ifdef __DEBUG
 #ifndef __DEBUG_BCACHE
     #undef DBG

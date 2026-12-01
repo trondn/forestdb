@@ -510,7 +510,6 @@ static void *_compactor_thread(void *voidargs)
 static void test_multi_readers(multi_reader_type reader_type,
                                const char *test_name) {
     TEST_INIT();
-    memleak_start();
 
     int num_docs = 100000;
     fdb_file_handle *dbfile;
@@ -577,7 +576,6 @@ static void test_multi_readers(multi_reader_type reader_type,
     // shutdown
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT(test_name);
 }
 
@@ -586,7 +584,6 @@ static void test_writer_multi_readers(writer_type wtype,
                                       compaction_type comp_type,
                                       const char *test_name) {
     TEST_INIT();
-    memleak_start();
 
     int num_docs = 100000;
     fdb_file_handle *dbfile;
@@ -673,14 +670,12 @@ static void test_writer_multi_readers(writer_type wtype,
     // shutdown
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT(test_name);
 }
 
 static void test_rollback_multi_readers(multi_reader_type reader_type,
                                         const char *test_name) {
     TEST_INIT();
-    memleak_start();
 
     int num_docs = 100000;
     fdb_file_handle *dbfile;
@@ -767,13 +762,11 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
     // shutdown
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT(test_name);
 }
 
 static void test_rollback_compaction(const char *test_name) {
     TEST_INIT();
-    memleak_start();
 
     int num_docs = 100000;
     fdb_file_handle *dbfile;
@@ -845,7 +838,6 @@ static void test_rollback_compaction(const char *test_name) {
     // shutdown
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT(test_name);
 }
 

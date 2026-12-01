@@ -23,8 +23,6 @@
 #include "btreeblock.h"
 #include "fdb_internal.h"
 
-#include "memleak.h"
-
 #ifdef __DEBUG
 #ifndef __DEBUG_BTREEBLOCK
     #undef DBG

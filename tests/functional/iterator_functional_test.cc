@@ -35,8 +35,6 @@ void iterator_test()
 {
     TEST_INIT();
 
-    memleak_start();
-
     int i;
     int n = 10;
     fdb_file_handle *dbfile;
@@ -310,8 +308,6 @@ void iterator_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("iterator test");
 }
 
@@ -319,7 +315,6 @@ void iterator_with_concurrent_updates_test()
 {
     // unit test for MB-12287
     TEST_INIT();
-    memleak_start();
 
     int i, n=10;
     int r;
@@ -405,14 +400,12 @@ void iterator_with_concurrent_updates_test()
 
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("iterator with concurrent updates test");
 }
 
 void iterator_compact_uncommitted_db()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 10;
@@ -477,15 +470,12 @@ void iterator_compact_uncommitted_db()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("iterator compact uncommitted db");
 }
 
 void iterator_seek_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -790,8 +780,6 @@ void iterator_seek_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("iterator seek test");
 }
 
@@ -819,8 +807,6 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     uint64_t mask = 0x11111111111; //0x11111111111
 
     remove_files_with_prefix("iterator_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     config.purging_interval = 1; // retain deletes before compaction
@@ -1368,7 +1354,6 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         TEST_CHK(s == FDB_RESULT_SUCCESS);
         s = fdb_shutdown();
         TEST_CHK(s == FDB_RESULT_SUCCESS);
-        memleak_end();
     }
 
     sprintf(cmd, "iterator complete test ");
@@ -1412,8 +1397,6 @@ void iterator_extreme_key_test()
     fdb_status s;
 
     remove_files_with_prefix("iterator_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -1514,15 +1497,12 @@ void iterator_extreme_key_test()
 
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
-    memleak_end();
     TEST_RESULT("iterator extreme key test");
 }
 
 void iterator_inmem_snapshot_seek_test(bool flush_wal)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 5;
@@ -1670,8 +1650,6 @@ void iterator_inmem_snapshot_seek_test(bool flush_wal)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("in-memory snapshot seek test");
 }
 
@@ -1679,7 +1657,6 @@ void iterator_no_deletes_test()
 {
 
     TEST_INIT();
-    memleak_start();
     int i, n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle  *kv;
@@ -1750,14 +1727,12 @@ void iterator_no_deletes_test()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("iterator no deletes test");
 }
 
 void iterator_set_del_docs_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, j, k, n=100;
     int expected_doc_count=0;
@@ -1830,7 +1805,6 @@ void iterator_set_del_docs_test()
     fdb_kvs_close(kv1);
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("iterator set del docs");
 }
@@ -1838,8 +1812,6 @@ void iterator_set_del_docs_test()
 void iterator_del_next_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -1949,16 +1921,12 @@ void iterator_del_next_test()
         fdb_doc_free(doc[i]);
     }
 
-    memleak_end();
-
     TEST_RESULT("iterator del next test");
 }
 
 void sequence_iterator_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -2185,8 +2153,6 @@ void sequence_iterator_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("sequence iterator test");
 }
 
@@ -2194,8 +2160,6 @@ void sequence_iterator_duplicate_test()
 {
     // Unit test for MB-12225
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 100;
@@ -2302,8 +2266,6 @@ void sequence_iterator_duplicate_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("sequence iterator duplicate test");
 }
 
@@ -2311,8 +2273,6 @@ void sequence_iterator_duplicate_test()
 void sequence_iterator_range_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -2437,16 +2397,12 @@ void sequence_iterator_range_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("sequence iterator range test");
 }
 
 void reverse_sequence_iterator_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, count;
     int n = 10;
@@ -2594,8 +2550,6 @@ void reverse_sequence_iterator_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("reverse sequence iterator test");
 }
 
@@ -2603,7 +2557,6 @@ void reverse_sequence_iterator_test()
 void reverse_sequence_iterator_kvs_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, count;
     int n = 10;
@@ -2798,7 +2751,6 @@ void reverse_sequence_iterator_kvs_test()
     fdb_close(dbfile);
 
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("reverse sequence iterator kvs test");
 
 }
@@ -2806,8 +2758,6 @@ void reverse_sequence_iterator_kvs_test()
 void reverse_iterator_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -2971,16 +2921,12 @@ void reverse_iterator_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("reverse iterator test");
 }
 
 void reverse_seek_to_max_nokey(void)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 100;
@@ -3070,16 +3016,12 @@ void reverse_seek_to_max_nokey(void)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("reverse seek to max non-existent key test");
 }
 
 void iterator_seek_wal_only_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3323,15 +3265,12 @@ void iterator_seek_wal_only_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("iterator seek wal only test");
 }
 
 void iterator_after_wal_threshold()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 6;
@@ -3394,14 +3333,12 @@ void iterator_after_wal_threshold()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("iterator after wal threshold");
 }
 
 void iterator_manual_wal_flush()
 {
     TEST_INIT();
-    memleak_start();
 
     unsigned char key1[] =       { 8,  5, 62, 62, 52, 50, 48, 49,
                                   45,  0,  6, 49,  0,  0,  0};
@@ -3511,15 +3448,12 @@ void iterator_manual_wal_flush()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("iterator manual wal flush");
 }
 
 void sequence_iterator_seek_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3657,15 +3591,12 @@ void sequence_iterator_seek_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("sequence iterator seek test");
 }
 
 void iterator_concurrent_compaction()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3739,14 +3670,12 @@ void iterator_concurrent_compaction()
     fdb_close(dbfile2);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("iterator with concurrent compaction test");
 }
 
 void iterator_offset_access_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 1000;
@@ -3871,7 +3800,6 @@ void iterator_offset_access_test()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("iterator offset access test");
 }
 
@@ -3887,8 +3815,6 @@ void iterator_deleted_doc_right_before_the_end_test()
     fdb_kvs_config kvs_config;
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[256], cmd[256];
-
-    memleak_start();
 
     config = fdb_get_default_config();
     config.buffercache_size = 0;
@@ -3973,8 +3899,6 @@ void iterator_deleted_doc_right_before_the_end_test()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("iterator deleted doc right before the end of iteration test");
 }
 
@@ -3989,8 +3913,6 @@ void iterator_uncommited_seeks()
     fdb_iterator *it;
     fdb_doc *rdoc;
     rdoc=NULL;
-
-    memleak_start();
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4046,7 +3968,6 @@ void iterator_uncommited_seeks()
 
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("iterator single doc range");
 }
 
@@ -4054,7 +3975,6 @@ void iterator_init_using_substring_test()
 {
     // MB-18712
     TEST_INIT();
-    memleak_start();
 
     int i;
     fdb_file_handle *dbfile;
@@ -4117,14 +4037,11 @@ void iterator_init_using_substring_test()
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     TEST_RESULT("iterator init using substring test");
 }
 
 void iterator_seek_to_max_key_with_deletes_test() {
     TEST_INIT();
-    memleak_start();
 
 
     fdb_status status;
@@ -4175,14 +4092,11 @@ void iterator_seek_to_max_key_with_deletes_test() {
     status = fdb_shutdown();
     TEST_STATUS(status);
 
-    memleak_end();
-
     TEST_RESULT("iterator seek to max test");
 }
 
 void iterator_seek_to_min_key_with_deletes_test() {
     TEST_INIT();
-    memleak_start();
 
 
     fdb_status status;
@@ -4217,8 +4131,6 @@ void iterator_seek_to_min_key_with_deletes_test() {
     TEST_STATUS(status);
     status = fdb_shutdown();
     TEST_STATUS(status);
-
-    memleak_end();
 
     TEST_RESULT("iterator seek to max test");
 }

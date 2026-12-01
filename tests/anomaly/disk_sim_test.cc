@@ -330,7 +330,6 @@ void indexer_pattern_test()
 {
     TEST_INIT();
 
-    memleak_start();
     int r;
     fdb_status s;
     fdb_config fconfig = fdb_get_default_config();
@@ -437,8 +436,6 @@ void indexer_pattern_test()
     }
     free(db.snaps);
     fdb_shutdown();
-
-    memleak_end();
 
     sprintf(temp, "indexer pattern test:");
 

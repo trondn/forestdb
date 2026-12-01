@@ -36,7 +36,6 @@
 #include "internal_types.h"
 #include "compactor.h"
 #include "wal.h"
-#include "memleak.h"
 #include "time_utils.h"
 
 #ifdef __DEBUG

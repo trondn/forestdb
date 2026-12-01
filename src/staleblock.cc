@@ -32,8 +32,6 @@
 #include "snappy-c.h"
 #endif
 
-#include "memleak.h"
-
 static bool compress_inmem_stale_info = true;
 
 static int _inmem_stale_cmp(struct avl_node *a, struct avl_node *b, void *aux)

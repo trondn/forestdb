@@ -26,8 +26,6 @@
 #include "btree_fast_str_kv.h"
 #include "internal_types.h"
 
-#include "memleak.h"
-
 #ifdef __DEBUG
 #ifndef __DEBUG_HBTRIE
     #undef DBG

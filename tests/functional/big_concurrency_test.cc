@@ -190,7 +190,6 @@ static void *_writer_thread(void *voidargs)
 // Writer keeps doing set without commit, taking in-memory snapshots
 void multi_file_write_with_inmem_snap(const char *test_name) {
     TEST_INIT();
-    memleak_start();
 
     int num_writers = 4;
     int num_inmem_snaps = 4;
@@ -236,7 +235,6 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
     TEST_RESULT(test_name);
 }
 

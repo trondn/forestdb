@@ -78,8 +78,6 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     remove_files_with_prefix("multi_kv_test");
 
-    memleak_start();
-
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
     config.seqtree_opt = FDB_SEQTREE_USE; // enable seqtree since get_byseq
@@ -486,7 +484,6 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
-    memleak_end();
 
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances basic test "
@@ -514,8 +511,6 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     fdb_status s;
 
     remove_files_with_prefix("multi_kv_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -670,8 +665,6 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances iterator test "
                     "(custom key order)");
@@ -700,8 +693,6 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     fdb_seqnum_t seqnum;
 
     remove_files_with_prefix("multi_kv_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -914,8 +905,6 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     s = fdb_doc_free(doc);
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances sequence iterator test "
                     "(custom key order)");
@@ -947,8 +936,6 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
                                            _multi_kv_test_keycmp};
 
     remove_files_with_prefix("multi_kv_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -1290,8 +1277,6 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances transaction test "
                     "(custom key order)");
@@ -1319,8 +1304,6 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
     fdb_status s;
 
     remove_files_with_prefix("multi_kv_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -1465,8 +1448,6 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances snapshot test "
                     "(custom key order)");
@@ -1498,8 +1479,6 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
                                            _multi_kv_test_keycmp};
 
     remove_files_with_prefix("multi_kv_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -1767,8 +1746,6 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     fdb_shutdown();
 
-    memleak_end();
-
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances rollback test "
                     "(custom key order)");
@@ -1796,8 +1773,6 @@ void multi_kv_custom_cmp_test()
     fdb_status s;
 
     remove_files_with_prefix("multi_kv_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -2060,7 +2035,6 @@ void multi_kv_custom_cmp_test()
     doc->body = NULL;
     s = fdb_doc_free(doc);
     TEST_CHK(s == FDB_RESULT_SUCCESS);
-    memleak_end();
 
     TEST_RESULT("multiple KV instances custom comparison function test");
 }
@@ -2088,8 +2062,6 @@ void multi_kv_fdb_open_custom_cmp_test()
                                            NULL};
 
     remove_files_with_prefix("multi_kv_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -2192,7 +2164,6 @@ void multi_kv_fdb_open_custom_cmp_test()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
-    memleak_end();
 
     TEST_RESULT("multiple KV instances fdb_open_custom_cmp test");
 }
@@ -2214,8 +2185,6 @@ void multi_kv_use_existing_mode_test()
     fdb_status s;
 
     remove_files_with_prefix("multi_kv_test");
-
-    memleak_start();
 
     config = fdb_get_default_config();
     kvs_config = fdb_get_default_kvs_config();
@@ -2311,7 +2280,6 @@ void multi_kv_use_existing_mode_test()
 
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
-    memleak_end();
 
     TEST_RESULT("multiple KV instances use existing mode test");
 }
@@ -2338,7 +2306,6 @@ void *_opening_thread(void *args) {
 void multi_kv_open_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int n = 256;
     int nthreads = 7;
@@ -2379,13 +2346,11 @@ void multi_kv_open_test()
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
     TEST_RESULT("multi KV creation with parallel open");
 }
 void multi_kv_close_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 10;
@@ -2483,7 +2448,6 @@ void multi_kv_close_test()
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
     TEST_RESULT("multi KV close");
 }
 

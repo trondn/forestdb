@@ -377,18 +377,15 @@ int parse_options(int argc, char **argv, struct dump_option *opt)
 
 int main(int argc, char **argv)
 {
-    memleak_start();
 
     struct dump_option opt;
     int ret = parse_options(argc, argv, &opt);
 
     if (ret) {
-        memleak_end();
         return ret;
     }
 
     ret = process_file(&opt);
 
-    memleak_end();
     return ret;
 }

@@ -33,8 +33,6 @@ void basic_test()
 {
     TEST_INIT();
 
-    memleak_start();
-
     int i;
     int n = 10;
     fdb_file_handle *dbfile, *dbfile_rdonly;
@@ -278,15 +276,12 @@ void basic_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("basic test");
 }
 
 void init_test()
 {
     TEST_INIT();
-    memleak_start();
 
     fdb_status status;
     fdb_file_handle *dbfile;
@@ -309,14 +304,12 @@ void init_test()
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
     TEST_RESULT("init test");
 }
 
 void set_get_max_keylen()
 {
     TEST_INIT();
-    memleak_start();
 
     static const int len = FDB_MAX_KEYLEN;
     char keybuf[len];
@@ -359,15 +352,12 @@ void set_get_max_keylen()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("set get max keylen");
 }
 
 void config_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -436,14 +426,12 @@ void config_test()
 
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("forestdb config test");
 }
 
 void delete_reopen_test()
 {
     TEST_INIT();
-    memleak_start();
 
     fdb_file_handle *fh;
     fdb_kvs_handle *db;
@@ -509,14 +497,12 @@ void delete_reopen_test()
 
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("end trans delete & reopen passed");
 }
 
 void deleted_doc_get_api_test()
 {
     TEST_INIT();
-    memleak_start();
 
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -603,14 +589,12 @@ void deleted_doc_get_api_test()
     status = fdb_close(dbfile);
     TEST_CHK(status == FDB_RESULT_SUCCESS);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("deleted doc get api test");
 }
 
 void deleted_doc_stat_test()
 {
     TEST_INIT();
-    memleak_start();
 
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -671,7 +655,6 @@ void deleted_doc_stat_test()
     status = fdb_close(dbfile);
     TEST_CHK(status == FDB_RESULT_SUCCESS);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("deleted doc stat test");
 }
 
@@ -689,8 +672,6 @@ void complete_delete_test()
     fdb_status s; (void)s;
     char path[256];
     char keybuf[256], valuebuf[256];
-
-    memleak_start();
 
     sprintf(path, "./dummy1");
 
@@ -728,14 +709,12 @@ void complete_delete_test()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("complete delete");
 }
 
 void large_batch_write_no_commit_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 500000;
@@ -784,14 +763,12 @@ void large_batch_write_no_commit_test()
 
     free(doc);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("large batch write test with no commits");
 }
 
 void set_get_meta_test()
 {
     TEST_INIT();
-    memleak_start();
 
     char keybuf[256];
     fdb_file_handle *dbfile;
@@ -847,14 +824,12 @@ void set_get_meta_test()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("set get meta test");
 }
 
 void long_filename_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, m = 1000;
     const int n = 15;
@@ -934,14 +909,12 @@ void long_filename_test()
 
     remove_path(keyword);
 
-    memleak_end();
     TEST_RESULT("long filename test");
 }
 
 void error_to_str_test()
 {
     TEST_INIT();
-    memleak_start();
     int i;
     const char *err_msg;
 
@@ -955,15 +928,12 @@ void error_to_str_test()
     // Verify that the last error code has been checked
     TEST_CHK(!strcmp(err_msg, "unknown error"));
 
-    memleak_end();
     TEST_RESULT("error to string message test");
 }
 
 void seq_tree_exception_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -1096,16 +1066,12 @@ void seq_tree_exception_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("sequence tree exception test");
 }
 
 void wal_commit_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -1199,8 +1165,6 @@ void wal_commit_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("WAL commit test");
 }
 
@@ -1208,7 +1172,6 @@ void db_close_and_remove()
 {
 
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 10;
@@ -1255,15 +1218,12 @@ void db_close_and_remove()
     TEST_CHK(status == FDB_RESULT_NO_SUCH_FILE);
 
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("db close and remove");
 }
 
 void db_drop_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 3;
@@ -1349,16 +1309,12 @@ void db_drop_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("Database drop test");
 }
 
 void db_destroy_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 30;
@@ -1451,8 +1407,6 @@ void db_destroy_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("Database destroy test");
 }
 
@@ -1461,7 +1415,6 @@ void db_destroy_test_full_path()
 {
     TEST_INIT();
 
-    memleak_start();
     randomize();
 
     fdb_file_handle *dbfile;
@@ -1484,16 +1437,12 @@ void db_destroy_test_full_path()
 
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("Database destroy (full path) test");
 }
 
 void operational_stats_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 10;
@@ -1642,8 +1591,6 @@ void operational_stats_test(bool multi_kv)
 
     // free all resources
     fdb_shutdown();
-
-    memleak_end();
 
     sprintf(bodybuf,"Operational stats test %s", multi_kv ?
             "multiple kv instances" : "single kv instance");
@@ -1834,8 +1781,6 @@ void multi_thread_test(
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
     fconfig.compaction_threshold = 0;
 
-    memleak_start();
-
     // initial population ===
     DBG("Initialize..\n");
 
@@ -1930,8 +1875,6 @@ void multi_thread_test(
     // shutdown
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("multi thread test");
 }
 
@@ -1951,7 +1894,6 @@ void *multi_thread_client_shutdown(void *args)
 
     if (args == NULL)
     { // parent
-        memleak_start();
 
         remove_files_with_prefix("dummy");
         nclients = 2;
@@ -1964,7 +1906,6 @@ void *multi_thread_client_shutdown(void *args)
             thread_join(tid[i], &thread_ret[i]);
         }
 
-        memleak_end();
         TEST_RESULT("multi thread client shutdown");
         return NULL;
     }
@@ -2012,7 +1953,6 @@ void *multi_thread_kvs_client(void *args)
 
     if (args == NULL)
     { // parent
-        memleak_start();
 
         remove_files_with_prefix("dummy");
 
@@ -2079,7 +2019,6 @@ void *multi_thread_kvs_client(void *args)
         status = fdb_close(dbfile);
         TEST_CHK(status == FDB_RESULT_SUCCESS);
         fdb_shutdown();
-        memleak_end();
         TEST_RESULT("multi thread kvs client");
         return NULL;
     }
@@ -2244,8 +2183,6 @@ void incomplete_block_test()
 {
     TEST_INIT();
 
-    memleak_start();
-
     int i;
     int n = 2;
     fdb_file_handle *dbfile;
@@ -2311,8 +2248,6 @@ void incomplete_block_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("incomplete block test");
 }
 
@@ -2345,8 +2280,6 @@ static int _cmp_double(void *key1, size_t keylen1, void *key2, size_t keylen2)
 void custom_compare_primitive_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -2448,8 +2381,6 @@ void custom_compare_primitive_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("custom compare function for primitive key test");
 }
 
@@ -2465,8 +2396,6 @@ static int _cmp_variable(void *key1, size_t keylen1, void *key2, size_t keylen2)
 void custom_compare_variable_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, j;
     int n = 1000;
@@ -2645,8 +2574,6 @@ void custom_compare_variable_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("custom compare function for variable length key test");
 }
 
@@ -2658,8 +2585,6 @@ void custom_compare_variable_test()
 void custom_compare_commit_compact(bool eqkeys)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, j;
     int count;
@@ -2742,7 +2667,6 @@ void custom_compare_commit_compact(bool eqkeys)
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("custom compare commit compact");
 
 }
@@ -2750,8 +2674,6 @@ void custom_compare_commit_compact(bool eqkeys)
 void custom_seqnum_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 10;
@@ -2870,8 +2792,6 @@ void custom_seqnum_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf,"Custom sequence number test %s", multi_kv ?
             "multiple kv instances" : "single kv instance");
     TEST_RESULT(bodybuf);
@@ -2880,8 +2800,6 @@ void custom_seqnum_test(bool multi_kv)
 void doc_compression_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3022,15 +2940,12 @@ void doc_compression_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("document compression test");
 }
 
 void read_doc_by_offset_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i;
     int n = 100;
@@ -3145,16 +3060,12 @@ void read_doc_by_offset_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("read_doc_by_offset test");
 }
 
 void purge_logically_deleted_doc_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3292,16 +3203,12 @@ void purge_logically_deleted_doc_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("purge logically deleted doc test");
 }
 
 void api_wrapper_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3383,8 +3290,6 @@ void api_wrapper_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("API wrapper test");
 }
 
@@ -3392,8 +3297,6 @@ void api_wrapper_test()
 void flush_before_commit_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 30;
@@ -3521,16 +3424,12 @@ void flush_before_commit_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("flush before commit test");
 }
 
 void flush_before_commit_multi_writers_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3667,16 +3566,12 @@ void flush_before_commit_multi_writers_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("flush before commit with multi writers test");
 }
 
 void auto_commit_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 5000;
@@ -3748,16 +3643,12 @@ void auto_commit_test()
     TEST_CHK(status == FDB_RESULT_SUCCESS);
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("auto commit test");
 }
 
 void auto_commit_space_used_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -3798,15 +3689,12 @@ void auto_commit_space_used_test()
 
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("auto_commit space used on close test");
 }
 
 void last_wal_flush_header_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 30;
@@ -4007,15 +3895,12 @@ void last_wal_flush_header_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("last wal flush header test");
 }
 
 void long_key_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, j, k, idx;
     int l=3, n=100, m=10;// l: # length groups, n: # prefixes, m: # postfixes
@@ -4116,15 +4001,12 @@ void long_key_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("long key test");
 }
 
 void open_multi_files_kvs_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, j;
     int vb;
@@ -4257,7 +4139,6 @@ void open_multi_files_kvs_test()
     }
 
     fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("open multi files kvs test");
 }
@@ -4265,7 +4146,6 @@ void open_multi_files_kvs_test()
 void get_byoffset_diff_kvs_test()
 {
     TEST_INIT();
-    memleak_start();
     uint64_t offset2;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *db2;
@@ -4319,7 +4199,6 @@ void get_byoffset_diff_kvs_test()
     fdb_close(dbfile);
     fdb_doc_free(rdoc);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("get byoffset diff kvs");
 }
 
@@ -4327,8 +4206,6 @@ void get_byoffset_diff_kvs_test()
 void rekey_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -4414,8 +4291,6 @@ void rekey_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("encryption rekey test");
 }
 
@@ -4430,7 +4305,6 @@ void functional_test_dummy_cb(int err_code, const char *err_msg, void *ctx_data)
 void invalid_get_byoffset_test()
 {
     TEST_INIT();
-    memleak_start();
 
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -4644,8 +4518,6 @@ void invalid_get_byoffset_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("invalid get by-offset test");
 }
 
@@ -4661,8 +4533,6 @@ void dirty_index_consistency_test()
     fdb_doc *doc, *rdoc;
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[256];
-
-    memleak_start();
 
     // remove previous dummy files
     remove_files_with_prefix("dummy");
@@ -4738,7 +4608,6 @@ void dirty_index_consistency_test()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("dirty index consistency test");
 }
@@ -4752,8 +4621,6 @@ void apis_with_invalid_handles_test() {
     fdb_encryption_key new_key;
     new_key.algorithm = FDB_ENCRYPTION_NONE;
     memset(new_key.bytes, 0, sizeof(new_key.bytes));
-
-    memleak_start();
 
     // remove previous dummy files
     remove_files_with_prefix("dummy");
@@ -4800,8 +4667,6 @@ void apis_with_invalid_handles_test() {
 
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("apis with invalid handles test");
 }
 
@@ -4817,8 +4682,6 @@ void kvs_deletion_without_commit()
     fdb_doc *doc;
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[256];
-
-    memleak_start();
 
     // remove previous dummy files
     remove_files_with_prefix("dummy");
@@ -4884,7 +4747,6 @@ void kvs_deletion_without_commit()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     s = fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("KVS deletion without commit test");
 }
@@ -4892,8 +4754,6 @@ void kvs_deletion_without_commit()
 void corrupt_databuffer_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 10;
@@ -5157,16 +5017,12 @@ void corrupt_databuffer_test()
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
     TEST_CHK(status == FDB_NONRECOVERABLE_ERR);
 
-    memleak_end();
-
     TEST_RESULT("corrupt_databuffer_test");
 }
 
 void corrupt_index_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 10;
@@ -5399,8 +5255,6 @@ void corrupt_index_test()
 
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
     TEST_CHK(status == FDB_NONRECOVERABLE_ERR);
-
-    memleak_end();
 
     TEST_RESULT("corrupt index test");
 }

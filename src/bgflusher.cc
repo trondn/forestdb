@@ -33,7 +33,6 @@
 #include "avltree.h"
 #include "common.h"
 #include "bgflusher.h"
-#include "memleak.h"
 #include "time_utils.h"
 
 #ifdef __DEBUG

@@ -26,8 +26,6 @@
 #include "btree_kv.h"
 #include "test.h"
 
-#include "memleak.h"
-
 void print_btree(struct btree *btree, void *key, void *value)
 {
     fprintf(stderr, "(%" _F64 " %" _F64 ")", *(uint64_t*)key, *(uint64_t*)value);
@@ -588,8 +586,6 @@ void btree_reverse_iterator_test()
 
     remove_path("btreeblock_testfile");
 
-    memleak_start();
-
     memset(&config, 0, sizeof(config));
     config.blocksize = nodesize;
     config.options = FILEMGR_CREATE;
@@ -733,8 +729,6 @@ void btree_reverse_iterator_test()
     btreeblk_free(&bhandle);
     filemgr_close(file, true, NULL, NULL);
     filemgr_shutdown();
-
-    memleak_end();
 
     TEST_RESULT("btree reverse iterator test");
 }

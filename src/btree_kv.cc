@@ -20,7 +20,6 @@
 
 #include "btree.h"
 #include "btree_kv.h"
-#include "memleak.h"
 
 INLINE void _get_kv(struct bnode *node, idx_t idx, void *key, void *value)
 {
