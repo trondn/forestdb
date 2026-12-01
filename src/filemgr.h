@@ -22,6 +22,8 @@
 #include <stdint.h>
 #include <errno.h>
 
+#include <expected>
+#include <optional>
 #include <type_traits>
 
 #include "libforestdb/fdb_errors.h"
@@ -185,6 +187,28 @@ typedef fdb_status (*register_file_removal_func)(
 typedef bool (*check_file_removal_func)(const char* filename);
 
 /**
+ * The information about a DB header read from the file.
+ */
+struct filemgr_header_info {
+    /** The block ID of the header. */
+    bid_t bid = BLK_NOT_FOUND;
+    /** The length of the header data (0 if there is no header). */
+    size_t len = 0;
+    /** The sequence number of the default KV store. */
+    fdb_seqnum_t seqnum = 0;
+    /** The revision number of the header. */
+    filemgr_header_revnum_t revnum = 0;
+    /** The size of the data written since the previous header (0 if the
+     *  file format doesn't record it). */
+    uint64_t deltasize = 0;
+    /** The file format version (magic number) of the header. */
+    filemgr_magic_t version = 0;
+    /** The superblock bitmap revision number (0 if the file format doesn't
+     *  support superblocks). */
+    uint64_t sb_bmp_revnum = 0;
+};
+
+/**
  * A file managed by the file manager.
  *
  * The objects are created by filemgr::open() and shared by all the handles
@@ -311,11 +335,14 @@ struct filemgr {
                                   : BLK_NOT_FOUND);
     }
 
-    void* get_header(void* buf,
-                     size_t* len,
-                     bid_t* header_bid,
-                     fdb_seqnum_t* seqnum,
-                     filemgr_header_revnum_t* header_revnum);
+    /**
+     * Get the current (in-memory) DB header of the file.
+     *
+     * @param buf The buffer to copy the header data to (at least blocksize
+     *        bytes).
+     * @return The header information (len is 0 if there is no header).
+     */
+    filemgr_header_info get_header(void* buf);
 
     /**
      * Get the current bitmap revision number of superblock.
@@ -324,25 +351,32 @@ struct filemgr {
      */
     uint64_t get_sb_bmp_revnum();
 
-    fdb_status fetch_header(uint64_t bid,
-                            void* buf,
-                            size_t* len,
-                            fdb_seqnum_t* seqnum,
-                            filemgr_header_revnum_t* header_revnum,
-                            uint64_t* deltasize,
-                            uint64_t* version,
-                            uint64_t* sb_bmp_revnum,
-                            err_log_callback* log_callback);
+    /**
+     * Read the DB header in the given block from the file.
+     *
+     * @param bid The block ID of the header. If it is 0 or BLK_NOT_FOUND
+     *        there is no header to read, and the returned len is 0.
+     * @param buf The buffer to copy the header data to (at least blocksize
+     *        bytes).
+     * @param log_callback Pointer to the log callback function.
+     * @return The header information, or the error if the block can't be
+     *         read or isn't a valid DB header.
+     */
+    std::expected<filemgr_header_info, fdb_status> fetch_header(
+            bid_t bid, void* buf, err_log_callback* log_callback);
 
-    uint64_t fetch_prev_header(uint64_t bid,
-                               void* buf,
-                               size_t* len,
-                               fdb_seqnum_t* seqnum,
-                               filemgr_header_revnum_t* revnum,
-                               uint64_t* deltasize,
-                               uint64_t* version,
-                               uint64_t* sb_bmp_revnum,
-                               err_log_callback* log_callback);
+    /**
+     * Read the DB header which precedes the one in the given block.
+     *
+     * @param bid The block ID of the current header.
+     * @param buf The buffer to copy the header data to (at least blocksize
+     *        bytes), or nullptr.
+     * @param log_callback Pointer to the log callback function.
+     * @return The previous header, or std::nullopt if there is none (or it
+     *         can't be read, which is logged).
+     */
+    std::optional<filemgr_header_info> fetch_prev_header(
+            bid_t bid, void* buf, err_log_callback* log_callback);
 
     fdb_status invalidate_dbheader(bid_t bid, err_log_callback* log_callback);
 
