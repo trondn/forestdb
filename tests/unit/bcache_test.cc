@@ -51,29 +51,29 @@ void basic_test()
     file = result.file;
 
     for (i=0;i<5;++i) {
-        filemgr_alloc(file, NULL);
-        filemgr_write(file, i, buf, NULL);
+        file->alloc(NULL);
+        file->write(i, buf, NULL);
     }
-    filemgr_commit(file, true, NULL);
+    file->commit(true, NULL);
     for (i=5;i<10;++i) {
-        filemgr_alloc(file, NULL);
-        filemgr_write(file, i, buf, NULL);
+        file->alloc(NULL);
+        file->write(i, buf, NULL);
     }
-    filemgr_commit(file, true, NULL);
+    file->commit(true, NULL);
 
-    filemgr_read(file, 8, buf, NULL, true);
-    filemgr_read(file, 9, buf, NULL, true);
+    file->read(8, buf, NULL, true);
+    file->read(9, buf, NULL, true);
 
-    filemgr_read(file, 1, buf, NULL, true);
-    filemgr_read(file, 2, buf, NULL, true);
-    filemgr_read(file, 3, buf, NULL, true);
+    file->read(1, buf, NULL, true);
+    file->read(2, buf, NULL, true);
+    file->read(3, buf, NULL, true);
 
-    filemgr_read(file, 7, buf, NULL, true);
-    filemgr_read(file, 1, buf, NULL, true);
-    filemgr_read(file, 9, buf, NULL, true);
+    file->read(7, buf, NULL, true);
+    file->read(1, buf, NULL, true);
+    file->read(9, buf, NULL, true);
 
-    filemgr_alloc(file, NULL);
-    filemgr_write(file, 10, buf, NULL);
+    file->alloc(NULL);
+    file->write(10, buf, NULL);
 
     TEST_RESULT("basic test");
 }
@@ -99,14 +99,14 @@ void basic_test2()
     file = result.file;
 
     for (i=0;i<5;++i) {
-        filemgr_alloc(file, NULL);
-        filemgr_write(file, i, buf, NULL);
+        file->alloc(NULL);
+        file->write(i, buf, NULL);
     }
     for (i=5;i<10;++i) {
-        filemgr_alloc(file, NULL);
-        filemgr_write(file, i, buf, NULL);
+        file->alloc(NULL);
+        file->write(i, buf, NULL);
     }
-    filemgr_commit(file, true, NULL);
+    file->commit(true, NULL);
     filemgr_close(file, true, NULL, NULL);
     filemgr_shutdown();
 
@@ -169,7 +169,7 @@ void * worker(void *voidargs)
             TEST_CHK(ret == (ssize_t)args->file->blocksize);
         } else { // have some of the reader threads flush dirty immutable blocks
             if (bid <= args->nblocks / 4) { // 25% probability
-                filemgr_flush_immutable(args->file, NULL);
+                args->file->flush_immutable(NULL);
             }
         }
 
@@ -238,7 +238,7 @@ void multi_thread_test(
         thread_join(tid[i], &ret[i]);
     }
 
-    filemgr_commit(file, true, NULL);
+    file->commit(true, NULL);
     filemgr_close(file, true, NULL, NULL);
     filemgr_shutdown();
     free(buf);
@@ -260,7 +260,7 @@ int main()
      * already been marked as immutable. These unit tests attempt to
      * write to the same immutable block again causing this race. In
      * reality, this won't happen as these operations go through
-     * filemgr_read() and filemgr_write().
+     * filemgr::read() and filemgr::write().
      */
     multi_thread_test(4, 1, 32, 20, 1, 7);
     multi_thread_test(100, 1, 32, 10, 1, 7);

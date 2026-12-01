@@ -133,6 +133,16 @@ typedef char* filemgr_redirect_hdr_func(struct filemgr* old_file,
                                         struct filemgr* new_file);
 
 /**
+ * A failed file operation: the status to report through the ForestDB API,
+ * and the error reported by the operating system (empty if the operation
+ * failed without one, e.g. a short read or write).
+ */
+struct FileError {
+    fdb_status status;
+    std::error_code error;
+};
+
+/**
  * A file managed by the file manager.
  *
  * The objects are created by filemgr_open() and shared by all the handles
@@ -293,6 +303,81 @@ struct filemgr {
                                err_log_callback* log_callback);
 
     fdb_status invalidate_dbheader(bid_t bid, err_log_callback* log_callback);
+
+    bid_t get_next_alloc_block() {
+        return atomic_get_uint64_t(&pos) / blocksize;
+    }
+
+    bid_t alloc(err_log_callback* log_callback);
+
+    void alloc_multiple(int nblock,
+                        bid_t* begin,
+                        bid_t* end,
+                        err_log_callback* log_callback);
+
+    bid_t alloc_multiple_cond(bid_t nextbid,
+                              int nblock,
+                              bid_t* begin,
+                              bid_t* end,
+                              err_log_callback* log_callback);
+
+    // Returns true if the block invalidated is from recent uncommited blocks
+    bool invalidate_block(bid_t bid);
+
+    bool is_fully_resident();
+
+    // returns number of immutable blocks that remain in file
+    uint64_t flush_immutable(err_log_callback* log_callback);
+
+    fdb_status read(bid_t bid,
+                    void* buf,
+                    err_log_callback* log_callback,
+                    bool read_on_cache_miss);
+
+    fdb_status write_offset(bid_t bid,
+                            uint64_t offset,
+                            uint64_t len,
+                            void* buf,
+                            bool final_write,
+                            err_log_callback* log_callback);
+
+    fdb_status write(bid_t bid, void* buf, err_log_callback* log_callback);
+
+    /**
+     * Write consecutive blocks to the file.
+     *
+     * @param buf The data to write (num_blocks blocks).
+     * @param num_blocks The number of blocks to write.
+     * @param start_bid The block ID of the first block.
+     */
+    std::expected<void, FileError> write_blocks(void* buf,
+                                                unsigned num_blocks,
+                                                bid_t start_bid);
+
+    bool is_writable(bid_t bid);
+
+    fdb_status commit(bool sync, err_log_callback* log_callback);
+
+    /**
+     * Commit DB file, and write a DB header at the given BID.
+     *
+     * @param bid ID of the block that DB header will be written. If this value
+     * is set to BLK_NOT_FOUND, then DB header is appended at the end of the
+     * file.
+     * @param bmp_revnum Revision number of superblock's bitmap when this commit
+     * is called.
+     * @param sync Flag for calling fsync().
+     * @param log_callback Pointer to log callback function.
+     * @return FDB_RESULT_SUCCESS on success.
+     */
+    fdb_status commit_bid(bid_t bid,
+                          uint64_t bmp_revnum,
+                          bool sync,
+                          err_log_callback* log_callback);
+
+    fdb_status sync(bool sync_option, err_log_callback* log_callback);
+
+    void remove_all_buffer_blocks();
 
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
@@ -466,79 +551,7 @@ fdb_status filemgr_close(struct filemgr *file,
                          const char *orig_file_name,
                          err_log_callback *log_callback);
 
-void filemgr_remove_all_buffer_blocks(struct filemgr *file);
-
-inline bid_t filemgr_get_next_alloc_block(struct filemgr* file) {
-    return atomic_get_uint64_t(&file->pos) / file->blocksize;
-}
-bid_t filemgr_alloc(struct filemgr *file, err_log_callback *log_callback);
-void filemgr_alloc_multiple(struct filemgr *file, int nblock, bid_t *begin,
-                            bid_t *end, err_log_callback *log_callback);
-bid_t filemgr_alloc_multiple_cond(struct filemgr *file, bid_t nextbid, int nblock,
-                                  bid_t *begin, bid_t *end,
-                                  err_log_callback *log_callback);
-
-// Returns true if the block invalidated is from recent uncommited blocks
-bool filemgr_invalidate_block(struct filemgr *file, bid_t bid);
-bool filemgr_is_fully_resident(struct filemgr *file);
-// returns number of immutable blocks that remain in file
-uint64_t filemgr_flush_immutable(struct filemgr *file,
-                                 err_log_callback *log_callback);
-
-fdb_status filemgr_read(struct filemgr *file,
-                        bid_t bid, void *buf,
-                        err_log_callback *log_callback,
-                        bool read_on_cache_miss);
-
-fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid, uint64_t offset,
-                          uint64_t len, void *buf, bool final_write,
-                          err_log_callback *log_callback);
-fdb_status filemgr_write(struct filemgr *file, bid_t bid, void *buf,
-                   err_log_callback *log_callback);
-/**
- * A failed file operation: the status to report through the ForestDB API,
- * and the error reported by the operating system (empty if the operation
- * failed without one, e.g. a short read or write).
- */
-struct FileError {
-    fdb_status status;
-    std::error_code error;
-};
-
-/**
- * Write consecutive blocks to the file.
- *
- * @param file The file to write to.
- * @param buf The data to write (num_blocks blocks).
- * @param num_blocks The number of blocks to write.
- * @param start_bid The block ID of the first block.
- */
-std::expected<void, FileError> filemgr_write_blocks(struct filemgr* file,
-                                                    void* buf,
-                                                    unsigned num_blocks,
-                                                    bid_t start_bid);
-int filemgr_is_writable(struct filemgr *file, bid_t bid);
-
 void filemgr_remove_file(struct filemgr *file);
-
-fdb_status filemgr_commit(struct filemgr *file, bool sync,
-                          err_log_callback *log_callback);
-/**
- * Commit DB file, and write a DB header at the given BID.
- *
- * @param file Pointer to filemgr handle.
- * @param bid ID of the block that DB header will be written. If this value is set to
- *        BLK_NOT_FOUND, then DB header is appended at the end of the file.
- * @param bmp_revnum Revision number of superblock's bitmap when this commit is called.
- * @param sync Flag for calling fsync().
- * @param log_callback Pointer to log callback function.
- * @return FDB_RESULT_SUCCESS on success.
- */
-fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
-                              uint64_t bmp_revnum, bool sync,
-                              err_log_callback *log_callback);
-fdb_status filemgr_sync(struct filemgr *file, bool sync_option,
-                        err_log_callback *log_callback);
 
 fdb_status filemgr_shutdown();
 

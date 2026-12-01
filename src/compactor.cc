@@ -438,7 +438,7 @@ void * compactor_thread(void *voidargs)
                     error = std::error_code(errno, std::generic_category());
                 }
 #endif
-                filemgr_remove_all_buffer_blocks(elem->file);
+                elem->file->remove_all_buffer_blocks();
                 mutex_lock(&cpt_lock);
 
                 if (elem->log_callback && error) {
@@ -732,7 +732,7 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
             // close and free it; otherwise it is leaked and its open fd
             // prevents the removal of the file on Windows.
             file->ops->close(file->fd);
-            filemgr_remove_all_buffer_blocks(file);
+            file->remove_all_buffer_blocks();
             delete file;
         }
     }

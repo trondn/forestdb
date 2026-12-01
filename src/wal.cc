@@ -1548,7 +1548,7 @@ static fdb_status _wal_flush(struct filemgr *file,
     struct fdb_root_info root_info;
     size_t i = 0;
     size_t num_shards = file->wal->num_shards;
-    bool do_sort = !filemgr_is_fully_resident(file);
+    bool do_sort = !file->is_fully_resident();
 
     if (do_sort) {
         avl_init(tree, WAL_SORTED_FLUSH);

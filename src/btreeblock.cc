@@ -123,7 +123,7 @@ INLINE void * _btreeblk_alloc(void *voidhandle, bid_t *bid, int sb_no)
     if (e) {
         block = _get_entry(e, struct btreeblk_block, le);
         if (block->pos <= (handle->file->blocksize) - (handle->nodesize)) {
-            if (filemgr_is_writable(handle->file, block->bid)) {
+            if (handle->file->is_writable(block->bid)) {
                 curpos = block->pos;
                 block->pos += (handle->nodesize);
                 *bid = block->bid * handle->nnodeperblock + curpos /
@@ -144,7 +144,7 @@ INLINE void * _btreeblk_alloc(void *voidhandle, bid_t *bid, int sb_no)
     }
     block->sb_no = sb_no;
     block->pos = handle->nodesize;
-    block->bid = filemgr_alloc(handle->file, handle->log_callback);
+    block->bid = handle->file->alloc(handle->log_callback);
     block->dirty = 1;
     block->age = 0;
 
@@ -153,8 +153,12 @@ INLINE void * _btreeblk_alloc(void *voidhandle, bid_t *bid, int sb_no)
     // with garbage data so that it causes various unexpected behaviors.
     // To avoid this issue, populate block cache for the given BID before use it.
     uint8_t marker = BLK_MARKER_BNODE;
-    filemgr_write_offset(handle->file, block->bid, handle->file->blocksize - 1,
-                         1, &marker, false, handle->log_callback);
+    handle->file->write_offset(block->bid,
+                               handle->file->blocksize - 1,
+                               1,
+                               &marker,
+                               false,
+                               handle->log_callback);
 
     memset((uint8_t *)block->addr + handle->nodesize - BLK_MARKER_SIZE,
            BLK_MARKER_BNODE, BLK_MARKER_SIZE);
@@ -303,8 +307,8 @@ INLINE void * _btreeblk_read(void *voidhandle, bid_t bid, int sb_no)
                                     handle->log_callback, true);
     } else {
         // normal read
-        status = filemgr_read(handle->file, block->bid, block->addr,
-                              handle->log_callback, true);
+        status = handle->file->read(
+                block->bid, block->addr, handle->log_callback, true);
     }
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(handle->log_callback, status,
@@ -383,7 +387,7 @@ void * btreeblk_move(void *voidhandle, bid_t bid, bid_t *new_bid)
         }
         if (handle->sb[sb].bid == BLK_NOT_FOUND ||
             new_idx == handle->sb[sb].nblocks ||
-            !filemgr_is_writable(handle->file, handle->sb[sb].bid)) {
+            !handle->file->is_writable(handle->sb[sb].bid)) {
             // There is no free slot in the parent block, OR
             // the parent block is not writable.
 
@@ -481,7 +485,7 @@ int btreeblk_is_writable(void *voidhandle, bid_t bid)
     subbid2bid(bid, &sb, &idx, &_bid);
     filebid = _bid / handle->nnodeperblock;
 
-    return filemgr_is_writable(handle->file, filebid);
+    return handle->file->is_writable(filebid);
 }
 
 void btreeblk_set_dirty(void *voidhandle, bid_t bid)
@@ -570,7 +574,7 @@ void * btreeblk_alloc_sub(void *voidhandle, bid_t *bid)
 
     // check current block is available
     if (handle->sb[0].bid != BLK_NOT_FOUND) {
-        if (filemgr_is_writable(handle->file, handle->sb[0].bid)) {
+        if (handle->file->is_writable(handle->sb[0].bid)) {
             // check if there is an empty slot
             for (i=0;i<handle->sb[0].nblocks;++i){
                 if (handle->sb[0].bitmap[i] == 0) {
@@ -656,9 +660,8 @@ void * btreeblk_enlarge_node(void *voidhandle,
     if (dst_nitems == 0) {
         // destination block is empty
         dst_idx = 0;
-        if (src_nitems == 1 &&
-            bid == handle->sb[src_sb].bid &&
-            filemgr_is_writable(handle->file, bid)) {
+        if (src_nitems == 1 && bid == handle->sb[src_sb].bid &&
+            handle->file->is_writable(bid)) {
             //2 case 1
             // if there's only one subblock in the source block, and
             // the source block is still writable and allocable,
@@ -737,7 +740,7 @@ void * btreeblk_enlarge_node(void *voidhandle,
         // (happens only when the destination block is
         //  a parent block of subblock set)
         src_addr = _btreeblk_read(voidhandle, bid, src_sb);
-        if (filemgr_is_writable(handle->file, handle->sb[dst_sb].bid) &&
+        if (handle->file->is_writable(handle->sb[dst_sb].bid) &&
             dst_idx != handle->sb[dst_sb].nblocks) {
             // case 3-1
             dst_addr = _btreeblk_read(voidhandle, handle->sb[dst_sb].bid, dst_sb);
@@ -802,8 +805,8 @@ INLINE fdb_status _btreeblk_write_dirty_block(struct btreeblk_handle *handle,
                                      handle->log_callback);
     } else {
         // normal write into file
-        status = filemgr_write(handle->file, block->bid, block->addr,
-                               handle->log_callback);
+        status = handle->file->write(
+                block->bid, block->addr, handle->log_callback);
     }
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(handle->log_callback, status,
@@ -827,7 +830,7 @@ fdb_status btreeblk_operation_end(void *voidhandle)
     e = list_begin(&handle->alc_list);
     while(e){
         block = _get_entry(e, struct btreeblk_block, le);
-        writable = filemgr_is_writable(handle->file, block->bid);
+        writable = handle->file->is_writable(block->bid);
         if (writable) {
             status = _btreeblk_write_dirty_block(handle, block);
             if (status != FDB_RESULT_SUCCESS) {

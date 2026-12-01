@@ -619,7 +619,7 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
     struct superblock *sb = handle->file->sb;
 
     // should flush all dirty blocks in cache
-    filemgr_sync(handle->file, false, &handle->log_callback);
+    handle->file->sync(false, &handle->log_callback);
 
     sheader = fdb_get_smallest_active_header(handle);
     if (sheader.bid == BLK_NOT_FOUND) {
@@ -962,7 +962,7 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
     }
 
     // should flush all dirty blocks in cache
-    filemgr_sync(file, false, NULL);
+    file->sync(false, NULL);
 
     // free current bitmap idx
     _free_bmp_idx(&sb->bmp_idx);
@@ -1759,7 +1759,7 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
     // write initial superblocks
     for (i=0; i<file->sb->config->num_sb; ++i) {
         // allocate
-        sb_bid = filemgr_alloc(file, log_callback);
+        sb_bid = file->alloc(log_callback);
         if (sb_bid != i) {
             // other data was written during sb_write .. error
             fs = FDB_RESULT_SB_RACE_CONDITION;
