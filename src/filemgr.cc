@@ -430,10 +430,9 @@ int filemgr_is_writable(struct filemgr *file, bid_t bid)
     }
 }
 
-uint64_t filemgr_get_sb_bmp_revnum(struct filemgr *file)
-{
-    if (file->sb && sb_ops.get_bmp_revnum) {
-        return sb_ops.get_bmp_revnum(file);
+uint64_t filemgr::get_sb_bmp_revnum() {
+    if (sb && sb_ops.get_bmp_revnum) {
+        return sb_ops.get_bmp_revnum(this);
     } else {
         return 0;
     }
@@ -557,8 +556,9 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                                 // last_writable_bmp_revnum should be same with
                                 // the current bmp_revnum (since it indicates the
                                 // 'bmp_revnum' of 'sb->cur_alloc_bid').
-                                atomic_store_uint64_t(&file->last_writable_bmp_revnum,
-                                                      filemgr_get_sb_bmp_revnum(file));
+                                atomic_store_uint64_t(
+                                        &file->last_writable_bmp_revnum,
+                                        file->get_sb_bmp_revnum());
                             }
 
                             file->header.revnum =
@@ -1007,90 +1007,85 @@ filemgr_open_result filemgr_open(char* filename,
     return result;
 }
 
-uint64_t filemgr_update_header(struct filemgr *file,
-                               void *buf,
-                               size_t len,
-                               bool inc_revnum)
-{
+uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
     uint64_t ret;
 
-    spin_lock(&file->lock);
+    spin_lock(&lock);
 
-    if (file->header.data == NULL) {
-        file->header.data = (void *)malloc(file->blocksize);
+    if (header.data == NULL) {
+        header.data = (void*)malloc(blocksize);
     }
-    memcpy(file->header.data, buf, len);
-    file->header.size = len;
+    memcpy(header.data, buf, len);
+    header.size = len;
     if (inc_revnum) {
-        ++(file->header.revnum);
+        ++(header.revnum);
     }
-    ret = file->header.revnum;
+    ret = header.revnum;
 
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
 
     return ret;
 }
 
-filemgr_header_revnum_t filemgr_get_header_revnum(struct filemgr *file)
-{
+filemgr_header_revnum_t filemgr::get_header_revnum() {
     filemgr_header_revnum_t ret;
-    spin_lock(&file->lock);
-    ret = file->header.revnum;
-    spin_unlock(&file->lock);
+    spin_lock(&lock);
+    ret = header.revnum;
+    spin_unlock(&lock);
     return ret;
 }
 
-// 'filemgr_get_seqnum', 'filemgr_set_seqnum',
-// 'filemgr_get_walflush_revnum', 'filemgr_set_walflush_revnum'
-// have to be protected by 'filemgr_mutex_lock' & 'filemgr_mutex_unlock'.
-fdb_seqnum_t filemgr_get_seqnum(struct filemgr *file)
-{
-    return file->header.seqnum;
+// 'get_seqnum' and 'set_seqnum' have to be protected by
+// 'filemgr_mutex_lock' & 'filemgr_mutex_unlock'.
+fdb_seqnum_t filemgr::get_seqnum() {
+    return header.seqnum;
 }
 
-void filemgr_set_seqnum(struct filemgr *file, fdb_seqnum_t seqnum)
-{
-    file->header.seqnum = seqnum;
+void filemgr::set_seqnum(fdb_seqnum_t seqnum) {
+    header.seqnum = seqnum;
 }
 
-void* filemgr_get_header(struct filemgr *file, void *buf, size_t *len,
-                         bid_t *header_bid, fdb_seqnum_t *seqnum,
-                         filemgr_header_revnum_t *header_revnum)
-{
-    spin_lock(&file->lock);
+void* filemgr::get_header(void* buf,
+                          size_t* len,
+                          bid_t* header_bid,
+                          fdb_seqnum_t* seqnum,
+                          filemgr_header_revnum_t* header_revnum) {
+    spin_lock(&lock);
 
-    if (file->header.size > 0) {
+    if (header.size > 0) {
         if (buf == NULL) {
-            buf = (void*)malloc(file->header.size);
+            buf = (void*)malloc(header.size);
         }
-        memcpy(buf, file->header.data, file->header.size);
+        memcpy(buf, header.data, header.size);
     }
 
     if (len) {
-        *len = file->header.size;
+        *len = header.size;
     }
     if (header_bid) {
-        *header_bid = filemgr_get_header_bid(file);
+        *header_bid = get_header_bid();
     }
     if (seqnum) {
-        *seqnum = file->header.seqnum;
+        *seqnum = header.seqnum;
     }
     if (header_revnum) {
-        *header_revnum = file->header.revnum;
+        *header_revnum = header.revnum;
     }
 
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
 
     return buf;
 }
 
-fdb_status filemgr_fetch_header(struct filemgr *file, uint64_t bid,
-                                void *buf, size_t *len, fdb_seqnum_t *seqnum,
-                                filemgr_header_revnum_t *header_revnum,
-                                uint64_t *deltasize, uint64_t *version,
-                                uint64_t *sb_bmp_revnum,
-                                err_log_callback *log_callback)
-{
+fdb_status filemgr::fetch_header(uint64_t bid,
+                                 void* buf,
+                                 size_t* len,
+                                 fdb_seqnum_t* seqnum,
+                                 filemgr_header_revnum_t* header_revnum,
+                                 uint64_t* deltasize,
+                                 uint64_t* version,
+                                 uint64_t* sb_bmp_revnum,
+                                 err_log_callback* log_callback) {
     uint8_t *_buf;
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_header_len_t hdr_len;
@@ -1107,17 +1102,20 @@ fdb_status filemgr_fetch_header(struct filemgr *file, uint64_t bid,
 
     _buf = (uint8_t *)_filemgr_get_temp_buf();
 
-    status = filemgr_read(file, (bid_t)bid, _buf, log_callback, true);
+    status = filemgr_read(this, (bid_t)bid, _buf, log_callback, true);
 
     if (status != FDB_RESULT_SUCCESS) {
-        fdb_log(log_callback, status,
-                "Failed to read a database header with block id %" _F64 " in "
-                "a database file '%s'", bid, file->filename);
+        fdb_log(log_callback,
+                status,
+                "Failed to read a database header with block id %" _F64
+                " in "
+                "a database file '%s'",
+                bid,
+                filename);
         _filemgr_release_temp_buf(_buf);
         return status;
     }
-    memcpy(marker, _buf + file->blocksize - BLK_MARKER_SIZE,
-            BLK_MARKER_SIZE);
+    memcpy(marker, _buf + blocksize - BLK_MARKER_SIZE, BLK_MARKER_SIZE);
 
     if (marker[0] != BLK_MARKER_DBHEADER) {
         // Comment this warning log as of now because the circular block reuse
@@ -1133,21 +1131,27 @@ fdb_status filemgr_fetch_header(struct filemgr *file, uint64_t bid,
         return FDB_RESULT_READ_FAIL;
     }
     memcpy(&magic,
-            _buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic),
-            sizeof(magic));
+           _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic),
+           sizeof(magic));
     magic = _endian_decode(magic);
     if (!ver_is_valid_magic(magic)) {
-        fdb_log(log_callback, FDB_RESULT_FILE_CORRUPTION,
-                "A block magic value of %" _F64 " in the database header block"
-                "id %" _F64 " in a database file '%s'"
+        fdb_log(log_callback,
+                FDB_RESULT_FILE_CORRUPTION,
+                "A block magic value of %" _F64
+                " in the database header block"
+                "id %" _F64
+                " in a database file '%s'"
                 "does NOT match FILEMGR_MAGIC %" _F64 "!",
-                magic, bid, file->filename, ver_get_latest_magic());
+                magic,
+                bid,
+                filename,
+                ver_get_latest_magic());
         _filemgr_release_temp_buf(_buf);
         return FDB_RESULT_FILE_CORRUPTION;
     }
     memcpy(&hdr_len,
-            _buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic) -
-            sizeof(hdr_len), sizeof(hdr_len));
+           _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) - sizeof(hdr_len),
+           sizeof(hdr_len));
     hdr_len = _endian_decode(hdr_len);
 
     memcpy(buf, _buf, hdr_len);
@@ -1170,17 +1174,20 @@ fdb_status filemgr_fetch_header(struct filemgr *file, uint64_t bid,
 
     if (ver_is_atleast_magic_001(magic)) {
         if (deltasize) {
-            memcpy(&_deltasize, _buf + file->blocksize - BLK_MARKER_SIZE
-                    - sizeof(magic) - sizeof(hdr_len) - sizeof(bid)
-                    - sizeof(_deltasize), sizeof(_deltasize));
+            memcpy(&_deltasize,
+                   _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                           sizeof(hdr_len) - sizeof(bid) - sizeof(_deltasize),
+                   sizeof(_deltasize));
             *deltasize = _endian_decode(_deltasize);
         }
     }
 
     if (sb_bmp_revnum && ver_superblock_support(magic)) {
-        memcpy(&_bmp_revnum, _buf + file->blocksize - BLK_MARKER_SIZE
-                - sizeof(magic) - sizeof(hdr_len) - sizeof(bid)
-                - sizeof(_deltasize) - sizeof(_bmp_revnum), sizeof(_bmp_revnum));
+        memcpy(&_bmp_revnum,
+               _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                       sizeof(hdr_len) - sizeof(bid) - sizeof(_deltasize) -
+                       sizeof(_bmp_revnum),
+               sizeof(_bmp_revnum));
         *sb_bmp_revnum = _endian_decode(_bmp_revnum);
     }
 
@@ -1189,13 +1196,15 @@ fdb_status filemgr_fetch_header(struct filemgr *file, uint64_t bid,
     return status;
 }
 
-uint64_t filemgr_fetch_prev_header(struct filemgr *file, uint64_t bid,
-                                   void *buf, size_t *len, fdb_seqnum_t *seqnum,
-                                   filemgr_header_revnum_t *revnum,
-                                   uint64_t *deltasize, uint64_t *version,
-                                   uint64_t *sb_bmp_revnum,
-                                   err_log_callback *log_callback)
-{
+uint64_t filemgr::fetch_prev_header(uint64_t bid,
+                                    void* buf,
+                                    size_t* len,
+                                    fdb_seqnum_t* seqnum,
+                                    filemgr_header_revnum_t* revnum,
+                                    uint64_t* deltasize,
+                                    uint64_t* version,
+                                    uint64_t* sb_bmp_revnum,
+                                    err_log_callback* log_callback) {
     uint8_t *_buf;
     uint8_t marker[BLK_MARKER_SIZE];
     fdb_seqnum_t _seqnum;
@@ -1219,15 +1228,14 @@ uint64_t filemgr_fetch_prev_header(struct filemgr *file, uint64_t bid,
         // Get prev_bid from the current header.
         // Since the current header is already cached during the previous
         // operation, no disk I/O will be triggered.
-        if (filemgr_read(file, (bid_t)bid, _buf, log_callback, true)
-                != FDB_RESULT_SUCCESS) {
+        if (filemgr_read(this, (bid_t)bid, _buf, log_callback, true) !=
+            FDB_RESULT_SUCCESS) {
             break;
         }
 
-        memcpy(marker, _buf + file->blocksize - BLK_MARKER_SIZE,
-               BLK_MARKER_SIZE);
+        memcpy(marker, _buf + blocksize - BLK_MARKER_SIZE, BLK_MARKER_SIZE);
         memcpy(&magic,
-               _buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic),
+               _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic),
                sizeof(magic));
         magic = _endian_decode(magic);
 
@@ -1237,28 +1245,28 @@ uint64_t filemgr_fetch_prev_header(struct filemgr *file, uint64_t bid,
             // this happens when this function is invoked between
             // fdb_set() call and fdb_commit() call, so the last block
             // in the file is not a header block
-            bid_t latest_hdr = filemgr_get_header_bid(file);
+            bid_t latest_hdr = get_header_bid();
             if (latest_hdr != BLK_NOT_FOUND && bid > latest_hdr) {
                 // get the latest header BID
                 bid = latest_hdr;
             } else {
                 break;
             }
-            cur_revnum = file->header.revnum + 1;
+            cur_revnum = header.revnum + 1;
         } else {
-
             memcpy(&hdr_len,
-                   _buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic) -
-                   sizeof(hdr_len), sizeof(hdr_len));
+                   _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                           sizeof(hdr_len),
+                   sizeof(hdr_len));
             hdr_len = _endian_decode(hdr_len);
 
             memcpy(&_revnum, _buf + hdr_len,
                    sizeof(filemgr_header_revnum_t));
             cur_revnum = _endian_decode(_revnum);
 
-            if (sb_bmp_exists(file->sb)) {
+            if (sb_bmp_exists(sb)) {
                 // first check revnum
-                if (cur_revnum <= sb_ops.get_min_live_revnum(file)) {
+                if (cur_revnum <= sb_ops.get_min_live_revnum(this)) {
                     // previous headers already have been reclaimed
                     // no more logical prev header
                     break;
@@ -1266,55 +1274,69 @@ uint64_t filemgr_fetch_prev_header(struct filemgr *file, uint64_t bid,
             }
 
             memcpy(&_prev_bid,
-                   _buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic) -
-                       sizeof(hdr_len) - sizeof(_prev_bid),
+                   _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                           sizeof(hdr_len) - sizeof(_prev_bid),
                    sizeof(_prev_bid));
             prev_bid = _endian_decode(_prev_bid);
             bid = prev_bid;
         }
 
         // Read the prev header
-        fdb_status fs = filemgr_read(file, (bid_t)bid, _buf, log_callback, true);
+        fdb_status fs =
+                filemgr_read(this, (bid_t)bid, _buf, log_callback, true);
         if (fs != FDB_RESULT_SUCCESS) {
-            fdb_log(log_callback, fs,
-                    "Failed to read a previous database header with block id %"
-                    _F64 " in "
-                    "a database file '%s'", bid, file->filename);
+            fdb_log(log_callback,
+                    fs,
+                    "Failed to read a previous database header with block id "
+                    "%" _F64
+                    " in "
+                    "a database file '%s'",
+                    bid,
+                    filename);
             break;
         }
 
-        memcpy(marker, _buf + file->blocksize - BLK_MARKER_SIZE,
-               BLK_MARKER_SIZE);
+        memcpy(marker, _buf + blocksize - BLK_MARKER_SIZE, BLK_MARKER_SIZE);
         if (marker[0] != BLK_MARKER_DBHEADER) {
             if (bid) {
                 // broken linked list
-                fdb_log(log_callback, FDB_RESULT_FILE_CORRUPTION,
-                        "A block marker of the previous database header block id %"
-                        _F64 " in "
-                        "a database file '%s' does NOT match BLK_MARKER_DBHEADER!",
-                        bid, file->filename);
+                fdb_log(log_callback,
+                        FDB_RESULT_FILE_CORRUPTION,
+                        "A block marker of the previous database header block "
+                        "id %" _F64
+                        " in "
+                        "a database file '%s' does NOT match "
+                        "BLK_MARKER_DBHEADER!",
+                        bid,
+                        filename);
             }
             break;
         }
 
         memcpy(&magic,
-               _buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic),
+               _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic),
                sizeof(magic));
         magic = _endian_decode(magic);
         if (!ver_is_valid_magic(magic)) {
             // broken linked list
-            fdb_log(log_callback, FDB_RESULT_FILE_CORRUPTION,
+            fdb_log(log_callback,
+                    FDB_RESULT_FILE_CORRUPTION,
                     "A block magic value of %" _F64
-                    " of the previous database header block id %" _F64 " in "
-                    "a database file '%s' does NOT match FILEMGR_MAGIC %"
-                    _F64"!", magic,
-                    bid, file->filename, ver_get_latest_magic());
+                    " of the previous database header block id %" _F64
+                    " in "
+                    "a database file '%s' does NOT match FILEMGR_MAGIC %" _F64
+                    "!",
+                    magic,
+                    bid,
+                    filename,
+                    ver_get_latest_magic());
             break;
         }
 
         memcpy(&hdr_len,
-               _buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic) -
-               sizeof(hdr_len), sizeof(hdr_len));
+               _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                       sizeof(hdr_len),
+               sizeof(hdr_len));
         hdr_len = _endian_decode(hdr_len);
 
         if (buf) {
@@ -1324,7 +1346,7 @@ uint64_t filemgr_fetch_prev_header(struct filemgr *file, uint64_t bid,
                sizeof(filemgr_header_revnum_t));
         prev_revnum = _endian_decode(_revnum);
         if (prev_revnum >= cur_revnum ||
-            prev_revnum < sb_ops.get_min_live_revnum(file)) {
+            prev_revnum < sb_ops.get_min_live_revnum(this)) {
             // no more prev header, or broken linked list
             break;
         }
@@ -1335,17 +1357,20 @@ uint64_t filemgr_fetch_prev_header(struct filemgr *file, uint64_t bid,
         if (ver_is_atleast_magic_001(magic)) {
             if (deltasize) {
                 memcpy(&_deltasize,
-                        _buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic)
-                       - sizeof(hdr_len) - sizeof(prev_bid) - sizeof(_deltasize),
-                        sizeof(_deltasize));
+                       _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                               sizeof(hdr_len) - sizeof(prev_bid) -
+                               sizeof(_deltasize),
+                       sizeof(_deltasize));
                 *deltasize = _endian_decode(_deltasize);
             }
         }
 
         if (sb_bmp_revnum && ver_superblock_support(magic)) {
-            memcpy(&_bmp_revnum, _buf + file->blocksize - BLK_MARKER_SIZE
-                    - sizeof(magic) - sizeof(hdr_len) - sizeof(bid)
-                    - sizeof(_deltasize) - sizeof(_bmp_revnum), sizeof(_bmp_revnum));
+            memcpy(&_bmp_revnum,
+                   _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                           sizeof(hdr_len) - sizeof(bid) - sizeof(_deltasize) -
+                           sizeof(_bmp_revnum),
+                   sizeof(_bmp_revnum));
             *sb_bmp_revnum = _endian_decode(_bmp_revnum);
         }
 
@@ -1829,33 +1854,34 @@ INLINE fdb_status _filemgr_crc32_check(struct filemgr *file, void *buf)
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr_invalidate_dbheader(struct filemgr *file, bid_t bid,
-                                       err_log_callback *log_callback){
+fdb_status filemgr::invalidate_dbheader(bid_t bid,
+                                        err_log_callback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
 
     // get temp buffer
     uint8_t *buf = (uint8_t *) _filemgr_get_temp_buf();
 
     // get the dbheader
-    auto read = filemgr_read_block(file, buf, bid);
+    auto read = filemgr_read_block(this, buf, bid);
     if (!read) {
-        _log_errno_str(log_callback, read.error(), "READ", file->filename);
+        _log_errno_str(log_callback, read.error(), "READ", filename);
         _filemgr_release_temp_buf(buf);
         return FDB_RESULT_READ_FAIL;
     }
     // set the marker to an invalid value
     memset(marker, BLK_MARKER_BAD, BLK_MARKER_SIZE);
-    memcpy((uint8_t *)buf + file->blocksize - BLK_MARKER_SIZE,
-           marker, BLK_MARKER_SIZE);
+    memcpy((uint8_t*)buf + blocksize - BLK_MARKER_SIZE,
+           marker,
+           BLK_MARKER_SIZE);
 
     // write it back
-    auto written = filemgr_write_blocks(file, buf, 1, bid);
+    auto written = filemgr_write_blocks(this, buf, 1, bid);
     _filemgr_release_temp_buf(buf);
     if (!written) {
-        _log_errno_str(log_callback, written.error(), "WRITE", file->filename);
+        _log_errno_str(log_callback, written.error(), "WRITE", filename);
         return written.error().status;
     }
-    (void)file->ops->fsync(file->fd);
+    (void)ops->fsync(fd);
     return FDB_RESULT_SUCCESS;
 }
 bool filemgr_invalidate_block(struct filemgr *file, bid_t bid)
@@ -2406,7 +2432,7 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
           last_commit is not set to end of file.
         */
         atomic_store_uint64_t(&file->last_writable_bmp_revnum,
-                              filemgr_get_sb_bmp_revnum(file));
+                              file->get_sb_bmp_revnum());
     } else {
         atomic_store_uint64_t(&file->last_commit, atomic_get_uint64_t(&file->pos));
     }
@@ -3659,7 +3685,7 @@ fdb_seqnum_t fdb_kvs_get_seqnum(struct filemgr *file,
 {
     if (id == 0) {
         // default KV instance
-        return filemgr_get_seqnum(file);
+        return file->get_seqnum();
     }
 
     return _fdb_kvs_get_seqnum(file->kv_header, id);

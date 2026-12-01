@@ -54,16 +54,16 @@ void print_header(fdb_kvs_handle *db)
 
     printf("DB header info:\n");
 
-    filemgr_get_header(db->file, header_buf, &header_len, NULL, NULL, NULL);
+    db->file->get_header(header_buf, &header_len, NULL, NULL, NULL);
     version = db->file->version;
     if (header_len > 0) {
         fdb_fetch_header(version, header_buf, &trie_root_bid, &seq_root_bid,
                          &stale_root_bid, &ndocs, &ndeletes, &nlivenodes,
                          &datasize, &last_header_bid, &kv_info_offset,
                          &header_flags, &compacted_filename, &prev_filename);
-        revnum = filemgr_get_header_revnum(db->file);
+        revnum = db->file->get_header_revnum();
 
-        bid = filemgr_get_header_bid(db->file);
+        bid = db->file->get_header_bid();
         printf("    BID: %" _F64 " (0x%" _X64 ", byte offset: %" _F64 ")\n",
                bid, bid, bid * FDB_BLOCKSIZE);
         printf("    DB header length: %d bytes\n", (int)header_len);
@@ -203,7 +203,7 @@ void print_header(fdb_kvs_handle *db)
 
         } else {
             // single KV instance mode
-            seqnum = filemgr_get_seqnum(db->file);
+            seqnum = db->file->get_seqnum();
             ndocs_wal_inserted = wal_get_size(db->file);
             ndocs_wal_deleted = wal_get_num_deletes(db->file);
             datasize_wal = wal_get_datasize(db->file);
