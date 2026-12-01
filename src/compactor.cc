@@ -454,7 +454,7 @@ void * compactor_thread(void *voidargs)
                 }
 
                 // free filemgr structure
-                filemgr_free_func(&elem->file->e);
+                delete elem->file;
                 // remove & free elem
                 a = avl_next(a);
                 avl_remove(&openfiles, &elem->avl);
@@ -560,11 +560,11 @@ void compactor_shutdown()
 
         if (_compactor_check_file_removal(elem)) {
             // remove file if removal is pended. The file must be closed
-            // first, as filemgr_free_func() doesn't close it (and Windows
+            // first, as deleting the filemgr doesn't close it (and Windows
             // can't remove a file which is open).
             elem->file->ops->close(elem->file->fd);
             remove(elem->file->filename);
-            filemgr_free_func(&elem->file->e);
+            delete elem->file;
         }
 
         avl_remove(&openfiles, &elem->avl);
@@ -733,7 +733,7 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
             // prevents the removal of the file on Windows.
             file->ops->close(file->fd);
             filemgr_remove_all_buffer_blocks(file);
-            filemgr_free_func(&file->e);
+            delete file;
         }
     }
     return fs;

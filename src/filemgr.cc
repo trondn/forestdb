@@ -695,18 +695,41 @@ static fdb_status _filemgr_load_sb(struct filemgr *file,
     return status;
 }
 
+/**
+ * A filemgr used as the key to search a hash of files by name. It refers to
+ * the name without owning it.
+ */
+class FileNameKey {
+public:
+    explicit FileNameKey(const char* filename) {
+        key.filename = const_cast<char*>(filename);
+    }
+    ~FileNameKey() {
+        key.filename = nullptr;
+    }
+    FileNameKey(const FileNameKey&) = delete;
+    FileNameKey& operator=(const FileNameKey&) = delete;
+
+    /** The hash element to search for (or insert). */
+    struct hash_elem* elem() {
+        return &key.e;
+    }
+
+private:
+    struct filemgr key;
+};
+
 static filemgr* get_instance_UNLOCKED(const char *filename)
 {
     if (!filename) {
         return NULL;
     }
 
-    struct filemgr query;
+    FileNameKey query(filename);
     struct hash_elem *e = NULL;
     struct filemgr *file = NULL;
 
-    query.filename = (char*)filename;
-    e = hash_find(&hash, &query.e);
+    e = hash_find(&hash, query.elem());
     if (e) {
         file = _get_entry(e, struct filemgr, e);
     }
@@ -737,7 +760,6 @@ filemgr_open_result filemgr_open(char* filename,
                                  struct filemgr_config* config,
                                  err_log_callback* log_callback) {
     struct filemgr *file = NULL;
-    struct filemgr query;
     struct hash_elem *e = NULL;
     bool create = config->options & FILEMGR_CREATE;
     int file_flag = 0x0;
@@ -748,9 +770,8 @@ filemgr_open_result filemgr_open(char* filename,
     filemgr_init(config);
 
     // check whether file is already opened or not
-    query.filename = filename;
     spin_lock(&filemgr_openlock);
-    e = hash_find(&hash, &query.e);
+    e = hash_find(&hash, FileNameKey(filename).elem());
 
     if (e) {
         // already opened (return existing structure)
@@ -791,7 +812,7 @@ filemgr_open_result filemgr_open(char* filename,
                     spin_unlock(&file->lock);
                     ret = hash_remove(&hash, &file->e);
                     fdb_assert(ret, 0, 0);
-                    filemgr_free_func(&file->e);
+                    delete file;
                     if (!create) {
                         _log_errno_str(log_callback,
                                        FDB_RESULT_NO_SUCH_FILE,
@@ -860,13 +881,12 @@ filemgr_open_result filemgr_open(char* filename,
         return result;
     }
     fd = *opened;
-    file = (struct filemgr*)calloc(1, sizeof(struct filemgr));
+    file = new filemgr();
     file->filename_len = strlen(filename);
     file->filename = (char*)malloc(file->filename_len + 1);
     strcpy(file->filename, filename);
 
     atomic_init_uint32_t(&file->ref_count, 1);
-    file->stale_list = NULL;
 
     file->wal = (struct wal *)calloc(1, sizeof(struct wal));
     file->wal->flag = 0;
@@ -874,12 +894,10 @@ filemgr_open_result filemgr_open(char* filename,
     file->ops = ops;
     file->blocksize = global_config.blocksize;
     atomic_init_uint8_t(&file->status, FILE_NORMAL);
-    file->config = (struct filemgr_config*)malloc(sizeof(struct filemgr_config));
+    file->config = new filemgr_config();
     *file->config = *config;
     file->config->blocksize = global_config.blocksize;
     file->config->ncacheblock = global_config.ncacheblock;
-    file->old_filename = NULL;
-    file->new_filename = NULL;
     file->fd = fd;
 
     auto eof = file->ops->goto_eof(file->fd);
@@ -889,70 +907,19 @@ filemgr_open_result filemgr_open(char* filename,
         _log_errno_str(
                 log_callback, seek_status, "SEEK_END", filename, eof.error());
         file->ops->close(file->fd);
-        free(file->wal);
-        free(file->filename);
-        free(file->config);
-        free(file);
+        delete file;
         spin_unlock(&filemgr_openlock);
         result.rv = seek_status;
         return result;
     }
     const cs_off_t offset = *eof;
     atomic_init_uint64_t(&file->last_commit, offset);
-    atomic_init_uint64_t(&file->last_writable_bmp_revnum, 0);
     atomic_init_uint64_t(&file->pos, offset);
-    atomic_init_uint32_t(&file->throttling_delay, 0);
-    atomic_init_uint64_t(&file->num_invalidated_blocks, 0);
-    atomic_init_uint8_t(&file->io_in_prog, 0);
 
-#ifdef _LATENCY_STATS
-    for (int i = 0; i < FDB_LATENCY_NUM_STATS; ++i) {
-        filemgr_init_latency_stat(&file->lat_stats[i]);
-    }
-#endif // _LATENCY_STATS
-
-    file->bcache = NULL;
-    file->in_place_compaction = false;
-    file->kv_header = NULL;
-
-    atomic_init_uint64_t(&file->header.bid, 0);
     kvs_ops_stat_init(&file->header.op_stat);
 
-    spin_init(&file->lock);
     file->stale_list = (struct list*)calloc(1, sizeof(struct list));
     list_init(file->stale_list);
-    avl_init(&file->stale_info_tree, NULL);
-    avl_init(&file->mergetree, NULL);
-    file->stale_info_tree_loaded = false;
-
-    filemgr_dirty_update_init(file);
-
-    spin_init(&file->fhandle_idx_lock);
-    avl_init(&file->fhandle_idx, NULL);
-
-    struct plock_ops pops;
-    struct plock_config pconfig;
-
-    pops.init_user = mutex_init_wrap;
-    pops.lock_user = mutex_lock_wrap;
-    pops.unlock_user = mutex_unlock_wrap;
-    pops.destroy_user = mutex_destroy_wrap;
-    pops.init_internal = spin_init_wrap;
-    pops.lock_internal = spin_lock_wrap;
-    pops.unlock_internal = spin_unlock_wrap;
-    pops.destroy_internal = spin_destroy_wrap;
-    pops.is_overlapped = _block_is_overlapped;
-
-    memset(&pconfig, 0x0, sizeof(pconfig));
-    pconfig.ops = &pops;
-    pconfig.sizeof_lock_internal = sizeof(spin_t);
-    pconfig.sizeof_lock_user = sizeof(mutex_t);
-    pconfig.sizeof_range = sizeof(bid_t);
-    pconfig.aux = NULL;
-    plock_init(&file->plock, &pconfig);
-
-    mutex_init(&file->writer_lock.mutex);
-    file->writer_lock.locked = false;
 
     // Note: CRC must be initialized before superblock loading
     // initialize CRC mode
@@ -970,11 +937,7 @@ filemgr_open_result filemgr_open(char* filename,
             status != FDB_RESULT_SUCCESS) {
             _log_errno_str(log_callback, status, "READ", file->filename);
             file->ops->close(file->fd);
-            free(file->stale_list);
-            free(file->wal);
-            free(file->filename);
-            free(file->config);
-            free(file);
+            delete file;
             spin_unlock(&filemgr_openlock);
             result.rv = status;
             return result;
@@ -989,14 +952,7 @@ filemgr_open_result filemgr_open(char* filename,
         } else if (status != FDB_RESULT_SUCCESS) {
             _log_errno_str(log_callback, status, "READ", filename);
             file->ops->close(file->fd);
-            if (file->sb) {
-                sb_ops.release(file);
-            }
-            free(file->stale_list);
-            free(file->wal);
-            free(file->filename);
-            free(file->config);
-            free(file);
+            delete file;
             spin_unlock(&filemgr_openlock);
             result.rv = status;
             return result;
@@ -1461,7 +1417,7 @@ fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
         } else {
             // If the file is in pending removal (i.e., FILE_REMOVED_PENDING),
             // then its dirty block entries will be cleaned up in either
-            // filemgr_free_func() or register_file_removal() below.
+            // the destructor or register_file_removal() below.
             spin_unlock(&file->lock);
         }
 
@@ -1509,7 +1465,7 @@ fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
             spin_unlock(&filemgr_openlock);
 
             if (foreground_deletion) {
-                filemgr_free_func(&file->e);
+                delete file;
             } else {
                 register_file_removal(file, log_callback);
             }
@@ -1518,25 +1474,16 @@ fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
             rv = _filemgr_close_fd(file, log_callback);
             if (cleanup_cache_onclose) {
                 if (file->in_place_compaction && orig_file_name) {
-                    struct hash_elem *elem = NULL;
-                    struct filemgr query;
                     uint32_t old_file_refcount = 0;
+                    struct hash_elem* elem = hash_find(
+                            &hash, FileNameKey(orig_file_name).elem());
 
-                    query.filename = (char *)orig_file_name;
-                    elem = hash_find(&hash, &query.e);
-
-                    if (file->old_filename) {
-                        struct hash_elem *elem_old = NULL;
-                        struct filemgr query_old;
-                        struct filemgr *old_file = NULL;
-
-                        // get old file's ref count if exists
-                        query_old.filename = file->old_filename;
-                        elem_old = hash_find(&hash, &query_old.e);
-                        if (elem_old) {
-                            old_file = _get_entry(elem_old, struct filemgr, e);
-                            old_file_refcount = atomic_get_uint32_t(&old_file->ref_count);
-                        }
+                    // get old file's ref count if exists
+                    struct filemgr* old_file =
+                            get_instance_UNLOCKED(file->old_filename);
+                    if (old_file) {
+                        old_file_refcount =
+                                atomic_get_uint32_t(&old_file->ref_count);
                     }
 
                     // If old file is opened by other handle, renaming should be
@@ -1564,7 +1511,7 @@ fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
 
                 spin_unlock(&filemgr_openlock);
 
-                filemgr_free_func(&file->e);
+                delete file;
                 return (fdb_status) rv;
             } else {
                 atomic_store_uint8_t(&file->status, FILE_CLOSED);
@@ -1590,77 +1537,118 @@ void filemgr_remove_all_buffer_blocks(struct filemgr *file)
 }
 
 void _free_fhandle_idx(struct avl_tree *idx);
-void filemgr_free_func(struct hash_elem *h)
-{
-    struct filemgr *file = _get_entry(h, struct filemgr, e);
 
-    // remove all cached blocks
-    if (global_config.ncacheblock > 0 &&
-            file->bcache.load(std::memory_order_relaxed)) {
-        bcache_remove_dirty_blocks(file);
-        bcache_remove_clean_blocks(file);
-        bcache_remove_file(file);
-        file->bcache.store(NULL, std::memory_order_relaxed);
-    }
+filemgr::filemgr() {
+    spin_init(&lock);
+    spin_init(&fhandle_idx_lock);
+    filemgr_dirty_update_init(this);
 
-    if (file->kv_header) {
-        // multi KV intance mode & KV header exists
-        file->free_kv_header(file);
-    }
+    static struct plock_ops pops = {
+            .init_user = mutex_init_wrap,
+            .lock_user = mutex_lock_wrap,
+            .unlock_user = mutex_unlock_wrap,
+            .destroy_user = mutex_destroy_wrap,
+            .init_internal = spin_init_wrap,
+            .lock_internal = spin_lock_wrap,
+            .unlock_internal = spin_unlock_wrap,
+            .destroy_internal = spin_destroy_wrap,
+            .is_overlapped = _block_is_overlapped,
+    };
+    struct plock_config pconfig = {
+            .ops = &pops,
+            .sizeof_lock_user = sizeof(mutex_t),
+            .sizeof_lock_internal = sizeof(spin_t),
+            .sizeof_range = sizeof(bid_t),
+            .aux = nullptr,
+    };
+    plock_init(&plock, &pconfig);
 
-    // free global transaction
-    wal_remove_transaction(file, &file->global_txn);
-    free(file->global_txn.items);
-    free(file->global_txn.wrapper);
-
-    // destroy WAL
-    if (wal_is_initialized(file)) {
-        wal_shutdown(file, NULL);
-        wal_destroy(file);
-    }
-    free(file->wal);
+    mutex_init(&writer_lock.mutex);
+    writer_lock.locked = false;
 
 #ifdef _LATENCY_STATS
-    for (int x = 0; x < FDB_LATENCY_NUM_STATS; ++x) {
-        filemgr_destroy_latency_stat(&file->lat_stats[x]);
+    for (auto& stat : lat_stats) {
+        filemgr_init_latency_stat(&stat);
+    }
+#endif // _LATENCY_STATS
+}
+
+filemgr::~filemgr() {
+    // remove all cached blocks
+    if (global_config.ncacheblock > 0 &&
+        bcache.load(std::memory_order_relaxed)) {
+        bcache_remove_dirty_blocks(this);
+        bcache_remove_clean_blocks(this);
+        bcache_remove_file(this);
+        bcache.store(NULL, std::memory_order_relaxed);
+    }
+
+    if (kv_header) {
+        // multi KV intance mode & KV header exists
+        free_kv_header(this);
+    }
+
+    if (wal) {
+        // free global transaction
+        if (global_txn.wrapper) {
+            wal_remove_transaction(this, &global_txn);
+            free(global_txn.items);
+            free(global_txn.wrapper);
+        }
+
+        // destroy WAL
+        if (wal_is_initialized(this)) {
+            wal_shutdown(this, NULL);
+            wal_destroy(this);
+        }
+        free(wal);
+    }
+
+#ifdef _LATENCY_STATS
+    for (auto& stat : lat_stats) {
+        filemgr_destroy_latency_stat(&stat);
     }
 #endif // _LATENCY_STATS
 
     // free filename and header
-    free(file->filename);
-    if (file->header.data) free(file->header.data);
+    free(filename);
+    free(header.data);
 
     // free old/new filename if any
-    free(file->old_filename);
-    free(file->new_filename);
+    free(old_filename);
+    free(new_filename);
 
     // destroy locks
-    spin_destroy(&file->lock);
+    spin_destroy(&lock);
 
-    plock_destroy(&file->plock);
+    plock_destroy(&plock);
 
-    mutex_destroy(&file->writer_lock.mutex);
+    mutex_destroy(&writer_lock.mutex);
 
     // free superblock
     if (sb_ops.release) {
-        sb_ops.release(file);
+        sb_ops.release(this);
     }
 
     // free dirty update index
-    filemgr_dirty_update_free(file);
+    filemgr_dirty_update_free(this);
 
     // free fhandle idx
-    _free_fhandle_idx(&file->fhandle_idx);
-    spin_destroy(&file->fhandle_idx_lock);
+    _free_fhandle_idx(&fhandle_idx);
+    spin_destroy(&fhandle_idx_lock);
 
-    // free file structure
-    struct list *stale_list = filemgr_get_stale_list(file);
-    filemgr_clear_stale_list(file);
-    filemgr_clear_stale_info_tree(file);
-    filemgr_clear_mergetree(file);
-    free(stale_list);
-    free(file->config);
-    free(file);
+    // free the stale block structures
+    struct list* list = filemgr_get_stale_list(this);
+    filemgr_clear_stale_list(this);
+    filemgr_clear_stale_info_tree(this);
+    filemgr_clear_mergetree(this);
+    free(list);
+    delete config;
+}
+
+/** Delete the file in a hash element (the callback for hash_free_active()). */
+static void filemgr_free_func(struct hash_elem* h) {
+    delete _get_entry(h, struct filemgr, e);
 }
 
 // permanently remove file from cache (not just close)
@@ -1683,7 +1671,7 @@ void filemgr_remove_file(struct filemgr *file, err_log_callback *log_callback)
 
     if (!lazy_file_deletion_enabled ||
         (new_file && new_file->in_place_compaction)) {
-        filemgr_free_func(&file->e);
+        delete file;
     } else {
         register_file_removal(file, log_callback);
     }
@@ -2737,7 +2725,7 @@ fdb_status filemgr_destroy_file(char *filename,
     struct hash to_destroy_files;
     struct hash *destroy_set = (destroy_file_set ? destroy_file_set :
                                                   &to_destroy_files);
-    struct filemgr query;
+    FileNameKey query(filename);
     struct hash_elem *e = NULL;
     fdb_status status = FDB_RESULT_SUCCESS;
     char *old_filename = NULL;
@@ -2746,9 +2734,8 @@ fdb_status filemgr_destroy_file(char *filename,
         hash_init(destroy_set, NBUCKET, _file_hash, _file_cmp);
     }
 
-    query.filename = filename;
     // check whether file is already being destroyed in parent recursive call
-    e = hash_find(destroy_set, &query.e);
+    e = hash_find(destroy_set, query.elem());
     if (e) { // Duplicate filename found, nothing to be done in this call
         if (!destroy_file_set) { // top level or non-recursive call
             hash_free(destroy_set);
@@ -2756,11 +2743,11 @@ fdb_status filemgr_destroy_file(char *filename,
         return status;
     } else {
         // Remember file. Stack value ok IFF single direction recursion
-        hash_insert(destroy_set, &query.e);
+        hash_insert(destroy_set, query.elem());
     }
 
     // check global list of known files to see if it is already opened or not
-    e = hash_find(&hash, &query.e);
+    e = hash_find(&hash, query.elem());
     if (e) {
         // already opened (return existing structure)
         file = _get_entry(e, struct filemgr, e);
@@ -2789,21 +2776,23 @@ fdb_status filemgr_destroy_file(char *filename,
         // Cleanup file from in-memory as well as on-disk
         e = hash_remove(&hash, &file->e);
         fdb_assert(e, e, 0);
-        filemgr_free_func(&file->e);
+        delete file;
         if (filemgr_does_file_exist(filename) == FDB_RESULT_SUCCESS) {
             if (remove(filename)) {
                 status = FDB_RESULT_FILE_REMOVE_FAIL;
             }
         }
     } else { // file not in memory, read on-disk to destroy older versions..
-        file = (struct filemgr *)alca(struct filemgr, 1);
-        memset(file, 0x0, sizeof(struct filemgr));
-        file->filename = filename;
+        struct filemgr on_disk;
+        file = &on_disk;
+        file->filename_len = strlen(filename);
+        file->filename = (char*)malloc(file->filename_len + 1);
+        strcpy(file->filename, filename);
         file->ops = get_filemgr_ops();
         auto opened = file->ops->open(file->filename, O_RDWR, 0666);
         file->fd = opened.value_or(-1);
         file->blocksize = global_config.blocksize;
-        file->config = (struct filemgr_config *)alca(struct filemgr_config, 1);
+        file->config = new filemgr_config();
         *file->config = *config;
         if (!opened) {
             const fdb_status open_status =
@@ -2846,9 +2835,6 @@ fdb_status filemgr_destroy_file(char *filename,
                         hash_free(destroy_set);
                     }
                     file->ops->close(file->fd);
-                    if (sb_ops.release && file->sb) {
-                        sb_ops.release(file);
-                    }
                     return status;
                 }
                 if (file->header.data) {
@@ -2871,12 +2857,8 @@ fdb_status filemgr_destroy_file(char *filename,
                         status = filemgr_destroy_file(old_filename, config,
                                                       destroy_set);
                     }
-                    free(file->header.data);
                 }
                 file->ops->close(file->fd);
-                if (sb_ops.release && file->sb) {
-                    sb_ops.release(file);
-                }
                 if (status == FDB_RESULT_SUCCESS) {
                     if (filemgr_does_file_exist(filename)
                                                == FDB_RESULT_SUCCESS) {
