@@ -275,8 +275,8 @@ INLINE struct snap_handle *_wal_snapshot_create(fdb_kvs_id_t kv_id,
    return NULL;
 }
 
-// When a snapshot reader has called wal_snapshot_open(), the ref count
-// on the snapshot handle will be incremented
+// When a snapshot reader has opened the snapshot, the ref count on the
+// snapshot handle will be incremented
 INLINE bool _wal_snap_is_immutable(struct snap_handle *shandle) {
     return atomic_get_uint16_t(&shandle->ref_cnt_kvs);
 }
@@ -369,104 +369,11 @@ INLINE fdb_status _wal_snapshot_init(struct snap_handle *shandle,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status wal_snapshot_open(struct filemgr *file,
-                             fdb_txn *txn,
-                             fdb_kvs_id_t kv_id,
-                             fdb_seqnum_t seqnum,
-                             _fdb_key_cmp_info *key_cmp_info,
-                             struct snap_handle **shandle)
-{
-    struct wal *_wal = file->wal;
-    struct snap_handle *_shandle;
-
-    spin_lock(&_wal->lock);
-    _shandle = _wal_get_latest_snapshot(_wal, kv_id);
-    if (!_shandle || // No item exist in WAL for this KV Store
-        !atomic_get_uint64_t(&_shandle->wal_ndocs) || // Empty snapshot
-        _shandle->is_flushed) { // Latest snapshot has read-write barrier
-        // This can happen when a new snapshot is attempted and WAL was flushed
-        // and no mutations after WAL flush - the snapshot exists solely for
-        // existing open snapshot iterators
-        _shandle = _wal_snapshot_create(kv_id, 0, 0);
-        if (!_shandle) { // LCOV_EXCL_START
-            spin_unlock(&_wal->lock);
-            return FDB_RESULT_ALLOC_FAIL;
-        } // LCOV_EXCL_STOP
-        // This snapshot is not inserted into global shared tree
-        _wal_snapshot_init(_shandle, file, txn, seqnum, key_cmp_info);
-        DBG("%s Persisted snapshot taken at %" _F64 " for kv id %" _F64 "\n",
-            file->filename, _shandle->seqnum, kv_id);
-    } else { // Take a snapshot of the latest WAL state for this KV Store
-        if (_wal_snap_is_immutable(_shandle)) { // existing snapshot still open
-            atomic_incr_uint16_t(&_shandle->ref_cnt_kvs); // ..just Clone it
-        } else { // make this snapshot of the WAL immutable..
-            _wal_snapshot_init(_shandle, file, txn, seqnum, key_cmp_info);
-            DBG("%s Snapshot init %" _F64 " - %" _F64 " taken at %"
-                _F64 " for kv id %" _F64 "\n",
-                file->filename, _shandle->snap_stop_idx,
-                _shandle->snap_tag_idx, _shandle->seqnum, kv_id);
-        }
-    }
-    spin_unlock(&_wal->lock);
-    *shandle = _shandle;
-    return FDB_RESULT_SUCCESS;
-}
-
-
 INLINE bool _wal_can_discard(struct wal *_wal,
                              struct wal_item *_item,
                              struct wal_item *covering_item)
 {
-#ifndef _MVCC_WAL_ENABLE
-    return true; // if WAL is never shared, this can never be false
-#endif // _MVCC_WAL_ENABLE
-    struct snap_handle *shandle, *snext;
-    wal_snapid_t snap_stop_idx;
-    wal_snapid_t snap_tag_idx;
-    fdb_kvs_id_t kv_id;
-    bool ret = true;
-
-    if (covering_item) { // stop until the covering item's snapshot is found
-        snap_stop_idx = covering_item->shandle->snap_tag_idx;
-    } else {
-        snap_stop_idx = OPEN_SNAPSHOT_TAG;
-    }
-
-    shandle = _item->shandle;
-    fdb_assert(shandle, _item->seqnum, covering_item);
-
-    snap_tag_idx = shandle->snap_tag_idx;
-    kv_id = shandle->id;
-
-    if (_wal_snap_is_immutable(shandle)) {// its active snapshot is still open
-        ret = false; // it cannot be discarded
-    } else { // item's own snapshot is closed, but a later snapshot may need it
-        struct avl_node *node;
-        spin_lock(&_wal->lock);
-        node = avl_next(&shandle->avl_id);
-        while (node) { // check snapshots taken later until its wal was flushed
-            snext = _get_entry(node, struct snap_handle, avl_id);
-            if (snext->id != kv_id) { // don't look beyond current kv store
-                break;
-            }
-
-            if (snext->snap_stop_idx > snap_tag_idx) { // wal was flushed here.
-                break; // From this snapshot onwards, this item is reflected..
-            } // ..in the main index
-
-            if (snext->snap_tag_idx == snap_stop_idx) {
-                break; // we reached the covering item, need not examine further
-            }
-
-            if (_wal_snap_is_immutable(snext)) {
-                ret = false; // a future snapshot needs this item!
-                break;
-            }
-            node = avl_next(node);
-        }
-        spin_unlock(&_wal->lock);
-    }
-    return ret;
+    return true; // the WAL is never shared, so an item can always be discarded
 }
 
 typedef enum _wal_update_type_t {

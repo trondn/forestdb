@@ -331,21 +331,6 @@ fdb_status wal_flush_by_compactor(struct filemgr *file,
                                   wal_flush_kvs_delta_stats_func *delta_stats_func,
                                   union wal_flush_items *flush_items);
 /**
- * Create a WAL snapshot for a specific KV Store
- * @param file - the underlying file for the database
- * @param txn - transaction that the snapshot is to be taken on
- * @param kv_id - KV Store ID whose snapshot is to be taken
- * @param seqnum - The sequence number at which the snapshot is to be taken
- * @param key_cmp_info - custom comparison function.
- * @param shandle - WAL snapshot handle result
- */
-fdb_status wal_snapshot_open(struct filemgr *file,
-                             fdb_txn *txn,
-                             fdb_kvs_id_t kv_id,
-                             fdb_seqnum_t seqnum,
-                             _fdb_key_cmp_info *key_cmp_info,
-                             struct snap_handle **shandle);
-/**
  * Clone from an existing WAL snapshot
  * @param shandle_in - incoming snapshot handle
  * @param shandle_out - cloned snapshot handle out
