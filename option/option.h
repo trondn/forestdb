@@ -68,7 +68,6 @@
 #define BCACHE_EVICT_UNIT (1)
 #define BCACHE_MEMORY_THRESHOLD (0.8) // 80% of physical RAM
 
-#define FILEMGR_PREFETCH_UNIT (4194304) // 4MB
 #define FILEMGR_RESIDENT_THRESHOLD (0.9) // 90 % of file is in buffer cache
 
 #define SB_DEFAULT_NUM_SUPERBLOCKS (4) // 4 superblocks for crash recovery

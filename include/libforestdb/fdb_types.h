@@ -399,9 +399,9 @@ typedef struct {
      */
     bool multi_kv_instances;
     /**
-     * Duration that prefetching of DB file will be performed when the file
-     * is opened, in the unit of second. If the duration is set to zero,
-     * prefetching is disabled. This is a local config to each ForestDB file.
+     * Not used. This used to be the duration (in seconds) to prefetch the
+     * DB file into the block cache when it was opened, but prefetching
+     * isn't supported. The value is ignored.
      */
     uint64_t prefetch_duration;
     /**

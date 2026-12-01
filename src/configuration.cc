@@ -59,7 +59,7 @@ fdb_config get_default_config(void) {
     fconfig.compactor_sleep_duration = FDB_COMPACTOR_SLEEP_DURATION;
     // Multi KV Instance mode is enabled by default
     fconfig.multi_kv_instances = true;
-    // TODO: Re-enable this after prefetch ThreadSanitizer fixes are in..
+    // Prefetching isn't supported (the option is ignored)
     fconfig.prefetch_duration = 0;
 
     // Determine the number of WAL and buffer cache partitions by considering the
