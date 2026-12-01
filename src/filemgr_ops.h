@@ -21,8 +21,15 @@
 #include "libforestdb/fdb_types.h"
 #include "arch.h"
 
-// Note: Please try to ensure that the following filemgr ops also have
-// equivalent test/filemgr_anomalous_ops.h/cc test apis for failure testing
+/**
+ * The file operations used by the file manager.
+ *
+ * The anomaly tests (tests/anomaly/filemgr_anomalous_ops.{h,cc}) wrap
+ * every operation to inject failures. When an operation is added, a
+ * matching callback must be added to struct anomalous_callbacks (and to
+ * default_callbacks) and a wrapper to anomalous_ops. They are initialized
+ * by position, so a missing entry leaves a null function pointer.
+ */
 struct filemgr_ops {
     int (*open)(const char *pathname, int flags, mode_t mode);
     ssize_t (*pwrite)(int fd, void *buf, size_t count, cs_off_t offset);
