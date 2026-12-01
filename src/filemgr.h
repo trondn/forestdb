@@ -142,6 +142,41 @@ struct FileError {
     std::error_code error;
 };
 
+struct filemgr_dirty_update_node {
+    union {
+        // AVL-tree element
+        struct avl_node avl;
+        // list element
+        struct list_elem le;
+    };
+    // ID from the counter number
+    uint64_t id;
+    // flag indicating if this set of dirty blocks can be accessible.
+    bool immutable;
+    // flag indicating if this set of dirty blocks are already copied to newer
+    // node.
+    bool expired;
+    // number of threads (snapshots) accessing this dirty block set.
+    atomic_uint32_t ref_count;
+    // dirty root node BID for ID tree
+    bid_t idtree_root;
+    // dirty root node BID for sequence tree
+    bid_t seqtree_root;
+    // index for dirty blocks
+    struct avl_tree dirty_blocks;
+};
+
+struct filemgr_dirty_update_block {
+    // AVL-tree element
+    struct avl_node avl;
+    // contents of the block
+    void* addr;
+    // Block ID
+    bid_t bid;
+    // flag indicating if this block is immutable
+    bool immutable;
+};
+
 /**
  * A file managed by the file manager.
  *
@@ -444,6 +479,152 @@ struct filemgr {
      */
     void mark_stale(bid_t offset, size_t length);
 
+    /**
+     * Initialize global structures for dirty update management.
+     *
+     * @return void.
+     */
+    void dirty_update_init();
+
+    /**
+     * Free global structures for dirty update management.
+     *
+     * @return void.
+     */
+    void dirty_update_free();
+
+    /**
+     * Create a new dirty update entry.
+     *
+     * @return Newly created dirty update entry.
+     */
+    struct filemgr_dirty_update_node* dirty_update_new_node();
+
+    /**
+     * Return the latest complete (i.e., immutable) dirty update entry. Note
+     * that a dirty update that is being updated by a writer thread will not be
+     * returned.
+     *
+     * @return Latest dirty update entry.
+     */
+    struct filemgr_dirty_update_node* dirty_update_get_latest();
+
+    /**
+     * Commit the latest complete dirty update entry and write back all updated
+     * blocks into DB file. This API will remove all complete (i.e., immutable)
+     * dirty update entries whose reference counter is zero.
+     *
+     * @param commit_node Pointer to dirty update entry to be flushed.
+     * @param log_callback Pointer to the log callback function.
+     * @return void.
+     */
+    void dirty_update_commit(struct filemgr_dirty_update_node* commit_node,
+                             err_log_callback* log_callback);
+
+    /**
+     * Complete the given dirty update entry and make it immutable. This API
+     * will remove all complete (i.e., immutable) dirty update entries which are
+     * prior than the given dirty update entry and whose reference counter is
+     * zero.
+     *
+     * @param prev_node Pointer to previous dirty update entry.
+     * @param node Pointer to dirty update entry to complete.
+     * @return void.
+     */
+    void dirty_update_set_immutable(struct filemgr_dirty_update_node* prev_node,
+                                    struct filemgr_dirty_update_node* node);
+
+    /**
+     * Remove a dirty update entry and discard all dirty blocks from memory.
+     *
+     * @param node Pointer to dirty update entry to be removed.
+     * @return void.
+     */
+    void dirty_update_remove_node(struct filemgr_dirty_update_node* node);
+
+    /**
+     * Close a dirty update entry. This API will remove all complete (i.e.,
+     * immutable) dirty update entries except for the last immutable update
+     * entry.
+     *
+     * @param node Pointer to dirty update entry to be closed.
+     * @return void.
+     */
+    void dirty_update_close_node(struct filemgr_dirty_update_node* node);
+
+    /**
+     * Set dirty root nodes for the given dirty update entry.
+     *
+     * @param node Pointer to dirty update entry.
+     * @param dirty_idtree_root BID of ID tree root node.
+     * @param dirty_seqtree_root BID of sequence tree root node.
+     * @return void.
+     */
+    void dirty_update_set_root(struct filemgr_dirty_update_node* node,
+                               bid_t dirty_idtree_root,
+                               bid_t dirty_seqtree_root) {
+        if (node) {
+            node->idtree_root = dirty_idtree_root;
+            node->seqtree_root = dirty_seqtree_root;
+        }
+    }
+
+    /**
+     * Get dirty root nodes for the given dirty update entry.
+     *
+     * @param node Pointer to dirty update entry.
+     * @param dirty_idtree_root Pointer to the BID of ID tree root node.
+     * @param dirty_seqtree_root Pointer to the BID of sequence tree root node.
+     * @return void.
+     */
+    void dirty_update_get_root(struct filemgr_dirty_update_node* node,
+                               bid_t* dirty_idtree_root,
+                               bid_t* dirty_seqtree_root) {
+        if (node) {
+            *dirty_idtree_root = node->idtree_root;
+            *dirty_seqtree_root = node->seqtree_root;
+        } else {
+            *dirty_idtree_root = *dirty_seqtree_root = BLK_NOT_FOUND;
+        }
+    }
+
+    /**
+     * Write a dirty block into the given dirty update entry.
+     *
+     * @param bid BID of the block to be written.
+     * @param buf Pointer to the buffer containing the data to be written.
+     * @param node Pointer to the dirty update entry.
+     * @param log_callback Pointer to the log callback function.
+     * @return FDB_RESULT_SUCCESS on success.
+     */
+    fdb_status write_dirty(bid_t bid,
+                           void* buf,
+                           struct filemgr_dirty_update_node* node,
+                           err_log_callback* log_callback);
+
+    /**
+     * Read a block through the given dirty update entries. It first tries to
+     * read the block from the writer's (which is being updated) dirty update
+     * entry, and then tries to read it from the reader's (which already became
+     * immutable) dirty update entry. If the block doesn't exist in both
+     * entries, then it reads the block from DB file.
+     *
+     * @param bid BID of the block to be read.
+     * @param buf Pointer to the buffer where the read data will be copied.
+     * @param node_reader Pointer to the immutable dirty update entry.
+     * @param node_writer Pointer to the mutable dirty update entry.
+     * @param log_callback Pointer to the log callback function.
+     * @param read_on_cache_miss True if we want to read the block from file
+     * after cache miss.
+     * @return FDB_RESULT_SUCCESS on success.
+     */
+    fdb_status read_dirty(bid_t bid,
+                          void* buf,
+                          struct filemgr_dirty_update_node* node_reader,
+                          struct filemgr_dirty_update_node* node_writer,
+                          err_log_callback* log_callback,
+                          bool read_on_cache_miss);
+
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
     uint8_t fflags = 0;
@@ -520,40 +701,6 @@ struct filemgr {
      * Spin lock for file handle index.
      */
     spin_t fhandle_idx_lock;
-};
-
-struct filemgr_dirty_update_node {
-    union {
-        // AVL-tree element
-        struct avl_node avl;
-        // list element
-        struct list_elem le;
-    };
-    // ID from the counter number
-    uint64_t id;
-    // flag indicating if this set of dirty blocks can be accessible.
-    bool immutable;
-    // flag indicating if this set of dirty blocks are already copied to newer node.
-    bool expired;
-    // number of threads (snapshots) accessing this dirty block set.
-    atomic_uint32_t ref_count;
-    // dirty root node BID for ID tree
-    bid_t idtree_root;
-    // dirty root node BID for sequence tree
-    bid_t seqtree_root;
-    // index for dirty blocks
-    struct avl_tree dirty_blocks;
-};
-
-struct filemgr_dirty_update_block {
-    // AVL-tree element
-    struct avl_node avl;
-    // contents of the block
-    void *addr;
-    // Block ID
-    bid_t bid;
-    // flag indicating if this block is immutable
-    bool immutable;
 };
 
 typedef fdb_status (*register_file_removal_func)(struct filemgr *file,
@@ -709,175 +856,10 @@ struct filemgr_fhandle_idx_node {
 };
 
 /**
- * Initialize global structures for dirty update management.
- *
- * @param file Pointer to filemgr handle.
- * @return void.
- */
-void filemgr_dirty_update_init(struct filemgr *file);
-
-/**
- * Free global structures for dirty update management.
- *
- * @param file Pointer to filemgr handle.
- * @return void.
- */
-void filemgr_dirty_update_free(struct filemgr *file);
-
-/**
- * Create a new dirty update entry.
- *
- * @param file Pointer to filemgr handle.
- * @return Newly created dirty update entry.
- */
-struct filemgr_dirty_update_node *filemgr_dirty_update_new_node(struct filemgr *file);
-
-/**
- * Return the latest complete (i.e., immutable) dirty update entry. Note that a
- * dirty update that is being updated by a writer thread will not be returned.
- *
- * @param file Pointer to filemgr handle.
- * @return Latest dirty update entry.
- */
-struct filemgr_dirty_update_node *filemgr_dirty_update_get_latest(struct filemgr *file);
-
-/**
  * Increase the reference counter for the given dirty update entry.
  *
  * @param node Pointer to dirty update entry to increase reference counter.
  * @return void.
  */
 void filemgr_dirty_update_inc_ref_count(struct filemgr_dirty_update_node *node);
-
-/**
- * Commit the latest complete dirty update entry and write back all updated
- * blocks into DB file. This API will remove all complete (i.e., immutable)
- * dirty update entries whose reference counter is zero.
- *
- * @param file Pointer to filemgr handle.
- * @param commit_node Pointer to dirty update entry to be flushed.
- * @param log_callback Pointer to the log callback function.
- * @return void.
- */
-void filemgr_dirty_update_commit(struct filemgr *file,
-                                 struct filemgr_dirty_update_node *commit_node,
-                                 err_log_callback *log_callback);
-
-/**
- * Complete the given dirty update entry and make it immutable. This API will
- * remove all complete (i.e., immutable) dirty update entries which are prior
- * than the given dirty update entry and whose reference counter is zero.
- *
- * @param file Pointer to filemgr handle.
- * @param prev_node Pointer to previous dirty update entry.
- * @param node Pointer to dirty update entry to complete.
- * @return void.
- */
-void filemgr_dirty_update_set_immutable(struct filemgr *file,
-                                        struct filemgr_dirty_update_node *prev_node,
-                                        struct filemgr_dirty_update_node *node);
-
-/**
- * Remove a dirty update entry and discard all dirty blocks from memory.
- *
- * @param file Pointer to filemgr handle.
- * @param node Pointer to dirty update entry to be removed.
- * @return void.
- */
-void filemgr_dirty_update_remove_node(struct filemgr *file,
-                                      struct filemgr_dirty_update_node *node);
-
-/**
- * Close a dirty update entry. This API will remove all complete (i.e., immutable)
- * dirty update entries except for the last immutable update entry.
- *
- * @param file Pointer to filemgr handle.
- * @param node Pointer to dirty update entry to be closed.
- * @return void.
- */
-void filemgr_dirty_update_close_node(struct filemgr *file,
-                                     struct filemgr_dirty_update_node *node);
-
-/**
- * Set dirty root nodes for the given dirty update entry.
- *
- * @param file Pointer to filemgr handle.
- * @param node Pointer to dirty update entry.
- * @param dirty_idtree_root BID of ID tree root node.
- * @param dirty_seqtree_root BID of sequence tree root node.
- * @return void.
- */
-inline void filemgr_dirty_update_set_root(
-        struct filemgr* file,
-        struct filemgr_dirty_update_node* node,
-        bid_t dirty_idtree_root,
-        bid_t dirty_seqtree_root) {
-    if (node) {
-        node->idtree_root = dirty_idtree_root;
-        node->seqtree_root = dirty_seqtree_root;
-    }
-}
-
-/**
- * Get dirty root nodes for the given dirty update entry.
- *
- * @param file Pointer to filemgr handle.
- * @param node Pointer to dirty update entry.
- * @param dirty_idtree_root Pointer to the BID of ID tree root node.
- * @param dirty_seqtree_root Pointer to the BID of sequence tree root node.
- * @return void.
- */
-inline void filemgr_dirty_update_get_root(
-        struct filemgr* file,
-        struct filemgr_dirty_update_node* node,
-        bid_t* dirty_idtree_root,
-        bid_t* dirty_seqtree_root) {
-    if (node) {
-        *dirty_idtree_root = node->idtree_root;
-        *dirty_seqtree_root = node->seqtree_root;
-    } else {
-        *dirty_idtree_root = *dirty_seqtree_root = BLK_NOT_FOUND;
-    }
-}
-
-/**
- * Write a dirty block into the given dirty update entry.
- *
- * @param file Pointer to filemgr handle.
- * @param bid BID of the block to be written.
- * @param buf Pointer to the buffer containing the data to be written.
- * @param node Pointer to the dirty update entry.
- * @param log_callback Pointer to the log callback function.
- * @return FDB_RESULT_SUCCESS on success.
- */
-fdb_status filemgr_write_dirty(struct filemgr *file,
-                               bid_t bid,
-                               void *buf,
-                               struct filemgr_dirty_update_node *node,
-                               err_log_callback *log_callback);
-
-/**
- * Read a block through the given dirty update entries. It first tries to read
- * the block from the writer's (which is being updated) dirty update entry,
- * and then tries to read it from the reader's (which already became immutable)
- * dirty update entry. If the block doesn't exist in both entries, then it reads
- * the block from DB file.
- *
- * @param file Pointer to filemgr handle.
- * @param bid BID of the block to be read.
- * @param buf Pointer to the buffer where the read data will be copied.
- * @param node_reader Pointer to the immutable dirty update entry.
- * @param node_writer Pointer to the mutable dirty update entry.
- * @param log_callback Pointer to the log callback function.
- * @param read_on_cache_miss True if we want to read the block from file after
- *        cache miss.
- * @return FDB_RESULT_SUCCESS on success.
- */
-fdb_status filemgr_read_dirty(struct filemgr *file,
-                              bid_t bid,
-                              void *buf,
-                              struct filemgr_dirty_update_node *node_reader,
-                              struct filemgr_dirty_update_node *node_writer,
-                              err_log_callback *log_callback,
-                              bool read_on_cache_miss);
 
