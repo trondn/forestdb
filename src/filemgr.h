@@ -22,6 +22,8 @@
 #include <stdint.h>
 #include <errno.h>
 
+#include <type_traits>
+
 #include "libforestdb/fdb_errors.h"
 
 #include "atomic.h"
@@ -431,12 +433,6 @@ struct filemgr {
         return stale_list;
     }
 
-    void clear_stale_list();
-
-    void clear_stale_info_tree();
-
-    void clear_mergetree();
-
     /**
      * Add an item into the stale-block list of the file.
      *
@@ -469,20 +465,6 @@ struct filemgr {
      * @return void.
      */
     void mark_stale(bid_t offset, size_t length);
-
-    /**
-     * Initialize global structures for dirty update management.
-     *
-     * @return void.
-     */
-    void dirty_update_init();
-
-    /**
-     * Free global structures for dirty update management.
-     *
-     * @return void.
-     */
-    void dirty_update_free();
 
     /**
      * Create a new dirty update entry.
@@ -639,15 +621,6 @@ struct filemgr {
      * @param stat Pointer to the stats instance to be populated
      */
     void get_latency_stat(fdb_latency_stat_type type, fdb_latency_stat* stat);
-
-#ifdef _LATENCY_STATS_DUMP_TO_FILE
-    /**
-     * Write all the latency stats of the file to the stat log file.
-     *
-     * @param log_callback Pointer to the log callback function
-     */
-    void dump_latency_stat(err_log_callback* log_callback);
-#endif // _LATENCY_STATS_DUMP_TO_FILE
 #endif // _LATENCY_STATS
 
     /**
@@ -666,14 +639,6 @@ struct filemgr {
     fdb_status close(bool cleanup_cache_onclose,
                      const char* orig_file_name,
                      err_log_callback* log_callback);
-
-    /**
-     * Remove a file which is no longer referenced from the file hash, and
-     * delete the object (or hand it over to the lazy file deletion).
-     *
-     * @param log_callback Pointer to the log callback function.
-     */
-    void remove_file(err_log_callback* log_callback);
 
     /**
      * Initialize the global state of the file manager (the block cache and
@@ -784,6 +749,9 @@ struct filemgr {
      */
     static bool is_commit_header(void* head_buffer, size_t blocksize);
 
+    // The data members are public, as the other modules use them directly.
+    // They must all have the same access control, so the class stays
+    // standard layout (which _get_entry() relies on).
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
     uint8_t fflags = 0;
@@ -859,7 +827,54 @@ struct filemgr {
      * Spin lock for file handle index.
      */
     spin_t fhandle_idx_lock;
+
+private:
+    /**
+     * Initialize the structures for dirty update management.
+     */
+    void dirty_update_init();
+
+    /**
+     * Free the structures for dirty update management.
+     */
+    void dirty_update_free();
+
+    /**
+     * Free the items in the stale-block list and forget the list (the list
+     * itself isn't freed).
+     */
+    void clear_stale_list();
+
+    /**
+     * Free the in-memory clone of the reusable block info.
+     */
+    void clear_stale_info_tree();
+
+    /**
+     * Free the temporary tree used to merge stale regions.
+     */
+    void clear_mergetree();
+
+    /**
+     * Remove a file which is no longer referenced from the file hash, and
+     * delete the object (or hand it over to the lazy file deletion).
+     *
+     * @param log_callback Pointer to the log callback function.
+     */
+    void remove_file(err_log_callback* log_callback);
+
+#ifdef _LATENCY_STATS_DUMP_TO_FILE
+    /**
+     * Write all the latency stats of the file to the stat log file.
+     *
+     * @param log_callback Pointer to the log callback function
+     */
+    void dump_latency_stat(err_log_callback* log_callback);
+#endif // _LATENCY_STATS_DUMP_TO_FILE
 };
+
+static_assert(std::is_standard_layout_v<filemgr>,
+              "_get_entry() requires filemgr to be standard layout");
 
 /**
  * Compare the directory parts of two file names.
