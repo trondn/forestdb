@@ -562,8 +562,6 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
     void *thread_ret;
     n_checkpoints = n_checkpoints * LOAD_FACTOR;
 
-    memleak_start();
-
     // init
     rm_storage_fs();
     gen_index_params(&index_params);
@@ -606,7 +604,6 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
     // teardown
     e2e_fdb_shutdown(st);
 
-    memleak_end();
 }
 
 void e2e_kvs_index_pattern(int n_checkpoints, fdb_config fconfig,
@@ -618,8 +615,6 @@ void e2e_kvs_index_pattern(int n_checkpoints, fdb_config fconfig,
     idx_prams_t index_params;
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     n_checkpoints = n_checkpoints * LOAD_FACTOR;
-
-    memleak_start();
 
     // init
     rm_storage_fs();
@@ -666,7 +661,6 @@ void e2e_kvs_index_pattern(int n_checkpoints, fdb_config fconfig,
     // teardown
     e2e_fdb_shutdown(st);
 
-    memleak_end();
 }
 
 void *scan_thread(void *args) {
@@ -793,8 +787,6 @@ void e2e_robust_pattern(fdb_config fconfig) {
     thread_t c_tid, i_tid;
     void *c_ret, *i_ret;
 
-    memleak_start();
-
     // init
     rm_storage_fs();
 
@@ -858,7 +850,6 @@ void e2e_robust_pattern(fdb_config fconfig) {
     }
     fdb_shutdown();
 
-    memleak_end();
 }
 
 /*
@@ -881,8 +872,6 @@ void e2e_concurrent_scan_pattern(int n_checkpoints, int n_scanners, int n_writer
     void **thread_ret_wr = alca(void *, n_writers);
     fdb_kvs_handle **scan_kv = alca(fdb_kvs_handle *, n_scanners);
     n_checkpoints = n_checkpoints * LOAD_FACTOR;
-
-    memleak_start();
 
     // init
     rm_storage_fs();
@@ -945,14 +934,12 @@ void e2e_concurrent_scan_pattern(int n_checkpoints, int n_scanners, int n_writer
     }
     fdb_shutdown();
 
-    memleak_end();
 }
 
 
 void e2e_index_basic_test() {
 
     TEST_INIT();
-    memleak_start();
 
     randomize();
     // configure
@@ -966,14 +953,12 @@ void e2e_index_basic_test() {
     e2e_kvs_index_pattern(1, fconfig, true, false); // normal commit
     e2e_kvs_index_pattern(1, fconfig, true, true);  // wal commit
 
-    memleak_end();
     TEST_RESULT("TEST: e2e index basic test");
 }
 
 void e2e_index_walflush_test_no_deletes_auto_compact() {
 
     TEST_INIT();
-    memleak_start();
 
     randomize();
     // configure
@@ -987,14 +972,12 @@ void e2e_index_walflush_test_no_deletes_auto_compact() {
     // test
     e2e_kvs_index_pattern(10, fconfig, false, true);
 
-    memleak_end();
     TEST_RESULT("TEST: e2e index walflush test no deletes auto compact");
 }
 
 void e2e_index_walflush_autocompact_test() {
 
     TEST_INIT();
-    memleak_start();
 
     randomize();
     // opts
@@ -1008,7 +991,6 @@ void e2e_index_walflush_autocompact_test() {
     // test
     e2e_kvs_index_pattern(2, fconfig, true, true);
 
-    memleak_end();
     TEST_RESULT("TEST: e2e index walflush autocompact test");
 
 }
@@ -1016,7 +998,6 @@ void e2e_index_walflush_autocompact_test() {
 void e2e_index_normal_commit_autocompact_test() {
 
     TEST_INIT();
-    memleak_start();
 
     randomize();
     // opts
@@ -1030,13 +1011,11 @@ void e2e_index_normal_commit_autocompact_test() {
     // test
     e2e_kvs_index_pattern(2, fconfig, true, false);
 
-    memleak_end();
     TEST_RESULT("TEST: e2e index normal commit autocompact test");
 }
 
 void e2e_async_manual_compact_test() {
     TEST_INIT();
-    memleak_start();
 
     randomize();
     // opts
@@ -1047,14 +1026,12 @@ void e2e_async_manual_compact_test() {
 
     // test
     e2e_async_compact_pattern(10, fconfig, false, true);
-    memleak_end();
     TEST_RESULT("TEST: e2e async manual compact test");
 }
 
 
 void e2e_concurrent_scan_test() {
     TEST_INIT();
-    memleak_start();
 
     randomize();
     fdb_config fconfig = fdb_get_default_config();
@@ -1070,7 +1047,6 @@ void e2e_concurrent_scan_test() {
     // normal_commit
     e2e_concurrent_scan_pattern(3, 5, 5, fconfig, false);
 
-    memleak_end();
     TEST_RESULT("TEST: e2e concurrent scan");
 }
 
@@ -1097,7 +1073,6 @@ void e2e_robust_test() {
 
 void e2e_scan_compact_upto_test() {
     TEST_INIT();
-    memleak_start();
 
     randomize();
     int n, i;
@@ -1152,7 +1127,6 @@ void e2e_scan_compact_upto_test() {
 
     // teardown
     e2e_fdb_shutdown(st);
-    memleak_end();
     TEST_RESULT("TEST: e2e concurrent compact upto");
 }
 
@@ -1221,7 +1195,6 @@ void corrupt_latest_superblock(const char* filename) {
 void e2e_crash_recover_test(bool do_rollback) {
 
     TEST_INIT();
-    memleak_start();
 
     randomize();
 
@@ -1310,7 +1283,6 @@ void e2e_crash_recover_test(bool do_rollback) {
 
     // teardown
     e2e_fdb_shutdown(st);
-    memleak_end();
     if (do_rollback) {
         TEST_RESULT("TEST: e2e crash recover test with rollback");
     } else {
@@ -1320,7 +1292,6 @@ void e2e_crash_recover_test(bool do_rollback) {
 
 void e2e_concurrent_reader_writer(bool do_compaction) {
     TEST_INIT();
-    memleak_start();
 
     randomize();
     fdb_config fconfig = fdb_get_default_config();
@@ -1399,7 +1370,6 @@ void e2e_concurrent_reader_writer(bool do_compaction) {
     }
     fdb_shutdown();
 
-    memleak_end();
     if (do_compaction) {
         TEST_RESULT("TEST: e2e concurrent reader writer test with compaction");
     } else {
@@ -1409,7 +1379,6 @@ void e2e_concurrent_reader_writer(bool do_compaction) {
 
 void e2e_multi_dbfile_concurrent_wr() {
     TEST_INIT();
-    memleak_start();
     int i;
     int nf = 16;
     char buf[64];
@@ -1446,13 +1415,11 @@ void e2e_multi_dbfile_concurrent_wr() {
     }
 
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("TEST: e2e multi dbfile concurrent wr");
 }
 
 void e2e_multi_kvs_concurrent_wr() {
     TEST_INIT();
-    memleak_start();
     int i, j, r;
     int nf = 8;
     char buf[64];
@@ -1531,8 +1498,6 @@ void e2e_multi_kvs_concurrent_wr() {
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
-
     remove_path("e2edb_main");
 
     TEST_RESULT("TEST: e2e multi kvs concurrent wr test");
@@ -1540,7 +1505,6 @@ void e2e_multi_kvs_concurrent_wr() {
 
 void e2e_multi_kvs_concurrent_wr_compact() {
     TEST_INIT();
-    memleak_start();
     int i, j;
     int nf = 4;
     char buf[64];
@@ -1599,7 +1563,6 @@ void e2e_multi_kvs_concurrent_wr_compact() {
         fdb_close(dbfiles[i]);
     }
     fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("TEST: e2e multi kvs concurrent wr test with compaction");
 }

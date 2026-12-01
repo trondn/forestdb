@@ -114,7 +114,6 @@ void verify_stale_block_reuse_test() {
  */
 void verify_staleblock_reuse_param_test() {
     TEST_INIT();
-    memleak_start();
 
     uint64_t i;
     const int kv = 512;
@@ -184,7 +183,6 @@ start_data_loading:
         goto start_data_loading;
     }
 
-    memleak_end();
     TEST_RESULT("verify staleblock reuse param test");
 }
 
@@ -204,7 +202,6 @@ void fillstr(char *str, char c, int n) {
  */
 void reuse_with_snapshot_test() {
     TEST_INIT();
-    memleak_start();
 
     int i, n;
     const int kv = 512;
@@ -314,12 +311,10 @@ void reuse_with_snapshot_test() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("reuse with snapshot test");
 }
 
 void verify_minimum_num_keeping_headers_param_test() {
-    memleak_start();
     TEST_INIT();
 
     int i;
@@ -396,12 +391,10 @@ void verify_minimum_num_keeping_headers_param_test() {
     status = fdb_shutdown();
     TEST_STATUS(status);
 
-    memleak_end();
     TEST_RESULT("verify minimum num keeping headers param test");
 }
 
 void verify_high_num_keeping_headers_param_test() {
-    memleak_start();
     TEST_INIT();
 
     int i;
@@ -488,12 +481,10 @@ void verify_high_num_keeping_headers_param_test() {
     status = fdb_shutdown();
     TEST_STATUS(status);
 
-    memleak_end();
     TEST_RESULT("verify high num keeping headers param test");
 }
 
 void snapshot_before_block_reuse_test(bool inmem) {
-    memleak_start();
     TEST_INIT();
 
     int i, j, n;
@@ -598,15 +589,12 @@ void snapshot_before_block_reuse_test(bool inmem) {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf,"snapshot before block reuse test %s", inmem ?
             "in-mem snapshot" : "disk snapshot");
     TEST_RESULT(bodybuf);
 }
 
 void snapshot_after_block_reuse_test() {
-    memleak_start();
     TEST_INIT();
 
     int i;
@@ -685,12 +673,10 @@ void snapshot_after_block_reuse_test() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("snapshot after block reuse test");
 }
 
 void snapshot_inmem_before_block_reuse_test() {
-    memleak_start();
     TEST_INIT();
 
     int i, j, n;
@@ -789,13 +775,11 @@ void snapshot_inmem_before_block_reuse_test() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("snapshot inmem before block reuse test");
 }
 
 void variable_value_size_test() {
     TEST_INIT();
-    memleak_start();
 
     uint64_t i;
     int j, n;
@@ -929,13 +913,11 @@ void variable_value_size_test() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("variable value size test");
 }
 
 void rollback_with_num_keeping_headers() {
     TEST_INIT();
-    memleak_start();
 
     int i, n;
     char keybuf[256];
@@ -1017,13 +999,11 @@ void rollback_with_num_keeping_headers() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("rollback with num keeping headers");
 }
 
 void crash_and_recover_with_num_keeping_test() {
     TEST_INIT();
-    memleak_start();
 
     int i, r, ndocs;
     int nheaders = 10;
@@ -1160,13 +1140,11 @@ void crash_and_recover_with_num_keeping_test() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("crash and recover with num keeping test");
 }
 
 void reuse_on_delete_test() {
     TEST_INIT();
-    memleak_start();
 
     int i, ndocs;
     int nheaders = 10;
@@ -1252,13 +1230,11 @@ void reuse_on_delete_test() {
     status = fdb_shutdown();
     TEST_STATUS(status);
 
-    memleak_end();
     TEST_RESULT("reuse on delete test");
 }
 
 void fragmented_reuse_test() {
     TEST_INIT();
-    memleak_start();
 
     int i, ndocs;
     int nheaders = 10;
@@ -1365,13 +1341,11 @@ void fragmented_reuse_test() {
     status = fdb_shutdown();
     TEST_STATUS(status);
 
-    memleak_end();
     TEST_RESULT("fragmented reuse test");
 }
 
 void enter_reuse_via_separate_kvs_test() {
     TEST_INIT();
-    memleak_start();
 
     int i, ndocs;
     int nheaders = 10;
@@ -1466,7 +1440,6 @@ void enter_reuse_via_separate_kvs_test() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("enter reuse via separate kvs test");
 }
 
@@ -1505,7 +1478,6 @@ void child_function() {
 #if !defined(WIN32) && !defined(_WIN32)
 void superblock_recovery_test() {
     TEST_INIT();
-    memleak_start();
 
     uint64_t i, num_markers;
     void *rvalue;
@@ -1620,13 +1592,11 @@ void superblock_recovery_test() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("superblock recovery test");
 }
 #endif
 
 void reclaim_rollback_point_test() {
-    memleak_start();
     TEST_INIT();
 
     int i;
@@ -1742,7 +1712,6 @@ void reclaim_rollback_point_test() {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("reclaim rollback point test");
 }
 

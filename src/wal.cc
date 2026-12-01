@@ -27,8 +27,6 @@
 #include "hash_functions.h"
 #include "fdb_internal.h"
 
-#include "memleak.h"
-
 
 #ifdef __DEBUG
 #ifndef __DEBUG_WAL

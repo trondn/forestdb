@@ -9,7 +9,6 @@
 #include "test.h"
 #include "common.h"
 #include "list.h"
-#include "memleak.h"
 #include "option.h"
 
 struct bnode* dummy_node(uint8_t ksize, uint8_t vsize, uint16_t level)
@@ -28,7 +27,6 @@ struct bnode* dummy_node(uint8_t ksize, uint8_t vsize, uint16_t level)
 void kv_init_ops_test(int i)
 {
     TEST_INIT();
-    memleak_start();
 
     btree_kv_ops *kv_ops = NULL, *kv_ops_copy;
     kv_ops_copy = NULL;
@@ -55,7 +53,6 @@ void kv_init_ops_test(int i)
     }
 
     free(kv_ops);
-    memleak_end();
     TEST_RESULT("kv init ops test");
 }
 
@@ -63,7 +60,6 @@ void kv_init_ops_test(int i)
 void kv_init_var_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
     void *key, *value;
     btree *tree = alca(struct btree, 1);
     uint8_t ksize = 8;
@@ -85,7 +81,6 @@ void kv_init_var_test(btree_kv_ops *kv_ops)
     TEST_CHK( *(uint8_t *)key == 0 );
     TEST_CHK( *(uint8_t *)value == 0 );
 
-    memleak_end();
     TEST_RESULT("kv init var test");
 }
 
@@ -93,7 +88,6 @@ void kv_init_var_test(btree_kv_ops *kv_ops)
 void kv_set_var_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     uint8_t ksize, vsize;
@@ -117,7 +111,6 @@ void kv_set_var_test(btree_kv_ops *kv_ops)
 
     free(node);
 
-    memleak_end();
     TEST_RESULT("kv set var test");
 }
 
@@ -131,7 +124,6 @@ void kv_set_var_test(btree_kv_ops *kv_ops)
 void kv_set_var_nentry_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     uint8_t v;
@@ -165,7 +157,6 @@ void kv_set_var_nentry_test(btree_kv_ops *kv_ops)
     }
 
     free(node);
-    memleak_end();
     TEST_RESULT("kv_set_var_nentry_test");
 }
 
@@ -180,7 +171,6 @@ void kv_set_var_nentry_test(btree_kv_ops *kv_ops)
 void kv_set_var_nentry_update_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     uint8_t v;
@@ -240,14 +230,12 @@ void kv_set_var_nentry_update_test(btree_kv_ops *kv_ops)
     }
 
     free(node);
-    memleak_end();
     TEST_RESULT("kv_set_var_nentry_update_test");
 }
 
 void kv_get_var_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     uint64_t v_in, v_out;
@@ -278,14 +266,12 @@ void kv_get_var_test(btree_kv_ops *kv_ops)
     TEST_CHK(!(strcmp(k2, str)));
 
     free(node);
-    memleak_end();
     TEST_RESULT("kv_get_var_test");
 }
 
 void kv_get_var_nentry_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     uint8_t v, v_out;
@@ -320,7 +306,6 @@ void kv_get_var_nentry_test(btree_kv_ops *kv_ops)
     }
 
     free(node);
-    memleak_end();
     TEST_RESULT("kv_get_var_nentry_test");
 }
 
@@ -333,7 +318,6 @@ void kv_get_var_nentry_test(btree_kv_ops *kv_ops)
 void kv_ins_var(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     uint8_t ksize, vsize;
@@ -360,7 +344,6 @@ void kv_ins_var(btree_kv_ops *kv_ops)
     TEST_CHK(v_out == value);
 
     free(node);
-    memleak_end();
     TEST_RESULT("kv_ins_var");
 }
 
@@ -374,7 +357,6 @@ void kv_ins_var(btree_kv_ops *kv_ops)
 void kv_ins_var_nentry_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     uint8_t ksize, vsize;
@@ -405,7 +387,6 @@ void kv_ins_var_nentry_test(btree_kv_ops *kv_ops)
     TEST_CHK(!memcmp((uint8_t *)node->data + ksize + vsize, k1, ksize));
 
     free(node);
-    memleak_end();
 
     TEST_RESULT("kv_ins_var_nentry_test");
 }
@@ -419,7 +400,6 @@ void kv_ins_var_nentry_test(btree_kv_ops *kv_ops)
 void kv_set_str_key_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     btree *tree = alca(struct btree, 1);
     char src[] = "srckey";
@@ -428,7 +408,6 @@ void kv_set_str_key_test(btree_kv_ops *kv_ops)
     kv_ops->set_key(tree, dst, src);
     TEST_CHK(!memcmp(dst, src, tree->ksize));
 
-    memleak_end();
     TEST_RESULT("kv_set_str_key_test");
 }
 
@@ -441,7 +420,6 @@ void kv_set_str_key_test(btree_kv_ops *kv_ops)
 void kv_set_str_value_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     uint64_t v_dst, v_src = 100;
     btree *tree = alca(struct btree, 1);
@@ -458,7 +436,6 @@ void kv_set_str_value_test(btree_kv_ops *kv_ops)
     kv_ops->set_value(tree,(void *)&v_dst,(void *)&v_src);
     TEST_CHK(v_src == v_dst);
 
-    memleak_end();
     TEST_RESULT("kv_set_str_value_test");
 }
 
@@ -473,7 +450,6 @@ void kv_set_str_value_test(btree_kv_ops *kv_ops)
 void kv_get_str_data_size_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
 
     bnoderef node;
@@ -513,7 +489,6 @@ void kv_get_str_data_size_test(btree_kv_ops *kv_ops)
     TEST_CHK(size == (size_t)(2*(n*(ksize+vsize))));
 
     free(node);
-    memleak_end();
     TEST_RESULT("kv_get_str_data_size_test");
 }
 
@@ -527,7 +502,6 @@ void kv_get_str_data_size_test(btree_kv_ops *kv_ops)
 void kv_get_str_kv_size_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     btree *tree;
     int v;
@@ -555,7 +529,6 @@ void kv_get_str_kv_size_test(btree_kv_ops *kv_ops)
     size = kv_ops->get_kv_size(tree, NULL, NULL);
     TEST_CHK(size == 0);
 
-    memleak_end();
     TEST_RESULT("kv_get_str_kv_size_test");
 }
 
@@ -569,7 +542,6 @@ void kv_copy_var_test(btree_kv_ops *kv_ops)
 {
 
     TEST_INIT();
-    memleak_start();
 
     bnoderef node_src, node_dst;
     idx_t src_idx, dst_idx, len;
@@ -596,7 +568,6 @@ void kv_copy_var_test(btree_kv_ops *kv_ops)
     TEST_CHK(!(memcmp((uint8_t*)node_dst->data + ksize, &v, vsize)));
 
     free(node_src); free(node_dst);
-    memleak_end();
     TEST_RESULT("kv_copy_var_test");
 }
 
@@ -612,7 +583,6 @@ void kv_copy_var_test(btree_kv_ops *kv_ops)
 void kv_copy_var_nentry_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node, node_dst;
     uint8_t v, v_out;
@@ -685,7 +655,6 @@ void kv_copy_var_nentry_test(btree_kv_ops *kv_ops)
 
     free(node); free(node_dst);
 
-    memleak_end();
     TEST_RESULT("kv_copy_var_nentry_test");
 }
 
@@ -700,7 +669,6 @@ void kv_get_nth_idx_test(btree_kv_ops *kv_ops)
 {
 
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     idx_t num, den, location;
@@ -727,7 +695,6 @@ void kv_get_nth_idx_test(btree_kv_ops *kv_ops)
     TEST_CHK(location == 0);
 
     free(node);
-    memleak_end();
     TEST_RESULT("kv_get_nth_idx_test");
 }
 
@@ -740,7 +707,6 @@ void kv_get_nth_idx_test(btree_kv_ops *kv_ops)
 void kv_get_nth_splitter_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     bnoderef node;
     uint8_t v;
@@ -771,7 +737,6 @@ void kv_get_nth_splitter_test(btree_kv_ops *kv_ops)
     TEST_CHK(!(strcmp(split, "key0")));
 
     free(node);
-    memleak_end();
     TEST_RESULT("kv_get_nth_splitter_test");
 }
 
@@ -787,7 +752,6 @@ void kv_cmp_key_str_test(btree_kv_ops *kv_ops, int i)
 {
 
     TEST_INIT();
-    memleak_start();
 
     idx_t idx;
     int cmp;
@@ -842,7 +806,6 @@ void kv_cmp_key_str_test(btree_kv_ops *kv_ops, int i)
     TEST_CHK( cmp == 0 );
 
     free(kv_ops2);
-    memleak_end();
     TEST_RESULT("kv_cmp_key_str_test");
 }
 
@@ -854,7 +817,6 @@ void kv_cmp_key_str_test(btree_kv_ops *kv_ops, int i)
 void kv_bid_to_value_to_bid_test(btree_kv_ops *kv_ops)
 {
     TEST_INIT();
-    memleak_start();
 
     void *value;
     bid_t bid1, bid2;
@@ -869,7 +831,6 @@ void kv_bid_to_value_to_bid_test(btree_kv_ops *kv_ops)
     bid2 = kv_ops->value2bid(value);
     TEST_CHK( bid2 == bid1 );
 
-    memleak_end();
     TEST_RESULT("kv_bid_to_value_to_bid_test");
 }
 

@@ -33,8 +33,6 @@
 #include "btree_var_kv_ops.h"
 #include "timing.h"
 
-#include "memleak.h"
-
 #ifdef __DEBUG
 #ifndef __DEBUG_FDB
     #undef DBG

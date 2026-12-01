@@ -23,8 +23,6 @@
 #include "btree.h"
 #include "btree_fast_str_kv.h"
 
-#include "memleak.h"
-
 typedef uint16_t key_len_t;
 
 /*

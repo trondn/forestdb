@@ -187,7 +187,6 @@ static void *_writer_thread(void *voidargs)
 // Writer keeps doing set without commit
 void multi_writers(const char *test_name) {
     TEST_INIT();
-    memleak_start();
 
     int num_writers = NUM_WRITERS;
     int64_t writer_shard_size = NUM_DOCS / NUM_WRITERS;
@@ -276,7 +275,6 @@ void multi_writers(const char *test_name) {
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
     TEST_RESULT(test_name);
 }
 

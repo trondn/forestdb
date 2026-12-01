@@ -7,7 +7,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "hash.h"
-#include "memleak.h"
 
 static int _hash_cmp_wrap(struct avl_node *a, struct avl_node *b, void *aux)
 {

@@ -351,17 +351,14 @@ int main(int argc, char **argv)
     struct input_option opt;
     memset(&opt, 0 , sizeof(struct input_option));
     opt.max_filesize = MAX_FILE_SIZE;
-    memleak_start();
     int ret = parse_options(argc, argv, &opt);
 
     if (ret) {
-        memleak_end();
         return ret;
     }
 
     ret = process_file(&opt);
 
     fdb_shutdown();
-    memleak_end();
     return ret;
 }

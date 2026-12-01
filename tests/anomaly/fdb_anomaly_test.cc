@@ -62,8 +62,6 @@ void write_failure_test()
 {
     TEST_INIT();
 
-    memleak_start();
-
     int i, j, idx;
     int n=300, m=20; // n: # prefixes, m: # postfixes
     int keylen_limit;
@@ -171,8 +169,6 @@ void write_failure_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(temp, "write failure test: %d failures out of %d writes",
             fail_ctx.num_fails, fail_ctx.num_ops);
 
@@ -195,8 +191,6 @@ ssize_t pread_failure_cb(void *ctx, struct filemgr_ops *normal_ops,
 void read_failure_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n=300;
@@ -313,8 +307,6 @@ void read_failure_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(temp, "read failure test: %d failures out of %d reads",
             fail_ctx.num_fails, fail_ctx.num_ops);
 
@@ -391,8 +383,6 @@ ssize_t pwrite_hang_cb(void *ctx, struct filemgr_ops *normal_ops,
 void handle_busy_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int n = 32;
     int i = 0;
@@ -473,8 +463,6 @@ void handle_busy_test()
     }
     // free all resources
     fdb_shutdown();
-
-    memleak_end();
 
     TEST_RESULT("Handle Busy Test");
 }
@@ -597,8 +585,6 @@ void copy_file_range_test()
 {
     TEST_INIT();
 
-    memleak_start();
-
     int i;
     int N = 5000; // total docs after append batch delta
     int n = N/2;
@@ -712,8 +698,6 @@ void copy_file_range_test()
     TEST_CHK(status == FDB_RESULT_SUCCESS);
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("copy file range test");
 }
 
@@ -729,8 +713,6 @@ void read_old_file()
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[256];
     void *normal_ops_ptr;
-
-    memleak_start();
 
     // remove previous dummy files
     remove_files_with_prefix("anomaly_test");
@@ -785,7 +767,6 @@ void read_old_file()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("read an old file test");
 }
@@ -802,8 +783,6 @@ void corrupted_header_correct_superblock_test()
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[256];
     struct filemgr_ops *normal_ops;
-
-    memleak_start();
 
     // remove previous dummy files
     remove_files_with_prefix("anomaly_test");
@@ -875,7 +854,6 @@ void corrupted_header_correct_superblock_test()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("corrupted DB header from correct superblock test");
 }

@@ -26,7 +26,6 @@
 #include "common.h"
 #include "list.h"
 #include "wal.h"
-#include "memleak.h"
 
 // Global static variables
 static atomic_uint64_t transaction_id(0); // unique & monotonically increasing

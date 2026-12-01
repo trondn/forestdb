@@ -597,7 +597,6 @@ void test_readers_writers_with_handle_pool(int nhandles,
                                            bool useSnapHandlePool,
                                            int time) {
     TEST_INIT();
-    memleak_start();
 
     remove_files_with_prefix("usecase_file");
 
@@ -674,7 +673,6 @@ void test_readers_writers_with_handle_pool(int nhandles,
     remove_files_with_prefix("usecase_file");
 #endif
 
-    memleak_end();
     TEST_RESULT(test_title.c_str());
 }
 

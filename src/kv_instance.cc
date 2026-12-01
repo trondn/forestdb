@@ -33,7 +33,6 @@
 #include "version.h"
 #include "staleblock.h"
 
-#include "memleak.h"
 #include "timing.h"
 #include "time_utils.h"
 

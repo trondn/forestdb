@@ -27,8 +27,6 @@
 #include "snappy-c.h"
 #endif
 
-#include "memleak.h"
-
 fdb_status docio_init(struct docio_handle *handle,
                       struct filemgr *file,
                       bool compress_document_body)

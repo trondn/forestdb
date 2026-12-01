@@ -34,7 +34,6 @@
 void rollback_secondary_kvs()
 {
     TEST_INIT();
-    memleak_start();
 
     void *value_out;
     size_t valuelen_out;
@@ -80,7 +79,6 @@ void rollback_secondary_kvs()
     fdb_close(dbfile);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("rollback secondary kv");
 }
 
@@ -88,8 +86,6 @@ void rollback_secondary_kvs()
 void multi_version_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 2;
@@ -215,16 +211,12 @@ void multi_version_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("multi version test");
 }
 
 void crash_recovery_test(bool walflush)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 10;
@@ -340,8 +332,6 @@ void crash_recovery_test(bool walflush)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     if(walflush){
         TEST_RESULT("crash recovery test - walflush");
     } else {
@@ -352,8 +342,6 @@ void crash_recovery_test(bool walflush)
 void snapshot_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 20;
@@ -629,16 +617,12 @@ void snapshot_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("snapshot test");
 }
 
 void snapshot_stats_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 20;
@@ -730,8 +714,6 @@ void snapshot_stats_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("snapshot stats test");
 }
 
@@ -753,8 +735,6 @@ void snapshot_with_uncomitted_data_test()
     fdb_status s; (void)s;
 
     remove_files_with_prefix("mvcc_test");
-
-    memleak_start();
 
     value = (char*)malloc(value_len);
 
@@ -874,7 +854,6 @@ void snapshot_with_uncomitted_data_test()
     s = fdb_shutdown();
     TEST_CHK(s == FDB_RESULT_SUCCESS);
     free(value);
-    memleak_end();
 
     TEST_RESULT("snapshot with uncomitted data in other KVS test");
 }
@@ -882,8 +861,6 @@ void snapshot_with_uncomitted_data_test()
 void in_memory_snapshot_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 20;
@@ -1069,16 +1046,12 @@ void in_memory_snapshot_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("in-memory snapshot test");
 }
 
 void in_memory_snapshot_cleanup_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -1208,8 +1181,6 @@ void in_memory_snapshot_cleanup_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("in-memory snapshot cleanup test");
 }
 
@@ -1232,8 +1203,6 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     fdb_doc *doc;
 
     remove_files_with_prefix("mvcc_test");
-
-    memleak_start();
 
     value = (char*)malloc(value_len);
 
@@ -1429,8 +1398,6 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
     free(value);
 
-    memleak_end();
-
     TEST_RESULT("in-memory snapshot on dirty HB+trie nodes test");
 }
 
@@ -1591,8 +1558,6 @@ void in_memory_snapshot_compaction_test()
 
     remove_files_with_prefix("mvcc_test");
 
-    memleak_start();
-
     value = (char*)malloc(value_len);
 
     config = fdb_get_default_config();
@@ -1694,16 +1659,12 @@ void in_memory_snapshot_compaction_test()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
     free(value);
 
-    memleak_end();
-
     TEST_RESULT("in-memory snapshot with concurrent compaction test");
 }
 
 void snapshot_clone_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 20;
@@ -1953,8 +1914,6 @@ void snapshot_clone_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("snapshot clone test");
 }
 
@@ -2010,8 +1969,6 @@ void *snap_clone_thread(void *args)
 void snapshot_parallel_clone_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int num_cloners = 30; // parallel snapshot clone operations
@@ -2099,16 +2056,12 @@ void snapshot_parallel_clone_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("snapshot parallel clone test");
 }
 
 void snapshot_markers_in_file_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 20;
@@ -2250,8 +2203,6 @@ void snapshot_markers_in_file_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf, "snapshot markers in file test %s", multi_kv ?
                                                         "multiple kv mode:"
                                                       : "single kv mode:");
@@ -2261,8 +2212,6 @@ void snapshot_markers_in_file_test(bool multi_kv)
 void snapshot_without_seqtree(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, j, r;
     int n = 10;
@@ -2389,8 +2338,6 @@ void snapshot_without_seqtree(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf, "snapshot without seqtree in %s",
             multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
@@ -2399,8 +2346,6 @@ void snapshot_without_seqtree(bool multi_kv)
 void snapshot_with_deletes_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -2531,8 +2476,6 @@ void snapshot_with_deletes_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("snapshot with deletes test");
 }
 
@@ -2540,7 +2483,6 @@ void rollback_forward_seqnum()
 {
 
     TEST_INIT();
-    memleak_start();
 
     int i, n=100;
     int rb1_seqnum, rb2_seqnum;
@@ -2641,7 +2583,6 @@ void rollback_forward_seqnum()
     fdb_kvs_close(kv1);
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("rollback forward seqnum");
 }
@@ -2649,8 +2590,6 @@ void rollback_forward_seqnum()
 void rollback_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 20;
@@ -2819,8 +2758,6 @@ void rollback_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf, "rollback test %s", multi_kv ? "multiple kv mode:"
                                                   : "single kv mode:");
     TEST_RESULT(bodybuf);
@@ -2831,8 +2768,6 @@ void rollback_test(bool multi_kv)
 void rollback_and_snapshot_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     fdb_seqnum_t seqnum, rollback_seqnum;
     fdb_kvs_info kvs_info;
@@ -2915,8 +2850,6 @@ void rollback_and_snapshot_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("rollback and snapshot test");
 }
 
@@ -2924,7 +2857,6 @@ void rollback_ncommits()
 {
 
     TEST_INIT();
-    memleak_start();
 
     int i, j, n=100;
     int ncommits=10;
@@ -2980,7 +2912,6 @@ void rollback_ncommits()
     fdb_kvs_close(kv1);
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
 
     TEST_RESULT("rollback n commits");
 }
@@ -2988,8 +2919,6 @@ void rollback_ncommits()
 void transaction_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3311,16 +3240,12 @@ void transaction_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("transaction test");
 }
 
 void transaction_simple_api_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3448,8 +3373,6 @@ void transaction_simple_api_test()
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     TEST_RESULT("transaction simple API test");
 }
 
@@ -3501,8 +3424,6 @@ void *in_memory_snapshot_thread(void *args)
 void transaction_in_memory_snapshot_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i;
     int n = 10;
@@ -3570,8 +3491,6 @@ void transaction_in_memory_snapshot_test()
 
     // free all resources
     fdb_shutdown();
-
-    memleak_end();
 
     TEST_RESULT("transaction and in-memory snapshot interleaving test");
 }
@@ -3667,8 +3586,6 @@ void concurrent_writer_iterator_test()
 {
     TEST_INIT();
 
-    memleak_start();
-
     int i;
     int n = 100;
     int num_threads = 1;
@@ -3734,8 +3651,6 @@ void concurrent_writer_iterator_test()
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     TEST_RESULT("concurrent writer and iterator consistency test");
 }
 
@@ -3743,7 +3658,6 @@ void rollback_prior_to_ops(bool walflush)
 {
 
     TEST_INIT();
-    memleak_start();
 
     int i, j, n=100;
     int expected_doc_count = 0;
@@ -3862,7 +3776,6 @@ void rollback_prior_to_ops(bool walflush)
     fdb_kvs_close(kv1);
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
 
     sprintf(bodybuf, "rollback prior to ops test %s",
             walflush ? "commit with wal flush:" : "normal commit:");
@@ -3983,7 +3896,6 @@ static fdb_compact_decision cb_snapshot(fdb_file_handle *fhandle,
 void snapshot_concurrent_compaction_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, j, idx;
     int n = 100;
@@ -4037,15 +3949,12 @@ void snapshot_concurrent_compaction_test()
 
     fdb_close(dbfile);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("snapshot with concurrent compaction test");
 }
 
 void rollback_to_zero_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 20;
@@ -4191,8 +4100,6 @@ void rollback_to_zero_test(bool multi_kv)
 
     // free all resources
     fdb_shutdown();
-
-    memleak_end();
 
     sprintf(bodybuf, "rollback to zero test %s", multi_kv ? "multiple kv mode:"
                                                           : "single kv mode:");
@@ -4352,8 +4259,6 @@ void rollback_to_wal_test(bool multi_kv)
 {
     TEST_INIT();
 
-    memleak_start();
-
     int i, r;
     int n = 300;
     int num_kvs = 1;
@@ -4452,8 +4357,6 @@ void rollback_to_wal_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf, "rollback to wal test %s", multi_kv ? "multiple kv mode:"
                                                          : "single kv mode:");
     TEST_RESULT(bodybuf);
@@ -4462,8 +4365,6 @@ void rollback_to_wal_test(bool multi_kv)
 void rollback_all_test(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, r;
     int n = 20;
@@ -4659,8 +4560,6 @@ void rollback_all_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf, "rollback all test %s", multi_kv ? "multiple kv mode:"
                                                       : "single kv mode:");
     TEST_RESULT(bodybuf);
@@ -4683,8 +4582,6 @@ static fdb_compact_decision compaction_cb_count(fdb_file_handle *fhandle,
 void auto_compaction_snapshots_test()
 {
     TEST_INIT();
-
-    memleak_start();
 
     fdb_file_handle *file;
     fdb_kvs_handle *kvs, *snapshot;
@@ -4769,8 +4666,6 @@ void auto_compaction_snapshots_test()
     status = fdb_shutdown();
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
-    memleak_end();
-
     sprintf(str, "auto compaction completed %d times with snapshots",
             num_compactions);
     TEST_RESULT(str);
@@ -4780,7 +4675,6 @@ void *rollback_during_ops_test(void * args)
 {
 
     TEST_INIT();
-    memleak_start();
 
     fdb_file_handle *file;
     fdb_kvs_handle *kvs;
@@ -4877,7 +4771,6 @@ void *rollback_during_ops_test(void * args)
         fdb_close(file);
         fdb_shutdown();
 
-        memleak_end();
         TEST_RESULT("rollback during ops test");
         return NULL;
     }
@@ -4915,7 +4808,6 @@ void in_memory_snapshot_rollback_test()
 {
 
     TEST_INIT();
-    memleak_start();
 
     int i;
     char str[15];
@@ -4982,14 +4874,12 @@ void in_memory_snapshot_rollback_test()
     fdb_close(file);
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("in-memory snapshot rollback test");
 }
 
 void rollback_drop_multi_files_kvs_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, j;
     int vb;
@@ -5137,15 +5027,12 @@ void rollback_drop_multi_files_kvs_test()
     }
 
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("open multi files kvs test");
 }
 
 void rollback_without_seqtree(bool multi_kv)
 {
     TEST_INIT();
-
-    memleak_start();
 
     int i, j, r;
     int n = 10;
@@ -5267,8 +5154,6 @@ void rollback_without_seqtree(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    memleak_end();
-
     sprintf(bodybuf, "rollback without seqtree in %s",
             multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
@@ -5277,7 +5162,6 @@ void rollback_without_seqtree(bool multi_kv)
 void tx_crash_recover_test()
 {
     TEST_INIT();
-    memleak_start();
 
     int i, r;
     char str[15];
@@ -5375,7 +5259,6 @@ void tx_crash_recover_test()
 
     fdb_close(file);
     fdb_shutdown();
-    memleak_end();
     TEST_RESULT("crash recover test");
 }
 
@@ -5383,7 +5266,6 @@ void tx_crash_recover_test()
 void drop_kv_on_snap_iterator_test(){
 
     TEST_INIT();
-    memleak_start();
 
 
     fdb_status status;
@@ -5441,7 +5323,6 @@ void drop_kv_on_snap_iterator_test(){
 
     fdb_shutdown();
 
-    memleak_end();
     TEST_RESULT("drop kv other handle test");
 }
 

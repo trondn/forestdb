@@ -22,8 +22,6 @@
 #include "test.h"
 #include "atomic.h"
 
-#include "memleak.h"
-
 void basic_test()
 {
     TEST_INIT();

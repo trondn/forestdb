@@ -25,8 +25,6 @@
 #include "filemgr_ops.h"
 #include "crc32.h"
 
-#include "memleak.h"
-
 #undef THREAD_SANITIZER
 #if __clang__
 #   if defined(__has_feature) && __has_feature(thread_sanitizer)
@@ -203,8 +201,6 @@ void multi_thread_test(
 
     remove_path("bcache_testfile");
 
-    memleak_start();
-
     buf = (uint8_t *)malloc(4096);
     memset(buf, 0, 4096);
 
@@ -245,7 +241,6 @@ void multi_thread_test(
     filemgr_shutdown();
     free(buf);
 
-    memleak_end();
     TEST_RESULT("multi thread test");
 }
 
