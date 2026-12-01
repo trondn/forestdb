@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_FILEMGR_H
-#define _JSAHN_FILEMGR_H
+#pragma once
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -30,7 +29,6 @@
 #include "common.h"
 #include "hash.h"
 #include "partiallock.h"
-#include "atomic.h"
 #include "checksum.h"
 #include "filemgr_ops.h"
 #include "superblock.h"
@@ -277,7 +275,7 @@ struct kvs_header* filemgr_get_kv_header(struct filemgr *file);
 
 size_t filemgr_get_ref_count(struct filemgr *file);
 
-INLINE void filemgr_incr_ref_count(struct filemgr *file) {
+inline void filemgr_incr_ref_count(struct filemgr* file) {
     atomic_incr_uint32_t(&file->ref_count);
 }
 
@@ -321,8 +319,7 @@ filemgr_header_revnum_t filemgr_get_header_revnum(struct filemgr *file);
 fdb_seqnum_t filemgr_get_seqnum(struct filemgr *file);
 void filemgr_set_seqnum(struct filemgr *file, fdb_seqnum_t seqnum);
 
-INLINE bid_t filemgr_get_header_bid(struct filemgr *file)
-{
+inline bid_t filemgr_get_header_bid(struct filemgr* file) {
     return ((file->header.size > 0) ?
             atomic_get_uint64_t(&file->header.bid) : BLK_NOT_FOUND);
 }
@@ -359,8 +356,7 @@ fdb_status filemgr_close(struct filemgr *file,
 void filemgr_remove_all_buffer_blocks(struct filemgr *file);
 void filemgr_free_func(struct hash_elem *h);
 
-INLINE bid_t filemgr_get_next_alloc_block(struct filemgr *file)
-{
+inline bid_t filemgr_get_next_alloc_block(struct filemgr* file) {
     return atomic_get_uint64_t(&file->pos) / file->blocksize;
 }
 bid_t filemgr_alloc(struct filemgr *file, err_log_callback *log_callback);
@@ -413,13 +409,11 @@ int filemgr_is_writable(struct filemgr *file, bid_t bid);
 
 void filemgr_remove_file(struct filemgr *file);
 
-INLINE void filemgr_set_io_inprog(struct filemgr *file)
-{
+inline void filemgr_set_io_inprog(struct filemgr* file) {
     atomic_incr_uint8_t(&file->io_in_prog);
 }
 
-INLINE void filemgr_clear_io_inprog(struct filemgr *file)
-{
+inline void filemgr_clear_io_inprog(struct filemgr* file) {
     atomic_decr_uint8_t(&file->io_in_prog);
 }
 
@@ -486,8 +480,8 @@ void filemgr_destroy_latency_stat(struct latency_stat *val);
 /**
  * Migrate the latency stats from the source file to the destination file
  *
- * @param oldf Pointer to the source file manager
- * @param newf Pointer to the destination file manager
+ * @param src Pointer to the source file manager
+ * @param dest Pointer to the destination file manager
  */
 void filemgr_migrate_latency_stats(struct filemgr *src,
                                    struct filemgr *dest);
@@ -541,12 +535,10 @@ typedef char *filemgr_redirect_hdr_func(struct filemgr *old_file,uint8_t *buf,
 char *filemgr_redirect_old_file(struct filemgr *very_old_file,
                                 struct filemgr *new_file,
                                 filemgr_redirect_hdr_func redirect_func);
-INLINE file_status_t filemgr_get_file_status(struct filemgr *file)
-{
+inline file_status_t filemgr_get_file_status(struct filemgr* file) {
     return atomic_get_uint8_t(&file->status);
 }
-INLINE uint64_t filemgr_get_pos(struct filemgr *file)
-{
+inline uint64_t filemgr_get_pos(struct filemgr* file) {
     return atomic_get_uint64_t(&file->pos);
 }
 
@@ -588,17 +580,15 @@ bool filemgr_is_commit_header(void *head_buffer, size_t blocksize);
 void filemgr_set_throttling_delay(struct filemgr *file, uint64_t delay_us);
 uint32_t filemgr_get_throttling_delay(struct filemgr *file);
 
-INLINE void filemgr_set_stale_list(struct filemgr *file,
-                            struct list *stale_list)
-{
+inline void filemgr_set_stale_list(struct filemgr* file,
+                                   struct list* stale_list) {
     file->stale_list = stale_list;
 }
 void filemgr_clear_stale_list(struct filemgr *file);
 void filemgr_clear_stale_info_tree(struct filemgr *file);
 void filemgr_clear_mergetree(struct filemgr *file);
 
-INLINE struct list * filemgr_get_stale_list(struct filemgr *file)
-{
+inline struct list* filemgr_get_stale_list(struct filemgr* file) {
     return file->stale_list;
 }
 
@@ -735,8 +725,8 @@ void filemgr_dirty_update_commit(struct filemgr *file,
  * than the given dirty update entry and whose reference counter is zero.
  *
  * @param file Pointer to filemgr handle.
+ * @param prev_node Pointer to previous dirty update entry.
  * @param node Pointer to dirty update entry to complete.
- * @param node Pointer to previous dirty update entry.
  * @return void.
  */
 void filemgr_dirty_update_set_immutable(struct filemgr *file,
@@ -773,11 +763,11 @@ void filemgr_dirty_update_close_node(struct filemgr *file,
  * @param dirty_seqtree_root BID of sequence tree root node.
  * @return void.
  */
-INLINE void filemgr_dirty_update_set_root(struct filemgr *file,
-                                          struct filemgr_dirty_update_node *node,
-                                          bid_t dirty_idtree_root,
-                                          bid_t dirty_seqtree_root)
-{
+inline void filemgr_dirty_update_set_root(
+        struct filemgr* file,
+        struct filemgr_dirty_update_node* node,
+        bid_t dirty_idtree_root,
+        bid_t dirty_seqtree_root) {
     if (node) {
         node->idtree_root = dirty_idtree_root;
         node->seqtree_root = dirty_seqtree_root;
@@ -793,11 +783,11 @@ INLINE void filemgr_dirty_update_set_root(struct filemgr *file,
  * @param dirty_seqtree_root Pointer to the BID of sequence tree root node.
  * @return void.
  */
-INLINE void filemgr_dirty_update_get_root(struct filemgr *file,
-                                          struct filemgr_dirty_update_node *node,
-                                          bid_t *dirty_idtree_root,
-                                          bid_t *dirty_seqtree_root)
-{
+inline void filemgr_dirty_update_get_root(
+        struct filemgr* file,
+        struct filemgr_dirty_update_node* node,
+        bid_t* dirty_idtree_root,
+        bid_t* dirty_seqtree_root) {
     if (node) {
         *dirty_idtree_root = node->idtree_root;
         *dirty_seqtree_root = node->seqtree_root;
@@ -885,5 +875,3 @@ fdb_status convert_errno_to_fdb_status(int errno_value,
                                        fdb_status default_status);
 
 fdb_status filemgr_invalidate_dbheader(struct filemgr *file, bid_t bid, err_log_callback *log_callback);
-
-#endif
