@@ -737,10 +737,11 @@ fdb_status fdb_init(fdb_config *config)
 
         mem_limit_file = fopen(cgroup_file, "r");
         if (mem_limit_file) {
-            fscanf(mem_limit_file, "%" _F64, &mem_limit_size);
-            if (ram_size > mem_limit_size) {
+            if (fscanf(mem_limit_file, "%" _F64, &mem_limit_size) == 1 &&
+                ram_size > mem_limit_size) {
                 ram_size = mem_limit_size;
             }
+            fclose(mem_limit_file);
         }
 #endif /* __linux__ */
 
