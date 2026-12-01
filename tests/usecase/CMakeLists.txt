@@ -8,7 +8,7 @@ cb_add_test_executable(usecase_test
 target_link_libraries(usecase_test ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
-                      ${LIBRT} ${CRYPTO_LIB}
+                      ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(usecase_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 

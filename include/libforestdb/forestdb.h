@@ -738,11 +738,13 @@ fdb_status fdb_set_daemon_compaction_interval(fdb_file_handle *fhandle,
                                               size_t interval);
 
 /**
- * Change the database file's encryption, by compacting it while writing with a new key.
+ * Change the database file's encryption, by compacting it while writing with a
+ * new key. Encryption is not supported, so the only accepted key is one with
+ * the algorithm FDB_ENCRYPTION_NONE, in which case the file is just compacted.
  * @param fhandle Pointer to ForestDB file handle.
- * @param new_key Key with which to encrypt the new file. To remove encryption, set the key's
- *                algorithm to FDB_ENCRYPTION_NONE.
- * @return FDB_RESULT_SUCCESS on success.
+ * @param new_key Key with which to encrypt the new file.
+ * @return FDB_RESULT_SUCCESS on success, or FDB_RESULT_CRYPTO_ERROR if the
+ * key's algorithm isn't FDB_ENCRYPTION_NONE.
  */
 LIBFDB_API
 fdb_status fdb_rekey(fdb_file_handle *fhandle,

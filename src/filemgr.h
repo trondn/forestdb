@@ -33,7 +33,6 @@
 #include "atomic.h"
 #include "checksum.h"
 #include "filemgr_ops.h"
-#include "encryption.h"
 #include "superblock.h"
 
 #define FILEMGR_SYNC 0x01
@@ -57,7 +56,6 @@ struct filemgr_config {
         prefetch_duration = config.prefetch_duration;
         num_wal_shards = config.num_wal_shards;
         num_bcache_shards = config.num_bcache_shards;
-        encryption_key = config.encryption_key;
         atomic_store_uint64_t(&block_reusing_threshold,
                               atomic_get_uint64_t(&config.block_reusing_threshold,
                                                   std::memory_order_relaxed),
@@ -79,7 +77,6 @@ struct filemgr_config {
     uint64_t prefetch_duration;
     uint16_t num_wal_shards;
     uint16_t num_bcache_shards;
-    fdb_encryption_key encryption_key;
     // Stale block reusing threshold
     atomic_uint64_t block_reusing_threshold;
     // Number of the last commit headders whose stale blocks should
@@ -205,7 +202,6 @@ struct filemgr {
     // CRC the file is using.
     crc_mode_e crc_mode;
 
-    encryptor encryption;
 
     // temporary in-memory list of stale blocks
     struct list *stale_list;

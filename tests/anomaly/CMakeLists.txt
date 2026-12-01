@@ -15,9 +15,6 @@ SET(FORESTDB_COMMON_CORE_SRC
     ${PROJECT_SOURCE_DIR}/src/compactor.cc
     ${PROJECT_SOURCE_DIR}/src/configuration.cc
     ${PROJECT_SOURCE_DIR}/src/docio.cc
-    ${PROJECT_SOURCE_DIR}/src/encryption.cc
-    ${PROJECT_SOURCE_DIR}/src/encryption_aes.cc
-    ${PROJECT_SOURCE_DIR}/src/encryption_bogus.cc
     ${PROJECT_SOURCE_DIR}/src/fdb_errors.cc
     ${PROJECT_SOURCE_DIR}/src/filemgr.cc
     ${PROJECT_SOURCE_DIR}/src/forestdb.cc
@@ -48,7 +45,7 @@ cb_add_test_executable(fdb_anomaly_test
 target_link_libraries(fdb_anomaly_test ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
-                      ${LIBRT} ${CRYPTO_LIB}
+                      ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(fdb_anomaly_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
@@ -62,7 +59,7 @@ cb_add_test_executable(disk_sim_test
 target_link_libraries(disk_sim_test ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
-                      ${LIBRT} ${CRYPTO_LIB}
+                      ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(disk_sim_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 

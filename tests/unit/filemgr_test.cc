@@ -23,8 +23,7 @@
 #include "filemgr_ops.h"
 #include "test.h"
 
-void basic_test(fdb_encryption_algorithm_t encryption)
-{
+void basic_test() {
     TEST_INIT();
 
     struct filemgr *file;
@@ -38,9 +37,6 @@ void basic_test(fdb_encryption_algorithm_t encryption)
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-
-    config.encryption_key.algorithm = encryption;
-    memset(&config.encryption_key.bytes, 0x55, sizeof(config.encryption_key.bytes));
 
     filemgr_open_result result = filemgr_open((char *) "./filemgr_testfile",
                                               get_filemgr_ops(), &config, NULL);
@@ -60,8 +56,7 @@ void basic_test(fdb_encryption_algorithm_t encryption)
 
     filemgr_close(file, true, NULL, NULL);
 
-    sprintf(buf, "basic test, encryption=%d", (int)encryption);
-    TEST_RESULT(buf);
+    TEST_RESULT("basic test");
 }
 
 void mt_init_test()
@@ -100,8 +95,7 @@ int main()
     enter_test_directory("filemgr_test");
     remove_path("filemgr_testfile");
 
-    basic_test(FDB_ENCRYPTION_NONE);
-    basic_test(FDB_ENCRYPTION_BOGUS);
+    basic_test();
     mt_init_test();
     compare_directory_paths_test();
 

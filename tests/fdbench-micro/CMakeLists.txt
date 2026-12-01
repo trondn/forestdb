@@ -8,7 +8,7 @@ cb_add_test_executable(fdb_microbench
 target_link_libraries(fdb_microbench ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
-                      ${LIBRT} ${CRYPTO_LIB}
+                      ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(fdb_microbench PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 

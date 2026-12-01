@@ -14,9 +14,6 @@ cb_add_test_executable(bcache_test
                ${ROOT_SRC}/blockcache.cc
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
-               ${ROOT_SRC}/encryption.cc
-               ${ROOT_SRC}/encryption_aes.cc
-               ${ROOT_SRC}/encryption_bogus.cc
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
@@ -32,7 +29,7 @@ cb_add_test_executable(bcache_test
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(bcache_test ${PTHREAD_LIB} ${LIBM}
                       ${MALLOC_LIBRARIES}
-                      ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
+                      ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
 cb_add_test_executable(atomic_test
@@ -47,9 +44,6 @@ cb_add_test_executable(filemgr_test
                ${ROOT_SRC}/blockcache.cc
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
-               ${ROOT_SRC}/encryption.cc
-               ${ROOT_SRC}/encryption_aes.cc
-               ${ROOT_SRC}/encryption_bogus.cc
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
@@ -65,7 +59,7 @@ cb_add_test_executable(filemgr_test
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(filemgr_test ${PTHREAD_LIB} ${LIBM}
                       ${MALLOC_LIBRARIES}
-                      ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
+                      ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
 cb_add_test_executable(btreeblock_test
@@ -78,9 +72,6 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_SRC}/btree_kv.cc
                ${ROOT_SRC}/btreeblock.cc
                ${ROOT_SRC}/checksum.cc
-               ${ROOT_SRC}/encryption.cc
-               ${ROOT_SRC}/encryption_aes.cc
-               ${ROOT_SRC}/encryption_bogus.cc
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
@@ -96,7 +87,7 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(btreeblock_test ${PTHREAD_LIB} ${LIBM}
                       ${MALLOC_LIBRARIES}
-                      ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
+                      ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
 cb_add_test_executable(docio_test
@@ -107,9 +98,6 @@ cb_add_test_executable(docio_test
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/docio.cc
-               ${ROOT_SRC}/encryption.cc
-               ${ROOT_SRC}/encryption_aes.cc
-               ${ROOT_SRC}/encryption_bogus.cc
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
@@ -125,7 +113,7 @@ cb_add_test_executable(docio_test
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(docio_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES}
-                      ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
+                      ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
 cb_add_test_executable(hbtrie_test
@@ -140,9 +128,6 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_SRC}/btreeblock.cc
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/docio.cc
-               ${ROOT_SRC}/encryption.cc
-               ${ROOT_SRC}/encryption_aes.cc
-               ${ROOT_SRC}/encryption_bogus.cc
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
@@ -159,7 +144,7 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(hbtrie_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES}
-                      ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
+                      ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
 cb_add_test_executable(btree_str_kv_test
