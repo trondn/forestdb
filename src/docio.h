@@ -161,7 +161,6 @@ size_t docio_batch_read_docs(struct docio_handle *handle,
                              size_t array_size,
                              size_t data_size_threshold,
                              size_t batch_size_threshold,
-                             struct async_io_handle *aio_handle,
                              bool keymeta_only);
 
 /**

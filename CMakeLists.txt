@@ -66,8 +66,6 @@ if (MEMORY_ALLOCATOR)
     include_directories(AFTER SYSTEM ${MALLOC_INCLUDE_DIR})
 endif (MEMORY_ALLOCATOR)
 
-INCLUDE(FindAsyncIOLib)
-
 find_package(Threads REQUIRED)
 set(PTHREAD_LIB Threads::Threads)
 set(DL_LIBRARIES ${CMAKE_DL_LIBS})
@@ -187,7 +185,7 @@ add_library(forestdb SHARED
             ${FORESTDB_CORE_SRC}
             ${FORESTDB_UTILS_SRC})
 target_link_libraries(forestdb ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${ASYNC_IO_LIB} ${MALLOC_LIBRARIES} ${LIBRT}
+                      ${MALLOC_LIBRARIES} ${LIBRT}
                       ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -207,7 +205,7 @@ add_executable(forestdb_dump
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(forestdb_dump ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${ASYNC_IO_LIB} ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
+                      ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
                       ${LIBRT} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(forestdb_dump PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
@@ -220,7 +218,7 @@ cb_add_test_executable(forestdb_hexamine
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(forestdb_hexamine ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${ASYNC_IO_LIB} ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
+                      ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
                       ${LIBRT} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(forestdb_hexamine PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")

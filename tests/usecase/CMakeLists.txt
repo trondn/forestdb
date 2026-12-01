@@ -6,7 +6,7 @@ cb_add_test_executable(usecase_test
                $<TARGET_OBJECTS:TEST_STAT_AGG>
                ${GETTIMEOFDAY_VS})
 target_link_libraries(usecase_test ${PTHREAD_LIB} ${LIBM}
-                      ${SNAPPY_LIBRARIES} ${ASYNC_IO_LIB}
+                      ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
                       ${LIBRT} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})

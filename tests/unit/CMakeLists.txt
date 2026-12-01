@@ -33,7 +33,7 @@ cb_add_test_executable(bcache_test
                ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(bcache_test ${PTHREAD_LIB} ${LIBM}
-                      ${ASYNC_IO_LIB} ${MALLOC_LIBRARIES}
+                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -67,7 +67,7 @@ cb_add_test_executable(filemgr_test
                ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(filemgr_test ${PTHREAD_LIB} ${LIBM}
-                      ${ASYNC_IO_LIB} ${MALLOC_LIBRARIES}
+                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -99,7 +99,7 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(btreeblock_test ${PTHREAD_LIB} ${LIBM}
-                      ${ASYNC_IO_LIB} ${MALLOC_LIBRARIES}
+                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -129,7 +129,7 @@ cb_add_test_executable(docio_test
                ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(docio_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${ASYNC_IO_LIB} ${MALLOC_LIBRARIES}
+                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -164,7 +164,7 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(hbtrie_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${ASYNC_IO_LIB} ${MALLOC_LIBRARIES}
+                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 

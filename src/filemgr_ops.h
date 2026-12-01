@@ -37,16 +37,6 @@ struct filemgr_ops {
     int (*fdatasync)(int fd);
     int (*fsync)(int fd);
     void (*get_errno_str)(char *buf, size_t size);
-
-    // Async I/O operations
-    int (*aio_init)(struct async_io_handle *aio_handle);
-    int (*aio_prep_read)(struct async_io_handle *aio_handle, size_t aio_idx,
-                         size_t read_size, uint64_t offset);
-    int (*aio_submit)(struct async_io_handle *aio_handle, int num_subs);
-    int (*aio_getevents)(struct async_io_handle *aio_handle, int min,
-                         int max, unsigned int timeout);
-    int (*aio_destroy)(struct async_io_handle *aio_handle);
-
     int (*get_fs_type)(int src_fd);
     int (*copy_file_range)(int fs_type, int src_fd, int dst_fd,
                            uint64_t src_off, uint64_t dst_off, uint64_t len);

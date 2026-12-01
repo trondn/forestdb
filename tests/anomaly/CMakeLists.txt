@@ -46,7 +46,7 @@ cb_add_test_executable(fdb_anomaly_test
                ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(fdb_anomaly_test ${PTHREAD_LIB} ${LIBM}
-                      ${SNAPPY_LIBRARIES} ${ASYNC_IO_LIB}
+                      ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
                       ${LIBRT} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
@@ -60,7 +60,7 @@ cb_add_test_executable(disk_sim_test
                ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(disk_sim_test ${PTHREAD_LIB} ${LIBM}
-                      ${SNAPPY_LIBRARIES} ${ASYNC_IO_LIB}
+                      ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
                       ${LIBRT} ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})

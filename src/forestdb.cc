@@ -5104,15 +5104,6 @@ static fdb_status _fdb_compact_clone_docs(fdb_kvs_handle *handle,
     writer_prev_bid = filemgr_get_pos(handle->file) /
                       handle->file->config->blocksize;
 
-    // Init AIO buffer, callback, event instances.
-    struct async_io_handle *aio_handle_ptr = NULL;
-    struct async_io_handle aio_handle;
-    aio_handle.queue_depth = ASYNC_IO_QUEUE_DEPTH;
-    aio_handle.block_size = handle->file->config->blocksize;
-    aio_handle.fd = handle->file->fd;
-    if (handle->file->ops->aio_init(&aio_handle) == FDB_RESULT_SUCCESS) {
-        aio_handle_ptr = &aio_handle;
-    }
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_BEGIN) {
         atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
@@ -5179,12 +5170,15 @@ static fdb_status _fdb_compact_clone_docs(fdb_kvs_handle *handle,
             // quick sort
             qsort(offset_array, c, sizeof(uint64_t), _fdb_cmp_uint64_t);
 
-            size_t num_batch_reads =
-            docio_batch_read_docs(handle->dhandle, &offset_array[0],
-                    _doc, c, FDB_COMP_MOVE_UNIT,
-                    (size_t) (-1), // We are not reading the value portion
-                    aio_handle_ptr, true);
-            if (num_batch_reads == (size_t) -1 || num_batch_reads != c) {
+            size_t num_batch_reads = docio_batch_read_docs(
+                    handle->dhandle,
+                    &offset_array[0],
+                    _doc,
+                    c,
+                    FDB_COMP_MOVE_UNIT,
+                    (size_t)(-1), // We are not reading the value portion
+                    true);
+            if (num_batch_reads != c) {
                 fs = FDB_RESULT_COMPACTION_FAIL;
                 break;
             }
@@ -5445,16 +5439,6 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
     writer_prev_bid = filemgr_get_pos(handle->file) /
                       handle->file->config->blocksize;
 
-    // Init AIO buffer, callback, event instances.
-    struct async_io_handle *aio_handle_ptr = NULL;
-    struct async_io_handle aio_handle;
-    aio_handle.queue_depth = ASYNC_IO_QUEUE_DEPTH;
-    aio_handle.block_size = handle->file->config->blocksize;
-    aio_handle.fd = handle->file->fd;
-    if (handle->file->ops->aio_init(&aio_handle) == FDB_RESULT_SUCCESS) {
-        aio_handle_ptr = &aio_handle;
-    }
-
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_BEGIN) {
         atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
@@ -5571,14 +5555,13 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
                 // === read docs from the old file ===
                 size_t start_idx = i;
                 size_t num_batch_reads =
-                    docio_batch_read_docs(handle->dhandle, &offset_array[start_idx],
-                                          doc, c - start_idx,
-                                          FDB_COMP_MOVE_UNIT, doc_array_size,
-                                          aio_handle_ptr, false);
-                if (num_batch_reads == (size_t) -1) {
-                    fs = FDB_RESULT_COMPACTION_FAIL;
-                    break;
-                }
+                        docio_batch_read_docs(handle->dhandle,
+                                              &offset_array[start_idx],
+                                              doc,
+                                              c - start_idx,
+                                              FDB_COMP_MOVE_UNIT,
+                                              doc_array_size,
+                                              false);
                 i += num_batch_reads;
 
                 // === write docs into the new file ===
@@ -5744,10 +5727,6 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
     hbtrie_iterator_free(&it);
     free(offset_array);
     free(doc);
-
-    if (aio_handle_ptr) {
-        handle->file->ops->aio_destroy(aio_handle_ptr);
-    }
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_END) {
