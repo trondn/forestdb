@@ -1445,7 +1445,7 @@ fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
             wal_close(file, log_callback);
         }
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
-        filemgr_dump_latency_stat(file, log_callback);
+        file->dump_latency_stat(log_callback);
 #endif // _LATENCY_STATS_DUMP_TO_FILE
 
         spin_lock(&file->lock);
@@ -3725,19 +3725,19 @@ void filemgr_init_latency_stat(struct latency_stat *val) {
     atomic_init_uint64_t(&val->lat_num, 0);
 }
 
-void filemgr_migrate_latency_stats(struct filemgr *src, struct filemgr *dst) {
+void filemgr::migrate_latency_stats(struct filemgr* dst) {
     for (int type = 0; type < FDB_LATENCY_NUM_STATS; ++type) {
         atomic_store_uint32_t(&dst->lat_stats[type].lat_min,
-                              atomic_get_uint32_t(&src->lat_stats[type].lat_min),
+                              atomic_get_uint32_t(&lat_stats[type].lat_min),
                               std::memory_order_relaxed);
         atomic_store_uint32_t(&dst->lat_stats[type].lat_max,
-                              atomic_get_uint32_t(&src->lat_stats[type].lat_max),
+                              atomic_get_uint32_t(&lat_stats[type].lat_max),
                               std::memory_order_relaxed);
         atomic_store_uint64_t(&dst->lat_stats[type].lat_sum,
-                              atomic_get_uint64_t(&src->lat_stats[type].lat_sum),
+                              atomic_get_uint64_t(&lat_stats[type].lat_sum),
                               std::memory_order_relaxed);
         atomic_store_uint64_t(&dst->lat_stats[type].lat_num,
-                              atomic_get_uint64_t(&src->lat_stats[type].lat_num),
+                              atomic_get_uint64_t(&lat_stats[type].lat_num),
                               std::memory_order_relaxed);
     }
 }
@@ -3746,18 +3746,14 @@ void filemgr_destroy_latency_stat(struct latency_stat *val) {
     (void) val;
 }
 
-void filemgr_update_latency_stat(struct filemgr *file,
-                                 fdb_latency_stat_type type,
-                                 uint32_t val)
-{
+void filemgr::update_latency_stat(fdb_latency_stat_type type, uint32_t val) {
     static constexpr int MAX_STAT_UPDATE_RETRIES = 5;
     int retry = MAX_STAT_UPDATE_RETRIES;
     do {
-        uint32_t lat_max = atomic_get_uint32_t(&file->lat_stats[type].lat_max,
+        uint32_t lat_max = atomic_get_uint32_t(&lat_stats[type].lat_max,
                                                std::memory_order_relaxed);
         if (lat_max < val) {
-            if (!atomic_cas_uint32_t(&file->lat_stats[type].lat_max,
-                                     lat_max, val)) {
+            if (!atomic_cas_uint32_t(&lat_stats[type].lat_max, lat_max, val)) {
                 continue;
             }
         }
@@ -3765,47 +3761,44 @@ void filemgr_update_latency_stat(struct filemgr *file,
     } while (--retry);
     retry = MAX_STAT_UPDATE_RETRIES;
     do {
-        uint32_t lat_min = atomic_get_uint32_t(&file->lat_stats[type].lat_min,
+        uint32_t lat_min = atomic_get_uint32_t(&lat_stats[type].lat_min,
                                                std::memory_order_relaxed);
         if (val < lat_min) {
-            if (!atomic_cas_uint32_t(&file->lat_stats[type].lat_min,
-                                     lat_min, val)) {
+            if (!atomic_cas_uint32_t(&lat_stats[type].lat_min, lat_min, val)) {
                 continue;
             }
         }
         break;
     } while (--retry);
-    atomic_add_uint64_t(&file->lat_stats[type].lat_sum, val,
-                        std::memory_order_relaxed);
-    atomic_incr_uint64_t(&file->lat_stats[type].lat_num,
-                         std::memory_order_relaxed);
+    atomic_add_uint64_t(
+            &lat_stats[type].lat_sum, val, std::memory_order_relaxed);
+    atomic_incr_uint64_t(&lat_stats[type].lat_num, std::memory_order_relaxed);
 }
 
-void filemgr_get_latency_stat(struct filemgr *file, fdb_latency_stat_type type,
-                              fdb_latency_stat *stat)
-{
-    uint64_t num = atomic_get_uint64_t(&file->lat_stats[type].lat_num,
+void filemgr::get_latency_stat(fdb_latency_stat_type type,
+                               fdb_latency_stat* stat) {
+    uint64_t num = atomic_get_uint64_t(&lat_stats[type].lat_num,
                                        std::memory_order_relaxed);
     if (!num) {
         memset(stat, 0, sizeof(fdb_latency_stat));
         return;
     }
-    stat->lat_max = atomic_get_uint32_t(&file->lat_stats[type].lat_max,
+    stat->lat_max = atomic_get_uint32_t(&lat_stats[type].lat_max,
                                         std::memory_order_relaxed);
-    stat->lat_min = atomic_get_uint32_t(&file->lat_stats[type].lat_min,
+    stat->lat_min = atomic_get_uint32_t(&lat_stats[type].lat_min,
                                         std::memory_order_relaxed);
     stat->lat_count = num;
-    stat->lat_avg = atomic_get_uint64_t(&file->lat_stats[type].lat_sum,
-                                        std::memory_order_relaxed) / num;
+    stat->lat_avg = atomic_get_uint64_t(&lat_stats[type].lat_sum,
+                                        std::memory_order_relaxed) /
+                    num;
 }
 
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
 static const int _MAX_STATSFILE_LEN = FDB_MAX_FILENAME_LEN + 4;
-void filemgr_dump_latency_stat(struct filemgr *file,
-                               err_log_callback *log_callback) {
+void filemgr::dump_latency_stat(err_log_callback* log_callback) {
     FILE *lat_file;
     char latency_file_path[_MAX_STATSFILE_LEN];
-    strncpy(latency_file_path, file->filename, _MAX_STATSFILE_LEN);
+    strncpy(latency_file_path, filename, _MAX_STATSFILE_LEN);
     strncat(latency_file_path, ".lat", _MAX_STATSFILE_LEN);
     lat_file = fopen(latency_file_path, "a");
     if (!lat_file) {
@@ -3818,19 +3811,21 @@ void filemgr_dump_latency_stat(struct filemgr *file,
     for (int i = 0; i < FDB_LATENCY_NUM_STATS; ++i) {
         uint32_t avg;
         uint64_t num;
-        num = atomic_get_uint64_t(&file->lat_stats[i].lat_num,
+        num = atomic_get_uint64_t(&lat_stats[i].lat_num,
                                   std::memory_order_relaxed);
         if (!num) {
             continue;
         }
-        avg = atomic_get_uint64_t(&file->lat_stats[i].lat_sum,
-                                  std::memory_order_relaxed) / num;
-        fprintf(lat_file, "%s:\t\t%u\t\t%u\t\t%u\t\t%" _F64 "\n",
+        avg = atomic_get_uint64_t(&lat_stats[i].lat_sum,
+                                  std::memory_order_relaxed) /
+              num;
+        fprintf(lat_file,
+                "%s:\t\t%u\t\t%u\t\t%u\t\t%" _F64 "\n",
                 filemgr_latency_stat_name(i),
-                atomic_get_uint32_t(&file->lat_stats[i].lat_min,
+                atomic_get_uint32_t(&lat_stats[i].lat_min,
                                     std::memory_order_relaxed),
                 avg,
-                atomic_get_uint32_t(&file->lat_stats[i].lat_max,
+                atomic_get_uint32_t(&lat_stats[i].lat_max,
                                     std::memory_order_relaxed),
                 num);
     }
