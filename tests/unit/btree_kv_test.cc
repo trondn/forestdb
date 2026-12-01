@@ -879,10 +879,6 @@ int main()
     enter_test_directory("btree_kv_test");
     int i;
 
-    #ifdef _MEMPOOL
-        mempool_init();
-    #endif
-
     btree_kv_ops ** ops = alca(btree_kv_ops*, 2);
     ops[0] = btree_kv_get_ku64_vu64();
     ops[1] = btree_kv_get_ku32_vu64();

@@ -50,39 +50,12 @@ struct btreeblk_block {
     void *addr;
     struct list_elem le;
     struct avl_node avl;
-#ifdef __BTREEBLK_BLOCKPOOL
     struct btreeblk_addr *addr_item;
-#endif
 };
-
-#ifdef __BTREEBLK_READ_TREE
-static int _btreeblk_bid_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
-    bid_t aa_bid, bb_bid;
-    struct btreeblk_block *aa, *bb;
-    aa = _get_entry(a, struct btreeblk_block, avl);
-    bb = _get_entry(b, struct btreeblk_block, avl);
-    aa_bid = aa->bid;
-    bb_bid = bb->bid;
-
-#ifdef __BIT_CMP
-    return _CMP_U64(aa_bid, bb_bid);
-#else
-    if (aa->bid < bb->bid) {
-        return -1;
-    } else if (aa->bid > bb->bid) {
-        return 1;
-    } else {
-        return 0;
-    }
-#endif
-}
-#endif
 
 INLINE void _btreeblk_get_aligned_block(struct btreeblk_handle *handle,
                                         struct btreeblk_block *block)
 {
-#ifdef __BTREEBLK_BLOCKPOOL
     struct list_elem *e;
 
     e = list_pop_front(&handle->blockpool);
@@ -94,7 +67,6 @@ INLINE void _btreeblk_get_aligned_block(struct btreeblk_handle *handle,
     // no free addr .. create
     block->addr_item = (struct btreeblk_addr *)
                        mempool_alloc(sizeof(struct btreeblk_addr));
-#endif
 
     malloc_align(block->addr, FDB_SECTOR_SIZE, handle->file->blocksize);
 }
@@ -102,7 +74,6 @@ INLINE void _btreeblk_get_aligned_block(struct btreeblk_handle *handle,
 INLINE void _btreeblk_free_aligned_block(struct btreeblk_handle *handle,
                                          struct btreeblk_block *block)
 {
-#ifdef __BTREEBLK_BLOCKPOOL
     if (!block->addr_item) {
         // TODO: Need to log the corresponding error message.
         return;
@@ -112,8 +83,6 @@ INLINE void _btreeblk_free_aligned_block(struct btreeblk_handle *handle,
     list_push_front(&handle->blockpool, &block->addr_item->le);
     block->addr_item = NULL;
     return;
-
-#endif
 
     free_align(block->addr);
 }
@@ -189,10 +158,8 @@ INLINE void * _btreeblk_alloc(void *voidhandle, bid_t *bid, int sb_no)
     filemgr_write_offset(handle->file, block->bid, handle->file->blocksize - 1,
                          1, &marker, false, handle->log_callback);
 
-#ifdef __CRC32
     memset((uint8_t *)block->addr + handle->nodesize - BLK_MARKER_SIZE,
            BLK_MARKER_BNODE, BLK_MARKER_SIZE);
-#endif
 
     // btree bid differs to filemgr bid
     *bid = block->bid * handle->nnodeperblock;
@@ -208,7 +175,6 @@ void * btreeblk_alloc(void *voidhandle, bid_t *bid) {
 }
 
 
-#ifdef __ENDIAN_SAFE
 INLINE void _btreeblk_encode(struct btreeblk_handle *handle,
                              struct btreeblk_block *block)
 {
@@ -229,25 +195,11 @@ INLINE void _btreeblk_encode(struct btreeblk_handle *handle,
             addr = (uint8_t*)block->addr +
                    (handle->nodesize) * offset +
                    sb_size * i;
-#ifdef _BTREE_HAS_MULTIPLE_BNODES
-            size_t j, n;
-            struct bnode **node_arr;
-            node_arr = btree_get_bnode_array(addr, &n);
-            for (j=0;j<n;++j){
-                node = node_arr[j];
-                node->kvsize = _endian_encode(node->kvsize);
-                node->flag = _endian_encode(node->flag);
-                node->level = _endian_encode(node->level);
-                node->nentry = _endian_encode(node->nentry);
-            }
-            free(node_arr);
-#else
             node = btree_get_bnode(addr);
             node->kvsize = _endian_encode(node->kvsize);
             node->flag = _endian_encode(node->flag);
             node->level = _endian_encode(node->level);
             node->nentry = _endian_encode(node->nentry);
-#endif
         }
     }
 }
@@ -271,32 +223,14 @@ INLINE void _btreeblk_decode(struct btreeblk_handle *handle,
             addr = (uint8_t*)block->addr +
                    (handle->nodesize) * offset +
                    sb_size * i;
-#ifdef _BTREE_HAS_MULTIPLE_BNODES
-            size_t j, n;
-            struct bnode **node_arr;
-            node_arr = btree_get_bnode_array(addr, &n);
-            for (j=0;j<n;++j){
-                node = node_arr[j];
-                node->kvsize = _endian_decode(node->kvsize);
-                node->flag = _endian_decode(node->flag);
-                node->level = _endian_decode(node->level);
-                node->nentry = _endian_decode(node->nentry);
-            }
-            free(node_arr);
-#else
             node = btree_get_bnode(addr);
             node->kvsize = _endian_decode(node->kvsize);
             node->flag = _endian_decode(node->flag);
             node->level = _endian_decode(node->level);
             node->nentry = _endian_decode(node->nentry);
-#endif
         }
     }
 }
-#else
-#define _btreeblk_encode(a,b)
-#define _btreeblk_decode(a,b)
-#endif
 
 INLINE void _btreeblk_free_dirty_block(struct btreeblk_handle *handle,
                                        struct btreeblk_block *block);
@@ -319,51 +253,6 @@ INLINE void * _btreeblk_read(void *voidhandle, bid_t bid, int sb_no)
 
     // check whether the block is in current lists
     // read list (clean or dirty)
-#ifdef __BTREEBLK_READ_TREE
-    // AVL-tree
-    // check first 3 elements in the list first,
-    // and then retrieve AVL-tree
-    size_t count = 0;
-    for (elm = list_begin(&handle->read_list);
-         (elm && count < 3); elm = list_next(elm)) {
-        block = _get_entry(elm, struct btreeblk_block, le);
-        if (block->bid == filebid) {
-            block->age = 0;
-            // move the elements to the front
-            list_remove(&handle->read_list, &block->le);
-            list_push_front(&handle->read_list, &block->le);
-            if (subblock) {
-                return (uint8_t *)block->addr +
-                       (handle->nodesize) * offset +
-                       handle->sb[sb].sb_size * idx;
-            } else {
-                return (uint8_t *)block->addr +
-                       (handle->nodesize) * offset;
-            }
-        }
-        count++;
-    }
-
-    struct btreeblk_block query;
-    query.bid = filebid;
-    struct avl_node *a;
-    a = avl_search(&handle->read_tree, &query.avl, _btreeblk_bid_cmp);
-    if (a) { // cache hit
-        block = _get_entry(a, struct btreeblk_block, avl);
-        block->age = 0;
-        // move the elements to the front
-        list_remove(&handle->read_list, &block->le);
-        list_push_front(&handle->read_list, &block->le);
-        if (subblock) {
-            return (uint8_t *)block->addr +
-                   (handle->nodesize) * offset +
-                   handle->sb[sb].sb_size * idx;
-        } else {
-            return (uint8_t *)block->addr +
-                   (handle->nodesize) * offset;
-        }
-    }
-#else
     // list
     for (elm = list_begin(&handle->read_list); elm; elm = list_next(elm)) {
         block = _get_entry(elm, struct btreeblk_block, le);
@@ -379,7 +268,6 @@ INLINE void * _btreeblk_read(void *voidhandle, bid_t bid, int sb_no)
             }
         }
     }
-#endif
 
     // allocation list (dirty)
     for (elm = list_begin(&handle->alc_list); elm; elm = list_next(elm)) {
@@ -432,9 +320,6 @@ INLINE void * _btreeblk_read(void *voidhandle, bid_t bid, int sb_no)
     _btreeblk_decode(handle, block);
 
     list_push_front(&handle->read_list, &block->le);
-#ifdef __BTREEBLK_READ_TREE
-    avl_insert(&handle->read_tree, &block->avl, _btreeblk_bid_cmp);
-#endif
 
     if (subblock) {
         return (uint8_t *)block->addr +
@@ -614,17 +499,6 @@ void btreeblk_set_dirty(void *voidhandle, bid_t bid)
     subbid2bid(bid, &sb, &idx, &_bid);
     filebid = _bid / handle->nnodeperblock;
 
-#ifdef __BTREEBLK_READ_TREE
-    // AVL-tree
-    struct btreeblk_block query;
-    query.bid = filebid;
-    struct avl_node *a;
-    a = avl_search(&handle->read_tree, &query.avl, _btreeblk_bid_cmp);
-    if (a) {
-        block = _get_entry(a, struct btreeblk_block, avl);
-        block->dirty = 1;
-    }
-#else
     // list
     e = list_begin(&handle->read_list);
     while(e){
@@ -635,7 +509,6 @@ void btreeblk_set_dirty(void *voidhandle, bid_t bid)
         }
         e = list_next(e);
     }
-#endif
 }
 
 static void _btreeblk_set_sb_no(void *voidhandle, bid_t bid, int sb_no)
@@ -661,17 +534,6 @@ static void _btreeblk_set_sb_no(void *voidhandle, bid_t bid, int sb_no)
         e = list_next(e);
     }
 
-#ifdef __BTREEBLK_READ_TREE
-    // AVL-tree
-    struct btreeblk_block query;
-    query.bid = filebid;
-    struct avl_node *a;
-    a = avl_search(&handle->read_tree, &query.avl, _btreeblk_bid_cmp);
-    if (a) {
-        block = _get_entry(a, struct btreeblk_block, avl);
-        block->sb_no = sb_no;
-    }
-#else
     // list
     e = list_begin(&handle->read_list);
     while(e){
@@ -682,7 +544,6 @@ static void _btreeblk_set_sb_no(void *voidhandle, bid_t bid, int sb_no)
         }
         e = list_next(e);
     }
-#endif
 }
 
 size_t btreeblk_get_size(void *voidhandle, bid_t bid)
@@ -983,9 +844,6 @@ fdb_status btreeblk_operation_end(void *voidhandle)
             e = list_remove(&handle->alc_list, &block->le);
             block->dirty = 0;
             list_push_front(&handle->read_list, &block->le);
-#ifdef __BTREEBLK_READ_TREE
-            avl_insert(&handle->read_tree, &block->avl, _btreeblk_bid_cmp);
-#endif
         }else {
             // reserve the block when there is enough space and the block is writable
             e = list_next(e);
@@ -993,32 +851,6 @@ fdb_status btreeblk_operation_end(void *voidhandle)
     }
 
     // free items in read list
-#ifdef __BTREEBLK_READ_TREE
-    // AVL-tree
-    struct avl_node *a;
-    a = avl_first(&handle->read_tree);
-    while (a) {
-        block = _get_entry(a, struct btreeblk_block, avl);
-        a = avl_next(a);
-
-        if (block->dirty) {
-            // write back only when the block is modified
-            status = _btreeblk_write_dirty_block(handle, block);
-            if (status != FDB_RESULT_SUCCESS) {
-                return status;
-            }
-            block->dirty = 0;
-        }
-
-        if (block->age >= BTREEBLK_AGE_LIMIT) {
-            list_remove(&handle->read_list, &block->le);
-            avl_remove(&handle->read_tree, &block->avl);
-            _btreeblk_free_dirty_block(handle, block);
-        } else {
-            block->age++;
-        }
-    }
-#else
     // list
     e = list_begin(&handle->read_list);
     while(e){
@@ -1041,7 +873,6 @@ fdb_status btreeblk_operation_end(void *voidhandle)
             e = list_next(e);
         }
     }
-#endif
 
     return status;
 }
@@ -1053,19 +884,6 @@ void btreeblk_discard_blocks(struct btreeblk_handle *handle)
     struct btreeblk_block *block;
 
     // free items in read list
-#ifdef __BTREEBLK_READ_TREE
-    // AVL-tree
-    struct avl_node *a;
-    a = avl_first(&handle->read_tree);
-    while (a) {
-        block = _get_entry(a, struct btreeblk_block, avl);
-        a = avl_next(a);
-
-        list_remove(&handle->read_list, &block->le);
-        avl_remove(&handle->read_tree, &block->avl);
-        _btreeblk_free_dirty_block(handle, block);
-    }
-#else
     // list
     e = list_begin(&handle->read_list);
     while(e){
@@ -1075,10 +893,8 @@ void btreeblk_discard_blocks(struct btreeblk_handle *handle)
         list_remove(&handle->read_list, &block->le);
         _btreeblk_free_dirty_block(handle, block);
     }
-#endif
 }
 
-#ifdef __BTREEBLK_SUBBLOCK
 struct btree_blk_ops btreeblk_ops = {
     btreeblk_alloc,
     btreeblk_alloc_sub,
@@ -1091,20 +907,6 @@ struct btree_blk_ops btreeblk_ops = {
     btreeblk_set_dirty,
     NULL
 };
-#else
-struct btree_blk_ops btreeblk_ops = {
-    btreeblk_alloc,
-    NULL,
-    NULL,
-    btreeblk_read,
-    btreeblk_move,
-    btreeblk_remove,
-    btreeblk_is_writable,
-    btreeblk_get_size,
-    btreeblk_set_dirty,
-    NULL
-};
-#endif
 
 struct btree_blk_ops *btreeblk_get_ops()
 {
@@ -1128,15 +930,8 @@ void btreeblk_init(struct btreeblk_handle *handle, struct filemgr *file,
     list_init(&handle->alc_list);
     list_init(&handle->read_list);
 
-#ifdef __BTREEBLK_READ_TREE
-    avl_init(&handle->read_tree, NULL);
-#endif
-
-#ifdef __BTREEBLK_BLOCKPOOL
     list_init(&handle->blockpool);
-#endif
 
-#ifdef __BTREEBLK_SUBBLOCK
     // compute # subblock sets
     _nodesize = BTREEBLK_MIN_SUBBLOCK;
     for (i=0; (_nodesize < nodesize && i<5); ++i){
@@ -1159,12 +954,10 @@ void btreeblk_init(struct btreeblk_handle *handle, struct filemgr *file,
     } else {
         handle->sb = NULL;
     }
-#endif
 }
 
 void btreeblk_reset_subblock_info(struct btreeblk_handle *handle)
 {
-#ifdef __BTREEBLK_SUBBLOCK
     uint32_t sb_no, idx;
 
     for (sb_no=0;sb_no<handle->nsb;++sb_no){
@@ -1184,7 +977,6 @@ void btreeblk_reset_subblock_info(struct btreeblk_handle *handle)
         memset(handle->sb[sb_no].bitmap, 0, handle->sb[sb_no].nblocks);
     }
 
-#endif
 }
 
 // shutdown
@@ -1202,17 +994,6 @@ void btreeblk_free(struct btreeblk_handle *handle)
     }
 
     // free all blocks in read list
-#ifdef __BTREEBLK_READ_TREE
-    // AVL tree
-    struct avl_node *a;
-    a = avl_first(&handle->read_tree);
-    while (a) {
-        block = _get_entry(a, struct btreeblk_block, avl);
-        a = avl_next(a);
-        avl_remove(&handle->read_tree, &block->avl);
-        _btreeblk_free_dirty_block(handle, block);
-    }
-#else
     // linked list
     e = list_begin(&handle->read_list);
     while(e) {
@@ -1220,9 +1001,7 @@ void btreeblk_free(struct btreeblk_handle *handle)
         e = list_remove(&handle->read_list, &block->le);
         _btreeblk_free_dirty_block(handle, block);
     }
-#endif
 
-#ifdef __BTREEBLK_BLOCKPOOL
     // free all blocks in the block pool
     struct btreeblk_addr *item;
 
@@ -1234,15 +1013,12 @@ void btreeblk_free(struct btreeblk_handle *handle)
         free_align(item->addr);
         mempool_free(item);
     }
-#endif
 
-#ifdef __BTREEBLK_SUBBLOCK
     uint32_t i;
     for (i=0;i<handle->nsb;++i){
         free(handle->sb[i].bitmap);
     }
     free(handle->sb);
-#endif
 }
 
 fdb_status btreeblk_end(struct btreeblk_handle *handle)
@@ -1265,9 +1041,6 @@ fdb_status btreeblk_end(struct btreeblk_handle *handle)
 
         block->dirty = 0;
         list_push_front(&handle->read_list, &block->le);
-#ifdef __BTREEBLK_READ_TREE
-        avl_insert(&handle->read_tree, &block->avl, _btreeblk_bid_cmp);
-#endif
     }
     return status;
 }

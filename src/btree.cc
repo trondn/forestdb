@@ -61,23 +61,10 @@ INLINE struct bnode *_fetch_bnode(struct btree *btree, void *addr, uint16_t leve
     return node;
 }
 
-#ifdef _BTREE_HAS_MULTIPLE_BNODES
-struct bnode ** btree_get_bnode_array(void *addr, size_t *nnode_out)
-{
-    // original b+tree always has only a single node per block
-    struct bnode **ret;
-    *nnode_out = 1;
-    ret = (struct bnode **)malloc(sizeof(struct bnode*) * (*nnode_out));
-    ret[0] = _fetch_bnode(NULL, addr, 0);
-
-    return ret;
-}
-#else
 struct bnode * btree_get_bnode(void *addr)
 {
     return _fetch_bnode(NULL, addr, 0);
 }
-#endif
 
 INLINE int _bnode_size(
     struct btree *btree, struct bnode *node, void *new_minkey, void *key_arr, void *value_arr, size_t len)
@@ -144,9 +131,7 @@ INLINE int _bnode_size_check(
     struct kv_ins_item *item;
 
     nodesize = btree->blk_ops->blk_get_size(btree->blk_handle, bid);
-#ifdef __CRC32
     nodesize -= BLK_MARKER_SIZE;
-#endif
 
     nitem = 0;
     if (kv_ins_list) {
@@ -227,9 +212,7 @@ INLINE size_t _btree_get_nsplitnode(struct btree *btree, bid_t bid, struct bnode
     size_t nnode = 0;
 
     nodesize = btree->blk_ops->blk_get_size(btree->blk_handle, bid);
-#ifdef __CRC32
     nodesize -= BLK_MARKER_SIZE;
-#endif
 
     if (node->flag & BNODE_MASK_METADATA) {
         metasize_t size;
@@ -429,10 +412,8 @@ static idx_t _btree_find_entry(struct btree *btree, struct bnode *node, void *ke
     idx_t start, end, middle, temp;
     uint8_t *k = alca(uint8_t, btree->ksize);
     int cmp;
-    #ifdef __BIT_CMP
         idx_t *_map1[3] = {&end, &start, &start};
         idx_t *_map2[3] = {&temp, &end, &temp};
-    #endif
 
     if (btree->kv_ops->init_kv_var) btree->kv_ops->init_kv_var(btree, k, NULL);
 
@@ -464,18 +445,9 @@ static idx_t _btree_find_entry(struct btree *btree, struct bnode *node, void *ke
             btree->kv_ops->get_kv(node, middle, k, NULL);
             cmp = btree->kv_ops->cmp(key, k, btree->aux);
 
-            #ifdef __BIT_CMP
                 cmp = _MAP(cmp) + 1;
                 *_map1[cmp] = middle;
                 *_map2[cmp] = 0;
-            #else
-                if (cmp < 0) end = middle;
-                else if (cmp > 0) start = middle;
-                else {
-                    if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, NULL);
-                    return middle;
-                }
-            #endif
         }
         if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, NULL);
         return start;
@@ -1264,9 +1236,7 @@ btree_result btree_remove(struct btree *btree, void *key)
                     child = _fetch_bnode(btree, addr, btree->height);
 
                     nodesize = btree->blk_ops->blk_get_size(btree->blk_handle, child_bid);
-#ifdef __CRC32
                     nodesize -= BLK_MARKER_SIZE;
-#endif
 
                     // estimate the new root node size including metadata
                     meta.size = btree_read_meta(btree, buf);

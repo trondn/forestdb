@@ -29,10 +29,8 @@
 #include "debug.h"
 #include "bitwise_utils.h"
 
-#ifndef _MEMPOOL
     #define mempool_alloc malloc
     #define mempool_free free
-#endif
 
 #define _MEMORY_OVERRIDE
 

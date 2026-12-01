@@ -56,14 +56,9 @@ void docio_free(struct docio_handle *handle)
     free_align(handle->readbuffer);
 }
 
-#ifdef __CRC32
 #define _add_blk_marker(file, bid, blocksize, marker, log_callback) \
     filemgr_write_offset((file), (bid), (blocksize), BLK_MARKER_SIZE,\
                          (marker), (false), (log_callback))
-#else
-#define _add_blk_marker(file, bid, blocksize, marker, log_callback) \
-    FDB_RESULT_SUCCESS
-#endif
 
 INLINE fdb_status _docio_fill_zero(struct docio_handle *handle, bid_t bid,
                                    size_t pos)
@@ -76,7 +71,6 @@ INLINE fdb_status _docio_fill_zero(struct docio_handle *handle, bid_t bid,
     size_t len_size = sizeof(struct docio_length);
     uint8_t *zerobuf = alca(uint8_t, len_size);
 
-#ifdef __CRC32
     if (ver_non_consecutive_doc(handle->file->version)) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
@@ -84,7 +78,6 @@ INLINE fdb_status _docio_fill_zero(struct docio_handle *handle, bid_t bid,
         // old version: block marker only
         blocksize -= BLK_MARKER_SIZE;
     }
-#endif
 
     if (pos + len_size <= blocksize) {
         // enough space in the block
@@ -112,7 +105,6 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
     blk_meta.marker = BLK_MARKER_DOC;
     (void)blk_meta;
 
-#ifdef __CRC32
     if (non_consecutive) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
@@ -121,7 +113,6 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
         blocksize -= BLK_MARKER_SIZE;
     }
     memset(marker, BLK_MARKER_DOC, BLK_MARKER_SIZE);
-#endif
 
     if (handle->curblock == BLK_NOT_FOUND) {
         // allocate new block
@@ -204,57 +195,6 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
         block_list = (bid_t *)alca(bid_t, nblock+1);
         bmp_revnum_list = (uint16_t *)alca(uint16_t, nblock+1);
 
-#ifdef DOCIO_BLOCK_ALIGN
-        offset = blocksize - handle->curpos;
-        if (remain <= blocksize - handle->curpos &&
-            filemgr_alloc_multiple_cond(handle->file, handle->curblock+1,
-                                        nblock + ((remain>offset)?1:0), &begin, &end,
-                                        log_callback) == handle->curblock+1) {
-
-            // start from current block
-            if (begin != (handle->curblock + 1)) {
-                fdb_log(log_callback, fs,
-                        "Error in allocating blocks starting from block id %" _F64
-                        " in a database file '%s'", handle->curblock + 1,
-                        handle->file->filename);
-                return BLK_NOT_FOUND;
-            }
-
-            fs = _add_blk_marker(handle->file, handle->curblock, blocksize,
-                                 marker, log_callback);
-            if (fs != FDB_RESULT_SUCCESS) {
-                fdb_log(log_callback, fs,
-                        "Error in appending a doc block marker for a block id %" _F64
-                        " into a database file '%s'", handle->curblock,
-                        handle->file->filename);
-                return BLK_NOT_FOUND;
-            }
-            if (offset > 0) {
-                fs = filemgr_write_offset(handle->file, handle->curblock,
-                                          handle->curpos, offset, buf,
-                                          true, // mark block as immutable
-                                          log_callback);
-                if (fs != FDB_RESULT_SUCCESS) {
-                    fdb_log(log_callback, fs,
-                            "Error in writing a doc block with id %" _F64 ", offset %d, "
-                            "size %" _F64 " to a database file '%s'", handle->curblock,
-                            offset, size, handle->file->filename);
-                    return BLK_NOT_FOUND;
-                }
-            }
-            remainsize -= offset;
-
-            startpos = handle->curblock * real_blocksize + handle->curpos;
-        } else {
-            // next block to be allocated is not continuous .. allocate new multiple blocks
-            filemgr_alloc_multiple(handle->file, nblock+((remain>0)?1:0),
-                                   &begin, &end, log_callback);
-            offset = 0;
-
-            startpos = begin * real_blocksize;
-        }
-
-#else
         // Simple append mode
         // The given doc is appended at the byte offset right next the last doc.
         // Note that block allocation can be non-consecutive.
@@ -403,8 +343,6 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
 
         } // if (non_consecutive)
 
-#endif
-
         for (i=0; i<block_list_size; ++i) {
             handle->curblock = block_list[i];
             handle->cur_bmp_revnum_hash = bmp_revnum_list[i];
@@ -485,7 +423,6 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
     return 0;
 }
 
-#ifdef __ENDIAN_SAFE
 INLINE struct docio_length _docio_length_encode(struct docio_length length)
 {
     struct docio_length ret;
@@ -506,10 +443,6 @@ INLINE struct docio_length _docio_length_decode(struct docio_length length)
     ret.bodylen_ondisk = _endian_decode(length.bodylen_ondisk);
     return ret;
 }
-#else
-#define _docio_length_encode(a)
-#define _docio_length_decode(a)
-#endif
 
 INLINE uint8_t _docio_length_checksum(struct docio_length length, struct docio_handle* handle)
 {
@@ -571,9 +504,7 @@ INLINE bid_t _docio_append_doc(struct docio_handle *handle, struct docio_object 
 
     docsize += sizeof(fdb_seqnum_t);
 
-#ifdef __CRC32
     docsize += sizeof(crc);
-#endif
 
     doc->length = length;
     buf = (void *)malloc(docsize);
@@ -626,12 +557,10 @@ INLINE bid_t _docio_append_doc(struct docio_handle *handle, struct docio_object 
 #endif
     }
 
-#ifdef __CRC32
     crc = get_checksum(reinterpret_cast<const uint8_t*>(buf),
                        docsize - sizeof(crc),
                        handle->file->crc_mode);
     memcpy((uint8_t *)buf + offset, &crc, sizeof(crc));
-#endif
 
     ret_offset = docio_append_doc_raw(handle, docsize, buf);
     free(buf);
@@ -780,7 +709,6 @@ static int64_t _docio_read_length(struct docio_handle *handle,
     size_t real_blocksize = blocksize;
     bool non_consecutive = ver_non_consecutive_doc(handle->file->version);
     struct docblk_meta blk_meta;
-#ifdef __CRC32
     if (non_consecutive) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
@@ -788,7 +716,6 @@ static int64_t _docio_read_length(struct docio_handle *handle,
         // old version: block marker only
         blocksize -= BLK_MARKER_SIZE;
     }
-#endif
 
     bid_t bid = offset / real_blocksize;
     uint32_t pos = offset % real_blocksize;
@@ -870,7 +797,6 @@ static int64_t _docio_read_doc_component(struct docio_handle *handle,
     size_t real_blocksize = blocksize;
     bool non_consecutive = ver_non_consecutive_doc(handle->file->version);
     struct docblk_meta blk_meta;
-#ifdef __CRC32
     if (non_consecutive) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
@@ -878,7 +804,6 @@ static int64_t _docio_read_doc_component(struct docio_handle *handle,
         // old version: block marker only
         blocksize -= BLK_MARKER_SIZE;
     }
-#endif
 
     bid_t bid = offset / real_blocksize;
     uint32_t pos = offset % real_blocksize;
@@ -1431,7 +1356,6 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
     }
 #endif
 
-#ifdef __CRC32
     uint32_t crc_file, crc;
     _offset = _docio_read_doc_component(handle, _offset, sizeof(crc_file),
                                         (void *)&crc_file, log_callback);
@@ -1491,7 +1415,6 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
         free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
         return (int64_t) FDB_RESULT_CHECKSUM_ERROR;
     }
-#endif
 
     uint8_t free_meta = meta_alloc && !doc->length.metalen;
     uint8_t free_body = body_alloc && !doc->length.bodylen;

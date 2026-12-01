@@ -98,9 +98,6 @@ IF ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
     ADD_DEFINITIONS(-D_LATENCY_STATS_DUMP_TO_FILE)
 ENDIF ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
 
-# Comment the line below to disable compiling Copy-On-Write (COW) optimizations
-ADD_DEFINITIONS (-D_COW_COMPACTION=1)
-
 if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
    # using /W0 cause msvc to print out a warning that it overrides
    # previous settings (/W3 is added by default).

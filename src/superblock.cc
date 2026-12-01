@@ -102,17 +102,7 @@ INLINE int _bmp_idx_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     aa = _get_entry(a, struct bmp_idx_node, avl);
     bb = _get_entry(b, struct bmp_idx_node, avl);
 
-#ifdef __BIT_CMP
     return _CMP_U64(aa->id, bb->id);
-#else
-    if (aa->id < bb->id) {
-        return -1;
-    } else if (aa->id > bb->id) {
-        return 1;
-    } else {
-        return 0;
-    }
-#endif
 }
 
 static void _add_bmp_idx(struct avl_tree *bmp_idx, bid_t bid, bid_t count)

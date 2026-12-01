@@ -144,7 +144,6 @@ enum {
     FILEMGR_PREFETCH_ABORT = 2
 };
 
-#define DLOCK_MAX (41) /* a prime number */
 struct wal;
 struct fnamedic_item;
 struct kvs_header;
@@ -202,13 +201,7 @@ struct filemgr {
     spin_t lock;
 
     // lock for data consistency
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
     struct plock plock;
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-    mutex_t data_mutex[DLOCK_MAX];
-#else
-    spin_t data_spinlock[DLOCK_MAX];
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
 
     // mutex for synchronization among multiple writers.
     mutex_lock_t writer_lock;

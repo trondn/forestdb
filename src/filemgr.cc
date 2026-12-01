@@ -1017,7 +1017,6 @@ filemgr_open_result filemgr_open(char *filename, struct filemgr_ops *ops,
     spin_init(&file->fhandle_idx_lock);
     avl_init(&file->fhandle_idx, NULL);
 
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
     struct plock_ops pops;
     struct plock_config pconfig;
 
@@ -1038,17 +1037,6 @@ filemgr_open_result filemgr_open(char *filename, struct filemgr_ops *ops,
     pconfig.sizeof_range = sizeof(bid_t);
     pconfig.aux = NULL;
     plock_init(&file->plock, &pconfig);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-    int i;
-    for (i=0;i<DLOCK_MAX;++i) {
-        mutex_init(&file->data_mutex[i]);
-    }
-#else
-    int i;
-    for (i=0;i<DLOCK_MAX;++i) {
-        spin_init(&file->data_spinlock[i]);
-    }
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
 
     mutex_init(&file->writer_lock.mutex);
     file->writer_lock.locked = false;
@@ -1735,19 +1723,7 @@ void filemgr_free_func(struct hash_elem *h)
     // destroy locks
     spin_destroy(&file->lock);
 
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
     plock_destroy(&file->plock);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-    int i;
-    for (i=0;i<DLOCK_MAX;++i) {
-        mutex_destroy(&file->data_mutex[i]);
-    }
-#else
-    int i;
-    for (i=0;i<DLOCK_MAX;++i) {
-        spin_destroy(&file->data_spinlock[i]);
-    }
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
 
     mutex_destroy(&file->writer_lock.mutex);
 
@@ -1923,7 +1899,6 @@ bid_t filemgr_alloc_multiple_cond(struct filemgr *file, bid_t nextbid, int nbloc
     return bid;
 }
 
-#ifdef __CRC32
 INLINE fdb_status _filemgr_crc32_check(struct filemgr *file, void *buf)
 {
     if ( *((uint8_t*)buf + file->blocksize-1) == BLK_MARKER_BNODE ) {
@@ -1940,7 +1915,6 @@ INLINE fdb_status _filemgr_crc32_check(struct filemgr *file, void *buf)
     }
     return FDB_RESULT_SUCCESS;
 }
-#endif
 
 fdb_status filemgr_invalidate_dbheader(struct filemgr *file, bid_t bid,
                                        err_log_callback *log_callback){
@@ -2033,7 +2007,6 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
                         err_log_callback *log_callback,
                         bool read_on_cache_miss)
 {
-    size_t lock_no;
     ssize_t r;
     uint64_t pos = bid * file->blocksize;
     fdb_status status = FDB_RESULT_SUCCESS;
@@ -2048,25 +2021,14 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
     }
 
     if (global_config.ncacheblock > 0) {
-        lock_no = bid % DLOCK_MAX;
-        (void)lock_no;
-
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
         plock_entry_t *plock_entry = NULL;
         bid_t is_writer = 0;
-#endif
         bool locked = false;
         // Note: we don't need to grab lock for committed blocks
         // because they are immutable so that no writer will interfere and
         // overwrite dirty data
         if (filemgr_is_writable(file, bid)) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
             plock_entry = plock_lock(&file->plock, &bid, &is_writer);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-            mutex_lock(&file->data_mutex[lock_no]);
-#else
-            spin_lock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
             locked = true;
         }
 
@@ -2075,13 +2037,7 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
             // cache miss
             if (!read_on_cache_miss) {
                 if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
                     plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-                    mutex_unlock(&file->data_mutex[lock_no]);
-#else
-                    spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
                 }
                 const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
                     "doesn't exist in the cache and read_on_cache_miss flag is turned on.\n";
@@ -2096,13 +2052,7 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
                 _log_errno_str(file->ops, log_callback,
                                (fdb_status) r, "READ", file->filename);
                 if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
                     plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-                    mutex_unlock(&file->data_mutex[lock_no]);
-#else
-                    spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
                 }
                 const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
                     "is not read correctly: only %d bytes read.\n";
@@ -2113,19 +2063,12 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
                 }
                 return status;
             }
-#ifdef __CRC32
             status = _filemgr_crc32_check(file, buf);
             if (status != FDB_RESULT_SUCCESS) {
                 _log_errno_str(file->ops, log_callback, status, "READ",
                         file->filename);
                 if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
                     plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-                    mutex_unlock(&file->data_mutex[lock_no]);
-#else
-                    spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
                 }
                 const char *msg = "Read error: checksum error on BID %" _F64 " in a database file '%s' "
                     ": marker %x\n";
@@ -2136,17 +2079,10 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
                 }
                 return status;
             }
-#endif
             r = bcache_write(file, bid, buf, BCACHE_REQ_CLEAN, false);
             if (r != global_config.blocksize) {
                 if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
                     plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-                    mutex_unlock(&file->data_mutex[lock_no]);
-#else
-                    spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
                 }
                 _log_errno_str(file->ops, log_callback,
                                (fdb_status) r, "WRITE", file->filename);
@@ -2161,13 +2097,7 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
             }
         }
         if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
             plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-            mutex_unlock(&file->data_mutex[lock_no]);
-#else
-            spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
         }
     } else {
         if (!read_on_cache_miss) {
@@ -2192,7 +2122,6 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
             return status;
         }
 
-#ifdef __CRC32
         status = _filemgr_crc32_check(file, buf);
         if (status != FDB_RESULT_SUCCESS) {
             _log_errno_str(file->ops, log_callback, status, "READ",
@@ -2206,7 +2135,6 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
             }
             return status;
         }
-#endif
     }
     return status;
 }
@@ -2216,7 +2144,6 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
                                 bool final_write,
                                 err_log_callback *log_callback)
 {
-    size_t lock_no;
     ssize_t r = 0;
     uint64_t pos = bid * file->blocksize + offset;
     uint64_t curr_commit_pos = atomic_get_uint64_t(&file->last_commit);
@@ -2254,19 +2181,10 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
     }
 
     if (global_config.ncacheblock > 0) {
-        lock_no = bid % DLOCK_MAX;
-        (void)lock_no;
-
         bool locked = false;
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
         plock_entry_t *plock_entry;
         bid_t is_writer = 1;
         plock_entry = plock_lock(&file->plock, &bid, &is_writer);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-        mutex_lock(&file->data_mutex[lock_no]);
-#else
-        spin_lock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
         locked = true;
 
         if (len == file->blocksize) {
@@ -2274,13 +2192,7 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
             r = bcache_write(file, bid, buf, BCACHE_REQ_DIRTY, final_write);
             if (r != global_config.blocksize) {
                 if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
                     plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-                    mutex_unlock(&file->data_mutex[lock_no]);
-#else
-                    spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
                 }
                 _log_errno_str(file->ops, log_callback,
                                (fdb_status) r, "WRITE", file->filename);
@@ -2308,13 +2220,7 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
                     r = filemgr_read_block(file, _buf, bid);
                     if (r != (ssize_t)file->blocksize) {
                         if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
                             plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-                            mutex_unlock(&file->data_mutex[lock_no]);
-#else
-                            spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
                         }
                         _filemgr_release_temp_buf(_buf);
                         _log_errno_str(file->ops, log_callback, (fdb_status) r,
@@ -2326,13 +2232,7 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
                 r = bcache_write(file, bid, _buf, BCACHE_REQ_DIRTY, final_write);
                 if (r != global_config.blocksize) {
                     if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
                         plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-                        mutex_unlock(&file->data_mutex[lock_no]);
-#else
-                        spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
                     }
                     _filemgr_release_temp_buf(_buf);
                     _log_errno_str(file->ops, log_callback,
@@ -2345,17 +2245,10 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
         } // full block or partial block
 
         if (locked) {
-#ifdef __FILEMGR_DATA_PARTIAL_LOCK
             plock_unlock(&file->plock, plock_entry);
-#elif defined(__FILEMGR_DATA_MUTEX_LOCK)
-            mutex_unlock(&file->data_mutex[lock_no]);
-#else
-            spin_unlock(&file->data_spinlock[lock_no]);
-#endif //__FILEMGR_DATA_PARTIAL_LOCK
         }
     } else { // block cache disabled
 
-#ifdef __CRC32
         if (len == file->blocksize) {
             uint8_t marker = *((uint8_t*)buf + file->blocksize - 1);
             if (marker == BLK_MARKER_BNODE) {
@@ -2367,7 +2260,6 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
                 memcpy((uint8_t *)buf + BTREE_CRC_OFFSET, &crc32, sizeof(crc32));
             }
         }
-#endif
 
         r = file->ops->pwrite(file->fd, buf, len, pos);
         _log_errno_str(file->ops, log_callback, (fdb_status) r, "WRITE", file->filename);
@@ -3417,17 +3309,7 @@ INLINE int _fhandle_idx_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     aaa = (uint64_t)aa->fhandle;
     bbb = (uint64_t)bb->fhandle;
 
-#ifdef __BIT_CMP
     return _CMP_U64(aaa, bbb);
-#else
-    if (aaa < bbb) {
-        return -1;
-    } else if (aaa > bbb) {
-        return 1;
-    } else {
-        return 0;
-    }
-#endif
 }
 
 void _free_fhandle_idx(struct avl_tree *idx)

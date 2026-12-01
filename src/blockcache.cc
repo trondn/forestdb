@@ -144,15 +144,8 @@ INLINE int _dirty_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     aa = _get_entry(a, struct dirty_item, avl);
     bb = _get_entry(b, struct dirty_item, avl);
 
-    #ifdef __BIT_CMP
         return _CMP_U64(aa->item->bid , bb->item->bid);
 
-    #else
-        if (aa->item->bid < bb->item->bid) return -1;
-        else if (aa->item->bid > bb->item->bid) return 1;
-        else return 0;
-
-    #endif
 }
 
 INLINE uint32_t _fname_hash(struct hash *hash, struct hash_elem *e)
@@ -193,17 +186,8 @@ INLINE int _bcache_cmp(struct hash_elem *a, struct hash_elem *b)
     aa = _get_entry(a, struct bcache_item, hash_elem);
     bb = _get_entry(b, struct bcache_item, hash_elem);
 
-    #ifdef __BIT_CMP
-
         return _CMP_U64(aa->bid, bb->bid);
 
-    #else
-
-        if (aa->bid == bb->bid) return 0;
-        else if (aa->bid < bb->bid) return -1;
-        else return 1;
-
-    #endif
 }
 
 #define _list_empty(list) (list.head == NULL)
@@ -363,15 +347,8 @@ INLINE int _dirty_bid_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     aa = _get_entry(a, struct dirty_bid, avl);
     bb = _get_entry(b, struct dirty_bid, avl);
 
-    #ifdef __BIT_CMP
         return _CMP_U64(aa->bid , bb->bid);
 
-    #else
-        if (aa->bid < bb->bid) return -1;
-        else if (aa->bid > bb->bid) return 1;
-        else return 0;
-
-    #endif
 }
 
 static void _free_dirty_bids(struct dirty_bid **dirty_bids, size_t n) {
@@ -552,7 +529,6 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
 
         if (sync) {
             // copy to buffer
-#ifdef __CRC32
             if (marker == BLK_MARKER_BNODE) {
                 // b-tree node .. calculate crc32 and put it into the block
                 memset((uint8_t *)(ptr) + BTREE_CRC_OFFSET,
@@ -563,7 +539,6 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
                 crc = _endian_encode(crc);
                 memcpy((uint8_t *)(ptr) + BTREE_CRC_OFFSET, &crc, sizeof(crc));
             }
-#endif
             if (o_direct) {
                 if (count > 0 && !consecutive_blocks) {
                     int64_t bytes_written;
@@ -719,7 +694,6 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
             }
 
             item = _get_entry(e, struct bcache_item, list_elem);
-#ifdef __BCACHE_SECOND_CHANCE
             // repeat until zero-score item is found
             if (item->score == 0) {
                 found_victim_shard = true;
@@ -730,10 +704,6 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
                 list_push_front(&bshard->cleanlist, &item->list_elem);
                 spin_unlock(&bshard->lock);
             }
-#else
-            found_victim_shard = true;
-            break;
-#endif
         }
         if (!found_victim_shard) {
             // We couldn't find any non-empty shards even after 'num_shards'
@@ -899,7 +869,6 @@ static void _fname_free(struct fnamedic_item *fname)
 
 INLINE void _bcache_set_score(struct bcache_item *item)
 {
-#ifdef __CRC32
     uint8_t marker;
 
     // set PTR and get block MARKER
@@ -910,7 +879,6 @@ INLINE void _bcache_set_score(struct bcache_item *item)
     } else {
         item->score = 0;
     }
-#endif
 }
 
 int bcache_read(struct filemgr *file, bid_t bid, void *buf)
@@ -1488,9 +1456,7 @@ void bcache_print_items()
     printf(" === Block cache statistics summary ===\n");
     printf("%3s %20s (%6s)(%6s)(c%6s d%6s)",
         "No", "Filename", "#Pages", "#Evict", "Clean", "Dirty");
-#ifdef __CRC32
     printf("%6s%6s", "Doc", "Node");
-#endif
     for (i=0;i<=n;++i) {
         printf("   [%d] ", (int)i);
     }
@@ -1514,7 +1480,6 @@ void bcache_print_items()
                 nitems++;
                 nfileitems++;
                 nclean++;
-#ifdef __CRC32
                 ptr = (uint8_t*)item->addr + bcache_blocksize - 1;
                 switch (*ptr) {
                 case BLK_MARKER_BNODE:
@@ -1524,7 +1489,6 @@ void bcache_print_items()
                     docs_local++;
                     break;
                 }
-#endif
                 ee = list_next(ee);
             }
             while(a){
@@ -1535,7 +1499,6 @@ void bcache_print_items()
                 nitems++;
                 nfileitems++;
                 ndirty++;
-#ifdef __CRC32
                 ptr = (uint8_t*)item->addr + bcache_blocksize - 1;
                 switch (*ptr) {
                 case BLK_MARKER_BNODE:
@@ -1545,7 +1508,6 @@ void bcache_print_items()
                     docs_local++;
                     break;
                 }
-#endif
                 a = avl_next(a);
             }
         }

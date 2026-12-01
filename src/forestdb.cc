@@ -797,9 +797,6 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
                     const char *filename,
                     fdb_config *fconfig)
 {
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     fdb_config config;
     fdb_file_handle *fhandle;
@@ -874,9 +871,6 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
                                char **kvs_names,
                                fdb_custom_cmp_variable *functions)
 {
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     fdb_config config;
     fdb_file_handle *fhandle;
@@ -955,9 +949,6 @@ fdb_status fdb_open_for_compactor(fdb_file_handle **ptr_fhandle,
                                   fdb_config *fconfig,
                                   struct list *cmp_func_list)
 {
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     fdb_file_handle *fhandle;
     fdb_kvs_handle *handle;
@@ -996,9 +987,6 @@ LIBFDB_API
 fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
                              fdb_kvs_handle **ptr_handle, fdb_seqnum_t seqnum)
 {
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     if (!handle_in || !ptr_handle) {
         return FDB_RESULT_INVALID_HANDLE;
@@ -1211,9 +1199,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in);
 LIBFDB_API
 fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
 {
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     fdb_config config;
     fdb_kvs_handle *handle_in, *handle;
@@ -1345,9 +1330,6 @@ LIBFDB_API
 fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
                             fdb_snapshot_marker_t marker)
 {
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     fdb_config config;
     fdb_kvs_handle *super_handle;
@@ -4711,18 +4693,8 @@ INLINE int _fdb_cmp_uint64_t(const void *key1, const void *key2)
     a = deref64(key1);
     b = deref64(key2);
 
-#ifdef __BIT_CMP
     return _CMP_U64(a, b);
 
-#else
-    if (a < b) {
-        return -1;
-    } else if (a > b) {
-        return 1;
-    } else {
-        return 0;
-    }
-#endif
 }
 
 static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
@@ -5061,7 +5033,6 @@ INLINE void _fdb_update_block_distance(bid_t writer_curr_bid,
     *compactor_prev_bid = compactor_curr_bid;
 }
 
-#ifdef _COW_COMPACTION
 // Warning: This api assumes writer cannot access newly compacted file until
 // compaction is complete. If this behavior changes to interleave writer with
 // compactor in new file, this function must be modified!
@@ -5387,7 +5358,6 @@ static fdb_status _fdb_compact_clone_docs(fdb_kvs_handle *handle,
 
     return fs;
 }
-#endif // _COW_COMPACTION
 
 static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
                                          struct filemgr *new_file,
@@ -5422,7 +5392,6 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
     bid_t compactor_prev_bid, writer_prev_bid;
     bool locked = false;
 
-#ifdef _COW_COMPACTION
     if (clone_docs) {
         if (!filemgr_is_cow_supported(handle->file, new_file)) {
             return FDB_RESULT_COMPACTION_FAIL;
@@ -5431,9 +5400,6 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
                                        new_idtree, new_seqtree, new_staletree, new_dhandle,
                                        new_bhandle, prob);
     }
-#else
-    (void)clone_docs;
-#endif // _COW_COMPACTION
 
     compactor_prev_bid = 0;
     writer_prev_bid = filemgr_get_pos(handle->file) /
@@ -5938,7 +5904,6 @@ _fdb_compact_move_docs_upto_marker(fdb_kvs_handle *rhandle,
     return fs;
 }
 
-#ifdef _COW_COMPACTION
 // WARNING: caller must ensure n_buf > 0!
 INLINE void _fdb_clone_batched_delta(fdb_kvs_handle *handle,
                                      fdb_kvs_handle *new_handle,
@@ -6093,7 +6058,6 @@ INLINE void _fdb_clone_batched_delta(fdb_kvs_handle *handle,
         atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
     }
 }
-#endif // _COW_COMPACTION
 
 INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
                                       fdb_kvs_handle *new_handle,
@@ -6112,7 +6076,6 @@ INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
     struct _fdb_key_cmp_info cmp_info;
     timestamp_t cur_timestamp;
 
-#ifdef _COW_COMPACTION
     if (clone_docs) {
         // Copy on write is a file-system / disk optimization, so it can't be
         // invoked if the blocks of the old-file have not been synced to disk
@@ -6125,7 +6088,6 @@ INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
             return; // TODO: return status from function above
         }
     }
-#endif // _COW_COMPACTION
 
     cmp_info.kvs_config = handle->kvs_config;
     cmp_info.kvs = handle->kvs;
@@ -7789,9 +7751,6 @@ LIBFDB_API
 fdb_status fdb_destroy(const char *fname,
                        fdb_config *fdbconfig)
 {
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     fdb_config config;
     struct filemgr_config fconfig;
@@ -8321,9 +8280,6 @@ fdb_status fdb_shutdown()
         bgflusher_shutdown();
         ret = filemgr_shutdown();
         if (ret == FDB_RESULT_SUCCESS) {
-#ifdef _MEMPOOL
-            mempool_shutdown();
-#endif
             fdb_initialized = 0;
             spin_unlock(&initial_lock);
         } else { // some file may be still open...

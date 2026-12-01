@@ -122,9 +122,6 @@ void basic_test()
 int main()
 {
     enter_test_directory("docio_test");
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     basic_test();
 

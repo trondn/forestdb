@@ -13,24 +13,10 @@
 extern "C" {
 #endif
 
-#define _HASH_TREE
-#ifdef _HASH_TREE
-    #include "avltree.h"
-#else
-    #include "list.h"
-#endif
-
-//#define _HASH_LOCK
-#ifdef _HASH_LOCK
-    #include "arch.h"
-#endif
+#include "avltree.h"
 
 struct hash_elem {
-#ifdef _HASH_TREE
     struct avl_node avl;
-#else
-    struct list_elem list_elem;
-#endif
 };
 
 struct hash;
@@ -43,22 +29,12 @@ typedef void *hash_check_func(struct hash_elem *e, void *ctx);
 
 struct hash {
     size_t nbuckets;
-#ifdef _HASH_TREE
     struct avl_tree *buckets;
-#else
-    struct list *buckets;
-#endif
 
     hash_hash_func *hash_func;
     hash_cmp_func *cmp;
-#ifdef _HASH_TREE
     avl_cmp_func *avl_cmp;
-#endif
 
-#ifdef _HASH_LOCK
-    // define locks for each bucket
-    spin_t *locks;
-#endif
 };
 
 void hash_init(struct hash *hash, int nbuckets, hash_hash_func *hash_func, hash_cmp_func *cmp_func);
