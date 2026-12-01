@@ -49,12 +49,8 @@ INLINE void avl_set_bf(struct avl_node *node, int bf)
 {
     __AVL_DEBUG_BF_CHECK(bf);
 
-#ifdef _AVL_SEPARATE_PARENT_BF
-    node->bf = bf;
-#else
     node->parent = (struct avl_node *)(
         (uint64_t)avl_parent(node) | (uint64_t)(bf+1));
-#endif
 }
 
 INLINE struct avl_node* _rotate_LL(struct avl_node *parent,
@@ -240,10 +236,6 @@ struct avl_node* avl_next(struct avl_node *node)
 {
     if (node == NULL) return NULL;
 
-#ifdef _AVL_NEXT_POINTER
-    return node->next;
-#else
-
     struct avl_node *p;
 
     // smallest value of right subtree
@@ -270,17 +262,12 @@ struct avl_node* avl_next(struct avl_node *node)
             node = avl_parent(node);
         }
     }
-#endif
     return NULL;
 }
 
 struct avl_node* avl_prev(struct avl_node *node)
 {
     if (node == NULL) return NULL;
-
-#ifdef _AVL_NEXT_POINTER
-    return node->prev;
-#else
 
     struct avl_node *p;
 
@@ -308,7 +295,6 @@ struct avl_node* avl_prev(struct avl_node *node)
             node = avl_parent(node);
         }
     }
-#endif
     return NULL;
 }
 
@@ -449,29 +435,14 @@ struct avl_node* avl_insert(struct avl_tree *tree,
     avl_set_parent(node, p);
     avl_set_bf(node, 0);
     node->left = node->right = NULL;
-#ifdef _AVL_NEXT_POINTER
-    node->prev = node->next = NULL;
-#endif
 
     // P is parent node of CUR
     if(p) {
         if(func(p, node, tree->aux) > 0) {
             p->left = node;
-#ifdef _AVL_NEXT_POINTER
-            node->next = p;
-            node->prev = p->prev;
-            if (p->prev) p->prev->next = node;
-            p->prev = node;
-#endif
 
         }else {
             p->right = node;
-#ifdef _AVL_NEXT_POINTER
-            node->prev = p;
-            node->next = p->next;
-            if (p->next) p->next->prev = node;
-            p->next = node;
-#endif
         }
 
     } else {
@@ -538,11 +509,6 @@ void avl_remove(struct avl_tree *tree,
     struct avl_node *p=NULL,*cur, *next=NULL;
     int bf = 0, bf_old;
 
-
-#ifdef _AVL_NEXT_POINTER
-    if (node->prev) node->prev->next = node->next;
-    if (node->next) node->next->prev = node->prev;
-#endif
 
     // find smallest node in right sub-tree
     right_subtree.root = node->right;

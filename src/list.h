@@ -14,7 +14,6 @@
 extern "C" {
 #endif
 
-//#define _LIST_LOCK
 #include "arch.h"
 
 struct list_elem {
@@ -25,9 +24,6 @@ struct list_elem {
 struct list {
     struct list_elem *head;
     struct list_elem *tail;
-#ifdef _LIST_LOCK
-    spin_t lock;
-#endif
 };
 
 #ifndef _get_entry
@@ -35,15 +31,11 @@ struct list {
     ((STRUCT *) ((uint8_t *) (ELEM) - offsetof (STRUCT, MEMBER)))
 #endif
 
-#ifdef LIST_LOCK
-void list_init(struct list *list);
-#else
 INLINE void list_init(struct list *list)
 {
     list->head = NULL;
     list->tail = NULL;
 }
-#endif
 
 void list_push_front(struct list *list, struct list_elem *e);
 void list_push_back(struct list *list, struct list_elem *e);
@@ -56,10 +48,6 @@ struct list_elem *list_remove_reverse(struct list *list, struct list_elem *e);
 struct list_elem *list_pop_front(struct list *list);
 struct list_elem *list_pop_back(struct list *list);
 
-#ifdef _LIST_LOCK
-struct list_elem *list_begin(struct list *list);
-struct list_elem *list_end(struct list *list);
-#else
 INLINE struct list_elem *list_begin(struct list *list)
 {
     return list->head;
@@ -69,7 +57,6 @@ INLINE struct list_elem *list_end(struct list *list)
 {
     return list->tail;
 }
-#endif
 
 INLINE struct list_elem *list_next(struct list_elem *e)
 {

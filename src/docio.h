@@ -48,7 +48,6 @@ struct docio_handle {
 #define DOCIO_TXN_DIRTY (0x08)
 #define DOCIO_TXN_COMMITTED (0x10)
 #define DOCIO_SYSTEM (0x20) /* system document */
-#ifdef DOCIO_LEN_STRUCT_ALIGN
     // this structure will occupy 16 bytes
     struct docio_length {
         keylen_t keylen;
@@ -58,17 +57,6 @@ struct docio_handle {
         uint8_t flag;
         uint8_t checksum;
     };
-#else
-    // this structure will occupy 14 bytes
-    struct __attribute__ ((packed)) docio_length {
-        keylen_t keylen;
-        uint16_t metalen;
-        uint32_t bodylen;
-        uint32_t bodylen_ondisk;
-        uint8_t flag;
-        uint8_t checksum;
-    };
-#endif
 
 struct docio_object {
     struct docio_length length;

@@ -155,17 +155,7 @@ INLINE int _cmp_uint32_t(void *key1, void *key2, void *aux)
     a = deref32(key1);
     b = deref32(key2);
 
-#ifdef __BIT_CMP
     return _CMP_U32(a, b);
-#else
-    if (a < b) {
-        return -1;
-    } else if (a > b) {
-        return 1;
-    } else {
-        return 0;
-    }
-#endif
 }
 
 INLINE int _cmp_uint64_t(void *key1, void *key2, void *aux)
@@ -175,44 +165,26 @@ INLINE int _cmp_uint64_t(void *key1, void *key2, void *aux)
     a = deref64(key1);
     b = deref64(key2);
 
-#ifdef __BIT_CMP
     return _CMP_U64(a, b);
-#else
-    if (a < b) {
-        return -1;
-    } else if (a > b) {
-        return 1;
-    } else {
-        return 0;
-    }
-#endif
 }
 
 INLINE int _cmp_binary32(void *key1, void *key2, void *aux)
 {
     (void) aux;
 
-#ifdef __BIT_CMP
     uint32_t a,b;
     a = _endian_encode(deref32(key1));
     b = _endian_encode(deref32(key2));
     return _CMP_U32(a, b);
-#else
-    return memcmp(key1, key2, 8);
-#endif
 }
 
 INLINE int _cmp_binary64(void *key1, void *key2, void *aux)
 {
     (void) aux;
-#ifdef __BIT_CMP
     uint64_t a,b;
     a = _endian_encode(deref64(key1));
     b = _endian_encode(deref64(key2));
     return _CMP_U64(a, b);
-#else
-    return memcmp(key1, key2, 8);
-#endif
 }
 
 INLINE int _cmp_binary_general(void *key1, void *key2, void *aux)

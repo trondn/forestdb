@@ -28,14 +28,8 @@ typedef enum {
     BTREE_RESULT_FAIL
 } btree_result;
 
-//#define _BTREE_32BIT_IDX
-#ifdef _BTREE_32BIT_IDX
-    typedef uint32_t idx_t;
-    #define BTREE_IDX_NOT_FOUND 0xffffffff
-#else
-    typedef uint16_t idx_t;
-    #define BTREE_IDX_NOT_FOUND 0xffff
-#endif
+typedef uint16_t idx_t;
+#define BTREE_IDX_NOT_FOUND 0xffff
 
 typedef uint16_t bnode_flag_t;
 
@@ -94,9 +88,6 @@ struct btree {
     bnode_flag_t root_flag;
     void *aux;
 
-#ifdef __UTREE
-    uint16_t leafsize;
-#endif
 };
 
 typedef int btree_cmp_func(void *key1, void *key2, void *aux);
@@ -166,12 +157,7 @@ struct btree_iterator {
 typedef void btree_print_func(struct btree *btree, void *key, void *value);
 void btree_print_node(struct btree *btree, btree_print_func func);
 
-//#define _BTREE_HAS_MULTIPLE_BNODES
-#ifdef _BTREE_HAS_MULTIPLE_BNODES
-struct bnode ** btree_get_bnode_array(void *addr, size_t *nnode_out);
-#else
 struct bnode * btree_get_bnode(void *addr);
-#endif
 metasize_t btree_read_meta(struct btree *btree, void *buf);
 void btree_update_meta(struct btree *btree, struct btree_meta *meta);
 btree_result btree_init_from_bid(

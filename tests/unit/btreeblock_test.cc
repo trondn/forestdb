@@ -742,9 +742,6 @@ void btree_reverse_iterator_test()
 int main()
 {
     enter_test_directory("btreeblock_test");
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     basic_test();
     iterator_test();

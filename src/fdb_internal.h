@@ -222,9 +222,7 @@ INLINE size_t _fdb_get_docsize(struct docio_length len)
 
     ret += sizeof(fdb_seqnum_t);
 
-#ifdef __CRC32
     ret += sizeof(uint32_t);
-#endif
 
     return ret;
 }

@@ -5453,10 +5453,8 @@ int main(){
     drop_kv_on_snap_iterator_test();
     rollback_secondary_kvs();
     multi_version_test();
-#ifdef __CRC32
     crash_recovery_test(true);
     crash_recovery_test(false);
-#endif
     snapshot_test();
     in_memory_snapshot_rollback_test();
     in_memory_snapshot_test();

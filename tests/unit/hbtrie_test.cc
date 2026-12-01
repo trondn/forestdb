@@ -882,9 +882,6 @@ void hbtrie_partial_update_test()
 
 int main(){
     enter_test_directory("hbtrie_test");
-#ifdef _MEMPOOL
-    mempool_init();
-#endif
 
     //hbtrie_key_test();
     basic_test();

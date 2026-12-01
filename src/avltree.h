@@ -18,12 +18,6 @@ extern "C" {
 struct avl_node {
     struct avl_node *parent, *left, *right;
 
-#ifdef _AVL_SEPARATE_PARENT_BF
-    int bf;
-#endif
-#ifdef _AVL_NEXT_POINTER
-    struct avl_node *prev, *next;
-#endif
 };
 
 struct avl_tree{
@@ -39,11 +33,7 @@ struct avl_tree{
 #define avl_parent(node) \
         ((struct avl_node *)((uint64_t)(node)->parent & ~0x3))
 
-#ifdef _AVL_SEPARATE_PARENT_BF
-    #define avl_bf(node) ((node)->bf)
-#else
     #define avl_bf(node) (((int)((uint64_t)(node)->parent & 0x3)) - 1)
-#endif
 
 // *a < *b : return neg
 // *a == *b : return 0

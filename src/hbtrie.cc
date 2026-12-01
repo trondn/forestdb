@@ -310,7 +310,6 @@ INLINE int _hbtrie_find_diff_chunk(struct hbtrie *trie,
 
 //3 ASSUMPTION: 'VALUE' should be based on same endian to hb+trie
 
-#if defined(__ENDIAN_SAFE) || defined(_BIG_ENDIAN)
 // endian safe option is turned on, OR,
 // the architecture is based on big endian
 INLINE void _hbtrie_set_msb(struct hbtrie *trie, void *value)
@@ -325,21 +324,6 @@ INLINE int _hbtrie_is_msb_set(struct hbtrie *trie, void *value)
 {
     return *((uint8_t*)value) & ((uint8_t)0x80);
 }
-#else
-// little endian
-INLINE void _hbtrie_set_msb(struct hbtrie *trie, void *value)
-{
-    *((uint8_t*)value + (trie->valuelen-1)) |= (uint8_t)0x80;
-}
-INLINE void _hbtrie_clear_msb(struct hbtrie *trie, void *value)
-{
-    *((uint8_t*)value + (trie->valuelen-1)) &= ~((uint8_t)0x80);
-}
-INLINE int _hbtrie_is_msb_set(struct hbtrie *trie, void *value)
-{
-    return *((uint8_t*)value + (trie->valuelen-1)) & ((uint8_t)0x80);
-}
-#endif
 
 struct btreelist_item {
     struct btree btree;

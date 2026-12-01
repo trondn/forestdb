@@ -36,9 +36,6 @@
     | (((v) & 0x00ff) << 8) )
 #endif
 
-// can be faster under O3 optimization
-//#ifdef __BIT_CMP
-
 // 64-bit sign mask
 #define _64_SM (UINT64_C(0x8000000000000000))
 // 32-bit sign mask
@@ -78,7 +75,5 @@
     ( (_64_SC(a,b)-1) & _CSB((a)-(b)) ) | /* a and b have same sign */ \
     ( (_64_SC_32(a,b) | _64_SC(a,b)) & ( (((b) & _64_SM) >> 32) | 0x1))) /* a and b have different sign */
 #define _CMP_U64_P(a, b) _CMP_U64(_U64_V(a), _U64_V(b))
-
-//#endif
 
 #endif
