@@ -27,10 +27,6 @@
 #include "docio.h"
 #include "staleblock.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /* If non-NULL, callback invoked when handling a fatal error. */
 extern fdb_fatal_error_callback fatal_error_callback;
 
@@ -338,9 +334,5 @@ INLINE void _fdb_dirty_update_finalize(fdb_kvs_handle *handle,
         btreeblk_discard_blocks(handle->bhandle);
     }
 }
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

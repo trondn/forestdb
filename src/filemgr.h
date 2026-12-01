@@ -36,10 +36,6 @@
 #include "encryption.h"
 #include "superblock.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define FILEMGR_SYNC 0x01
 #define FILEMGR_READONLY 0x02
 #define FILEMGR_ROLLBACK_IN_PROG 0x04
@@ -898,8 +894,5 @@ fdb_status convert_errno_to_fdb_status(int errno_value,
                                        fdb_status default_status);
 
 fdb_status filemgr_invalidate_dbheader(struct filemgr *file, bid_t bid, err_log_callback *log_callback);
-#ifdef __cplusplus
-}
-#endif
 
 #endif

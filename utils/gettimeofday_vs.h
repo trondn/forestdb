@@ -4,10 +4,6 @@
 #include <time.h>
 #include <Winsock2.h> // for timeval
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct timezone
 {
     int  tz_minuteswest; /* minutes W of Greenwich */
@@ -15,9 +11,5 @@ struct timezone
 };
 
 int gettimeofday_vs(struct timeval *tv, struct timezone *tz);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

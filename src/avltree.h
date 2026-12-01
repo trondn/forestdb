@@ -11,10 +11,6 @@
 #include "stddef.h"
 #include "stdint.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct avl_node {
     struct avl_node *parent, *left, *right;
 
@@ -60,8 +56,5 @@ struct avl_node* avl_first(struct avl_tree *tree);
 struct avl_node* avl_last(struct avl_tree *tree);
 struct avl_node* avl_next(struct avl_node *node);
 struct avl_node* avl_prev(struct avl_node *node);
-#ifdef __cplusplus
-}
-#endif
 
 #endif

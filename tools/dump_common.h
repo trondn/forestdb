@@ -56,10 +56,6 @@
 #endif
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 INLINE int is_subblock(bid_t subbid)
 {
     uint8_t flag;
@@ -84,9 +80,5 @@ int _kvs_cmp_name_fdb_dump(struct avl_node *a,
                            void *aux);
 void print_header(fdb_kvs_handle *db);
 
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

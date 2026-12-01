@@ -26,10 +26,6 @@
 #endif
 
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 static const long int ERR_NS = 0xFFFFFFFF;
 typedef  long int ts_nsec;
 ts_nsec get_monotonic_ts();
@@ -47,7 +43,3 @@ ts_nsec timed_fdb_iterator_close(fdb_iterator *it);
 ts_nsec timed_fdb_kvs_close(fdb_kvs_handle *kv);
 ts_nsec timed_fdb_close(fdb_file_handle *fhandle);
 ts_nsec timed_fdb_shutdown();
-
-#ifdef __cplusplus
-}
-#endif

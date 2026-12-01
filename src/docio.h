@@ -21,10 +21,6 @@
 #include "filemgr.h"
 #include "common.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef uint16_t keylen_t;
 typedef uint32_t timestamp_t;
 
@@ -171,9 +167,5 @@ INLINE void docio_reset(struct docio_handle *dhandle) {
 }
 void free_docio_object(struct docio_object *doc, uint8_t key_alloc,
                        uint8_t meta_alloc, uint8_t body_alloc);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

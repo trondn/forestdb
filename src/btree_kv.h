@@ -24,10 +24,6 @@
 
 #include "common.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 // ptr may be unaligned; memcpy() is compiled to a single load
 INLINE uint32_t deref32(const void *ptr)
 {
@@ -50,9 +46,5 @@ struct btree_kv_ops * btree_kv_get_ku32_vu64();
 struct btree_kv_ops * btree_kv_get_kb64_vb64(struct btree_kv_ops *kv_ops);
 struct btree_kv_ops * btree_kv_get_kb32_vb64(struct btree_kv_ops *kv_ops);
 struct btree_kv_ops * btree_kv_get_kbn_vb64(struct btree_kv_ops *kv_ops);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

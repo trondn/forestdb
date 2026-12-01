@@ -25,10 +25,6 @@
 
 #include <atomic>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 // C++11 has built-in atomic support.
 #define atomic_uint64_t std::atomic<uint64_t>
 #define atomic_uint32_t std::atomic<uint32_t>
@@ -288,9 +284,5 @@ INLINE int writer_unlock(fdb_rw_lock *lock) {
 }
 
 // <--- RW Lock
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif  // FDB_ATOMIC_H_

@@ -10,10 +10,6 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #include "arch.h"
 
 struct list_elem {
@@ -67,9 +63,5 @@ INLINE struct list_elem *list_prev(struct list_elem *e)
 {
     return e->prev;
 }
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

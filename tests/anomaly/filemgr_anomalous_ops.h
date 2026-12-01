@@ -18,10 +18,6 @@
 #ifndef _FILEMGR_ANOMALOUS_OPS
 #define _FILEMGR_ANOMALOUS_OPS
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 void filemgr_ops_set_anomalous(int behavior);
 
 struct filemgr_ops *get_normal_ops_ptr();
@@ -53,9 +49,5 @@ struct anomalous_callbacks {
 
 struct anomalous_callbacks * get_default_anon_cbs();
 void filemgr_ops_anomalous_init(struct anomalous_callbacks *cbs, void *ctx);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

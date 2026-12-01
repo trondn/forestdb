@@ -22,10 +22,6 @@
 
 #include "internal_types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct compactor_config{
     size_t sleep_duration;
     size_t num_threads;
@@ -67,9 +63,5 @@ fdb_status compactor_destroy_file(char *filename,
  */
 fdb_status compactor_set_compaction_interval(struct filemgr *file,
                                              size_t interval);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

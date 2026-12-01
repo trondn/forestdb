@@ -24,10 +24,6 @@
 #include "btree.h"
 #include "libforestdb/fdb_errors.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct btreeblk_block;
 
 struct btreeblk_subblocks{
@@ -94,9 +90,5 @@ void btreeblk_reset_subblock_info(struct btreeblk_handle *handle);
 void btreeblk_free(struct btreeblk_handle *handle);
 void btreeblk_discard_blocks(struct btreeblk_handle *handle);
 fdb_status btreeblk_end(struct btreeblk_handle *handle);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

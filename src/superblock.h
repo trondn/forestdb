@@ -27,10 +27,6 @@
 #include "atomic.h"
 #include "docio.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /**
  * Superblock config options that are passed to sb_init() API.
  */
@@ -495,10 +491,6 @@ fdb_status sb_free(struct filemgr *file);
  * @return sb_config instance that contains the default configurations.
  */
 struct sb_config sb_get_default_config();
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* _FDB_SUPERBLOCK_H */
 

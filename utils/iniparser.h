@@ -38,10 +38,6 @@
 #endif
 #include <ctype.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 
 typedef struct _dictionary_ {
 	/** Number of entries in dictionary */
@@ -75,10 +71,6 @@ int iniparser_getboolean(dictionary * d, char * key, int notfound);
 int iniparser_find_entry(dictionary  *   ini, char        *   entry);
 int iniparser_setstr(dictionary * ini, char * entry, char * val);
 void iniparser_unset(dictionary * ini, char * entry);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif
 
