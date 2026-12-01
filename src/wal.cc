@@ -499,7 +499,7 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
                 if (item->action == WAL_ACT_INSERT ||
                     item->action == WAL_ACT_LOGICAL_REMOVE) {
                     // insert or logical remove
-                    filemgr_mark_stale(file, stale_offset, stale_len);
+                    file->mark_stale(stale_offset, stale_len);
                 }
 
                 if (doc->deleted) {
@@ -517,7 +517,7 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
                             // immediately mark as stale if offset is given
                             // (which means that a deletion mark was appended into
                             //  the file before calling wal_insert()).
-                            filemgr_mark_stale(file, offset, doc_size_ondisk);
+                            file->mark_stale(offset, doc_size_ondisk);
                         }
                         doc_size_ondisk = 0;
                     }
@@ -574,7 +574,7 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
                         // immediately mark as stale if offset is given
                         // (which means that a deletion mark was appended into
                         //  the file before calling wal_insert()).
-                        filemgr_mark_stale(file, offset, doc->size_ondisk);
+                        file->mark_stale(offset, doc->size_ondisk);
                     }
                 }
             } else {
@@ -656,7 +656,7 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
                     // immediately mark as stale if offset is given
                     // (which means that an empty doc was appended before
                     //  calling wal_insert()).
-                    filemgr_mark_stale(file, offset, doc->size_ondisk);
+                    file->mark_stale(offset, doc->size_ondisk);
                 }
             }
         } else {
@@ -1237,7 +1237,7 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                     if (_item->action == WAL_ACT_INSERT ||
                         _item->action == WAL_ACT_LOGICAL_REMOVE) {
                         // insert or logical remove
-                        filemgr_mark_stale(file, stale_offset, stale_len);
+                        file->mark_stale(stale_offset, stale_len);
                     }
 
                     atomic_decr_uint32_t(&file->wal->size);
@@ -2752,7 +2752,7 @@ fdb_status wal_discard(struct filemgr *file, fdb_txn *txn)
             atomic_sub_uint64_t(&file->wal->datasize, item->doc_size,
                                 std::memory_order_relaxed);
             // mark as stale if the item is not an immediate remove
-            filemgr_mark_stale(file, item->offset, item->doc_size);
+            file->mark_stale(item->offset, item->doc_size);
         }
 
         // free
@@ -2881,7 +2881,7 @@ static fdb_status _wal_close(struct filemgr *file,
                         list_remove(item->txn->items, &item->list_elem_txn);
                         if (item->action != WAL_ACT_REMOVE) {
                             // mark as stale if item is not committed and not an immediate remove
-                            filemgr_mark_stale(file, item->offset, item->doc_size);
+                            file->mark_stale(item->offset, item->doc_size);
                         }
                     } else {
                         // committed item exists and will be removed

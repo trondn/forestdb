@@ -127,9 +127,9 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
         // mark remaining space in old block as stale
         if (handle->curpos < real_blocksize) {
             // this function will calculate block marker size automatically.
-            filemgr_mark_stale(handle->file,
-                               real_blocksize * handle->curblock + handle->curpos,
-                               blocksize - handle->curpos);
+            handle->file->mark_stale(
+                    real_blocksize * handle->curblock + handle->curpos,
+                    blocksize - handle->curpos);
         }
         // allocate new block
         handle->cur_bmp_revnum_hash =
@@ -286,9 +286,9 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                 // mark remaining space in the current block as stale
                 if (handle->curblock != BLK_NOT_FOUND &&
                     handle->curpos < real_blocksize) {
-                    filemgr_mark_stale(handle->file,
-                                       real_blocksize * handle->curblock + handle->curpos,
-                                       blocksize - handle->curpos);
+                    handle->file->mark_stale(
+                            real_blocksize * handle->curblock + handle->curpos,
+                            blocksize - handle->curpos);
                 }
                 offset = 0;
                 startpos = block_list[0] * real_blocksize;
@@ -345,9 +345,9 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                 // mark remaining space in the old block as stale
                 if (handle->curblock != BLK_NOT_FOUND &&
                     handle->curpos < real_blocksize) {
-                    filemgr_mark_stale(handle->file,
-                                       real_blocksize * handle->curblock + handle->curpos,
-                                       blocksize - handle->curpos);
+                    handle->file->mark_stale(
+                            real_blocksize * handle->curblock + handle->curpos,
+                            blocksize - handle->curpos);
                 }
                 // allocate new multiple blocks
                 handle->file->alloc_multiple(nblock + ((remain > 0) ? 1 : 0),

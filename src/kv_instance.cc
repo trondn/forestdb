@@ -1122,7 +1122,7 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
         if (docio_read_doc_length(handle->dhandle, &doc_len, prev_offset)
             == FDB_RESULT_SUCCESS) {
             // mark stale
-            filemgr_mark_stale(handle->file, prev_offset, _fdb_get_docsize(doc_len));
+            handle->file->mark_stale(prev_offset, _fdb_get_docsize(doc_len));
         }
     }
 

@@ -1657,10 +1657,10 @@ filemgr::~filemgr() {
     spin_destroy(&fhandle_idx_lock);
 
     // free the stale block structures
-    struct list* list = filemgr_get_stale_list(this);
-    filemgr_clear_stale_list(this);
-    filemgr_clear_stale_info_tree(this);
-    filemgr_clear_mergetree(this);
+    struct list* list = get_stale_list();
+    clear_stale_list();
+    clear_stale_info_tree();
+    clear_mergetree();
     free(list);
     delete config;
 }
@@ -2406,7 +2406,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
 
         if (prev_bid) {
             // mark prev DB header as stale
-            filemgr_add_stale_block(this, prev_bid * blocksize, blocksize);
+            add_stale_block(prev_bid * blocksize, blocksize);
         }
 
         atomic_store_uint64_t(&header.bid, bid);
@@ -3013,35 +3013,33 @@ uint32_t filemgr::get_throttling_delay() {
     return atomic_get_uint32_t(&throttling_delay, std::memory_order_relaxed);
 }
 
-void filemgr_clear_stale_list(struct filemgr *file)
-{
-    if (file->stale_list) {
+void filemgr::clear_stale_list() {
+    if (stale_list) {
         // if the items in the list are not freed yet, release them first.
         struct list_elem *e;
         struct stale_data *item;
 
-        e = list_begin(file->stale_list);
+        e = list_begin(stale_list);
         while (e) {
             item = _get_entry(e, struct stale_data, le);
-            e = list_remove(file->stale_list, e);
+            e = list_remove(stale_list, e);
             free(item);
         }
-        file->stale_list = NULL;
+        stale_list = NULL;
     }
 }
 
-void filemgr_clear_stale_info_tree(struct filemgr *file)
-{
+void filemgr::clear_stale_info_tree() {
     struct avl_node *a;
     struct list_elem *e;
     struct stale_info_commit *commit;
     struct stale_info_entry *entry;
 
-    a = avl_first(&file->stale_info_tree);
+    a = avl_first(&stale_info_tree);
     while (a) {
         commit = _get_entry(a, struct stale_info_commit, avl);
         a = avl_next(&commit->avl);
-        avl_remove(&file->stale_info_tree, &commit->avl);
+        avl_remove(&stale_info_tree, &commit->avl);
 
         e = list_begin(&commit->doc_list);
         while (e) {
@@ -3055,29 +3053,25 @@ void filemgr_clear_stale_info_tree(struct filemgr *file)
     }
 }
 
-void filemgr_clear_mergetree(struct filemgr *file)
-{
+void filemgr::clear_mergetree() {
     struct avl_node *a;
     struct stale_data *entry;
 
-    a = avl_first(&file->mergetree);
+    a = avl_first(&mergetree);
     while (a) {
         entry = _get_entry(a, struct stale_data, avl);
         a = avl_next(&entry->avl);
-        avl_remove(&file->mergetree, &entry->avl);
+        avl_remove(&mergetree, &entry->avl);
         free(entry);
     }
 }
 
-void filemgr_add_stale_block(struct filemgr *file,
-                             bid_t pos,
-                             size_t len)
-{
-    if (file->stale_list) {
+void filemgr::add_stale_block(bid_t pos, size_t len) {
+    if (stale_list) {
         struct stale_data *item;
         struct list_elem *e;
 
-        e = list_end(file->stale_list);
+        e = list_end(stale_list);
 
         if (e) {
             item = _get_entry(e, struct stale_data, le);
@@ -3091,7 +3085,7 @@ void filemgr_add_stale_block(struct filemgr *file,
         item = (struct stale_data*)calloc(1, sizeof(struct stale_data));
         item->pos = pos;
         item->len = len;
-        list_push_back(file->stale_list, &item->le);
+        list_push_back(stale_list, &item->le);
     }
 }
 
@@ -3116,17 +3110,15 @@ size_t filemgr_actual_stale_length(struct filemgr *file,
 
 // if a document is not physically consecutive,
 // return all fragmented regions.
-struct stale_regions filemgr_actual_stale_regions(struct filemgr *file,
-                                                  bid_t offset,
-                                                  size_t length)
-{
-    uint8_t *buf = alca(uint8_t, file->blocksize);
+struct stale_regions filemgr::actual_stale_regions(bid_t offset,
+                                                   size_t length) {
+    uint8_t* buf = alca(uint8_t, this->blocksize);
     size_t remaining = length;
-    size_t real_blocksize = file->blocksize;
+    size_t real_blocksize = this->blocksize;
     size_t blocksize = real_blocksize;
     size_t cur_pos, space_in_block, count;
     bid_t cur_bid;
-    bool non_consecutive = ver_non_consecutive_doc(file->version);
+    bool non_consecutive = ver_non_consecutive_doc(version);
     struct docblk_meta blk_meta;
     struct stale_regions ret;
     struct stale_data *arr = NULL, *cur_region;
@@ -3134,9 +3126,9 @@ struct stale_regions filemgr_actual_stale_regions(struct filemgr *file,
     if (non_consecutive) {
         blocksize -= DOCBLK_META_SIZE;
 
-        cur_bid = offset / file->blocksize;
+        cur_bid = offset / this->blocksize;
         // relative position in the block 'cur_bid'
-        cur_pos = offset % file->blocksize;
+        cur_pos = offset % this->blocksize;
 
         count = 0;
         while (remaining) {
@@ -3171,7 +3163,7 @@ struct stale_regions filemgr_actual_stale_regions(struct filemgr *file,
 
             if (remaining) {
                 // get next BID
-                file->read(cur_bid, (void*)buf, NULL, true);
+                read(cur_bid, (void*)buf, NULL, true);
                 memcpy(&blk_meta, buf + blocksize, sizeof(blk_meta));
                 cur_bid = _endian_decode(blk_meta.next_bid);
                 cur_pos = 0; // beginning of the block
@@ -3183,29 +3175,26 @@ struct stale_regions filemgr_actual_stale_regions(struct filemgr *file,
         // doc blocks are consecutive .. always return a single region.
         ret.n_regions = 1;
         ret.region.pos = offset;
-        ret.region.len = filemgr_actual_stale_length(file, offset, length);
+        ret.region.len = filemgr_actual_stale_length(this, offset, length);
     }
 
     return ret;
 }
 
-void filemgr_mark_stale(struct filemgr *file,
-                        bid_t offset,
-                        size_t length)
-{
-    if (file->stale_list && length) {
+void filemgr::mark_stale(bid_t offset, size_t length) {
+    if (stale_list && length) {
         size_t i;
         struct stale_regions sr;
 
-        sr = filemgr_actual_stale_regions(file, offset, length);
+        sr = actual_stale_regions(offset, length);
 
         if (sr.n_regions > 1) {
             for (i=0; i<sr.n_regions; ++i){
-                filemgr_add_stale_block(file, sr.regions[i].pos, sr.regions[i].len);
+                add_stale_block(sr.regions[i].pos, sr.regions[i].len);
             }
             free(sr.regions);
         } else if (sr.n_regions == 1) {
-            filemgr_add_stale_block(file, sr.region.pos, sr.region.len);
+            add_stale_block(sr.region.pos, sr.region.len);
         }
     }
 }

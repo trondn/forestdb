@@ -274,8 +274,8 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
     // mark stale if previous doc offset exists
     if (sb->bmp_doc_offset) {
         for (i=0; i<sb->num_bmp_docs; ++i) {
-            filemgr_mark_stale(handle->file, sb->bmp_doc_offset[i],
-                _fdb_get_docsize(sb->bmp_docs[i].length));
+            handle->file->mark_stale(sb->bmp_doc_offset[i],
+                                     _fdb_get_docsize(sb->bmp_docs[i].length));
         }
 
         free(sb->bmp_doc_offset);
@@ -747,7 +747,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
     uint64_t sb_bmp_size = atomic_get_uint64_t(&sb->bmp_size);
     for (cur = atomic_get_uint64_t(&sb->cur_alloc_bid); cur < sb_bmp_size; ++cur) {
         if (_is_bmp_set(sb->bmp, cur)) {
-            filemgr_add_stale_block(handle->file, cur, 1);
+            handle->file->add_stale_block(cur, 1);
         }
 
         if ((cur % 256) == 0 && cur > 0) {
@@ -792,7 +792,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
 
         for (cur = rsv->cur_alloc_bid; cur < rsv->bmp_size; ++cur) {
             if (_is_bmp_set(rsv->bmp, cur)) {
-                filemgr_add_stale_block(handle->file, cur, 1);
+                handle->file->add_stale_block(cur, 1);
             }
 
             if ((cur % 256) == 0 && cur > 0) {
@@ -951,8 +951,8 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
     // mark stale previous system docs
     if (sb->bmp_doc_offset) {
         for (i=0; i<sb->num_bmp_docs; ++i) {
-            filemgr_mark_stale(file, sb->bmp_doc_offset[i],
-                _fdb_get_docsize(sb->bmp_docs[i].length));
+            file->mark_stale(sb->bmp_doc_offset[i],
+                             _fdb_get_docsize(sb->bmp_docs[i].length));
         }
 
         free(sb->bmp_doc_offset);
