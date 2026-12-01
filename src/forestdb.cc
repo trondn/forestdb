@@ -2748,7 +2748,7 @@ INLINE fdb_status _fdb_wal_flush_func(void *voidhandle,
                 return FDB_RESULT_KEY_NOT_FOUND;
             }
             free(_doc.meta);
-            filemgr_mark_stale(file, old_offset, _fdb_get_docsize(_doc.length));
+            file->mark_stale(old_offset, _fdb_get_docsize(_doc.length));
 
             if (!(_doc.length.flag & DOCIO_DELETED)) {//prev doc was not deleted
                 if (item->action == WAL_ACT_LOGICAL_REMOVE) { // now deleted
@@ -2809,7 +2809,7 @@ INLINE fdb_status _fdb_wal_flush_func(void *voidhandle,
                 return FDB_RESULT_KEY_NOT_FOUND;
             }
             free(_doc.meta);
-            filemgr_mark_stale(file, old_offset, _fdb_get_docsize(_doc.length));
+            file->mark_stale(old_offset, _fdb_get_docsize(_doc.length));
 
             // Reduce the total number of docs by one
             --kvs_delta_stat->ndocs;
@@ -4294,7 +4294,7 @@ static fdb_status _fdb_append_commit_mark(void *voidhandle, uint64_t offset)
     // commit, thus will be reclaimed when the corresponding commit header
     // becomes unreachable. After that, those commit markers becomes unnecessary
     // for both crash recovery and WAL restore.
-    filemgr_mark_stale(handle->file, marker_offset, DOCIO_COMMIT_MARK_SIZE);
+    handle->file->mark_stale(marker_offset, DOCIO_COMMIT_MARK_SIZE);
     return FDB_RESULT_SUCCESS;
 }
 

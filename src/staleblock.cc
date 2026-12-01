@@ -232,7 +232,7 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
      * ...
      */
 
-    if (filemgr_get_stale_list(handle->file)) {
+    if (handle->file->get_stale_list()) {
         struct avl_node *a;
         struct list_elem *e;
         struct stale_data *item;
@@ -426,7 +426,7 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                     fdb_add_inmem_stale_info(handle, revnum, &doc, doc_offset, false);
                 }
 
-                if (list_begin(filemgr_get_stale_list(handle->file))) {
+                if (list_begin(handle->file->get_stale_list())) {
                     // updating stale tree brings another stale blocks.
                     // recursively update until there is no more stale block.
 
@@ -769,8 +769,8 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                 // also insert/merge the system doc region
                 struct stale_regions sr;
 
-                sr = filemgr_actual_stale_regions(handle->file, entry->offset,
-                                                  entry->doclen);
+                sr = handle->file->actual_stale_regions(entry->offset,
+                                                        entry->doclen);
 
                 if (sr.n_regions > 1) {
                     for (i=0; i<sr.n_regions; ++i){
@@ -835,7 +835,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                 size_t length = _fdb_get_docsize(doc.length);
                 struct stale_regions sr;
 
-                sr = filemgr_actual_stale_regions(handle->file, offset, length);
+                sr = handle->file->actual_stale_regions(offset, length);
 
                 if (sr.n_regions > 1) {
                     for (i=0; i<sr.n_regions; ++i){

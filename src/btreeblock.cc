@@ -341,7 +341,7 @@ INLINE void _btreeblk_add_stale_block(struct btreeblk_handle *handle,
                                  uint64_t pos,
                                  uint32_t len)
 {
-    filemgr_add_stale_block(handle->file, pos, len);
+    handle->file->add_stale_block(pos, len);
 }
 
 void btreeblk_set_dirty(void *voidhandle, bid_t bid);

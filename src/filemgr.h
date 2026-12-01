@@ -397,6 +397,53 @@ struct filemgr {
      */
     void unlock_writer();
 
+    void set_stale_list(struct list* stale_list) {
+        this->stale_list = stale_list;
+    }
+
+    struct list* get_stale_list() {
+        return stale_list;
+    }
+
+    void clear_stale_list();
+
+    void clear_stale_info_tree();
+
+    void clear_mergetree();
+
+    /**
+     * Add an item into the stale-block list of the file.
+     *
+     * @param pos Byte offset to the beginning of the stale region.
+     * @param len Length of the stale region.
+     * @return void.
+     */
+    void add_stale_block(bid_t pos, size_t len);
+
+    /**
+     * Calculate the actual space (including block markers) used for the given
+     * document data, and return the list of regions to be marked as stale (if
+     * the given document is not physically consecutive, more than one regions
+     * will be returned).
+     *
+     * @param offset Byte offset to the beginning of the data.
+     * @param length Length of the data.
+     * @return List of stale regions.
+     */
+    struct stale_regions actual_stale_regions(bid_t offset, size_t length);
+
+    /**
+     * Mark the given region (offset, length) as stale.
+     * This function automatically calculates the additional space used for
+     * block markers or block matadata, by internally calling
+     * actual_stale_regions().
+     *
+     * @param offset Byte offset to the beginning of the data.
+     * @param length Length of the data.
+     * @return void.
+     */
+    void mark_stale(bid_t offset, size_t length);
+
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
     uint8_t fflags = 0;
@@ -646,58 +693,6 @@ void filemgr_mutex_openlock(struct filemgr_config *config);
 void filemgr_mutex_openunlock(void);
 
 bool filemgr_is_commit_header(void *head_buffer, size_t blocksize);
-
-inline void filemgr_set_stale_list(struct filemgr* file,
-                                   struct list* stale_list) {
-    file->stale_list = stale_list;
-}
-void filemgr_clear_stale_list(struct filemgr *file);
-void filemgr_clear_stale_info_tree(struct filemgr *file);
-void filemgr_clear_mergetree(struct filemgr *file);
-
-inline struct list* filemgr_get_stale_list(struct filemgr* file) {
-    return file->stale_list;
-}
-
-/**
- * Add an item into stale-block list of the given 'file'.
- *
- * @param file Pointer to file handle.
- * @param pos Byte offset to the beginning of the stale region.
- * @param len Length of the stale region.
- * @return void.
- */
-void filemgr_add_stale_block(struct filemgr *file,
-                             bid_t pos,
-                             size_t len);
-
-/**
- * Calculate the actual space (including block markers) used for the given document
- * data, and return the list of regions to be marked as stale (if the given document
- * is not physically consecutive, more than one regions will be returned).
- *
- * @param file Pointer to file handle.
- * @param offset Byte offset to the beginning of the data.
- * @param length Length of the data.
- * @return List of stale regions.
- */
-struct stale_regions filemgr_actual_stale_regions(struct filemgr *file,
-                                                  bid_t offset,
-                                                  size_t length);
-
-/**
- * Mark the given region (offset, length) as stale.
- * This function automatically calculates the additional space used for block
- * markers or block matadata, by internally calling filemgr_actual_stale_regions().
- *
- * @param file Pointer to file handle.
- * @param offset Byte offset to the beginning of the data.
- * @param length Length of the data.
- * @return void.
- */
-void filemgr_mark_stale(struct filemgr *file,
-                        bid_t offset,
-                        size_t length);
 
 /**
  * The node structure of fhandle index.
