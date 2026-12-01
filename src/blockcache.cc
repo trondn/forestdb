@@ -539,8 +539,8 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
             if (o_direct) {
                 if (count > 0 && !consecutive_blocks) {
                     // Note that this path can be only executed in flush_all case.
-                    auto written = filemgr_write_blocks(
-                            fname_item->curfile, buf, count, start_bid);
+                    auto written = fname_item->curfile->write_blocks(
+                            buf, count, start_bid);
                     if (!written) {
                         count = 0;
                         status = written.error().status;
@@ -553,10 +553,8 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
                 memcpy((uint8_t *)(buf) + count*bcache_blocksize,
                        dirty_block->item->addr, bcache_blocksize);
             } else {
-                auto written = filemgr_write_blocks(fname_item->curfile,
-                                                    dirty_block->item->addr,
-                                                    1,
-                                                    dirty_block->item->bid);
+                auto written = fname_item->curfile->write_blocks(
+                        dirty_block->item->addr, 1, dirty_block->item->bid);
                 if (!written) {
                     if (!(dirty_block->item->flag & BCACHE_IMMUTABLE) &&
                         !(sync && o_direct)) {
@@ -597,8 +595,8 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
         if (count*bcache_blocksize >= bcache_flush_unit && sync) {
             if (flush_all) {
                 if (o_direct) {
-                    auto written = filemgr_write_blocks(
-                            fname_item->curfile, buf, count, start_bid);
+                    auto written = fname_item->curfile->write_blocks(
+                            buf, count, start_bid);
                     if (!written) {
                         count = 0;
                         status = written.error().status;
@@ -617,8 +615,8 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
     // synchronize
     if (sync && o_direct) {
         if (count > 0) {
-            auto written = filemgr_write_blocks(
-                    fname_item->curfile, buf, count, start_bid);
+            auto written =
+                    fname_item->curfile->write_blocks(buf, count, start_bid);
             if (!written) {
                 status = written.error().status;
             }

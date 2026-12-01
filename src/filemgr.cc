@@ -395,14 +395,13 @@ static std::expected<void, FileError> filemgr_read_block(struct filemgr* file,
     return {};
 }
 
-std::expected<void, FileError> filemgr_write_blocks(struct filemgr* file,
-                                                    void* buf,
-                                                    unsigned num_blocks,
-                                                    bid_t start_bid) {
-    const size_t blocksize = file->blocksize;
+std::expected<void, FileError> filemgr::write_blocks(void* buf,
+                                                     unsigned num_blocks,
+                                                     bid_t start_bid) {
+    const size_t blocksize = this->blocksize;
     const cs_off_t offset = start_bid * blocksize;
     const size_t nbytes = num_blocks * blocksize;
-    auto nwritten = file->ops->pwrite(file->fd, buf, nbytes, offset);
+    auto nwritten = ops->pwrite(fd, buf, nbytes, offset);
     if (!nwritten) {
         return std::unexpected(FileError{
                 to_fdb_status(nwritten.error(), FDB_RESULT_WRITE_FAIL),
@@ -414,19 +413,18 @@ std::expected<void, FileError> filemgr_write_blocks(struct filemgr* file,
     return {};
 }
 
-int filemgr_is_writable(struct filemgr *file, bid_t bid)
-{
-    if (sb_bmp_exists(file->sb) && sb_ops.is_writable) {
+bool filemgr::is_writable(bid_t bid) {
+    if (sb_bmp_exists(sb) && sb_ops.is_writable) {
         // block reusing is enabled
-        return sb_ops.is_writable(file, bid);
+        return sb_ops.is_writable(this, bid);
     } else {
-        uint64_t pos = bid * file->blocksize;
+        uint64_t pos = bid * blocksize;
         // Note that we don't need to grab file->lock here because
         // 1) both file->pos and file->last_commit are only incremented.
         // 2) file->last_commit is updated using the value of file->pos,
         //    and always equal to or smaller than file->pos.
-        return (pos <  atomic_get_uint64_t(&file->pos) &&
-                pos >= atomic_get_uint64_t(&file->last_commit));
+        return (pos < atomic_get_uint64_t(&this->pos) &&
+                pos >= atomic_get_uint64_t(&last_commit));
     }
 }
 
@@ -1102,7 +1100,7 @@ fdb_status filemgr::fetch_header(uint64_t bid,
 
     _buf = (uint8_t *)_filemgr_get_temp_buf();
 
-    status = filemgr_read(this, (bid_t)bid, _buf, log_callback, true);
+    status = read((bid_t)bid, _buf, log_callback, true);
 
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(log_callback,
@@ -1228,8 +1226,7 @@ uint64_t filemgr::fetch_prev_header(uint64_t bid,
         // Get prev_bid from the current header.
         // Since the current header is already cached during the previous
         // operation, no disk I/O will be triggered.
-        if (filemgr_read(this, (bid_t)bid, _buf, log_callback, true) !=
-            FDB_RESULT_SUCCESS) {
+        if (read((bid_t)bid, _buf, log_callback, true) != FDB_RESULT_SUCCESS) {
             break;
         }
 
@@ -1282,8 +1279,7 @@ uint64_t filemgr::fetch_prev_header(uint64_t bid,
         }
 
         // Read the prev header
-        fdb_status fs =
-                filemgr_read(this, (bid_t)bid, _buf, log_callback, true);
+        fdb_status fs = read((bid_t)bid, _buf, log_callback, true);
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
@@ -1548,15 +1544,14 @@ fdb_status filemgr_close(struct filemgr *file, bool cleanup_cache_onclose,
     return rv;
 }
 
-void filemgr_remove_all_buffer_blocks(struct filemgr *file)
-{
+void filemgr::remove_all_buffer_blocks() {
     // remove all cached blocks
     if (global_config.ncacheblock > 0 &&
-            file->bcache.load(std::memory_order_relaxed)) {
-        bcache_remove_dirty_blocks(file);
-        bcache_remove_clean_blocks(file);
-        bcache_remove_file(file);
-        file->bcache.store(NULL, std::memory_order_relaxed);
+        bcache.load(std::memory_order_relaxed)) {
+        bcache_remove_dirty_blocks(this);
+        bcache_remove_clean_blocks(this);
+        bcache_remove_file(this);
+        bcache.store(NULL, std::memory_order_relaxed);
     }
 }
 
@@ -1767,73 +1762,72 @@ static void _filemgr_write_zero_byte(struct filemgr* file,
     }
 }
 
-bid_t filemgr_alloc(struct filemgr *file, err_log_callback *log_callback)
-{
-    spin_lock(&file->lock);
+bid_t filemgr::alloc(err_log_callback* log_callback) {
+    spin_lock(&lock);
     bid_t bid = BLK_NOT_FOUND;
 
     // block reusing is not allowed for being compacted file
     // for easy implementation.
-    if (file->get_file_status() == FILE_NORMAL && file->sb &&
-        sb_ops.alloc_block) {
-        bid = sb_ops.alloc_block(file);
+    if (get_file_status() == FILE_NORMAL && sb && sb_ops.alloc_block) {
+        bid = sb_ops.alloc_block(this);
     }
     if (bid == BLK_NOT_FOUND) {
-        bid = atomic_get_uint64_t(&file->pos) / file->blocksize;
-        atomic_add_uint64_t(&file->pos, file->blocksize);
+        bid = atomic_get_uint64_t(&pos) / blocksize;
+        atomic_add_uint64_t(&pos, blocksize);
     }
 
     if (global_config.ncacheblock <= 0) {
         // if block cache is turned off, write the allocated block before use
-        _filemgr_write_zero_byte(
-                file, (bid + 1) * file->blocksize - 1, log_callback);
+        _filemgr_write_zero_byte(this, (bid + 1) * blocksize - 1, log_callback);
     }
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
 
     return bid;
 }
 
 // Note that both alloc_multiple & alloc_multiple_cond are not used in
 // the new version of DB file (with superblock support).
-void filemgr_alloc_multiple(struct filemgr *file, int nblock, bid_t *begin,
-                            bid_t *end, err_log_callback *log_callback)
-{
-    spin_lock(&file->lock);
-    *begin = atomic_get_uint64_t(&file->pos) / file->blocksize;
+void filemgr::alloc_multiple(int nblock,
+                             bid_t* begin,
+                             bid_t* end,
+                             err_log_callback* log_callback) {
+    spin_lock(&lock);
+    *begin = atomic_get_uint64_t(&pos) / blocksize;
     *end = *begin + nblock - 1;
-    atomic_add_uint64_t(&file->pos, file->blocksize * nblock);
+    atomic_add_uint64_t(&pos, blocksize * nblock);
 
     if (global_config.ncacheblock <= 0) {
         // if block cache is turned off, write the allocated block before use
         _filemgr_write_zero_byte(
-                file, atomic_get_uint64_t(&file->pos) - 1, log_callback);
+                this, atomic_get_uint64_t(&pos) - 1, log_callback);
     }
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
 }
 
 // atomically allocate NBLOCK blocks only when current file position is same to nextbid
-bid_t filemgr_alloc_multiple_cond(struct filemgr *file, bid_t nextbid, int nblock,
-                                  bid_t *begin, bid_t *end,
-                                  err_log_callback *log_callback)
-{
+bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
+                                   int nblock,
+                                   bid_t* begin,
+                                   bid_t* end,
+                                   err_log_callback* log_callback) {
     bid_t bid;
-    spin_lock(&file->lock);
-    bid = atomic_get_uint64_t(&file->pos) / file->blocksize;
+    spin_lock(&lock);
+    bid = atomic_get_uint64_t(&pos) / blocksize;
     if (bid == nextbid) {
-        *begin = atomic_get_uint64_t(&file->pos) / file->blocksize;
+        *begin = atomic_get_uint64_t(&pos) / blocksize;
         *end = *begin + nblock - 1;
-        atomic_add_uint64_t(&file->pos, file->blocksize * nblock);
+        atomic_add_uint64_t(&pos, blocksize * nblock);
 
         if (global_config.ncacheblock <= 0) {
             // if block cache is turned off, write the allocated block before use
             _filemgr_write_zero_byte(
-                    file, atomic_get_uint64_t(&file->pos), log_callback);
+                    this, atomic_get_uint64_t(&pos), log_callback);
         }
     }else{
         *begin = BLK_NOT_FOUND;
         *end = BLK_NOT_FOUND;
     }
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
     return bid;
 }
 
@@ -1875,7 +1869,7 @@ fdb_status filemgr::invalidate_dbheader(bid_t bid,
            BLK_MARKER_SIZE);
 
     // write it back
-    auto written = filemgr_write_blocks(this, buf, 1, bid);
+    auto written = write_blocks(buf, 1, bid);
     _filemgr_release_temp_buf(buf);
     if (!written) {
         _log_errno_str(log_callback, written.error(), "WRITE", filename);
@@ -1884,29 +1878,26 @@ fdb_status filemgr::invalidate_dbheader(bid_t bid,
     (void)ops->fsync(fd);
     return FDB_RESULT_SUCCESS;
 }
-bool filemgr_invalidate_block(struct filemgr *file, bid_t bid)
-{
+bool filemgr::invalidate_block(bid_t bid) {
     bool ret;
-    if (atomic_get_uint64_t(&file->last_commit) < bid * file->blocksize) {
+    if (atomic_get_uint64_t(&last_commit) < bid * blocksize) {
         ret = true; // block invalidated was allocated recently (uncommitted)
     } else {
         ret = false; // a block from the past is invalidated (committed)
     }
     if (global_config.ncacheblock > 0) {
-        bcache_invalidate_block(file, bid);
+        bcache_invalidate_block(this, bid);
     }
     return ret;
 }
 
-bool filemgr_is_fully_resident(struct filemgr *file)
-{
+bool filemgr::is_fully_resident() {
     bool ret = false;
     if (global_config.ncacheblock > 0) {
         //TODO: A better thing to do is to track number of document blocks
         // and only compare those with the cached document block count
-        double num_cached_blocks = (double)bcache_get_num_blocks(file);
-        uint64_t num_blocks = atomic_get_uint64_t(&file->pos)
-                                 / file->blocksize;
+        double num_cached_blocks = (double)bcache_get_num_blocks(this);
+        uint64_t num_blocks = atomic_get_uint64_t(&pos) / blocksize;
         double num_fblocks = (double)num_blocks;
         if (num_cached_blocks > num_fblocks * FILEMGR_RESIDENT_THRESHOLD) {
             ret = true;
@@ -1915,43 +1906,44 @@ bool filemgr_is_fully_resident(struct filemgr *file)
     return ret;
 }
 
-uint64_t filemgr_flush_immutable(struct filemgr *file,
-                                   err_log_callback *log_callback)
-{
+uint64_t filemgr::flush_immutable(err_log_callback* log_callback) {
     uint64_t ret = 0;
     if (global_config.ncacheblock > 0) {
-        if (atomic_get_uint8_t(&file->io_in_prog)) {
+        if (atomic_get_uint8_t(&io_in_prog)) {
             return 0;
         }
-        ret = bcache_get_num_immutable(file);
+        ret = bcache_get_num_immutable(this);
         if (!ret) {
             return ret;
         }
-        fdb_status rv = bcache_flush_immutable(file);
+        fdb_status rv = bcache_flush_immutable(this);
         if (rv != FDB_RESULT_SUCCESS) {
-            _log_errno_str(
-                    log_callback, (fdb_status)rv, "WRITE", file->filename);
+            _log_errno_str(log_callback, (fdb_status)rv, "WRITE", filename);
         }
-        return bcache_get_num_immutable(file);
+        return bcache_get_num_immutable(this);
     }
 
     return ret;
 }
 
-fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
-                        err_log_callback *log_callback,
-                        bool read_on_cache_miss)
-{
+fdb_status filemgr::read(bid_t bid,
+                         void* buf,
+                         err_log_callback* log_callback,
+                         bool read_on_cache_miss) {
     ssize_t r;
-    uint64_t pos = bid * file->blocksize;
+    uint64_t pos = bid * blocksize;
     fdb_status status = FDB_RESULT_SUCCESS;
-    uint64_t curr_pos = atomic_get_uint64_t(&file->pos);
+    uint64_t curr_pos = atomic_get_uint64_t(&this->pos);
 
     if (pos >= curr_pos) {
         const char *msg = "Read error: read offset %" _F64 " exceeds the file's "
                           "current offset %" _F64 " in a database file '%s'\n";
-        fdb_log(log_callback, FDB_RESULT_READ_FAIL, msg, pos, curr_pos,
-                file->filename);
+        fdb_log(log_callback,
+                FDB_RESULT_READ_FAIL,
+                msg,
+                pos,
+                curr_pos,
+                filename);
         return FDB_RESULT_READ_FAIL;
     }
 
@@ -1962,110 +1954,114 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
         // Note: we don't need to grab lock for committed blocks
         // because they are immutable so that no writer will interfere and
         // overwrite dirty data
-        if (filemgr_is_writable(file, bid)) {
-            plock_entry = plock_lock(&file->plock, &bid, &is_writer);
+        if (is_writable(bid)) {
+            plock_entry = plock_lock(&plock, &bid, &is_writer);
             locked = true;
         }
 
-        r = bcache_read(file, bid, buf);
+        r = bcache_read(this, bid, buf);
         if (r == 0) {
             // cache miss
             if (!read_on_cache_miss) {
                 if (locked) {
-                    plock_unlock(&file->plock, plock_entry);
+                    plock_unlock(&plock, plock_entry);
                 }
                 const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
                     "doesn't exist in the cache and read_on_cache_miss flag is turned on.\n";
-                fdb_log(log_callback, FDB_RESULT_READ_FAIL, msg, bid,
-                        file->filename);
+                fdb_log(log_callback, FDB_RESULT_READ_FAIL, msg, bid, filename);
                 return FDB_RESULT_READ_FAIL;
             }
 
             // if normal file, just read a block
-            auto read = filemgr_read_block(file, buf, bid);
+            auto read = filemgr_read_block(this, buf, bid);
             if (!read) {
-                _log_errno_str(
-                        log_callback, read.error(), "READ", file->filename);
+                _log_errno_str(log_callback, read.error(), "READ", filename);
                 if (locked) {
-                    plock_unlock(&file->plock, plock_entry);
+                    plock_unlock(&plock, plock_entry);
                 }
                 const char* msg = "Read error: BID %" _F64
                                   " in a database file '%s' "
                                   "is not read correctly.\n";
                 status = read.error().status;
-                fdb_log(log_callback, status, msg, bid, file->filename);
+                fdb_log(log_callback, status, msg, bid, filename);
                 if (!log_callback || !log_callback->callback) {
-                    dbg_print_buf(buf, file->blocksize, true, 16);
+                    dbg_print_buf(buf, blocksize, true, 16);
                 }
                 return status;
             }
-            status = _filemgr_crc32_check(file, buf);
+            status = _filemgr_crc32_check(this, buf);
             if (status != FDB_RESULT_SUCCESS) {
-                _log_errno_str(log_callback, status, "READ", file->filename);
+                _log_errno_str(log_callback, status, "READ", filename);
                 if (locked) {
-                    plock_unlock(&file->plock, plock_entry);
+                    plock_unlock(&plock, plock_entry);
                 }
                 const char *msg = "Read error: checksum error on BID %" _F64 " in a database file '%s' "
                     ": marker %x\n";
-                fdb_log(log_callback, status, msg, bid,
-                        file->filename, *((uint8_t*)buf + file->blocksize-1));
+                fdb_log(log_callback,
+                        status,
+                        msg,
+                        bid,
+                        filename,
+                        *((uint8_t*)buf + blocksize - 1));
                 if (!log_callback || !log_callback->callback) {
-                    dbg_print_buf(buf, file->blocksize, true, 16);
+                    dbg_print_buf(buf, blocksize, true, 16);
                 }
                 return status;
             }
-            r = bcache_write(file, bid, buf, BCACHE_REQ_CLEAN, false);
+            r = bcache_write(this, bid, buf, BCACHE_REQ_CLEAN, false);
             if (r != global_config.blocksize) {
                 if (locked) {
-                    plock_unlock(&file->plock, plock_entry);
+                    plock_unlock(&plock, plock_entry);
                 }
-                _log_errno_str(
-                        log_callback, (fdb_status)r, "WRITE", file->filename);
+                _log_errno_str(log_callback, (fdb_status)r, "WRITE", filename);
                 const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
                     "is not written in cache correctly: only %d bytes written.\n";
                 status = r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
-                fdb_log(log_callback, status, msg, bid, file->filename, r);
+                fdb_log(log_callback, status, msg, bid, filename, r);
                 if (!log_callback || !log_callback->callback) {
-                    dbg_print_buf(buf, file->blocksize, true, 16);
+                    dbg_print_buf(buf, blocksize, true, 16);
                 }
                 return status;
             }
         }
         if (locked) {
-            plock_unlock(&file->plock, plock_entry);
+            plock_unlock(&plock, plock_entry);
         }
     } else {
         if (!read_on_cache_miss) {
             const char *msg = "Read error: BID %" _F64 " in a database file '%s':"
                 "block cache is not enabled.\n";
-            fdb_log(log_callback, FDB_RESULT_READ_FAIL, msg, bid,
-                    file->filename);
+            fdb_log(log_callback, FDB_RESULT_READ_FAIL, msg, bid, filename);
             return FDB_RESULT_READ_FAIL;
         }
 
-        auto read = filemgr_read_block(file, buf, bid);
+        auto read = filemgr_read_block(this, buf, bid);
         if (!read) {
-            _log_errno_str(log_callback, read.error(), "READ", file->filename);
+            _log_errno_str(log_callback, read.error(), "READ", filename);
             const char* msg = "Read error: BID %" _F64
                               " in a database file '%s' "
                               "is not read correctly (block cache disabled).\n";
             status = read.error().status;
-            fdb_log(log_callback, status, msg, bid, file->filename);
+            fdb_log(log_callback, status, msg, bid, filename);
             if (!log_callback || !log_callback->callback) {
-                dbg_print_buf(buf, file->blocksize, true, 16);
+                dbg_print_buf(buf, blocksize, true, 16);
             }
             return status;
         }
 
-        status = _filemgr_crc32_check(file, buf);
+        status = _filemgr_crc32_check(this, buf);
         if (status != FDB_RESULT_SUCCESS) {
-            _log_errno_str(log_callback, status, "READ", file->filename);
+            _log_errno_str(log_callback, status, "READ", filename);
             const char *msg = "Read error: checksum error on BID %" _F64 " in a database file '%s' "
                 ": marker %x (block cache disabled)\n";
-            fdb_log(log_callback, status, msg, bid,
-                    file->filename, *((uint8_t*)buf + file->blocksize-1));
+            fdb_log(log_callback,
+                    status,
+                    msg,
+                    bid,
+                    filename,
+                    *((uint8_t*)buf + blocksize - 1));
             if (!log_callback || !log_callback->callback) {
-                dbg_print_buf(buf, file->blocksize, true, 16);
+                dbg_print_buf(buf, blocksize, true, 16);
             }
             return status;
         }
@@ -2073,43 +2069,52 @@ fdb_status filemgr_read(struct filemgr *file, bid_t bid, void *buf,
     return status;
 }
 
-fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
-                                uint64_t offset, uint64_t len, void *buf,
-                                bool final_write,
-                                err_log_callback *log_callback)
-{
+fdb_status filemgr::write_offset(bid_t bid,
+                                 uint64_t offset,
+                                 uint64_t len,
+                                 void* buf,
+                                 bool final_write,
+                                 err_log_callback* log_callback) {
     ssize_t r = 0;
-    uint64_t pos = bid * file->blocksize + offset;
-    uint64_t curr_commit_pos = atomic_get_uint64_t(&file->last_commit);
+    uint64_t pos = bid * blocksize + offset;
+    uint64_t curr_commit_pos = atomic_get_uint64_t(&last_commit);
 
-    if (offset + len > file->blocksize) {
+    if (offset + len > blocksize) {
         const char *msg = "Write error: trying to write the buffer data "
             "(offset: %" _F64 ", len: %" _F64 " that exceeds the block size "
             "%" _F64 " in a database file '%s'\n";
-        fdb_log(log_callback, FDB_RESULT_WRITE_FAIL, msg, offset, len,
-                file->blocksize, file->filename);
+        fdb_log(log_callback,
+                FDB_RESULT_WRITE_FAIL,
+                msg,
+                offset,
+                len,
+                blocksize,
+                filename);
         return FDB_RESULT_WRITE_FAIL;
     }
 
-    if (sb_bmp_exists(file->sb)) {
+    if (sb_bmp_exists(sb)) {
         // block reusing is enabled
-        if (!sb_ops.is_writable(file, bid)) {
+        if (!sb_ops.is_writable(this, bid)) {
             const char *msg = "Write error: trying to write at the offset %" _F64 " that is "
                               "not identified as a reusable block in "
                               "a database file '%s'\n";
-            fdb_log(log_callback, FDB_RESULT_WRITE_FAIL, msg, pos, file->filename);
+            fdb_log(log_callback, FDB_RESULT_WRITE_FAIL, msg, pos, filename);
             return FDB_RESULT_WRITE_FAIL;
         }
     } else if (pos < curr_commit_pos) {
         // stale blocks are not reused yet
-        if (file->sb == NULL ||
-            (file->sb && pos >= file->sb->config->num_sb * file->blocksize)) {
+        if (sb == NULL || (sb && pos >= sb->config->num_sb * blocksize)) {
             // (non-sequential update is exceptionally allowed for superblocks)
             const char *msg = "Write error: trying to write at the offset %" _F64 " that is "
                               "smaller than the current commit offset %" _F64 " in "
                               "a database file '%s'\n";
-            fdb_log(log_callback, FDB_RESULT_WRITE_FAIL, msg, pos, curr_commit_pos,
-                    file->filename);
+            fdb_log(log_callback,
+                    FDB_RESULT_WRITE_FAIL,
+                    msg,
+                    pos,
+                    curr_commit_pos,
+                    filename);
             return FDB_RESULT_WRITE_FAIL;
         }
     }
@@ -2118,71 +2123,67 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
         bool locked = false;
         plock_entry_t *plock_entry;
         bid_t is_writer = 1;
-        plock_entry = plock_lock(&file->plock, &bid, &is_writer);
+        plock_entry = plock_lock(&plock, &bid, &is_writer);
         locked = true;
 
-        if (len == file->blocksize) {
+        if (len == blocksize) {
             // write entire block .. we don't need to read previous block
-            r = bcache_write(file, bid, buf, BCACHE_REQ_DIRTY, final_write);
+            r = bcache_write(this, bid, buf, BCACHE_REQ_DIRTY, final_write);
             if (r != global_config.blocksize) {
                 if (locked) {
-                    plock_unlock(&file->plock, plock_entry);
+                    plock_unlock(&plock, plock_entry);
                 }
-                _log_errno_str(
-                        log_callback, (fdb_status)r, "WRITE", file->filename);
+                _log_errno_str(log_callback, (fdb_status)r, "WRITE", filename);
                 return r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
             }
         } else {
             // partially write buffer cache first
-            r = bcache_write_partial(file, bid, buf, offset, len, final_write);
+            r = bcache_write_partial(this, bid, buf, offset, len, final_write);
             if (r == 0) {
                 // cache miss
                 // write partially .. we have to read previous contents of the block
-                auto cur_file_pos = file->ops->goto_eof(file->fd);
+                auto cur_file_pos = ops->goto_eof(fd);
                 if (!cur_file_pos) {
                     if (locked) {
-                        plock_unlock(&file->plock, plock_entry);
+                        plock_unlock(&plock, plock_entry);
                     }
                     const fdb_status seek_status = to_fdb_status(
                             cur_file_pos.error(), FDB_RESULT_SEEK_FAIL);
                     _log_errno_str(log_callback,
                                    seek_status,
                                    "EOF",
-                                   file->filename,
+                                   filename,
                                    cur_file_pos.error());
                     return seek_status;
                 }
-                bid_t cur_file_last_bid = *cur_file_pos / file->blocksize;
+                bid_t cur_file_last_bid = *cur_file_pos / blocksize;
                 void *_buf = _filemgr_get_temp_buf();
 
                 if (bid >= cur_file_last_bid) {
                     // this is the first time to write this block
                     // we don't need to read previous block from file.
                 } else {
-                    auto read = filemgr_read_block(file, _buf, bid);
+                    auto read = filemgr_read_block(this, _buf, bid);
                     if (!read) {
                         if (locked) {
-                            plock_unlock(&file->plock, plock_entry);
+                            plock_unlock(&plock, plock_entry);
                         }
                         _filemgr_release_temp_buf(_buf);
-                        _log_errno_str(log_callback,
-                                       read.error(),
-                                       "READ",
-                                       file->filename);
+                        _log_errno_str(
+                                log_callback, read.error(), "READ", filename);
                         return read.error().status;
                     }
                 }
                 memcpy((uint8_t *)_buf + offset, buf, len);
-                r = bcache_write(file, bid, _buf, BCACHE_REQ_DIRTY, final_write);
+                r = bcache_write(
+                        this, bid, _buf, BCACHE_REQ_DIRTY, final_write);
                 if (r != global_config.blocksize) {
                     if (locked) {
-                        plock_unlock(&file->plock, plock_entry);
+                        plock_unlock(&plock, plock_entry);
                     }
                     _filemgr_release_temp_buf(_buf);
-                    _log_errno_str(log_callback,
-                                   (fdb_status)r,
-                                   "WRITE",
-                                   file->filename);
+                    _log_errno_str(
+                            log_callback, (fdb_status)r, "WRITE", filename);
                     return r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
                 }
 
@@ -2191,50 +2192,52 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid,
         } // full block or partial block
 
         if (locked) {
-            plock_unlock(&file->plock, plock_entry);
+            plock_unlock(&plock, plock_entry);
         }
     } else { // block cache disabled
 
-        if (len == file->blocksize) {
-            uint8_t marker = *((uint8_t*)buf + file->blocksize - 1);
+        if (len == blocksize) {
+            uint8_t marker = *((uint8_t*)buf + blocksize - 1);
             if (marker == BLK_MARKER_BNODE) {
                 memset((uint8_t *)buf + BTREE_CRC_OFFSET, 0xff, BTREE_CRC_FIELD_LEN);
-                uint32_t crc32 = get_checksum(reinterpret_cast<const uint8_t*>(buf),
-                                              file->blocksize,
-                                              file->crc_mode);
+                uint32_t crc32 =
+                        get_checksum(reinterpret_cast<const uint8_t*>(buf),
+                                     blocksize,
+                                     crc_mode);
                 crc32 = _endian_encode(crc32);
                 memcpy((uint8_t *)buf + BTREE_CRC_OFFSET, &crc32, sizeof(crc32));
             }
         }
 
-        auto written = file->ops->pwrite(file->fd, buf, len, pos);
+        auto written = ops->pwrite(fd, buf, len, pos);
         if (!written) {
             const fdb_status write_status =
                     to_fdb_status(written.error(), FDB_RESULT_WRITE_FAIL);
             _log_errno_str(log_callback,
                            write_status,
                            "WRITE",
-                           file->filename,
+                           filename,
                            written.error());
             return write_status;
         }
         if (*written != len) {
-            _log_errno_str(log_callback,
-                           FDB_RESULT_WRITE_FAIL,
-                           "WRITE",
-                           file->filename);
+            _log_errno_str(
+                    log_callback, FDB_RESULT_WRITE_FAIL, "WRITE", filename);
             return FDB_RESULT_WRITE_FAIL;
         }
     } // block cache check
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr_write(struct filemgr *file, bid_t bid, void *buf,
-                   err_log_callback *log_callback)
-{
-    return filemgr_write_offset(file, bid, 0, file->blocksize, buf,
-                                false, // TODO: track immutability of index blk
-                                log_callback);
+fdb_status filemgr::write(bid_t bid,
+                          void* buf,
+                          err_log_callback* log_callback) {
+    return write_offset(bid,
+                        0,
+                        blocksize,
+                        buf,
+                        false, // TODO: track immutability of index blk
+                        log_callback);
 }
 
 /**
@@ -2255,22 +2258,19 @@ static fdb_status _filemgr_fsync(struct filemgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr_commit(struct filemgr *file, bool sync,
-                          err_log_callback *log_callback)
-{
+fdb_status filemgr::commit(bool sync, err_log_callback* log_callback) {
     // append header at the end of the file
     uint64_t bmp_revnum = 0;
     if (sb_ops.get_bmp_revnum) {
-        bmp_revnum = sb_ops.get_bmp_revnum(file);
+        bmp_revnum = sb_ops.get_bmp_revnum(this);
     }
-    return filemgr_commit_bid(file, BLK_NOT_FOUND, bmp_revnum,
-                              sync, log_callback);
+    return commit_bid(BLK_NOT_FOUND, bmp_revnum, sync, log_callback);
 }
 
-fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
-                              uint64_t bmp_revnum, bool sync,
-                              err_log_callback *log_callback)
-{
+fdb_status filemgr::commit_bid(bid_t bid,
+                               uint64_t bmp_revnum,
+                               bool sync,
+                               err_log_callback* log_callback) {
     struct avl_node *a;
     struct kvs_node *node;
     bid_t prev_bid, _prev_bid;
@@ -2280,24 +2280,23 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
     int result = FDB_RESULT_SUCCESS;
     bool block_reusing = false;
 
-    file->set_io_inprog();
+    set_io_inprog();
     if (global_config.ncacheblock > 0) {
-        result = bcache_flush(file);
+        result = bcache_flush(this);
         if (result != FDB_RESULT_SUCCESS) {
-            _log_errno_str(
-                    log_callback, (fdb_status)result, "FLUSH", file->filename);
-            file->clear_io_inprog();
+            _log_errno_str(log_callback, (fdb_status)result, "FLUSH", filename);
+            clear_io_inprog();
             return (fdb_status)result;
         }
     }
 
-    spin_lock(&file->lock);
+    spin_lock(&lock);
 
-    uint16_t header_len = file->header.size;
-    struct kvs_header *kv_header = file->kv_header;
-    filemgr_magic_t magic = file->version;
+    uint16_t header_len = header.size;
+    struct kvs_header* kv_header = this->kv_header;
+    filemgr_magic_t magic = version;
 
-    if (file->header.size > 0 && file->header.data) {
+    if (header.size > 0 && header.data) {
         void *buf = _filemgr_get_temp_buf();
         uint8_t marker[BLK_MARKER_SIZE];
 
@@ -2315,35 +2314,38 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
         // [block marker]:       1 byte               <---+
 
         // header data
-        memcpy(buf, file->header.data, header_len);
+        memcpy(buf, header.data, header_len);
         // header rev number
-        _revnum = _endian_encode(file->header.revnum);
+        _revnum = _endian_encode(header.revnum);
         memcpy((uint8_t *)buf + header_len, &_revnum,
                sizeof(filemgr_header_revnum_t));
         // file's sequence number (default KVS seqnum)
-        _seqnum = _endian_encode(file->header.seqnum.load());
+        _seqnum = _endian_encode(header.seqnum.load());
         memcpy((uint8_t *)buf + header_len + sizeof(filemgr_header_revnum_t),
                &_seqnum, sizeof(fdb_seqnum_t));
 
         // current header's sb bmp revision number
-        if (file->sb) {
+        if (sb) {
             _bmp_revnum = _endian_encode(bmp_revnum);
-            memcpy((uint8_t *)buf + (file->blocksize - sizeof(filemgr_magic_t)
-                   - sizeof(header_len) - sizeof(_prev_bid)
-                   - sizeof(_deltasize) - sizeof(_bmp_revnum)
-                   - BLK_MARKER_SIZE),
-                   &_bmp_revnum, sizeof(_bmp_revnum));
+            memcpy((uint8_t*)buf + (blocksize - sizeof(filemgr_magic_t) -
+                                    sizeof(header_len) - sizeof(_prev_bid) -
+                                    sizeof(_deltasize) - sizeof(_bmp_revnum) -
+                                    BLK_MARKER_SIZE),
+                   &_bmp_revnum,
+                   sizeof(_bmp_revnum));
         }
 
         // delta size since prior commit
-        _deltasize = _endian_encode(file->header.stat.deltasize //index+data
-                                  + wal_get_datasize(file)); // wal datasize
-        memcpy((uint8_t *)buf + (file->blocksize - sizeof(filemgr_magic_t)
-               - sizeof(header_len) - sizeof(_prev_bid)*2 - BLK_MARKER_SIZE),
-               &_deltasize, sizeof(_deltasize));
+        _deltasize = _endian_encode(header.stat.deltasize // index+data
+                                    + wal_get_datasize(this)); // wal datasize
+        memcpy((uint8_t*)buf + (blocksize - sizeof(filemgr_magic_t) -
+                                sizeof(header_len) - sizeof(_prev_bid) * 2 -
+                                BLK_MARKER_SIZE),
+               &_deltasize,
+               sizeof(_deltasize));
 
         // Reset in-memory delta size of the header for next commit...
-        file->header.stat.deltasize = 0; // single kv store header
+        header.stat.deltasize = 0; // single kv store header
         if (kv_header) { // multi kv store stats
             a = avl_first(kv_header->idx_id);
             while (a) {
@@ -2354,29 +2356,35 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
         }
 
         // prev header bid
-        prev_bid = atomic_get_uint64_t(&file->header.bid);
+        prev_bid = atomic_get_uint64_t(&header.bid);
         _prev_bid = _endian_encode(prev_bid);
-        memcpy((uint8_t *)buf + (file->blocksize - sizeof(filemgr_magic_t)
-               - sizeof(header_len) - sizeof(_prev_bid) - BLK_MARKER_SIZE),
-               &_prev_bid, sizeof(_prev_bid));
+        memcpy((uint8_t*)buf + (blocksize - sizeof(filemgr_magic_t) -
+                                sizeof(header_len) - sizeof(_prev_bid) -
+                                BLK_MARKER_SIZE),
+               &_prev_bid,
+               sizeof(_prev_bid));
         // header length
         header_len = _endian_encode(header_len);
-        memcpy((uint8_t *)buf + (file->blocksize - sizeof(filemgr_magic_t)
-               - sizeof(header_len) - BLK_MARKER_SIZE),
-               &header_len, sizeof(header_len));
+        memcpy((uint8_t*)buf + (blocksize - sizeof(filemgr_magic_t) -
+                                sizeof(header_len) - BLK_MARKER_SIZE),
+               &header_len,
+               sizeof(header_len));
         // magic number
         magic = _endian_encode(magic);
-        memcpy((uint8_t *)buf + (file->blocksize - sizeof(filemgr_magic_t)
-               - BLK_MARKER_SIZE), &magic, sizeof(magic));
+        memcpy((uint8_t*)buf +
+                       (blocksize - sizeof(filemgr_magic_t) - BLK_MARKER_SIZE),
+               &magic,
+               sizeof(magic));
 
         // marker
         memset(marker, BLK_MARKER_DBHEADER, BLK_MARKER_SIZE);
-        memcpy((uint8_t *)buf + file->blocksize - BLK_MARKER_SIZE,
-               marker, BLK_MARKER_SIZE);
+        memcpy((uint8_t*)buf + blocksize - BLK_MARKER_SIZE,
+               marker,
+               BLK_MARKER_SIZE);
 
         if (bid == BLK_NOT_FOUND) {
             // append header at the end of file
-            bid = atomic_get_uint64_t(&file->pos) / file->blocksize;
+            bid = atomic_get_uint64_t(&pos) / blocksize;
             block_reusing = false;
         } else {
             // write header in the allocated (reused) block
@@ -2384,38 +2392,38 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
             // we MUST invalidate the header block 'bid', since previous
             // contents of 'bid' may remain in block cache and cause data
             // inconsistency if reading header block hits the cache.
-            bcache_invalidate_block(file, bid);
+            bcache_invalidate_block(this, bid);
         }
 
-        auto written = filemgr_write_blocks(file, buf, 1, bid);
+        auto written = write_blocks(buf, 1, bid);
         if (!written) {
-            _log_errno_str(
-                    log_callback, written.error(), "WRITE", file->filename);
+            _log_errno_str(log_callback, written.error(), "WRITE", filename);
             _filemgr_release_temp_buf(buf);
-            spin_unlock(&file->lock);
-            file->clear_io_inprog();
+            spin_unlock(&lock);
+            clear_io_inprog();
             return written.error().status;
         }
 
         if (prev_bid) {
             // mark prev DB header as stale
-            filemgr_add_stale_block(file, prev_bid * file->blocksize, file->blocksize);
+            filemgr_add_stale_block(this, prev_bid * blocksize, blocksize);
         }
 
-        atomic_store_uint64_t(&file->header.bid, bid);
+        atomic_store_uint64_t(&header.bid, bid);
         if (!block_reusing) {
-            atomic_add_uint64_t(&file->pos, file->blocksize);
+            atomic_add_uint64_t(&pos, blocksize);
         }
 
         _filemgr_release_temp_buf(buf);
     }
 
-    if (sb_bmp_exists(file->sb) &&
-        atomic_get_uint64_t(&file->sb->cur_alloc_bid) != BLK_NOT_FOUND &&
-        atomic_get_uint8_t(&file->status) == FILE_NORMAL) {
+    if (sb_bmp_exists(sb) &&
+        atomic_get_uint64_t(&sb->cur_alloc_bid) != BLK_NOT_FOUND &&
+        atomic_get_uint8_t(&status) == FILE_NORMAL) {
         // block reusing is currently enabled
-        atomic_store_uint64_t(&file->last_commit,
-            atomic_get_uint64_t(&file->sb->cur_alloc_bid) * file->blocksize);
+        atomic_store_uint64_t(
+                &last_commit,
+                atomic_get_uint64_t(&sb->cur_alloc_bid) * blocksize);
         // Since some more blocks may be allocated after the header block
         // (for storing BMP data or system docs for stale info)
         // so that the block pointed to by 'cur_alloc_bid' may have
@@ -2431,35 +2439,31 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
           last_writable_bmp_revnum to current bitmap version only when
           last_commit is not set to end of file.
         */
-        atomic_store_uint64_t(&file->last_writable_bmp_revnum,
-                              file->get_sb_bmp_revnum());
+        atomic_store_uint64_t(&last_writable_bmp_revnum, get_sb_bmp_revnum());
     } else {
-        atomic_store_uint64_t(&file->last_commit, atomic_get_uint64_t(&file->pos));
+        atomic_store_uint64_t(&last_commit, atomic_get_uint64_t(&pos));
     }
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
 
     if (sync) {
-        result = _filemgr_fsync(file, log_callback);
+        result = _filemgr_fsync(this, log_callback);
     }
-    file->clear_io_inprog();
+    clear_io_inprog();
     return (fdb_status) result;
 }
 
-fdb_status filemgr_sync(struct filemgr *file, bool sync_option,
-                        err_log_callback *log_callback)
-{
+fdb_status filemgr::sync(bool sync_option, err_log_callback* log_callback) {
     fdb_status result = FDB_RESULT_SUCCESS;
     if (global_config.ncacheblock > 0) {
-        result = bcache_flush(file);
+        result = bcache_flush(this);
         if (result != FDB_RESULT_SUCCESS) {
-            _log_errno_str(
-                    log_callback, (fdb_status)result, "FLUSH", file->filename);
+            _log_errno_str(log_callback, (fdb_status)result, "FLUSH", filename);
             return result;
         }
     }
 
-    if (sync_option && file->fflags & FILEMGR_SYNC) {
-        return _filemgr_fsync(file, log_callback);
+    if (sync_option && fflags & FILEMGR_SYNC) {
+        return _filemgr_fsync(this, log_callback);
     }
     return result;
 }
@@ -3169,7 +3173,7 @@ struct stale_regions filemgr_actual_stale_regions(struct filemgr *file,
 
             if (remaining) {
                 // get next BID
-                filemgr_read(file, cur_bid, (void *)buf, NULL, true);
+                file->read(cur_bid, (void*)buf, NULL, true);
                 memcpy(&blk_meta, buf + blocksize, sizeof(blk_meta));
                 cur_bid = _endian_decode(blk_meta.next_bid);
                 cur_pos = 0; // beginning of the block
@@ -3383,8 +3387,8 @@ INLINE void filemgr_dirty_update_flush(struct filemgr *file,
     while (a) {
         block = _get_entry(a, struct filemgr_dirty_update_block, avl);
         a = avl_next(a);
-        if (filemgr_is_writable(file, block->bid) && !block->immutable) {
-            filemgr_write(file, block->bid, block->addr, log_callback);
+        if (file->is_writable(block->bid) && !block->immutable) {
+            file->write(block->bid, block->addr, log_callback);
         }
     }
     node->expired = true;
@@ -3475,13 +3479,13 @@ void filemgr_dirty_update_set_immutable(struct filemgr *file,
             block = _get_entry(aa, struct filemgr_dirty_update_block, avl);
             aa = avl_next(aa);
 
-            if (block->immutable || !filemgr_is_writable(file, block->bid)) {
+            if (block->immutable || !file->is_writable(block->bid)) {
                 // this block is already committed.
                 // it can happen when previous dirty update was flushed but
                 // was not closed as other handle was still referring it.
 
                 // ignore this block and set the flag to avoid future copy
-                // (filemgr_is_writable() alone is not enough because a block
+                // (is_writable() alone is not enough because a block
                 //  can become writable again due to circular block reuse).
                 block->immutable = true;
                 continue;
@@ -3652,8 +3656,8 @@ fdb_status filemgr_read_dirty(struct filemgr *file, bid_t bid, void *buf,
         }
     }
 
-    // not exist in both dirty update entries .. call filemgr_read()
-    return filemgr_read(file, bid, buf, log_callback, read_on_cache_miss);
+    // not exist in both dirty update entries .. call read()
+    return file->read(bid, buf, log_callback, read_on_cache_miss);
 }
 
 fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,

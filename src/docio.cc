@@ -55,8 +55,12 @@ void docio_free(struct docio_handle *handle)
 }
 
 #define _add_blk_marker(file, bid, blocksize, marker, log_callback) \
-    filemgr_write_offset((file), (bid), (blocksize), BLK_MARKER_SIZE,\
-                         (marker), (false), (log_callback))
+    (file)->write_offset((bid),                                     \
+                         (blocksize),                               \
+                         BLK_MARKER_SIZE,                           \
+                         (marker),                                  \
+                         (false),                                   \
+                         (log_callback))
 
 INLINE fdb_status _docio_fill_zero(struct docio_handle *handle, bid_t bid,
                                    size_t pos)
@@ -80,8 +84,8 @@ INLINE fdb_status _docio_fill_zero(struct docio_handle *handle, bid_t bid,
     if (pos + len_size <= blocksize) {
         // enough space in the block
         memset(zerobuf, 0x0, len_size);
-        return filemgr_write_offset(handle->file, bid, pos, len_size,
-                                    zerobuf, false, handle->log_callback);
+        return handle->file->write_offset(
+                bid, pos, len_size, zerobuf, false, handle->log_callback);
     } else {
         // lack of space .. we don't need to fill zero bytes.
         return FDB_RESULT_SUCCESS;
@@ -116,10 +120,10 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
         // allocate new block
         handle->cur_bmp_revnum_hash =
                 handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
-        handle->curblock = filemgr_alloc(handle->file, log_callback);
+        handle->curblock = handle->file->alloc(log_callback);
         handle->curpos = 0;
     }
-    if (!filemgr_is_writable(handle->file, handle->curblock)) {
+    if (!handle->file->is_writable(handle->curblock)) {
         // mark remaining space in old block as stale
         if (handle->curpos < real_blocksize) {
             // this function will calculate block marker size automatically.
@@ -130,7 +134,7 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
         // allocate new block
         handle->cur_bmp_revnum_hash =
                 handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
-        handle->curblock = filemgr_alloc(handle->file, log_callback);
+        handle->curblock = handle->file->alloc(log_callback);
         handle->curpos = 0;
     }
     blk_meta.sb_bmp_revnum_hash = _endian_encode(handle->cur_bmp_revnum_hash);
@@ -145,9 +149,12 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
             // set next BID
             blk_meta.next_bid = BLK_NOT_FOUND;
             // write meta
-            fs = filemgr_write_offset(handle->file, handle->curblock,
-                                      blocksize, sizeof(blk_meta), &blk_meta,
-                                      false, log_callback);
+            fs = handle->file->write_offset(handle->curblock,
+                                            blocksize,
+                                            sizeof(blk_meta),
+                                            &blk_meta,
+                                            false,
+                                            log_callback);
         } else {
             fs = _add_blk_marker(handle->file, handle->curblock, blocksize, marker,
                                  log_callback);
@@ -161,8 +168,12 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                     handle->file->filename);
             return BLK_NOT_FOUND;
         }
-        fs = filemgr_write_offset(handle->file, handle->curblock, offset, size,
-                                  buf, (size == remaining_space), log_callback);
+        fs = handle->file->write_offset(handle->curblock,
+                                        offset,
+                                        size,
+                                        buf,
+                                        (size == remaining_space),
+                                        log_callback);
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback, fs,
                     "Error in writing a doc block with id %" _F64 ", offset %d, size %"
@@ -214,7 +225,7 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
             for (i=0; i<block_list_size; ++i) {
                 bmp_revnum_list[i] =
                         handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
-                block_list[i] = filemgr_alloc(handle->file, log_callback);
+                block_list[i] = handle->file->alloc(log_callback);
 
                 if (i == 0 && handle->curblock != BLK_NOT_FOUND &&
                     block_list[i] > handle->curblock+1) {
@@ -237,9 +248,12 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                 // set next BID
                 blk_meta.next_bid = _endian_encode(block_list[0]);
                 // write meta
-                fs = filemgr_write_offset(handle->file, handle->curblock,
-                                          blocksize, sizeof(blk_meta), &blk_meta,
-                                          false, log_callback);
+                fs = handle->file->write_offset(handle->curblock,
+                                                blocksize,
+                                                sizeof(blk_meta),
+                                                &blk_meta,
+                                                false,
+                                                log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback, fs,
                             "Error in appending a doc block metadata for a block id %" _F64
@@ -250,10 +264,13 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
 
                 // write the front part of the doc
                 if (offset > 0) {
-                    fs = filemgr_write_offset(handle->file, handle->curblock,
-                                              handle->curpos, offset, buf,
-                                              true, // mark block as immutable
-                                              log_callback);
+                    fs = handle->file->write_offset(
+                            handle->curblock,
+                            handle->curpos,
+                            offset,
+                            buf,
+                            true, // mark block as immutable
+                            log_callback);
                     if (fs != FDB_RESULT_SUCCESS) {
                         fdb_log(log_callback, fs,
                                 "Error in writing a doc block with id %" _F64 ", offset %d, "
@@ -280,9 +297,12 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
         } else {
             // old version: consecutive allocation only
 
-            if (filemgr_alloc_multiple_cond(handle->file, handle->curblock+1,
-                                            nblock + ((remain>offset)?1:0), &begin, &end,
-                                            log_callback) == handle->curblock+1) {
+            if (handle->file->alloc_multiple_cond(
+                        handle->curblock + 1,
+                        nblock + ((remain > offset) ? 1 : 0),
+                        &begin,
+                        &end,
+                        log_callback) == handle->curblock + 1) {
                 // start from current block
                 if (begin != (handle->curblock + 1)) {
                     fdb_log(log_callback, fs,
@@ -302,10 +322,13 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                     return BLK_NOT_FOUND;
                 }
                 if (offset > 0) {
-                    fs = filemgr_write_offset(handle->file, handle->curblock,
-                                              handle->curpos, offset, buf,
-                                              true, // mark block as immutable
-                                              log_callback);
+                    fs = handle->file->write_offset(
+                            handle->curblock,
+                            handle->curpos,
+                            offset,
+                            buf,
+                            true, // mark block as immutable
+                            log_callback);
                     if (fs != FDB_RESULT_SUCCESS) {
                         fdb_log(log_callback, fs,
                                 "Error in writing a doc block with id %" _F64 ", offset %d, "
@@ -327,8 +350,10 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                                        blocksize - handle->curpos);
                 }
                 // allocate new multiple blocks
-                filemgr_alloc_multiple(handle->file, nblock+((remain>0)?1:0),
-                                       &begin, &end, log_callback);
+                handle->file->alloc_multiple(nblock + ((remain > 0) ? 1 : 0),
+                                             &begin,
+                                             &end,
+                                             log_callback);
                 offset = 0;
 
                 startpos = begin * real_blocksize;
@@ -357,9 +382,12 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
 
             // write meta (new) or block marker (old)
             if (non_consecutive) {
-                fs = filemgr_write_offset(handle->file, handle->curblock,
-                                          blocksize, sizeof(blk_meta), &blk_meta,
-                                          false, log_callback);
+                fs = handle->file->write_offset(handle->curblock,
+                                                blocksize,
+                                                sizeof(blk_meta),
+                                                &blk_meta,
+                                                false,
+                                                log_callback);
             } else {
                 fs = _add_blk_marker(handle->file, block_list[i], blocksize, marker,
                                      log_callback);
@@ -375,10 +403,12 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
             if (remainsize >= blocksize) {
                 // write entire block
 
-                fs = filemgr_write_offset(handle->file, block_list[i], 0, blocksize,
-                                          (uint8_t *)buf + offset,
-                                          true, // mark block as immutable
-                                          log_callback);
+                fs = handle->file->write_offset(block_list[i],
+                                                0,
+                                                blocksize,
+                                                (uint8_t*)buf + offset,
+                                                true, // mark block as immutable
+                                                log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback, fs,
                             "Error in writing an entire doc block with id %" _F64
@@ -394,10 +424,12 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                 // write rest of document
                 fdb_assert(i==block_list_size-1, i, block_list_size-1);
 
-                fs = filemgr_write_offset(handle->file, block_list[i], 0, remainsize,
-                                          (uint8_t *)buf + offset,
-                                          (remainsize == blocksize),
-                                          log_callback);
+                fs = handle->file->write_offset(block_list[i],
+                                                0,
+                                                remainsize,
+                                                (uint8_t*)buf + offset,
+                                                (remainsize == blocksize),
+                                                log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback, fs,
                             "Error in writing a doc block with id %" _F64 ", "
@@ -635,8 +667,8 @@ INLINE fdb_status _docio_read_through_buffer(struct docio_handle *handle,
 
     // to reduce the overhead from memcpy the same block
     if (handle->lastbid != bid) {
-        status = filemgr_read(handle->file, bid, handle->readbuffer,
-                              log_callback, read_on_cache_miss);
+        status = handle->file->read(
+                bid, handle->readbuffer, log_callback, read_on_cache_miss);
         if (status != FDB_RESULT_SUCCESS) {
             if (read_on_cache_miss) {
                 fdb_log(log_callback, status,
@@ -649,7 +681,7 @@ INLINE fdb_status _docio_read_through_buffer(struct docio_handle *handle,
             return status;
         }
 
-        if (filemgr_is_writable(handle->file, bid)) {
+        if (handle->file->is_writable(bid)) {
             // this block can be modified later .. must be re-read
             handle->lastbid = BLK_NOT_FOUND;
         } else {

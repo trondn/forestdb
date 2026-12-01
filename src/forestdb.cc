@@ -4455,7 +4455,7 @@ fdb_commit_start:
     //       all other data are written into the file!!
     //       Or, header BID inconsistency will occur (it will
     //       point to wrong block).
-    bid_t last_hdr_bid = filemgr_alloc(handle->file, &handle->log_callback);
+    bid_t last_hdr_bid = handle->file->alloc(&handle->log_callback);
     atomic_store_uint64_t(&handle->last_hdr_bid, last_hdr_bid);
     cur_bmp_revnum = sb_get_bmp_revnum(handle->file);
 
@@ -4537,8 +4537,8 @@ fdb_commit_start:
     }
 
     // file commit
-    fs = filemgr_commit_bid(handle->file, handle->last_hdr_bid,
-                            cur_bmp_revnum, sync, &handle->log_callback);
+    fs = handle->file->commit_bid(
+            handle->last_hdr_bid, cur_bmp_revnum, sync, &handle->log_callback);
     if (wal_flushed) {
         wal_release_flushed_items(handle->file, &flush_items);
     }
@@ -4610,7 +4610,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
                             handle->file->get_seqnum(),
                             NULL,
                             false);
-    handle->last_hdr_bid = filemgr_get_next_alloc_block(new_file);
+    handle->last_hdr_bid = new_file->get_next_alloc_block();
     if (wal_get_dirty_status(new_file) == FDB_WAL_CLEAN) {
         earliest_txn = wal_earliest_txn(new_file,
                                         &new_file->global_txn);
@@ -4634,9 +4634,8 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
         sb_update_header(handle);
         sb_sync_circular(handle);
     }
-    status = filemgr_commit(new_file,
-                            !(handle->config.durability_opt & FDB_DRB_ASYNC),
-                            &handle->log_callback);
+    status = new_file->commit(!(handle->config.durability_opt & FDB_DRB_ASYNC),
+                              &handle->log_callback);
     if (status != FDB_RESULT_SUCCESS) {
 
         filemgr_mutex_unlock(old_file);
@@ -4654,9 +4653,9 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
         very_old_file = old_file->search_stale_links();
         if (very_old_file) {
             very_old_file->redirect_old_file(new_file, _fdb_redirect_header);
-            filemgr_commit(very_old_file,
-                           !(handle->config.durability_opt & FDB_DRB_ASYNC),
-                           &handle->log_callback);
+            very_old_file->commit(
+                    !(handle->config.durability_opt & FDB_DRB_ASYNC),
+                    &handle->log_callback);
             // I/O errors here are not propogated since this is best-effort
             // Since search_stale_links() will have opened the file
             // we must close it here to ensure decrement of ref counter
@@ -5586,13 +5585,13 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     }
     new_handle.staletree = new_staletree;
 
-    new_handle.last_hdr_bid = filemgr_get_next_alloc_block(new_handle.file);
+    new_handle.last_hdr_bid = new_handle.file->get_next_alloc_block();
     new_handle.last_wal_flush_hdr_bid = new_handle.last_hdr_bid; // WAL was flushed
     new_handle.cur_header_revnum = fdb_set_file_header(&new_handle, true);
 
     // Commit a new file.
-    fs = filemgr_commit(new_handle.file, false, // asynchronous commit is ok
-                        log_callback);
+    fs = new_handle.file->commit(false, // asynchronous commit is ok
+                                 log_callback);
     btreeblk_end(handle.bhandle);
     btreeblk_reset_subblock_info(new_handle.bhandle);
 
@@ -5901,8 +5900,9 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                 }
 
                 // Note: calling fdb_gather_stale_blocks() MUST be called BEFORE
-                // calling filemgr_get_next_alloc_block(), because the system doc for
-                // stale block info should be written BEFORE 'new_handle.last_hdr_bid'.
+                // calling get_next_alloc_block(), because the system doc for
+                // stale block info should be written BEFORE
+                // 'new_handle.last_hdr_bid'.
                 fdb_gather_stale_blocks(&new_handle,
                                         new_file->get_header_revnum() + 1,
                                         new_handle.last_hdr_bid,
@@ -5910,13 +5910,13 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                                         new_file->get_seqnum(),
                                         NULL,
                                         false);
-                new_handle.last_hdr_bid = filemgr_get_next_alloc_block(new_file);
+                new_handle.last_hdr_bid = new_file->get_next_alloc_block();
                 new_handle.last_wal_flush_hdr_bid = new_handle.last_hdr_bid;
                 new_handle.cur_header_revnum = fdb_set_file_header(&new_handle, true);
                 // If synchrouns commit is enabled, then disable it temporarily for each
                 // commit header as synchronous commit is not required in the new file
                 // during the compaction.
-                fs = filemgr_commit(new_file, false, log_callback);
+                fs = new_file->commit(false, log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     free(doc);
                     free(old_offset_array);
@@ -6690,16 +6690,16 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     sb_return_reusable_blocks(handle);
 
     // last header should be appended at the end of the file
-    handle->last_hdr_bid = filemgr_get_next_alloc_block(handle->file);
+    handle->last_hdr_bid = handle->file->get_next_alloc_block();
     handle->last_wal_flush_hdr_bid = handle->last_hdr_bid;
 
     handle->cur_header_revnum = fdb_set_file_header(handle, true);
     btreeblk_end(handle->bhandle);
 
     // Commit the current file handle to record the compaction filename
-    fdb_status fs = filemgr_commit(handle->file,
-                    !(handle->config.durability_opt & FDB_DRB_ASYNC),
-                    &handle->log_callback);
+    fdb_status fs = handle->file->commit(
+            !(handle->config.durability_opt & FDB_DRB_ASYNC),
+            &handle->log_callback);
     wal_release_flushed_items(handle->file, &flush_items);
     if (fs != FDB_RESULT_SUCCESS) {
         handle->file->set_compaction_state(NULL, FILE_NORMAL);
@@ -6823,7 +6823,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
             got_lock = true;
 
             bid_t last_bid;
-            last_bid = filemgr_get_next_alloc_block(handle->file) - 1;
+            last_bid = handle->file->get_next_alloc_block() - 1;
             if (cur_hdr < last_bid) {
                 // move delta one more time
                 cur_hdr = last_bid;
@@ -6919,7 +6919,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         sb_update_header(handle);
         sb_sync_circular(handle);
     }
-    fs = filemgr_commit(handle->file, false, &handle->log_callback);
+    fs = handle->file->commit(false, &handle->log_callback);
     if (fs != FDB_RESULT_SUCCESS) {
         handle->file->set_compaction_state(NULL, FILE_NORMAL);
         filemgr_mutex_unlock(handle->file);

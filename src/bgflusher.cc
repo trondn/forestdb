@@ -115,8 +115,7 @@ static void * bgflusher_thread(void *voidargs)
                 fs = (fdb_status)ffs.rv;
                 mutex_unlock(&bgf_lock);
                 if (fs == FDB_RESULT_SUCCESS) {
-                    num_blocks += filemgr_flush_immutable(file,
-                                                          log_callback);
+                    num_blocks += file->flush_immutable(log_callback);
                     filemgr_close(file, 0, file->filename, log_callback);
 
                 } else {
