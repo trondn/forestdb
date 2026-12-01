@@ -19,14 +19,14 @@
 #include <string.h>
 #include <stdint.h>
 
-#include "filemgr.h"
 #include "common.h"
-#include "hash.h"
 #include "docio.h"
-#include "wal.h"
-#include "hash_functions.h"
 #include "fdb_internal.h"
-
+#include "filemgr.h"
+#include "hash.h"
+#include "hash_functions.h"
+#include "kvs_stat.h"
+#include "wal.h"
 
 #ifdef __DEBUG
 #ifndef __DEBUG_WAL
@@ -336,7 +336,7 @@ INLINE fdb_status _wal_snapshot_init(struct snap_handle *shandle,
     shandle->snap_txn = txn;
     shandle->cmp_info = *key_cmp_info;
     atomic_incr_uint16_t(&shandle->ref_cnt_kvs);
-    _kvs_stat_get(file, shandle->id, &shandle->stat);
+    kvs_stat_get(file, shandle->id, &shandle->stat);
     if (seqnum == FDB_SNAPSHOT_INMEM) {
         shandle->seqnum = fdb_kvs_get_seqnum(file, shandle->id);
         shandle->is_persisted_snapshot = false;
@@ -390,20 +390,20 @@ INLINE void _wal_update_stat(struct filemgr *file, fdb_kvs_id_t kv_id,
 {
     switch (type) {
         case _WAL_NEW_DEL: // inserted deleted doc: ++wal_ndocs, ++wal_ndeletes
-            _kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, 1);
+            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, 1);
         case _WAL_NEW_SET: // inserted new doc: ++wal_ndocs
-            _kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, 1);
+            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, 1);
             break;
         case _WAL_SET_TO_DEL: // update prev doc to deleted: ++wal_ndeletes
-            _kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, 1);
+            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, 1);
             break;
         case _WAL_DEL_TO_SET: // update prev deleted doc to set: --wal_ndeletes
-            _kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
+            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
             break;
         case _WAL_DROP_DELETE: // drop deleted item: --wal_ndocs,--wal_ndeletes
-            _kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
+            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
         case _WAL_DROP_SET: // drop item: --wal_ndocs
-            _kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, -1);
+            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, -1);
             break;
     }
 }
@@ -1327,9 +1327,9 @@ INLINE void _wal_release_item(struct filemgr *file, size_t shard_num,
 
     if (item->action == WAL_ACT_LOGICAL_REMOVE ||
         item->action == WAL_ACT_REMOVE) {
-        _kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
+        kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
     }
-    _kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, -1);
+    kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, -1);
     atomic_decr_uint32_t(&file->wal->size);
     atomic_decr_uint32_t(&file->wal->num_flushable);
     if (item->action != WAL_ACT_REMOVE) {
@@ -2981,11 +2981,11 @@ size_t wal_get_num_flushable(struct filemgr *file)
 }
 
 size_t wal_get_num_docs(struct filemgr *file) {
-    return _kvs_stat_get_sum(file, KVS_STAT_WAL_NDOCS);
+    return kvs_stat_get_sum(file, KVS_STAT_WAL_NDOCS);
 }
 
 size_t wal_get_num_deletes(struct filemgr *file) {
-    return _kvs_stat_get_sum(file, KVS_STAT_WAL_NDELETES);
+    return kvs_stat_get_sum(file, KVS_STAT_WAL_NDELETES);
 }
 
 size_t wal_get_datasize(struct filemgr *file)

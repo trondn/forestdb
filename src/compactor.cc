@@ -25,18 +25,19 @@
 #include <unistd.h>
 #endif
 
-#include "libforestdb/forestdb.h"
+#include "avltree.h"
+#include "common.h"
+#include "compactor.h"
+#include "configuration.h"
 #include "fdb_internal.h"
 #include "filemgr.h"
-#include "avltree.h"
-#include "list.h"
-#include "common.h"
 #include "filemgr_ops.h"
-#include "configuration.h"
 #include "internal_types.h"
-#include "compactor.h"
-#include "wal.h"
+#include "kvs_stat.h"
+#include "libforestdb/forestdb.h"
+#include "list.h"
 #include "time_utils.h"
+#include "wal.h"
 
 #ifdef __DEBUG
 #ifndef __DEBUG_CPT
@@ -123,8 +124,8 @@ INLINE uint64_t _compactor_estimate_space(struct openfiles_elem *elem)
     uint64_t datasize;
     uint64_t nlivenodes;
 
-    datasize = _kvs_stat_get_sum(elem->file, KVS_STAT_DATASIZE);
-    nlivenodes = _kvs_stat_get_sum(elem->file, KVS_STAT_NLIVENODES);
+    datasize = kvs_stat_get_sum(elem->file, KVS_STAT_DATASIZE);
+    nlivenodes = kvs_stat_get_sum(elem->file, KVS_STAT_NLIVENODES);
 
     ret = datasize;
     ret += nlivenodes * elem->config.blocksize;
