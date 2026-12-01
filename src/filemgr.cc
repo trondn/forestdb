@@ -1857,19 +1857,6 @@ fdb_status filemgr::invalidate_dbheader(bid_t bid,
     (void)ops->fsync(fd);
     return FDB_RESULT_SUCCESS;
 }
-bool filemgr::invalidate_block(bid_t bid) {
-    bool ret;
-    if (atomic_get_uint64_t(&last_commit) < bid * blocksize) {
-        ret = true; // block invalidated was allocated recently (uncommitted)
-    } else {
-        ret = false; // a block from the past is invalidated (committed)
-    }
-    if (global_config.ncacheblock > 0) {
-        bcache_invalidate_block(this, bid);
-    }
-    return ret;
-}
-
 bool filemgr::is_fully_resident() {
     bool ret = false;
     if (global_config.ncacheblock > 0) {
@@ -2946,14 +2933,6 @@ void filemgr::mutex_openunlock() {
 void filemgr::lock_writer() {
     mutex_lock(&writer_lock.mutex);
     writer_lock.locked = true;
-}
-
-bool filemgr::try_lock_writer() {
-    if (mutex_trylock(&writer_lock.mutex)) {
-        writer_lock.locked = true;
-        return true;
-    }
-    return false;
 }
 
 void filemgr::unlock_writer() {

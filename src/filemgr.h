@@ -361,9 +361,6 @@ struct filemgr {
                               bid_t* end,
                               err_log_callback* log_callback);
 
-    // Returns true if the block invalidated is from recent uncommited blocks
-    bool invalidate_block(bid_t bid);
-
     bool is_fully_resident();
 
     // returns number of immutable blocks that remain in file
@@ -426,20 +423,9 @@ struct filemgr {
     void lock_writer();
 
     /**
-     * Try to acquire the writer lock without blocking.
-     *
-     * @return True if the lock was acquired.
-     */
-    bool try_lock_writer();
-
-    /**
      * Release the writer lock (does nothing if it isn't held).
      */
     void unlock_writer();
-
-    void set_stale_list(struct list* stale_list) {
-        this->stale_list = stale_list;
-    }
 
     struct list* get_stale_list() {
         return stale_list;
@@ -807,7 +793,6 @@ struct filemgr {
     atomic_uint64_t pos{0};
     atomic_uint64_t last_commit{0};
     atomic_uint64_t last_writable_bmp_revnum{0};
-    atomic_uint64_t num_invalidated_blocks{0};
     atomic_uint8_t io_in_prog{0};
     struct wal* wal = nullptr;
     struct filemgr_header header{};
