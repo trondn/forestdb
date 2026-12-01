@@ -1172,15 +1172,22 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
         id = handle->kvs->id;
     }
 
-    hdr_bid = filemgr_get_header_bid(file);
+    hdr_bid = file->get_header_bid();
     if (hdr_bid == BLK_NOT_FOUND) {
         // header doesn't exist
         return 0;
     }
 
     // read header
-    filemgr_fetch_header(file, hdr_bid, buf, &len, &seqnum, NULL, NULL,
-                         &version, NULL, &handle->log_callback);
+    file->fetch_header(hdr_bid,
+                       buf,
+                       &len,
+                       &seqnum,
+                       NULL,
+                       NULL,
+                       &version,
+                       NULL,
+                       &handle->log_callback);
     if (id > 0) { // non-default KVS
         // read last KVS header
         fdb_fetch_header(version, buf, &dummy64, &dummy64,
@@ -1245,7 +1252,7 @@ fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle *handle, fdb_seqnum_t *seqnum)
         if (handle->kvs == NULL ||
             handle->kvs->id == 0) {
             filemgr_mutex_lock(file);
-            *seqnum = filemgr_get_seqnum(file);
+            *seqnum = file->get_seqnum();
             filemgr_mutex_unlock(file);
         } else {
             *seqnum = fdb_kvs_get_seqnum(file, handle->kvs->id);
@@ -1265,7 +1272,7 @@ void fdb_kvs_set_seqnum(struct filemgr *file,
 
     if (id == 0) {
         // default KV instance
-        filemgr_set_seqnum(file, seqnum);
+        file->set_seqnum(seqnum);
         return;
     }
 
@@ -1964,7 +1971,7 @@ fdb_kvs_remove_start:
         file->header.stat.deltasize = 0;
 
         // reset seqnum
-        filemgr_set_seqnum(file, 0);
+        file->set_seqnum(0);
     } else {
         kv_header = file->kv_header;
         spin_lock(&kv_header->lock);
@@ -2655,9 +2662,15 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
         }
 
         for (i=0; i<n_headers; ++i) {
-            hdr_bid = filemgr_fetch_prev_header(handle->file, hdr_bid,
-                         hdr_buf, &hdr_len, &seqnum, &hdr_revnum, NULL,
-                         &magic, NULL, &handle->log_callback);
+            hdr_bid = handle->file->fetch_prev_header(hdr_bid,
+                                                      hdr_buf,
+                                                      &hdr_len,
+                                                      &seqnum,
+                                                      &hdr_revnum,
+                                                      NULL,
+                                                      &magic,
+                                                      NULL,
+                                                      &handle->log_callback);
             if (hdr_len) {
                 ret.revnum = hdr_revnum;
                 ret.bid = hdr_bid;
@@ -2673,15 +2686,29 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
     uint64_t dummy64;
     char *new_filename;
 
-    filemgr_fetch_header(handle->file, ret.bid, hdr_buf, &hdr_len, &seqnum,
-                         &hdr_revnum, NULL, &magic, NULL, &handle->log_callback);
+    handle->file->fetch_header(ret.bid,
+                               hdr_buf,
+                               &hdr_len,
+                               &seqnum,
+                               &hdr_revnum,
+                               NULL,
+                               &magic,
+                               NULL,
+                               &handle->log_callback);
     fdb_fetch_header(magic, hdr_buf, &dummy64, &dummy64, &dummy64, &dummy64,
                      &dummy64, &dummy64, &dummy64, &last_wal_bid, &dummy64,
                      &dummy64, &new_filename, NULL);
 
     if (last_wal_bid != BLK_NOT_FOUND) {
-        filemgr_fetch_header(handle->file, last_wal_bid, hdr_buf, &hdr_len, &seqnum,
-                             &hdr_revnum, NULL, &magic, NULL, &handle->log_callback);
+        handle->file->fetch_header(last_wal_bid,
+                                   hdr_buf,
+                                   &hdr_len,
+                                   &seqnum,
+                                   &hdr_revnum,
+                                   NULL,
+                                   &magic,
+                                   NULL,
+                                   &handle->log_callback);
         ret.bid = last_wal_bid;
         ret.revnum = hdr_revnum;
     } else {

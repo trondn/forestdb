@@ -115,7 +115,7 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
     if (handle->curblock == BLK_NOT_FOUND) {
         // allocate new block
         handle->cur_bmp_revnum_hash =
-            filemgr_get_sb_bmp_revnum(handle->file) & BMP_REVNUM_MASK;
+                handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
         handle->curblock = filemgr_alloc(handle->file, log_callback);
         handle->curpos = 0;
     }
@@ -129,7 +129,7 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
         }
         // allocate new block
         handle->cur_bmp_revnum_hash =
-            filemgr_get_sb_bmp_revnum(handle->file) & BMP_REVNUM_MASK;
+                handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
         handle->curblock = filemgr_alloc(handle->file, log_callback);
         handle->curpos = 0;
     }
@@ -212,8 +212,8 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
 
             block_list_size = nblock + ((new_block)?1:0);
             for (i=0; i<block_list_size; ++i) {
-                bmp_revnum_list[i] = filemgr_get_sb_bmp_revnum(handle->file) &
-                                     BMP_REVNUM_MASK;
+                bmp_revnum_list[i] =
+                        handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
                 block_list[i] = filemgr_alloc(handle->file, log_callback);
 
                 if (i == 0 && handle->curblock != BLK_NOT_FOUND &&
@@ -629,7 +629,7 @@ INLINE fdb_status _docio_read_through_buffer(struct docio_handle *handle,
     // if superblock's BMP revnum has been changed,
     // then 'lastbid' should be reset as it might be reused.
     if (handle->lastbid != BLK_NOT_FOUND &&
-        filemgr_get_sb_bmp_revnum(handle->file) != handle->lastBmpRevnum) {
+        handle->file->get_sb_bmp_revnum() != handle->lastBmpRevnum) {
         handle->lastbid = BLK_NOT_FOUND;
     }
 
@@ -654,7 +654,7 @@ INLINE fdb_status _docio_read_through_buffer(struct docio_handle *handle,
             handle->lastbid = BLK_NOT_FOUND;
         } else {
             handle->lastbid = bid;
-            handle->lastBmpRevnum = filemgr_get_sb_bmp_revnum(handle->file);
+            handle->lastBmpRevnum = handle->file->get_sb_bmp_revnum();
         }
     }
 

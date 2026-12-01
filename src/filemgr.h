@@ -246,6 +246,54 @@ struct filemgr {
         return atomic_get_uint64_t(&pos);
     }
 
+    uint64_t update_header(void* buf, size_t len, bool inc_revnum);
+
+    filemgr_header_revnum_t get_header_revnum();
+
+    fdb_seqnum_t get_seqnum();
+
+    void set_seqnum(fdb_seqnum_t seqnum);
+
+    bid_t get_header_bid() {
+        return ((header.size > 0) ? atomic_get_uint64_t(&header.bid)
+                                  : BLK_NOT_FOUND);
+    }
+
+    void* get_header(void* buf,
+                     size_t* len,
+                     bid_t* header_bid,
+                     fdb_seqnum_t* seqnum,
+                     filemgr_header_revnum_t* header_revnum);
+
+    /**
+     * Get the current bitmap revision number of superblock.
+     *
+     * @return Current bitmap revision number.
+     */
+    uint64_t get_sb_bmp_revnum();
+
+    fdb_status fetch_header(uint64_t bid,
+                            void* buf,
+                            size_t* len,
+                            fdb_seqnum_t* seqnum,
+                            filemgr_header_revnum_t* header_revnum,
+                            uint64_t* deltasize,
+                            uint64_t* version,
+                            uint64_t* sb_bmp_revnum,
+                            err_log_callback* log_callback);
+
+    uint64_t fetch_prev_header(uint64_t bid,
+                               void* buf,
+                               size_t* len,
+                               fdb_seqnum_t* seqnum,
+                               filemgr_header_revnum_t* revnum,
+                               uint64_t* deltasize,
+                               uint64_t* version,
+                               uint64_t* sb_bmp_revnum,
+                               err_log_callback* log_callback);
+
+    fdb_status invalidate_dbheader(bid_t bid, err_log_callback* log_callback);
+
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
     uint8_t fflags = 0;
@@ -413,44 +461,6 @@ filemgr_open_result filemgr_open(char* filename,
                                  struct filemgr_config* config,
                                  err_log_callback* log_callback);
 
-uint64_t filemgr_update_header(struct filemgr *file,
-                               void *buf,
-                               size_t len,
-                               bool inc_revnum);
-filemgr_header_revnum_t filemgr_get_header_revnum(struct filemgr *file);
-
-fdb_seqnum_t filemgr_get_seqnum(struct filemgr *file);
-void filemgr_set_seqnum(struct filemgr *file, fdb_seqnum_t seqnum);
-
-inline bid_t filemgr_get_header_bid(struct filemgr* file) {
-    return ((file->header.size > 0) ?
-            atomic_get_uint64_t(&file->header.bid) : BLK_NOT_FOUND);
-}
-bid_t _filemgr_get_header_bid(struct filemgr *file);
-void* filemgr_get_header(struct filemgr *file, void *buf, size_t *len,
-                         bid_t *header_bid, fdb_seqnum_t *seqnum,
-                         filemgr_header_revnum_t *header_revnum);
-
-/**
- * Get the current bitmap revision number of superblock.
- *
- * @param file Pointer to filemgr handle.
- * @return Current bitmap revision number.
- */
-uint64_t filemgr_get_sb_bmp_revnum(struct filemgr *file);
-
-fdb_status filemgr_fetch_header(struct filemgr *file, uint64_t bid,
-                                void *buf, size_t *len, fdb_seqnum_t *seqnum,
-                                filemgr_header_revnum_t *header_revnum,
-                                uint64_t *deltasize, uint64_t *version,
-                                uint64_t *sb_bmp_revnum,
-                                err_log_callback *log_callback);
-uint64_t filemgr_fetch_prev_header(struct filemgr *file, uint64_t bid,
-                                   void *buf, size_t *len, fdb_seqnum_t *seqnum,
-                                   filemgr_header_revnum_t *revnum,
-                                   uint64_t *deltasize, uint64_t *version,
-                                   uint64_t *sb_bmp_revnum,
-                                   err_log_callback *log_callback);
 fdb_status filemgr_close(struct filemgr *file,
                          bool cleanup_cache_onclose,
                          const char *orig_file_name,
@@ -849,4 +859,3 @@ fdb_status filemgr_read_dirty(struct filemgr *file,
                               err_log_callback *log_callback,
                               bool read_on_cache_miss);
 
-fdb_status filemgr_invalidate_dbheader(struct filemgr *file, bid_t bid, err_log_callback *log_callback);
