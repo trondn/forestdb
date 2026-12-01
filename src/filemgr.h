@@ -379,6 +379,24 @@ struct filemgr {
 
     void remove_all_buffer_blocks();
 
+    /**
+     * Acquire the writer lock, which serializes the writers (and the
+     * compaction) of the file.
+     */
+    void lock_writer();
+
+    /**
+     * Try to acquire the writer lock without blocking.
+     *
+     * @return True if the lock was acquired.
+     */
+    bool try_lock_writer();
+
+    /**
+     * Release the writer lock (does nothing if it isn't held).
+     */
+    void unlock_writer();
+
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
     uint8_t fflags = 0;
@@ -626,10 +644,6 @@ fdb_status filemgr_destroy_file(char *filename,
 
 void filemgr_mutex_openlock(struct filemgr_config *config);
 void filemgr_mutex_openunlock(void);
-
-void filemgr_mutex_lock(struct filemgr *file);
-bool filemgr_mutex_trylock(struct filemgr *file);
-void filemgr_mutex_unlock(struct filemgr *file);
 
 bool filemgr_is_commit_header(void *head_buffer, size_t blocksize);
 
