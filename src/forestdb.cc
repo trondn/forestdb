@@ -993,7 +993,6 @@ fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
 
     fdb_config config = handle_in->config;
     fdb_kvs_config kvs_config = handle_in->kvs_config;
-    fdb_kvs_id_t kv_id = 0;
     fdb_kvs_handle *handle;
     fdb_txn *txn = NULL;
     fdb_status fs = FDB_RESULT_SUCCESS;
@@ -1069,9 +1068,6 @@ fdb_snapshot_open_start:
         if (!txn) {
             txn = &handle_in->file->global_txn;
         }
-        if (handle_in->kvs) {
-            kv_id = handle_in->kvs->id;
-        }
         if (seqnum == FDB_SNAPSHOT_INMEM) {
             memset(&dummy_shandle, 0, sizeof(struct snap_handle));
             // tmp value to denote snapshot & not rollback to _fdb_open
@@ -1127,18 +1123,12 @@ fdb_snapshot_open_start:
             }
             // Having synced the dirty root, make an in-memory WAL snapshot
             // TODO: Re-enable WAL sharing once ready...
-#ifdef _MVCC_WAL_ENABLE
-            fs = wal_snapshot_open(handle->file, txn, kv_id, seqnum,
-                                   &cmp_info, &handle->shandle);
-#else
             fs = wal_dur_snapshot_open(handle->seqnum, &cmp_info, file, txn,
                                        &handle->shandle);
             if (fs == FDB_RESULT_SUCCESS) {
                 fs = wal_copyto_snapshot(file, handle->shandle,
                                         (bool)handle_in->kvs);
             }
-            (void)kv_id;
-#endif // _MVCC_WAL_ENABLE
         } else if (clone_snapshot) {
             // Snapshot is created on the other snapshot handle
 
