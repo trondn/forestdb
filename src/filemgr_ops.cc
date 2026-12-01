@@ -16,8 +16,20 @@
  */
 
 #include "filemgr_ops.h"
+#include "filemgr.h"
 
 #include <atomic>
+
+fdb_status to_fdb_status(const std::error_code& error,
+                         fdb_status default_status) {
+    // Map the error to the portable errno value (e.g. ERROR_DISK_FULL on
+    // Windows maps to ENOSPC)
+    const auto condition = error.default_error_condition();
+    if (condition.category() == std::generic_category()) {
+        return convert_errno_to_fdb_status(condition.value(), default_status);
+    }
+    return default_status;
+}
 
 /** File operations installed with set_filemgr_ops(), if any. */
 static std::atomic<FileOps*> installed_file_ops{nullptr};

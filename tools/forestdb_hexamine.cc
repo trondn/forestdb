@@ -200,14 +200,24 @@ int process_file(struct input_option *opt)
     config.buffercache_size = 0;
     config.flags = FDB_OPEN_FLAG_RDONLY;
     file.ops = get_filemgr_ops();
-    file.fd = file.ops->open(filename, O_RDWR, 0666);
-
-    if (file.fd < 0) {
-        printf("\nUnable to open %s\n", filename);
+    auto opened = file.ops->open(filename, O_RDWR, 0666);
+    if (!opened) {
+        printf("\nUnable to open %s: %s\n",
+               filename,
+               opened.error().message().c_str());
         return -1;
     }
+    file.fd = *opened;
 
-    file_size = file.ops->file_size(filename);
+    auto size = file.ops->file_size(filename);
+    if (!size) {
+        printf("\nUnable to get the size of %s: %s\n",
+               filename,
+               size.error().message().c_str());
+        (void)file.ops->close(file.fd);
+        return -1;
+    }
+    file_size = *size;
     num_blocks = file_size / BLK_SIZE;
 
     if (opt->print_header) {
@@ -220,9 +230,9 @@ int process_file(struct input_option *opt)
     }
     if (opt->headers_only) {
         for (uint64_t i = 0; i < num_blocks; ++i) {
-            ssize_t rv = file.ops->pread(file.fd, &block_buf, BLK_SIZE,
-                                          i * BLK_SIZE);
-            if (rv != BLK_SIZE) {
+            auto rv = file.ops->pread(
+                    file.fd, &block_buf, BLK_SIZE, i * BLK_SIZE);
+            if (!rv || *rv != BLK_SIZE) {
                 fdb_close(dbfile);
                 return FDB_RESULT_READ_FAIL;
             }
@@ -278,9 +288,8 @@ int process_file(struct input_option *opt)
             return -1;
         }
         for (uint64_t i = 0; i < num_blocks; ++i) {
-            ssize_t rv = file.ops->pread(file.fd, &db[i], BLK_SIZE,
-                    i * BLK_SIZE);
-            if (rv != BLK_SIZE) {
+            auto rv = file.ops->pread(file.fd, &db[i], BLK_SIZE, i * BLK_SIZE);
+            if (!rv || *rv != BLK_SIZE) {
                 if (opt->print_header) {
                     fdb_close(dbfile);
                 }
@@ -309,7 +318,7 @@ int process_file(struct input_option *opt)
         }
     }
 
-    file.ops->close(file.fd);
+    (void)file.ops->close(file.fd);
 
     return -1;
 }

@@ -90,28 +90,34 @@ public:
     explicit DiskSimFileOps(storage_t& db) : db(db) {
     }
 
-    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+    std::expected<size_t, std::error_code> pwrite(int fd,
+                                                  const void* buf,
+                                                  size_t count,
+                                                  cs_off_t offset) override {
         if (db.fflag & PWRITE_SLEEP_MASK) {
             usleep(rand() % PWRITE_MAX_SLEEP);
         }
         return next.pwrite(fd, buf, count, offset);
     }
 
-    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
+    std::expected<size_t, std::error_code> pread(int fd,
+                                                 void* buf,
+                                                 size_t count,
+                                                 cs_off_t offset) override {
         if (db.fflag & PREAD_SLEEP_MASK) {
             usleep(rand() % PREAD_MAX_SLEEP);
         }
         return next.pread(fd, buf, count, offset);
     }
 
-    int close(int fd) override {
+    std::expected<void, std::error_code> close(int fd) override {
         if (db.fflag & CLOSE_SLEEP_MASK) {
             usleep(rand() % CLOSE_MAX_SLEEP);
         }
         return next.close(fd);
     }
 
-    int fsync(int fd) override {
+    std::expected<void, std::error_code> fsync(int fd) override {
         if (db.fflag & FSYNC_SLEEP_MASK) {
             usleep(rand() % FSYNC_MAX_SLEEP);
         }

@@ -29,168 +29,118 @@
 
 #if !defined(WIN32) && !defined(_WIN32)
 
-static int _filemgr_linux_open(const char* pathname, int flags, mode_t mode) {
-    int fd;
-    do {
-        fd = open(pathname, flags | O_LARGEFILE, mode);
-    } while (fd == -1 && errno == EINTR);
-
-    if (fd < 0) {
-        return (int) convert_errno_to_fdb_status(errno, // LCOV_EXCL_LINE
-                                                 FDB_RESULT_OPEN_FAIL);
-    }
-    return fd;
-}
-
-static ssize_t _filemgr_linux_pwrite(int fd,
-                                     void* buf,
-                                     size_t count,
-                                     cs_off_t offset) {
-    ssize_t rv;
-    do {
-        rv = pwrite(fd, buf, count, offset);
-    } while (rv == -1 && errno == EINTR); // LCOV_EXCL_LINE
-
-    if (rv < 0) {
-        return (ssize_t) convert_errno_to_fdb_status(errno, // LCOV_EXCL_LINE
-                                                     FDB_RESULT_WRITE_FAIL);
-    }
-    return rv;
-}
-
-static ssize_t _filemgr_linux_pread(int fd,
-                                    void* buf,
-                                    size_t count,
-                                    cs_off_t offset) {
-    ssize_t rv;
-    do {
-        rv = pread(fd, buf, count, offset);
-    } while (rv == -1 && errno == EINTR); // LCOV_EXCL_LINE
-
-    if (rv < 0) {
-        return (ssize_t) convert_errno_to_fdb_status(errno, // LCOV_EXCL_LINE
-                                                     FDB_RESULT_READ_FAIL);
-    }
-    return rv;
-}
-
-static int _filemgr_linux_close(int fd) {
-    int rv = 0;
-    if (fd != -1) {
-        do {
-            rv = close(fd);
-        } while (rv == -1 && errno == EINTR); // LCOV_EXCL_LINE
-    }
-
-    if (rv < 0) {
-        return (int) convert_errno_to_fdb_status(errno, // LCOV_EXCL_LINE
-                                                 FDB_RESULT_CLOSE_FAIL);
-    }
-
-    return FDB_RESULT_SUCCESS;
-}
-
-static cs_off_t _filemgr_linux_goto_eof(int fd) {
-    cs_off_t rv = lseek(fd, 0, SEEK_END);
-    if (rv < 0) {
-        return (cs_off_t) convert_errno_to_fdb_status(errno, // LCOV_EXCL_LINE
-                                                      FDB_RESULT_SEEK_FAIL);
-    }
-    return rv;
-}
-
-// LCOV_EXCL_START
-static cs_off_t _filemgr_linux_file_size(const char* filename) {
-    struct stat st;
-    if (stat(filename, &st) == -1) {
-        return (cs_off_t) convert_errno_to_fdb_status(errno,
-                                                      FDB_RESULT_READ_FAIL);
-    }
-    return st.st_size;
-}
-// LCOV_EXCL_STOP
-
-static int _filemgr_linux_fsync(int fd) {
-    int rv;
-    do {
-        rv = fsync(fd);
-    } while (rv == -1 && errno == EINTR); // LCOV_EXCL_LINE
-
-    if (rv == -1) {
-        return (int) convert_errno_to_fdb_status(errno, // LCOV_EXCL_LINE
-                                                 FDB_RESULT_FSYNC_FAIL);
-    }
-
-    return FDB_RESULT_SUCCESS;
-}
-
-// LCOV_EXCL_START
-static int _filemgr_linux_fdatasync(int fd) {
-#ifdef __linux__
-    int rv;
-    do {
-        rv = fdatasync(fd);
-    } while (rv == -1 && errno == EINTR);
-
-    if (rv == -1) {
-        return (int) convert_errno_to_fdb_status(errno, // LCOV_EXCL_LINE
-                                                 FDB_RESULT_FSYNC_FAIL);
-    }
-
-    return FDB_RESULT_SUCCESS;
-#else // __linux__
-    return _filemgr_linux_fsync(fd);
-#endif // __linux__
-}
-// LCOV_EXCL_STOP
-
-static void _filemgr_linux_get_errno_str(char* buf, size_t size) {
-    if (!buf) {
-        return;
-    } else {
-        char *tbuf = alca(char, size);
-#ifdef _POSIX_SOURCE
-        char *ret = strerror_r(errno, tbuf, size);
-        snprintf(buf, size, "errno = %d: '%s'", errno, ret);
-#else
-        (void)strerror_r(errno, tbuf, size);
-        snprintf(buf, size, "errno = %d: '%s'", errno, tbuf);
-#endif
-    }
-}
-
 namespace {
-/** The file operations for Linux and macOS. */
+
+/** Get the error of the last failed system call (errno). */
+std::error_code last_error() {
+    return {errno, std::system_category()};
+}
+
+/**
+ * The file operations for Linux and macOS. The system calls are called with
+ * :: as the member functions have the same names.
+ */
 class PosixFileOps final : public FileOps {
 public:
-    int open(const char* pathname, int flags, mode_t mode) override {
-        return _filemgr_linux_open(pathname, flags, mode);
+    std::expected<int, std::error_code> open(const char* pathname,
+                                             int flags,
+                                             mode_t mode) override {
+        int fd;
+        do {
+            fd = ::open(pathname, flags | O_LARGEFILE, mode);
+        } while (fd == -1 && errno == EINTR);
+        if (fd == -1) {
+            return std::unexpected(last_error());
+        }
+        return fd;
     }
-    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
-        return _filemgr_linux_pwrite(fd, buf, count, offset);
+
+    std::expected<size_t, std::error_code> pwrite(int fd,
+                                                  const void* buf,
+                                                  size_t count,
+                                                  cs_off_t offset) override {
+        ssize_t rv;
+        do {
+            rv = ::pwrite(fd, buf, count, offset);
+        } while (rv == -1 && errno == EINTR);
+        if (rv == -1) {
+            return std::unexpected(last_error());
+        }
+        return static_cast<size_t>(rv);
     }
-    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
-        return _filemgr_linux_pread(fd, buf, count, offset);
+
+    std::expected<size_t, std::error_code> pread(int fd,
+                                                 void* buf,
+                                                 size_t count,
+                                                 cs_off_t offset) override {
+        ssize_t rv;
+        do {
+            rv = ::pread(fd, buf, count, offset);
+        } while (rv == -1 && errno == EINTR);
+        if (rv == -1) {
+            return std::unexpected(last_error());
+        }
+        return static_cast<size_t>(rv);
     }
-    int close(int fd) override {
-        return _filemgr_linux_close(fd);
+
+    std::expected<void, std::error_code> close(int fd) override {
+        if (fd == -1) {
+            return {};
+        }
+        int rv;
+        do {
+            rv = ::close(fd);
+        } while (rv == -1 && errno == EINTR);
+        if (rv == -1) {
+            return std::unexpected(last_error());
+        }
+        return {};
     }
-    cs_off_t goto_eof(int fd) override {
-        return _filemgr_linux_goto_eof(fd);
+
+    std::expected<cs_off_t, std::error_code> goto_eof(int fd) override {
+        const cs_off_t rv = ::lseek(fd, 0, SEEK_END);
+        if (rv == -1) {
+            return std::unexpected(last_error());
+        }
+        return rv;
     }
-    cs_off_t file_size(const char* filename) override {
-        return _filemgr_linux_file_size(filename);
+
+    std::expected<cs_off_t, std::error_code> file_size(
+            const char* filename) override {
+        struct stat st;
+        if (::stat(filename, &st) == -1) {
+            return std::unexpected(last_error());
+        }
+        return st.st_size;
     }
-    int fdatasync(int fd) override {
-        return _filemgr_linux_fdatasync(fd);
+
+    std::expected<void, std::error_code> fdatasync(int fd) override {
+#ifdef __linux__
+        int rv;
+        do {
+            rv = ::fdatasync(fd);
+        } while (rv == -1 && errno == EINTR);
+        if (rv == -1) {
+            return std::unexpected(last_error());
+        }
+        return {};
+#else
+        return fsync(fd);
+#endif
     }
-    int fsync(int fd) override {
-        return _filemgr_linux_fsync(fd);
-    }
-    void get_errno_str(char* buf, size_t size) override {
-        _filemgr_linux_get_errno_str(buf, size);
+
+    std::expected<void, std::error_code> fsync(int fd) override {
+        int rv;
+        do {
+            rv = ::fsync(fd);
+        } while (rv == -1 && errno == EINTR);
+        if (rv == -1) {
+            return std::unexpected(last_error());
+        }
+        return {};
     }
 };
+
 } // namespace
 
 FileOps& get_platform_file_ops() {

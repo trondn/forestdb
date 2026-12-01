@@ -141,9 +141,11 @@ void * worker(void *voidargs)
         bid = rand() % args->nblocks;
         ret = bcache_read(args->file, bid, buf);
         if (ret <= 0) {
-            ret = args->file->ops->pread(args->file->fd, buf,
-                                         args->file->blocksize, bid * args->file->blocksize);
-            TEST_CHK(ret == (ssize_t)args->file->blocksize);
+            auto nread = args->file->ops->pread(args->file->fd,
+                                                buf,
+                                                args->file->blocksize,
+                                                bid * args->file->blocksize);
+            TEST_CHK(nread && *nread == args->file->blocksize);
             ret = bcache_write(args->file, bid, buf, BCACHE_REQ_CLEAN, false);
             TEST_CHK(ret == (ssize_t)args->file->blocksize);
         }

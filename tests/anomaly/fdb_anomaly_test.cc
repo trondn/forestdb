@@ -56,19 +56,31 @@ struct fail_ctx_t {
         num_ops++;
         if (num_ops > start_failing_after) {
             num_fails++;
-            errno = -2;
             return true;
         }
         return false;
+    }
+
+    /**
+     * The error to fail the calls with. It has no specific fdb_status, so
+     * ForestDB reports the generic status of the operation (e.g.
+     * FDB_RESULT_WRITE_FAIL).
+     */
+    static std::unexpected<std::error_code> error() {
+        return std::unexpected(
+                std::make_error_code(std::errc::device_or_resource_busy));
     }
 };
 
 /** File operations where pwrite() fails after a number of calls. */
 class PwriteFailureOps : public ForwardingFileOps {
 public:
-    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+    std::expected<size_t, std::error_code> pwrite(int fd,
+                                                  const void* buf,
+                                                  size_t count,
+                                                  cs_off_t offset) override {
         if (fail_ctx.should_fail()) {
-            return (ssize_t)FDB_RESULT_WRITE_FAIL;
+            return fail_ctx_t::error();
         }
         return next.pwrite(fd, buf, count, offset);
     }
@@ -191,9 +203,12 @@ void write_failure_test()
 /** File operations where pread() fails after a number of calls. */
 class PreadFailureOps : public ForwardingFileOps {
 public:
-    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
+    std::expected<size_t, std::error_code> pread(int fd,
+                                                 void* buf,
+                                                 size_t count,
+                                                 cs_off_t offset) override {
         if (fail_ctx.should_fail()) {
-            return (ssize_t)FDB_RESULT_READ_FAIL;
+            return fail_ctx_t::error();
         }
         return next.pread(fd, buf, count, offset);
     }
@@ -384,7 +399,10 @@ public:
     explicit PwriteHangOps(struct shared_data& data) : data(data) {
     }
 
-    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+    std::expected<size_t, std::error_code> pwrite(int fd,
+                                                  const void* buf,
+                                                  size_t count,
+                                                  cs_off_t offset) override {
         if (data.test_handle_busy) {
             bad_thread(&data);
         }
@@ -520,11 +538,11 @@ void read_old_file()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     // hack the last 9 bytes (magic number + block marker) in the file
-    int fd = ops.open("anomaly_test1", O_RDWR, 0644);
-    uint64_t offset = ops.file_size("anomaly_test1");
+    const int fd = ops.open("anomaly_test1", O_RDWR, 0644).value();
+    const uint64_t offset = ops.file_size("anomaly_test1").value();
     uint8_t magic[10] = {0xde, 0xad, 0xca, 0xfe, 0xbe, 0xef, 0xbe, 0xef, 0xee};
-    ops.pwrite(fd, (void*)magic, 9, offset - 9);
-    ops.close(fd);
+    TEST_CHK(ops.pwrite(fd, magic, 9, offset - 9).value() == 9);
+    TEST_CHK(ops.close(fd));
 
     // reopen
     s = fdb_open(&dbfile, "anomaly_test1", &config);
@@ -583,14 +601,16 @@ void corrupted_header_correct_superblock_test()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     // copy the data in the file except for the last (header) block
-    int fd = ops.open("anomaly_test1", O_RDWR, 0644);
-    int fd_dst = ops.open("anomaly_test2", O_CREAT | O_RDWR, 0644);
-    uint64_t offset = ops.file_size("anomaly_test1");
+    const int fd = ops.open("anomaly_test1", O_RDWR, 0644).value();
+    const int fd_dst =
+            ops.open("anomaly_test2", O_CREAT | O_RDWR, 0644).value();
+    const uint64_t offset = ops.file_size("anomaly_test1").value();
     uint8_t *filedata = (uint8_t*)malloc(offset);
-    ops.pread(fd, (void*)filedata, offset, 0);
-    ops.pwrite(fd_dst, (void*)filedata, offset - 4096, 0);
-    ops.close(fd);
-    ops.close(fd_dst);
+    TEST_CHK(ops.pread(fd, filedata, offset, 0).value() == offset);
+    TEST_CHK(ops.pwrite(fd_dst, filedata, offset - 4096, 0).value() ==
+             offset - 4096);
+    TEST_CHK(ops.close(fd));
+    TEST_CHK(ops.close(fd_dst));
     free(filedata);
 
     // open the corrupted file
@@ -623,9 +643,9 @@ void corrupted_header_correct_superblock_test()
 /** File operations where fsync() fails after a number of calls. */
 class FsyncFailureOps : public ForwardingFileOps {
 public:
-    int fsync(int fd) override {
+    std::expected<void, std::error_code> fsync(int fd) override {
         if (fail_ctx.should_fail()) {
-            return FDB_RESULT_FSYNC_FAIL;
+            return fail_ctx_t::error();
         }
         return next.fsync(fd);
     }

@@ -1164,10 +1164,19 @@ void corrupt_latest_superblock(const char* filename) {
     FileOps* ops = get_filemgr_ops();
     int64_t offset = 8;
     int latest_sb = 0;
-    int fd = ops->open(filename, O_RDWR, 0644);
+    auto opened = ops->open(filename, O_RDWR, 0644);
+    if (!opened) {
+        fprintf(stderr,
+                "Warning: Could not open %s: %s\n",
+                filename,
+                opened.error().message().c_str());
+        return;
+    }
+    const int fd = *opened;
     uint64_t buf, highest_rev = 0;
     for (int i = 0; i < 4; ++i) {    // num of superblocks: 4
-        if (ops->pread(fd, &buf, sizeof(uint64_t), offset) == sizeof(uint64_t)) {
+        auto nread = ops->pread(fd, &buf, sizeof(uint64_t), offset);
+        if (nread && *nread == sizeof(uint64_t)) {
             buf = _endian_decode(buf);
             assert(buf != highest_rev);
             if (buf > highest_rev) {
@@ -1177,7 +1186,7 @@ void corrupt_latest_superblock(const char* filename) {
             offset += 4096;
         } else {
             fprintf(stderr, "Warning: Could not find the latest superblock!\n");
-            ops->close(fd);
+            (void)ops->close(fd);
             return;
         }
     }
@@ -1185,11 +1194,12 @@ void corrupt_latest_superblock(const char* filename) {
     // the latest super block
     uint64_t garbage = rand();
     offset = latest_sb * 4096 + (rand() % (4095 - sizeof("garbage")));
-    if (ops->pwrite(fd, &garbage, sizeof(garbage), offset) != sizeof(garbage)) {
+    auto written = ops->pwrite(fd, &garbage, sizeof(garbage), offset);
+    if (!written || *written != sizeof(garbage)) {
         fprintf(stderr,
                 "\nWarning: Could not write garbage into the superblock!");
     }
-    ops->close(fd);
+    (void)ops->close(fd);
 }
 
 void e2e_crash_recover_test(bool do_rollback) {
