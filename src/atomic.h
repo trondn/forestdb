@@ -18,10 +18,6 @@
 #ifndef FDB_ATOMIC_H_
 #define FDB_ATOMIC_H_ 1
 
-#ifdef HAVE_SCHED_H
-#include <sched.h>
-#endif
-
 #include "config.h"
 #include "common.h"
 

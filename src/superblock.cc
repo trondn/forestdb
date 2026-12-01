@@ -20,6 +20,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <thread>
+
 #include "libforestdb/forestdb.h"
 #include "superblock.h"
 #include "staleblock.h"
@@ -255,13 +257,9 @@ static void sb_bmp_change_begin(struct superblock *sb)
     //  will not take long time).
     size_t spin = 0;
     while (atomic_get_uint64_t(&sb->bmp_rcount)) {
-       if (++spin > 64) {
-#ifdef HAVE_SCHED_H
-            sched_yield();
-#elif _MSC_VER
-            SwitchToThread();
-#endif
-       }
+        if (++spin > 64) {
+            std::this_thread::yield();
+        }
     }
 
     // now 1) all previous readers terminated
