@@ -33,8 +33,9 @@
 #include "version.h"
 #include "staleblock.h"
 
-#include "timing.h"
+#include "kvs_stat.h"
 #include "time_utils.h"
+#include "timing.h"
 
 static const char *default_kvs_name = DEFAULT_KVS_NAME;
 
@@ -891,7 +892,7 @@ void _fdb_kvs_header_import(struct kvs_header *kv_header,
             node->kvs_name = (char *)malloc(name_len);
             memcpy(node->kvs_name, (uint8_t*)data + name_offset, name_len);
             node->id = kv_id;
-            _init_op_stats(&node->op_stat);
+            kvs_ops_stat_init(&node->op_stat);
         }
 
         // seq number
@@ -1370,7 +1371,7 @@ fdb_kvs_create_start:
     node->id = kv_header->id_counter++;
     node->seqnum = 0;
     node->flags = 0x0;
-    _init_op_stats(&node->op_stat);
+    kvs_ops_stat_init(&node->op_stat);
     // search fhandle's custom cmp func list first
     node->custom_cmp = fdb_kvs_find_cmp_name(root_handle,
                                              (char *)kvs_name);
@@ -2392,7 +2393,7 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
         // snapshot .. get its local stats
         snap_get_stat(handle->shandle, &stat);
     } else {
-        _kvs_stat_get(file, kv_id, &stat);
+        kvs_stat_get(file, kv_id, &stat);
     }
     ndocs = stat.ndocs;
     ndeletes = stat.ndeletes;
@@ -2466,10 +2467,10 @@ fdb_status fdb_get_kvs_ops_info(fdb_kvs_handle *handle, fdb_kvs_ops_info *info)
         kv_id = handle->kvs->id;
     }
 
-    _kvs_ops_stat_get(file, kv_id, &stat);
+    kvs_ops_stat_get(file, kv_id, &stat);
 
     if (root_handle != handle) {
-        _kvs_ops_stat_get(file, 0, &root_stat);
+        kvs_ops_stat_get(file, 0, &root_stat);
     } else {
         root_stat = stat;
     }

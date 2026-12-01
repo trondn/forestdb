@@ -29,29 +29,30 @@
 #include <map>
 #endif
 
-#include "libforestdb/forestdb.h"
-#include "fdb_internal.h"
-#include "filemgr.h"
-#include "hbtrie.h"
-#include "list.h"
+#include "bgflusher.h"
 #include "breakpad.h"
 #include "btree.h"
 #include "btree_kv.h"
 #include "btree_var_kv_ops.h"
-#include "docio.h"
 #include "btreeblock.h"
 #include "common.h"
-#include "wal.h"
-#include "filemgr_ops.h"
-#include "configuration.h"
-#include "internal_types.h"
-#include "bgflusher.h"
 #include "compactor.h"
+#include "configuration.h"
+#include "docio.h"
+#include "fdb_internal.h"
+#include "filemgr.h"
+#include "filemgr_ops.h"
+#include "hbtrie.h"
+#include "internal_types.h"
+#include "kvs_stat.h"
+#include "libforestdb/forestdb.h"
+#include "list.h"
+#include "staleblock.h"
+#include "system_resource_stats.h"
 #include "time_utils.h"
 #include "timing.h"
-#include "system_resource_stats.h"
 #include "version.h"
-#include "staleblock.h"
+#include "wal.h"
 
 #ifdef __DEBUG
 #ifndef __DEBUG_FDB
@@ -1845,9 +1846,9 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
             struct kvs_stat stat_ori;
             // backup original stats
             if (handle->kvs) {
-                _kvs_stat_get(handle->file, handle->kvs->id, &stat_ori);
+                kvs_stat_get(handle->file, handle->kvs->id, &stat_ori);
             } else {
-                _kvs_stat_get(handle->file, 0, &stat_ori);
+                kvs_stat_get(handle->file, 0, &stat_ori);
             }
 
             if (dirty_data_exists){
@@ -1888,13 +1889,13 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                     if (!handle->shandle) {
                         // rollback
                         struct kvs_stat stat_dst;
-                        _kvs_stat_get(handle->file, 0, &stat_dst);
+                        kvs_stat_get(handle->file, 0, &stat_dst);
                         stat_dst.ndocs = ndocs;
                         stat_dst.ndeletes = ndeletes;
                         stat_dst.datasize = datasize;
                         stat_dst.nlivenodes = nlivenodes;
                         stat_dst.deltasize = deltasize;
-                        _kvs_stat_set(handle->file, 0, stat_dst);
+                        kvs_stat_set(handle->file, 0, stat_dst);
                     }
                     continue;
                 }
@@ -1921,12 +1922,9 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                         // rollback: replace kv_header stats
                         // read from the current header's kv_header
                         struct kvs_stat stat_src, stat_dst;
-                        _kvs_stat_get_kv_header(kv_header,
-                                                handle->kvs->id,
-                                                &stat_src);
-                        _kvs_stat_get(handle->file,
-                                      handle->kvs->id,
-                                      &stat_dst);
+                        kvs_stat_get_kv_header(
+                                kv_header, handle->kvs->id, &stat_src);
+                        kvs_stat_get(handle->file, handle->kvs->id, &stat_dst);
                         // update ndocs, datasize, nlivenodes
                         // into the current file's kv_header
                         // Note: stats related to WAL should not be updated
@@ -1935,9 +1933,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                         stat_dst.ndocs = stat_src.ndocs;
                         stat_dst.datasize = stat_src.datasize;
                         stat_dst.nlivenodes = stat_src.nlivenodes;
-                        _kvs_stat_set(handle->file,
-                                      handle->kvs->id,
-                                      stat_dst);
+                        kvs_stat_set(handle->file, handle->kvs->id, stat_dst);
                     }
                     _fdb_kvs_header_free(kv_header);
                     free_docio_object(&doc, 1, 1, 1);
@@ -1955,9 +1951,9 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
             if (!header_len) { // Marker MUST match that of DB commit!
                 // rollback original stats
                 if (handle->kvs) {
-                    _kvs_stat_get(handle->file, handle->kvs->id, &stat_ori);
+                    kvs_stat_get(handle->file, handle->kvs->id, &stat_ori);
                 } else {
-                    _kvs_stat_get(handle->file, 0, &stat_ori);
+                    kvs_stat_get(handle->file, 0, &stat_ori);
                 }
 
                 docio_free(handle->dhandle);
@@ -2026,13 +2022,13 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     handle->last_wal_flush_hdr_bid = last_wal_flush_hdr_bid;
 
     memset(&empty_stat, 0x0, sizeof(empty_stat));
-    _kvs_stat_get(handle->file, 0, &stat);
+    kvs_stat_get(handle->file, 0, &stat);
     if (!memcmp(&stat, &empty_stat, sizeof(stat))) { // first open
         // sync (default) KVS stat with DB header
         stat.nlivenodes = nlivenodes;
         stat.ndocs = ndocs;
         stat.datasize = datasize;
-        _kvs_stat_set(handle->file, 0, stat);
+        kvs_stat_set(handle->file, 0, stat);
     }
 
     handle->kv_info_offset = kv_info_offset;
@@ -2089,8 +2085,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         } else { // Multi KV instance mode, populate specific kv stats
             memset(&handle->shandle->stat, 0x0,
                     sizeof(handle->shandle->stat));
-            _kvs_stat_get(handle->file, handle->kvs->id,
-                    &handle->shandle->stat);
+            kvs_stat_get(handle->file, handle->kvs->id, &handle->shandle->stat);
             // Since wal is restored below, we have to reset
             // wal stats to zero.
             handle->shandle->stat.wal_ndeletes = 0;
@@ -2584,16 +2579,24 @@ INLINE void _fdb_wal_flush_kvs_delta_stats(struct filemgr *file,
     while (node) {
         delta_stat = _get_entry(node, struct wal_kvs_delta_stat, avl_entry);
         node = avl_next(node);
-        _kvs_stat_update_attr(file, delta_stat->kv_id,
-                              KVS_STAT_DATASIZE, delta_stat->datasize);
-        _kvs_stat_update_attr(file, delta_stat->kv_id,
-                              KVS_STAT_NDOCS, delta_stat->ndocs);
-        _kvs_stat_update_attr(file, delta_stat->kv_id,
-                              KVS_STAT_NDELETES, delta_stat->ndeletes);
-        _kvs_stat_update_attr(file, delta_stat->kv_id,
-                              KVS_STAT_NLIVENODES, delta_stat->nlivenodes);
-        _kvs_stat_update_attr(file, delta_stat->kv_id,
-                              KVS_STAT_DELTASIZE, delta_stat->deltasize);
+        kvs_stat_update_attr(file,
+                             delta_stat->kv_id,
+                             KVS_STAT_DATASIZE,
+                             delta_stat->datasize);
+        kvs_stat_update_attr(
+                file, delta_stat->kv_id, KVS_STAT_NDOCS, delta_stat->ndocs);
+        kvs_stat_update_attr(file,
+                             delta_stat->kv_id,
+                             KVS_STAT_NDELETES,
+                             delta_stat->ndeletes);
+        kvs_stat_update_attr(file,
+                             delta_stat->kv_id,
+                             KVS_STAT_NLIVENODES,
+                             delta_stat->nlivenodes);
+        kvs_stat_update_attr(file,
+                             delta_stat->kv_id,
+                             KVS_STAT_DELTASIZE,
+                             delta_stat->deltasize);
         avl_remove(kvs_delta_stats, &delta_stat->avl_entry);
         free(delta_stat);
     }
@@ -4136,7 +4139,7 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
     }
 
     // get stat
-    _kvs_stat_get(cur_file, 0, &stat);
+    kvs_stat_get(cur_file, 0, &stat);
 
     // # docs
     _edn_safe_64 = _endian_encode(stat.ndocs);
@@ -6430,7 +6433,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     // reset in-memory stats and values
     handle->seqnum = 0;
     memset(&kvs_stat, 0, sizeof(struct kvs_stat));
-    _kvs_stat_set(handle->file, handle->kvs ? handle->kvs->id : 0, kvs_stat);
+    kvs_stat_set(handle->file, handle->kvs ? handle->kvs->id : 0, kvs_stat);
 
     return FDB_RESULT_SUCCESS;
 }
@@ -7387,8 +7390,8 @@ size_t fdb_estimate_space_used(fdb_file_handle *fhandle)
 
     file = handle->file;
 
-    datasize = _kvs_stat_get_sum(file, KVS_STAT_DATASIZE);
-    nlivenodes = _kvs_stat_get_sum(file, KVS_STAT_NLIVENODES);
+    datasize = kvs_stat_get_sum(file, KVS_STAT_DATASIZE);
+    nlivenodes = kvs_stat_get_sum(file, KVS_STAT_NLIVENODES);
 
     ret = datasize;
     ret += nlivenodes * handle->config.blocksize;
@@ -7538,7 +7541,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
     size_t wal_deletes = wal_get_num_deletes(handle->file);
     size_t wal_n_inserts = wal_docs - wal_deletes;
 
-    ndocs = _kvs_stat_get_sum(handle->file, KVS_STAT_NDOCS);
+    ndocs = kvs_stat_get_sum(handle->file, KVS_STAT_NDOCS);
 
     if (ndocs + wal_n_inserts < wal_deletes) {
         info->doc_count = 0;
@@ -7550,7 +7553,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
         }
     }
 
-    ndeletes = _kvs_stat_get_sum(handle->file, KVS_STAT_NDELETES);
+    ndeletes = kvs_stat_get_sum(handle->file, KVS_STAT_NDELETES);
     if (ndeletes) { // not accurate since some ndeletes may be wal_deletes
         info->deleted_count = ndeletes + wal_deletes;
     } else { // this is accurate since it reflects only wal_ndeletes

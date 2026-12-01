@@ -137,6 +137,7 @@ SET(FORESTDB_CORE_SRC
     ${PROJECT_SOURCE_DIR}/src/hbtrie.cc
     ${PROJECT_SOURCE_DIR}/src/iterator.cc
     ${PROJECT_SOURCE_DIR}/src/kv_instance.cc
+    ${PROJECT_SOURCE_DIR}/src/kvs_stat.cc
     ${PROJECT_SOURCE_DIR}/src/list.cc
     ${PROJECT_SOURCE_DIR}/src/staleblock.cc
     ${PROJECT_SOURCE_DIR}/src/superblock.cc

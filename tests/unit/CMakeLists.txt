@@ -15,6 +15,7 @@ cb_add_test_executable(bcache_test
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/filemgr.cc
+               ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${GETTIMEOFDAY_VS}
@@ -45,6 +46,7 @@ cb_add_test_executable(filemgr_test
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/filemgr.cc
+               ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${GETTIMEOFDAY_VS}
@@ -73,6 +75,7 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_SRC}/btreeblock.cc
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/filemgr.cc
+               ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${GETTIMEOFDAY_VS}
@@ -99,6 +102,7 @@ cb_add_test_executable(docio_test
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/docio.cc
                ${ROOT_SRC}/filemgr.cc
+               ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${GETTIMEOFDAY_VS}
@@ -129,6 +133,7 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/docio.cc
                ${ROOT_SRC}/filemgr.cc
+               ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${GETTIMEOFDAY_VS}

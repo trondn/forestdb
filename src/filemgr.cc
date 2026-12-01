@@ -27,15 +27,16 @@
 #endif
 #include <time.h>
 
+#include "blockcache.h"
+#include "fdb_internal.h"
 #include "filemgr.h"
 #include "filemgr_ops.h"
 #include "hash_functions.h"
-#include "blockcache.h"
-#include "wal.h"
+#include "kvs_stat.h"
 #include "list.h"
-#include "fdb_internal.h"
 #include "time_utils.h"
 #include "version.h"
+#include "wal.h"
 
 #ifdef __DEBUG
 #ifndef __DEBUG_FILEMGR
@@ -107,21 +108,6 @@ static void mutex_lock_wrap(void *lock) {
 
 static void mutex_unlock_wrap(void *lock) {
     mutex_unlock((mutex_t*)lock);
-}
-
-static int _kvs_stat_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
-    struct kvs_node *aa, *bb;
-    aa = _get_entry(a, struct kvs_node, avl_id);
-    bb = _get_entry(b, struct kvs_node, avl_id);
-
-    if (aa->id < bb->id) {
-        return -1;
-    } else if (aa->id > bb->id) {
-        return 1;
-    } else {
-        return 0;
-    }
 }
 
 static int _block_is_overlapped(void *pbid1, void *pis_writer1,
@@ -936,7 +922,7 @@ filemgr_open_result filemgr_open(char* filename,
     file->kv_header = NULL;
 
     atomic_init_uint64_t(&file->header.bid, 0);
-    _init_op_stats(&file->header.op_stat);
+    kvs_ops_stat_init(&file->header.op_stat);
 
     spin_init(&file->lock);
     file->stale_list = (struct list*)calloc(1, sizeof(struct list));
@@ -3699,97 +3685,6 @@ fdb_status filemgr_read_dirty(struct filemgr *file, bid_t bid, void *buf,
     return filemgr_read(file, bid, buf, log_callback, read_on_cache_miss);
 }
 
-void _kvs_stat_set(struct filemgr *file,
-                   fdb_kvs_id_t kv_id,
-                   struct kvs_stat stat)
-{
-    if (kv_id == 0) {
-        spin_lock(&file->lock);
-        file->header.stat = stat;
-        spin_unlock(&file->lock);
-    } else {
-        struct avl_node *a;
-        struct kvs_node query, *node;
-        struct kvs_header *kv_header = file->kv_header;
-
-        spin_lock(&kv_header->lock);
-        query.id = kv_id;
-        a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_stat_cmp);
-        if (a) {
-            node = _get_entry(a, struct kvs_node, avl_id);
-            node->stat = stat;
-        }
-        spin_unlock(&kv_header->lock);
-    }
-}
-
-void _kvs_stat_update_attr(struct filemgr *file,
-                           fdb_kvs_id_t kv_id,
-                           kvs_stat_attr_t attr,
-                           int delta)
-{
-    spin_t *lock = NULL;
-    struct kvs_stat *stat;
-
-    if (kv_id == 0) {
-        stat = &file->header.stat;
-        lock = &file->lock;
-        spin_lock(lock);
-    } else {
-        struct avl_node *a;
-        struct kvs_node query, *node;
-        struct kvs_header *kv_header = file->kv_header;
-
-        lock = &kv_header->lock;
-        spin_lock(lock);
-        query.id = kv_id;
-        a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_stat_cmp);
-        if (!a) {
-            // KV instance corresponding to the kv_id is already removed
-            spin_unlock(lock);
-            return;
-        }
-        node = _get_entry(a, struct kvs_node, avl_id);
-        stat = &node->stat;
-    }
-
-    if (attr == KVS_STAT_DATASIZE) {
-        stat->datasize += delta;
-    } else if (attr == KVS_STAT_NDOCS) {
-        stat->ndocs += delta;
-    } else if (attr == KVS_STAT_NDELETES) {
-        stat->ndeletes += delta;
-    } else if (attr == KVS_STAT_NLIVENODES) {
-        stat->nlivenodes += delta;
-    } else if (attr == KVS_STAT_WAL_NDELETES) {
-        stat->wal_ndeletes += delta;
-    } else if (attr == KVS_STAT_WAL_NDOCS) {
-        stat->wal_ndocs += delta;
-    } else if (attr == KVS_STAT_DELTASIZE) {
-        stat->deltasize += delta;
-    }
-    spin_unlock(lock);
-}
-
-int _kvs_stat_get_kv_header(struct kvs_header *kv_header,
-                            fdb_kvs_id_t kv_id,
-                            struct kvs_stat *stat)
-{
-    int ret = 0;
-    struct avl_node *a;
-    struct kvs_node query, *node;
-
-    query.id = kv_id;
-    a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_stat_cmp);
-    if (a) {
-        node = _get_entry(a, struct kvs_node, avl_id);
-        *stat = node->stat;
-    } else {
-        ret = -1;
-    }
-    return ret;
-}
-
 fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,
                                  fdb_kvs_id_t id)
 {
@@ -3799,7 +3694,7 @@ fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,
 
     spin_lock(&kv_header->lock);
     query.id = id;
-    a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_stat_cmp);
+    a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
     if (a) {
         node = _get_entry(a, struct kvs_node, avl_id);
         seqnum = node->seqnum;
@@ -3825,132 +3720,6 @@ fdb_seqnum_t fdb_kvs_get_seqnum(struct filemgr *file,
     return _fdb_kvs_get_seqnum(file->kv_header, id);
 }
 
-int _kvs_stat_get(struct filemgr *file,
-                  fdb_kvs_id_t kv_id,
-                  struct kvs_stat *stat)
-{
-    int ret = 0;
-
-    if (kv_id == 0) {
-        spin_lock(&file->lock);
-        *stat = file->header.stat;
-        spin_unlock(&file->lock);
-    } else {
-        struct kvs_header *kv_header = file->kv_header;
-
-        spin_lock(&kv_header->lock);
-        ret = _kvs_stat_get_kv_header(kv_header, kv_id, stat);
-        spin_unlock(&kv_header->lock);
-    }
-
-    return ret;
-}
-
-uint64_t _kvs_stat_get_sum(struct filemgr *file,
-                           kvs_stat_attr_t attr)
-{
-    struct avl_node *a;
-    struct kvs_node *node;
-    struct kvs_header *kv_header = file->kv_header;
-
-    uint64_t ret = 0;
-    spin_lock(&file->lock);
-    if (attr == KVS_STAT_DATASIZE) {
-        ret += file->header.stat.datasize;
-    } else if (attr == KVS_STAT_NDOCS) {
-        ret += file->header.stat.ndocs;
-    } else if (attr == KVS_STAT_NDELETES) {
-        ret += file->header.stat.ndeletes;
-    } else if (attr == KVS_STAT_NLIVENODES) {
-        ret += file->header.stat.nlivenodes;
-    } else if (attr == KVS_STAT_WAL_NDELETES) {
-        ret += file->header.stat.wal_ndeletes;
-    } else if (attr == KVS_STAT_WAL_NDOCS) {
-        ret += file->header.stat.wal_ndocs;
-    } else if (attr == KVS_STAT_DELTASIZE) {
-        ret += file->header.stat.deltasize;
-    }
-    spin_unlock(&file->lock);
-
-    if (kv_header) {
-        spin_lock(&kv_header->lock);
-        a = avl_first(kv_header->idx_id);
-        while (a) {
-            node = _get_entry(a, struct kvs_node, avl_id);
-            a = avl_next(&node->avl_id);
-
-            if (attr == KVS_STAT_DATASIZE) {
-                ret += node->stat.datasize;
-            } else if (attr == KVS_STAT_NDOCS) {
-                ret += node->stat.ndocs;
-            } else if (attr == KVS_STAT_NDELETES) {
-                ret += node->stat.ndeletes;
-            } else if (attr == KVS_STAT_NLIVENODES) {
-                ret += node->stat.nlivenodes;
-            } else if (attr == KVS_STAT_WAL_NDELETES) {
-                ret += node->stat.wal_ndeletes;
-            } else if (attr == KVS_STAT_WAL_NDOCS) {
-                ret += node->stat.wal_ndocs;
-            } else if (attr == KVS_STAT_DELTASIZE) {
-                ret += node->stat.deltasize;
-            }
-        }
-        spin_unlock(&kv_header->lock);
-    }
-
-    return ret;
-}
-
-int _kvs_ops_stat_get_kv_header(struct kvs_header *kv_header,
-                                fdb_kvs_id_t kv_id,
-                                struct kvs_ops_stat *stat)
-{
-    int ret = 0;
-    struct avl_node *a;
-    struct kvs_node query, *node;
-
-    query.id = kv_id;
-    a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_stat_cmp);
-    if (a) {
-        node = _get_entry(a, struct kvs_node, avl_id);
-        *stat = node->op_stat;
-    } else {
-        ret = -1;
-    }
-    return ret;
-}
-
-int _kvs_ops_stat_get(struct filemgr *file,
-                      fdb_kvs_id_t kv_id,
-                      struct kvs_ops_stat *stat)
-{
-    int ret = 0;
-
-    if (kv_id == 0) {
-        spin_lock(&file->lock);
-        *stat = file->header.op_stat;
-        spin_unlock(&file->lock);
-    } else {
-        struct kvs_header *kv_header = file->kv_header;
-
-        spin_lock(&kv_header->lock);
-        ret = _kvs_ops_stat_get_kv_header(kv_header, kv_id, stat);
-        spin_unlock(&kv_header->lock);
-    }
-
-    return ret;
-}
-
-void _init_op_stats(struct kvs_ops_stat *stat) {
-    atomic_init_uint64_t(&stat->num_sets, 0);
-    atomic_init_uint64_t(&stat->num_dels, 0);
-    atomic_init_uint64_t(&stat->num_commits, 0);
-    atomic_init_uint64_t(&stat->num_compacts, 0);
-    atomic_init_uint64_t(&stat->num_gets, 0);
-    atomic_init_uint64_t(&stat->num_iterator_gets, 0);
-    atomic_init_uint64_t(&stat->num_iterator_moves, 0);
-}
-
 struct kvs_ops_stat *filemgr_get_ops_stats(struct filemgr *file,
                                            struct kvs_info *kvs)
 {
@@ -3963,7 +3732,7 @@ struct kvs_ops_stat *filemgr_get_ops_stats(struct filemgr *file,
         struct kvs_node query, *node;
         spin_lock(&kv_header->lock);
         query.id = kvs->id;
-        a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_stat_cmp);
+        a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
         if (a) {
             node = _get_entry(a, struct kvs_node, avl_id);
             stat = &node->op_stat;

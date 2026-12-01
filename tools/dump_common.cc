@@ -16,6 +16,7 @@
  */
 
 #include "dump_common.h"
+#include "kvs_stat.h"
 
 int _kvs_cmp_name_fdb_dump(struct avl_node *a,
                                   struct avl_node *b,
@@ -135,12 +136,12 @@ void print_header(fdb_kvs_handle *db)
             struct kvs_node *node, query;
             struct avl_node *a;
 
-            ndocs = _kvs_stat_get_sum(db->file, KVS_STAT_NDOCS);
-            ndeletes = _kvs_stat_get_sum(db->file, KVS_STAT_NDELETES);
-            nlivenodes = _kvs_stat_get_sum(db->file, KVS_STAT_NLIVENODES);
+            ndocs = kvs_stat_get_sum(db->file, KVS_STAT_NDOCS);
+            ndeletes = kvs_stat_get_sum(db->file, KVS_STAT_NDELETES);
+            nlivenodes = kvs_stat_get_sum(db->file, KVS_STAT_NLIVENODES);
             ndocs_wal_inserted = wal_get_size(db->file);
             ndocs_wal_deleted = wal_get_num_deletes(db->file);
-            datasize = _kvs_stat_get_sum(db->file, KVS_STAT_DATASIZE);
+            datasize = kvs_stat_get_sum(db->file, KVS_STAT_DATASIZE);
             datasize_wal = wal_get_datasize(db->file);
 
             printf("    # documents in the main index: %" _F64

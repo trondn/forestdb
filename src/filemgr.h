@@ -837,29 +837,6 @@ fdb_status filemgr_read_dirty(struct filemgr *file,
                               err_log_callback *log_callback,
                               bool read_on_cache_miss);
 
-void _kvs_stat_set(struct filemgr *file,
-                   fdb_kvs_id_t kv_id,
-                   struct kvs_stat stat);
-void _kvs_stat_update_attr(struct filemgr *file,
-                           fdb_kvs_id_t kv_id,
-                           kvs_stat_attr_t attr,
-                           int delta);
-int _kvs_stat_get_kv_header(struct kvs_header *kv_header,
-                            fdb_kvs_id_t kv_id,
-                            struct kvs_stat *stat);
-int _kvs_stat_get(struct filemgr *file,
-                  fdb_kvs_id_t kv_id,
-                  struct kvs_stat *stat);
-uint64_t _kvs_stat_get_sum(struct filemgr *file,
-                           kvs_stat_attr_t attr);
-int _kvs_ops_stat_get_kv_header(struct kvs_header *kv_header,
-                                fdb_kvs_id_t kv_id,
-                                struct kvs_ops_stat *stat);
-int _kvs_ops_stat_get(struct filemgr *file,
-                      fdb_kvs_id_t kv_id,
-                      struct kvs_ops_stat *stat);
-
-void _init_op_stats(struct kvs_ops_stat *stat);
 struct kvs_ops_stat *filemgr_get_ops_stats(struct filemgr *file,
                                           struct kvs_info *info);
 
