@@ -775,7 +775,7 @@ struct compactor_meta * _compactor_read_metafile(char *metafile,
     uint8_t *buf = alca(uint8_t, sizeof(struct compactor_meta));
     uint32_t crc;
     char fullpath[MAX_FNAMELEN];
-    struct filemgr_ops *ops;
+    FileOps* ops;
     struct compactor_meta meta;
 
     ops = get_filemgr_ops();
@@ -842,7 +842,7 @@ static fdb_status _compactor_store_metafile(char *metafile,
     int fd_meta;
     ssize_t ret;
     uint32_t crc;
-    struct filemgr_ops *ops;
+    FileOps* ops;
     struct compactor_meta meta;
 
     ops = get_filemgr_ops();
@@ -1089,7 +1089,7 @@ bool compactor_is_valid_mode(const char *filename, fdb_config *config)
 {
     int fd;
     char path[MAX_FNAMELEN];
-    struct filemgr_ops *ops;
+    FileOps* ops;
 
     ops = get_filemgr_ops();
 

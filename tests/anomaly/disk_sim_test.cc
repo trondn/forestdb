@@ -81,43 +81,46 @@ typedef struct storage_t {
     spin_t lock;
 } storage_t;
 
-ssize_t pwrite_cb(void *ctx, struct filemgr_ops *normal_ops,
-                  int fd, void *buf, size_t count, cs_off_t offset)
-{
-    storage_t *wctx = (storage_t *)ctx;
-    if (wctx->fflag & PWRITE_SLEEP_MASK) {
-        usleep(rand() % PWRITE_MAX_SLEEP);
+/**
+ * File operations which simulate a slow disk by sleeping a random time in
+ * pwrite(), pread(), close() and fsync(), as selected by storage_t::fflag.
+ */
+class DiskSimFileOps : public ForwardingFileOps {
+public:
+    explicit DiskSimFileOps(storage_t& db) : db(db) {
     }
-    return normal_ops->pwrite(fd, buf, count, offset);
-}
 
-ssize_t pread_cb(void *ctx, struct filemgr_ops *normal_ops,
-                 int fd, void *buf, size_t count, cs_off_t offset)
-{
-    storage_t *wctx = (storage_t *)ctx;
-    if (wctx->fflag & PREAD_SLEEP_MASK) {
-        usleep(rand() % PREAD_MAX_SLEEP);
+    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+        if (db.fflag & PWRITE_SLEEP_MASK) {
+            usleep(rand() % PWRITE_MAX_SLEEP);
+        }
+        return next.pwrite(fd, buf, count, offset);
     }
-    return normal_ops->pread(fd, buf, count, offset);
-}
 
-int close_cb(void *ctx, struct filemgr_ops *normal_ops, int fd)
-{
-    storage_t *wctx = (storage_t *)ctx;
-    if (wctx->fflag & CLOSE_SLEEP_MASK) {
-        usleep(rand() % CLOSE_MAX_SLEEP);
+    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
+        if (db.fflag & PREAD_SLEEP_MASK) {
+            usleep(rand() % PREAD_MAX_SLEEP);
+        }
+        return next.pread(fd, buf, count, offset);
     }
-    return normal_ops->close(fd);
-}
 
-int fsync_cb(void *ctx, struct filemgr_ops *normal_ops, int fd)
-{
-    storage_t *wctx = (storage_t *)ctx;
-    if (wctx->fflag & FSYNC_SLEEP_MASK) {
-        usleep(rand() % FSYNC_MAX_SLEEP);
+    int close(int fd) override {
+        if (db.fflag & CLOSE_SLEEP_MASK) {
+            usleep(rand() % CLOSE_MAX_SLEEP);
+        }
+        return next.close(fd);
     }
-    return normal_ops->fsync(fd);
-}
+
+    int fsync(int fd) override {
+        if (db.fflag & FSYNC_SLEEP_MASK) {
+            usleep(rand() % FSYNC_MAX_SLEEP);
+        }
+        return next.fsync(fd);
+    }
+
+private:
+    storage_t& db;
+};
 
 INLINE void make_key(char *buf, int i, int8_t key_ver) {
     sprintf(buf, "%08d %d", i, key_ver);
@@ -358,8 +361,6 @@ void indexer_pattern_test()
     thread_t *tid = alca(thread_t, NUM_ITERATORS);
     void **thread_ret = alca(void *, NUM_ITERATORS);
 
-    // Get the default callbacks which result in normal operation for other ops
-    struct anomalous_callbacks *disk_sim_cb = get_default_anon_cbs();
     storage_t db;
     memset(&db, 0, sizeof(storage_t));
     db.keymap = (int8_t *)calloc(NUM_DOCS, sizeof(int8_t));
@@ -369,17 +370,12 @@ void indexer_pattern_test()
         db.snaps[i]._key_map = (int8_t *)calloc(NUM_DOCS, sizeof(int8_t));
     }
 
-    // Modify the pwrite callback to redirect to test-specific function
-    disk_sim_cb->pwrite_cb = &pwrite_cb;
-    disk_sim_cb->pread_cb = &pread_cb;
-    disk_sim_cb->close_cb = &close_cb;
-    disk_sim_cb->fsync_cb = &fsync_cb;
+    // Simulate a slow disk, all other operations work as normal
+    DiskSimFileOps disk_sim_ops(db);
+    ScopedFileOps scoped_ops(disk_sim_ops);
 
     // remove previous anomaly_test files
     remove_path(TEST_FILENAME);
-
-    // Reset anomalous behavior stats..
-    filemgr_ops_anomalous_init(disk_sim_cb, &db);
 
     db.fconfig = fconfig;
     db.kvs_config = kvs_config;

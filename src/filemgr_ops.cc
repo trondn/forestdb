@@ -17,16 +17,19 @@
 
 #include "filemgr_ops.h"
 
-struct filemgr_ops * get_win_filemgr_ops();
-struct filemgr_ops * get_linux_filemgr_ops();
+#include <atomic>
 
-struct filemgr_ops * get_filemgr_ops()
-{
-#if defined(WIN32) || defined(_WIN32)
-    // windows
-    return get_win_filemgr_ops();
-#else
-    // linux, mac os x
-    return get_linux_filemgr_ops();
-#endif
+/** File operations installed with set_filemgr_ops(), if any. */
+static std::atomic<FileOps*> installed_file_ops{nullptr};
+
+FileOps* get_filemgr_ops() {
+    FileOps* ops = installed_file_ops.load();
+    if (ops) {
+        return ops;
+    }
+    return &get_platform_file_ops();
+}
+
+void set_filemgr_ops(FileOps* ops) {
+    installed_file_ops.store(ops);
 }

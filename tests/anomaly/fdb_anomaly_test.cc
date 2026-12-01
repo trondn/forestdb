@@ -38,25 +38,43 @@ void logCallbackFunc(int err_code,
             (char *) pCtxData, err_code, err_msg);
 }
 
-// callback context for test specific data
-typedef struct fail_ctx_t {
-    int num_fails;
-    int num_ops;
-    int start_failing_after;
-} fail_ctx_t;
+/**
+ * Counts the calls to an operation, and makes all calls fail after the
+ * first start_failing_after calls.
+ */
+struct fail_ctx_t {
+    int num_fails = 0;
+    int num_ops = 0;
+    int start_failing_after = 0;
 
-ssize_t pwrite_failure_cb(void *ctx, struct filemgr_ops *normal_ops,
-                          int fd, void *buf, size_t count, cs_off_t offset)
-{
-    fail_ctx_t *wctx = (fail_ctx_t *)ctx;
-    wctx->num_ops++;
-    if (wctx->num_ops > wctx->start_failing_after) {
-        wctx->num_fails++;
-        errno = -2;
-        return (ssize_t)FDB_RESULT_WRITE_FAIL;
+    /**
+     * Count a call.
+     *
+     * @return true if the call should fail.
+     */
+    bool should_fail() {
+        num_ops++;
+        if (num_ops > start_failing_after) {
+            num_fails++;
+            errno = -2;
+            return true;
+        }
+        return false;
     }
-    return normal_ops->pwrite(fd, buf, count, offset);
-}
+};
+
+/** File operations where pwrite() fails after a number of calls. */
+class PwriteFailureOps : public ForwardingFileOps {
+public:
+    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+        if (fail_ctx.should_fail()) {
+            return (ssize_t)FDB_RESULT_WRITE_FAIL;
+        }
+        return next.pwrite(fd, buf, count, offset);
+    }
+
+    fail_ctx_t fail_ctx;
+};
 
 void write_failure_test()
 {
@@ -74,18 +92,13 @@ void write_failure_test()
 
     char *keybuf;
     char metabuf[256], bodybuf[256], temp[256];
-    // Get the default callbacks which result in normal operation for other ops
-    struct anomalous_callbacks *write_fail_cb = get_default_anon_cbs();
-    fail_ctx_t fail_ctx;
-    memset(&fail_ctx, 0, sizeof(fail_ctx_t));
-    // Modify the pwrite callback to redirect to test-specific function
-    write_fail_cb->pwrite_cb = &pwrite_failure_cb;
+    // Make pwrite() fail, all other operations work as normal
+    PwriteFailureOps write_fail_ops;
+    ScopedFileOps scoped_ops(write_fail_ops);
+    fail_ctx_t& fail_ctx = write_fail_ops.fail_ctx;
 
     // remove previous anomaly_test files
     remove_files_with_prefix("anomaly_test");
-
-    // Reset anomalous behavior stats..
-    filemgr_ops_anomalous_init(write_fail_cb, &fail_ctx);
 
     // The number indicates the count after which all writes begin to fail
     // This number is unique to this test suite and can cause a segmentation
@@ -175,18 +188,18 @@ void write_failure_test()
     TEST_RESULT(temp);
 }
 
-ssize_t pread_failure_cb(void *ctx, struct filemgr_ops *normal_ops,
-                         int fd, void *buf, size_t count, cs_off_t offset)
-{
-    fail_ctx_t *wctx = (fail_ctx_t *)ctx;
-    wctx->num_ops++;
-    if (wctx->num_ops > wctx->start_failing_after) {
-        wctx->num_fails++;
-        errno = -2;
-        return (ssize_t)FDB_RESULT_READ_FAIL;
+/** File operations where pread() fails after a number of calls. */
+class PreadFailureOps : public ForwardingFileOps {
+public:
+    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
+        if (fail_ctx.should_fail()) {
+            return (ssize_t)FDB_RESULT_READ_FAIL;
+        }
+        return next.pread(fd, buf, count, offset);
     }
-    return normal_ops->pread(fd, buf, count, offset);
-}
+
+    fail_ctx_t fail_ctx;
+};
 
 void read_failure_test()
 {
@@ -203,19 +216,13 @@ void read_failure_test()
 
     char *keybuf;
     char metabuf[256], bodybuf[256], temp[256];
-    // Get the default callbacks which result in normal operation for other ops
-    struct anomalous_callbacks *read_fail_cb = get_default_anon_cbs();
-    fail_ctx_t fail_ctx;
-    memset(&fail_ctx, 0, sizeof(fail_ctx_t));
-
-    // Modify the pread callback to redirect to test-specific function
-    read_fail_cb->pread_cb = &pread_failure_cb;
+    // Make pread() fail, all other operations work as normal
+    PreadFailureOps read_fail_ops;
+    ScopedFileOps scoped_ops(read_fail_ops);
+    fail_ctx_t& fail_ctx = read_fail_ops.fail_ctx;
 
     // remove previous anomaly_test files
     remove_files_with_prefix("anomaly_test");
-
-    // Reset anomalous behavior stats..
-    filemgr_ops_anomalous_init(read_fail_cb, &fail_ctx);
 
     fail_ctx.start_failing_after = 1000; // some large value
 
@@ -368,17 +375,25 @@ void *bad_thread(void *voidargs) {
     return NULL;
 }
 
-// Calling apis from a callback simulates concurrent access from multiple
-// threads
-ssize_t pwrite_hang_cb(void *ctx, struct filemgr_ops *normal_ops,
-                       int fd, void *buf, size_t count, cs_off_t offset)
-{
-    struct shared_data *data = (struct shared_data *)ctx;
-    if (data->test_handle_busy) {
-        bad_thread(ctx);
+/**
+ * File operations which call the ForestDB API from pwrite(), which
+ * simulates concurrent access from multiple threads.
+ */
+class PwriteHangOps : public ForwardingFileOps {
+public:
+    explicit PwriteHangOps(struct shared_data& data) : data(data) {
     }
-    return normal_ops->pwrite(fd, buf, count, offset);
-}
+
+    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+        if (data.test_handle_busy) {
+            bad_thread(&data);
+        }
+        return next.pwrite(fd, buf, count, offset);
+    }
+
+private:
+    struct shared_data& data;
+};
 
 void handle_busy_test()
 {
@@ -394,19 +409,14 @@ void handle_busy_test()
     fdb_iterator *itr;
     fdb_status status;
 
-    // Get the default callbacks which result in normal operation for other ops
-    struct anomalous_callbacks *write_hang_cb = get_default_anon_cbs();
-
-    // Modify the pwrite callback to redirect to test-specific function
-    write_hang_cb->pwrite_cb = &pwrite_hang_cb;
-
     // remove previous anomaly_test files
     remove_files_with_prefix("anomaly_test");
 
     memset(&data, 0, sizeof(struct shared_data));
 
-    // Create anomalous behavior with shared handle for the callback ctx
-    filemgr_ops_anomalous_init(write_hang_cb, &data);
+    // Make pwrite() call the API, all other operations work as normal
+    PwriteHangOps write_hang_ops(data);
+    ScopedFileOps scoped_ops(write_hang_ops);
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -478,7 +488,7 @@ void read_old_file()
     fdb_doc *doc;
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[256];
-    void *normal_ops_ptr;
+    FileOps& ops = get_platform_file_ops();
 
     // remove previous dummy files
     remove_files_with_prefix("anomaly_test");
@@ -486,11 +496,6 @@ void read_old_file()
     config = fdb_get_default_config();
     config.buffercache_size = 0;
     kvs_config = fdb_get_default_kvs_config();
-
-    struct anomalous_callbacks *cbs = get_default_anon_cbs();
-    filemgr_ops_anomalous_init(cbs, NULL);
-
-    normal_ops_ptr = get_normal_ops_ptr();
 
     // create a file
     s = fdb_open(&dbfile, "anomaly_test1", &config);
@@ -515,14 +520,11 @@ void read_old_file()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     // hack the last 9 bytes (magic number + block marker) in the file
-    int fd = cbs->open_cb(NULL, (struct filemgr_ops*)normal_ops_ptr,
-                          "anomaly_test1", O_RDWR, 0644);
-    uint64_t offset = cbs->file_size_cb(NULL, (struct filemgr_ops*)normal_ops_ptr,
-                                        "anomaly_test1");
+    int fd = ops.open("anomaly_test1", O_RDWR, 0644);
+    uint64_t offset = ops.file_size("anomaly_test1");
     uint8_t magic[10] = {0xde, 0xad, 0xca, 0xfe, 0xbe, 0xef, 0xbe, 0xef, 0xee};
-    cbs->pwrite_cb(NULL, (struct filemgr_ops*)normal_ops_ptr, fd,
-                   (void*)magic, 9, offset-9);
-    cbs->close_cb(NULL, (struct filemgr_ops*)normal_ops_ptr, fd);
+    ops.pwrite(fd, (void*)magic, 9, offset - 9);
+    ops.close(fd);
 
     // reopen
     s = fdb_open(&dbfile, "anomaly_test1", &config);
@@ -548,7 +550,7 @@ void corrupted_header_correct_superblock_test()
     fdb_doc *doc;
     fdb_status s; (void)s;
     char keybuf[256], valuebuf[256];
-    struct filemgr_ops *normal_ops;
+    FileOps& ops = get_platform_file_ops();
 
     // remove previous dummy files
     remove_files_with_prefix("anomaly_test");
@@ -556,11 +558,6 @@ void corrupted_header_correct_superblock_test()
     config = fdb_get_default_config();
     config.buffercache_size = 0;
     kvs_config = fdb_get_default_kvs_config();
-
-    struct anomalous_callbacks *cbs = get_default_anon_cbs();
-    filemgr_ops_anomalous_init(cbs, NULL);
-
-    normal_ops = get_normal_ops_ptr();
 
     // create a file
     s = fdb_open(&dbfile, "anomaly_test1", &config);
@@ -586,15 +583,14 @@ void corrupted_header_correct_superblock_test()
     TEST_CHK(s == FDB_RESULT_SUCCESS);
 
     // copy the data in the file except for the last (header) block
-    int fd = cbs->open_cb(NULL, normal_ops, "anomaly_test1", O_RDWR, 0644);
-    int fd_dst = cbs->open_cb(NULL, normal_ops,
-                              "anomaly_test2", O_CREAT | O_RDWR, 0644);
-    uint64_t offset = cbs->file_size_cb(NULL, normal_ops, "anomaly_test1");
+    int fd = ops.open("anomaly_test1", O_RDWR, 0644);
+    int fd_dst = ops.open("anomaly_test2", O_CREAT | O_RDWR, 0644);
+    uint64_t offset = ops.file_size("anomaly_test1");
     uint8_t *filedata = (uint8_t*)malloc(offset);
-    cbs->pread_cb(NULL, normal_ops, fd, (void*)filedata, offset, 0);
-    cbs->pwrite_cb(NULL, normal_ops, fd_dst, (void*)filedata, offset - 4096, 0);
-    cbs->close_cb(NULL, normal_ops, fd);
-    cbs->close_cb(NULL, normal_ops, fd_dst);
+    ops.pread(fd, (void*)filedata, offset, 0);
+    ops.pwrite(fd_dst, (void*)filedata, offset - 4096, 0);
+    ops.close(fd);
+    ops.close(fd_dst);
     free(filedata);
 
     // open the corrupted file
@@ -624,18 +620,18 @@ void corrupted_header_correct_superblock_test()
     TEST_RESULT("corrupted DB header from correct superblock test");
 }
 
-int fsync_failure_cb(void *ctx, struct filemgr_ops *normal_ops,
-                     int fd) {
-    fail_ctx_t *wctx = (fail_ctx_t *)ctx;
-    wctx->num_ops++;
-    if (wctx->num_ops > wctx->start_failing_after) {
-        wctx->num_fails++;
-        errno = -2;
-        return (ssize_t)FDB_RESULT_FSYNC_FAIL;
+/** File operations where fsync() fails after a number of calls. */
+class FsyncFailureOps : public ForwardingFileOps {
+public:
+    int fsync(int fd) override {
+        if (fail_ctx.should_fail()) {
+            return FDB_RESULT_FSYNC_FAIL;
+        }
+        return next.fsync(fd);
     }
 
-    return normal_ops->fsync(fd);
-}
+    fail_ctx_t fail_ctx;
+};
 
 void compaction_failure_hangs_rollback_test()
 {
@@ -649,18 +645,13 @@ void compaction_failure_hangs_rollback_test()
     fdb_status status;
 
     char keybuf[32], metabuf[32], bodybuf[128];
-    // Get the default callbacks which result in normal operation for other ops
-    struct anomalous_callbacks *commit_fail_cb = get_default_anon_cbs();
-    fail_ctx_t fail_ctx;
-    memset(&fail_ctx, 0, sizeof(fail_ctx_t));
-    // Modify the fsync callback to redirect to test-specific function
-    commit_fail_cb->fsync_cb = &fsync_failure_cb;
+    // Make fsync() fail, all other operations work as normal
+    FsyncFailureOps commit_fail_ops;
+    ScopedFileOps scoped_ops(commit_fail_ops);
+    fail_ctx_t& fail_ctx = commit_fail_ops.fail_ctx;
 
     // remove previous anomaly_test files
     remove_files_with_prefix("anomaly_test");
-
-    // Reset anomalous behavior stats..
-    filemgr_ops_anomalous_init(commit_fail_cb, &fail_ctx);
 
     // The number indicates the count after which all commits begin to fail
     // This number is unique to this test suite and can cause a hang
@@ -740,18 +731,13 @@ void compaction_failure_recompact_remove_test()
     fdb_status status;
 
     char keybuf[32], metabuf[32], bodybuf[128];
-    // Get the default callbacks which result in normal operation for other ops
-    struct anomalous_callbacks *commit_fail_cb = get_default_anon_cbs();
-    fail_ctx_t fail_ctx;
-    memset(&fail_ctx, 0, sizeof(fail_ctx_t));
-    // Modify the fsync callback to redirect to test-specific function
-    commit_fail_cb->fsync_cb = &fsync_failure_cb;
+    // Make fsync() fail, all other operations work as normal
+    FsyncFailureOps commit_fail_ops;
+    ScopedFileOps scoped_ops(commit_fail_ops);
+    fail_ctx_t& fail_ctx = commit_fail_ops.fail_ctx;
 
     // remove previous anomaly_test files
     remove_files_with_prefix("anomaly_test");
-
-    // Reset anomalous behavior stats..
-    filemgr_ops_anomalous_init(commit_fail_cb, &fail_ctx);
 
     // The number indicates the count after which all commits begin to fail
     // This number is unique to this test suite and can cause a hang
@@ -844,18 +830,13 @@ void compaction_failure_recompact_test()
     fdb_status status;
 
     char keybuf[32], metabuf[32], bodybuf[128];
-    // Get the default callbacks which result in normal operation for other ops
-    struct anomalous_callbacks *commit_fail_cb = get_default_anon_cbs();
-    fail_ctx_t fail_ctx;
-    memset(&fail_ctx, 0, sizeof(fail_ctx_t));
-    // Modify the fsync callback to redirect to test-specific function
-    commit_fail_cb->fsync_cb = &fsync_failure_cb;
+    // Make fsync() fail, all other operations work as normal
+    FsyncFailureOps commit_fail_ops;
+    ScopedFileOps scoped_ops(commit_fail_ops);
+    fail_ctx_t& fail_ctx = commit_fail_ops.fail_ctx;
 
     // remove previous anomaly_test files
     remove_files_with_prefix("anomaly_test");
-
-    // Reset anomalous behavior stats..
-    filemgr_ops_anomalous_init(commit_fail_cb, &fail_ctx);
 
     // The number indicates the count after which all commits begin to fail
     // This number is unique to this test suite and can cause a hang

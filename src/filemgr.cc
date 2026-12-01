@@ -209,12 +209,11 @@ fdb_status fdb_log(err_log_callback *log_callback,
     return status;
 }
 
-static void _log_errno_str(struct filemgr_ops *ops,
-                           err_log_callback *log_callback,
+static void _log_errno_str(FileOps* ops,
+                           err_log_callback* log_callback,
                            fdb_status io_error,
-                           const char *what,
-                           const char *filename)
-{
+                           const char* what,
+                           const char* filename) {
     if (io_error < 0) {
         char errno_msg[512];
         ops->get_errno_str(errno_msg, 512);
@@ -618,7 +617,7 @@ uint64_t filemgr_get_bcache_used_space(void)
 }
 
 fdb_status filemgr_does_file_exist(char *filename) {
-    struct filemgr_ops *ops = get_filemgr_ops();
+    FileOps* ops = get_filemgr_ops();
     int fd = ops->open(filename, O_RDONLY, 0444);
     if (fd < 0) {
         return (fdb_status) fd;
@@ -684,10 +683,10 @@ bool filemgr_is_removal_pending(const char* filename) {
     return pending;
 }
 
-filemgr_open_result filemgr_open(char *filename, struct filemgr_ops *ops,
-                                 struct filemgr_config *config,
-                                 err_log_callback *log_callback)
-{
+filemgr_open_result filemgr_open(char* filename,
+                                 FileOps* ops,
+                                 struct filemgr_config* config,
+                                 err_log_callback* log_callback) {
     struct filemgr *file = NULL;
     struct filemgr query;
     struct hash_elem *e = NULL;

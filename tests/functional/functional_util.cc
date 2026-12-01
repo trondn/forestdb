@@ -34,7 +34,7 @@ void _set_random_string_smallabt(char *str, int len)
 }
 
 int _disk_dump(const char *filepath, size_t pos, size_t bytes) {
-    struct filemgr_ops *ops = get_filemgr_ops();
+    FileOps* ops = get_filemgr_ops();
     int fd = ops->open(filepath, O_CREAT| O_RDWR, 0666);
     if (fd < 0) {
         fprintf(stderr, "failure to open %s\n", filepath);
