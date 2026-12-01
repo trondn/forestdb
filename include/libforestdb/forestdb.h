@@ -648,22 +648,15 @@ fdb_status fdb_compact(fdb_file_handle *fhandle,
                        const char *new_filename);
 /**
  * Compact the database file by sharing valid document blocks from
- * the old file.
+ * the old file through the copy-on-write (CoW) support of the file system.
  *
- * Currently this API works only on Btrfs (B-tree file system) having the
- * copy-file-range support that allows physical pages to be shared across files
- * through the copy-on-write (CoW) nature of Btrfs.
- *
- *  WARNING: Currently this API performs best only in the offline compaction mode.
- *  NOTE: Only one compaction will be allowed per file, and any other calls made
- *        while the first call is in-progress will fail.
+ * Copy-on-write compaction is not supported, so this always fails with
+ * FDB_RESULT_COMPACTION_FAIL. Use fdb_compact() instead.
  *
  * @param fhandle Pointer to ForestDB file handle.
- * @param new_filename Name of a new compacted file. The semantics are the same
- *                     as that of fdb_compact() call described above.
- * @return FDB_RESULT_SUCCESS on success or an error indicating either
- *         temporary failure like FDB_RESULT_FAIL_BY_COMPACTION, or permanent
- *         failure such as FDB_RESULT_COMPACTION_FAIL if not supported.
+ * @param new_filename Name of a new compacted file (not used).
+ * @return FDB_RESULT_COMPACTION_FAIL, or FDB_RESULT_INVALID_HANDLE if the
+ *         handle is invalid.
  */
 LIBFDB_API
 fdb_status fdb_compact_with_cow(fdb_file_handle *fhandle,
@@ -692,25 +685,17 @@ fdb_status fdb_compact_upto(fdb_file_handle *fhandle,
                             fdb_snapshot_marker_t marker);
 /**
  * Compact the database file by retaining the stale data upto a given file-level
- * snapshot marker and sharing valid document blocks from the old file.
+ * snapshot marker and sharing valid document blocks from the old file through
+ * the copy-on-write (CoW) support of the file system.
  *
- * Currently this API works only on Btrfs (B-tree file system) having the
- * copy-file-range support that allows physical pages to be shared across files
- * through the copy-on-write (CoW) nature of Btrfs.
- *
- *  WARNING: Currently this API performs best only in the offline compaction mode.
- *  NOTE: Only one compaction will be allowed per file, and any other calls made
- *        while the first call is in-progress will fail.
+ * Copy-on-write compaction is not supported, so this always fails with
+ * FDB_RESULT_COMPACTION_FAIL. Use fdb_compact_upto() instead.
  *
  * @param fhandle Pointer to ForestDB file handle.
- * @param new_filename Name of a new compacted file. The semantics are the same
- *                     as that of fdb_compact() call described above.
- * @param marker Snapshot marker retrieved from fdb_get_all_snap_markers() API,
- *               indicating the stale data up to a given snapshot marker will be
- *               retained.
- * @return FDB_RESULT_SUCCESS on success or an error indicating either
- *         temporary failure like FDB_RESULT_FAIL_BY_COMPACTION, or permanent
- *         failure such as FDB_RESULT_COMPACTION_FAIL if not supported.
+ * @param new_filename Name of a new compacted file (not used).
+ * @param marker Snapshot marker (not used).
+ * @return FDB_RESULT_COMPACTION_FAIL, or FDB_RESULT_INVALID_HANDLE if the
+ *         handle is invalid.
  */
 LIBFDB_API
 fdb_status fdb_compact_upto_with_cow(fdb_file_handle *fhandle,

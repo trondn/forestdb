@@ -209,18 +209,6 @@ void _filemgr_win_get_errno_str(char *buf, size_t size)
     LocalFree(win_msg);
 }
 
-int _filemgr_win_get_fs_type(int src_fd)
-{
-    return FILEMGR_FS_NO_COW;
-}
-
-int _filemgr_win_copy_file_range(int fstype, int src_fd, int dst_fd,
-                                 uint64_t src_off, uint64_t dst_off,
-                                 uint64_t len)
-{
-    return FDB_RESULT_INVALID_ARGS;
-}
-
 struct filemgr_ops win_ops = {
     _filemgr_win_open,
     _filemgr_win_pwrite,
@@ -231,8 +219,6 @@ struct filemgr_ops win_ops = {
     _filemgr_win_fdatasync,
     _filemgr_win_fsync,
     _filemgr_win_get_errno_str,
-    _filemgr_win_get_fs_type,
-    _filemgr_win_copy_file_range
 };
 
 struct filemgr_ops * get_win_filemgr_ops()

@@ -119,18 +119,6 @@ void _get_errno_str_cb(void *ctx, struct filemgr_ops *normal_ops,
     normal_ops->get_errno_str(buf, size);
 }
 
-int _get_fs_type_cb(void *ctx, struct filemgr_ops *normal_ops, int src)
-{
-    return normal_ops->get_fs_type(src);
-}
-
-int _copy_file_range_cb(void *ctx, struct filemgr_ops *normal_ops,
-                        int fstype, int src, int dst, uint64_t src_off,
-                        uint64_t dst_off, uint64_t len)
-{
-    return normal_ops->copy_file_range(fstype, src, dst, src_off, dst_off, len);
-}
-
 struct anomalous_callbacks default_callbacks = {
     _open_cb,
     _pwrite_cb,
@@ -141,8 +129,6 @@ struct anomalous_callbacks default_callbacks = {
     _fdatasync_cb,
     _fsync_cb,
     _get_errno_str_cb,
-    _get_fs_type_cb,
-    _copy_file_range_cb
 };
 
 struct anomalous_callbacks default_callbacks_backup = default_callbacks;
@@ -215,19 +201,6 @@ void _filemgr_anomalous_get_errno_str(char *buf, size_t size)
     return anon_cbs->get_errno_str_cb(anon_ctx, normal_filemgr_ops, buf, size);
 }
 
-int _filemgr_anomalous_get_fs_type(int src_fd)
-{
-    return anon_cbs->get_fs_type_cb(anon_ctx, normal_filemgr_ops, src_fd);
-}
-
-int _filemgr_anomalous_copy_file_range(int fs_type, int src_fd, int dst_fd,
-                                       uint64_t src_off, uint64_t dst_off,
-                                       uint64_t len)
-{
-    return anon_cbs->copy_file_range_cb(anon_ctx, normal_filemgr_ops, fs_type,
-                                        src_fd, dst_fd, src_off, dst_off, len);
-}
-
 struct filemgr_ops anomalous_ops = {
     _filemgr_anomalous_open,
     _filemgr_anomalous_pwrite,
@@ -238,8 +211,6 @@ struct filemgr_ops anomalous_ops = {
     _filemgr_anomalous_fdatasync,
     _filemgr_anomalous_fsync,
     _filemgr_anomalous_get_errno_str,
-    _filemgr_anomalous_get_fs_type,
-    _filemgr_anomalous_copy_file_range
 };
 
 struct filemgr_ops * get_anomalous_filemgr_ops()

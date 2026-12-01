@@ -33,9 +33,6 @@ struct filemgr_ops {
     int (*fdatasync)(int fd);
     int (*fsync)(int fd);
     void (*get_errno_str)(char *buf, size_t size);
-    int (*get_fs_type)(int src_fd);
-    int (*copy_file_range)(int fs_type, int src_fd, int dst_fd,
-                           uint64_t src_off, uint64_t dst_off, uint64_t len);
 };
 
 struct filemgr_ops * get_filemgr_ops();
