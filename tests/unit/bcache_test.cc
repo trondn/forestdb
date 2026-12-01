@@ -47,7 +47,8 @@ void basic_test()
     config.ncacheblock = 5;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    filemgr_open_result result = filemgr_open(fname, get_filemgr_ops(), &config, NULL);
+    filemgr_open_result result =
+            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
     file = result.file;
 
     for (i=0;i<5;++i) {
@@ -95,7 +96,8 @@ void basic_test2()
     config.flag = 0x0;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    filemgr_open_result result = filemgr_open(fname, get_filemgr_ops(), &config, NULL);
+    filemgr_open_result result =
+            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
     file = result.file;
 
     for (i=0;i<5;++i) {
@@ -107,8 +109,8 @@ void basic_test2()
         file->write(i, buf, NULL);
     }
     file->commit(true, NULL);
-    filemgr_close(file, true, NULL, NULL);
-    filemgr_shutdown();
+    file->close(true, NULL, NULL);
+    filemgr::shutdown();
 
     TEST_RESULT("basic test");
 
@@ -212,7 +214,8 @@ void multi_thread_test(
     config.flag = 0x0;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    filemgr_open_result result = filemgr_open(fname, get_filemgr_ops(), &config, NULL);
+    filemgr_open_result result =
+            filemgr::open(fname, get_filemgr_ops(), &config, NULL);
     file = result.file;
 
     for (i=0;i<(uint64_t)nblocks;++i) {
@@ -239,8 +242,8 @@ void multi_thread_test(
     }
 
     file->commit(true, NULL);
-    filemgr_close(file, true, NULL, NULL);
-    filemgr_shutdown();
+    file->close(true, NULL, NULL);
+    filemgr::shutdown();
     free(buf);
 
     TEST_RESULT("multi thread test");

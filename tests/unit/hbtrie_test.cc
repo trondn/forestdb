@@ -127,8 +127,8 @@ void basic_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    filemgr_open_result result = filemgr_open((char *) "./hbtrie_testfile",
-                                              get_filemgr_ops(), &config, NULL);
+    filemgr_open_result result = filemgr::open(
+            (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL);
     file = result.file;
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
@@ -187,8 +187,8 @@ void basic_test()
     }
     hbtrie_iterator_free(&it);
 
-    filemgr_close(file, true, NULL, NULL);
-    filemgr_shutdown();
+    file->close(true, NULL, NULL);
+    filemgr::shutdown();
 
     TEST_RESULT("basic test");
 }
@@ -241,8 +241,8 @@ void large_test()
 
     DBG("filemgr, bcache init .. \n");
     remove_path("hbtrie_testfile");
-    filemgr_open_result result = filemgr_open((char *) "./hbtrie_testfile",
-                                              get_filemgr_ops(), &config, NULL);
+    filemgr_open_result result = filemgr::open(
+            (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL);
     file = result.file;
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
@@ -345,8 +345,8 @@ void large_test()
 
     DBG("trie root bid %" _F64 "\n", trie.root_bid);
 
-    filemgr_close(file, true, NULL, NULL);
-    filemgr_shutdown();
+    file->close(true, NULL, NULL);
+    filemgr::shutdown();
 
     TEST_RESULT("large test");
 }
@@ -422,8 +422,8 @@ void skew_basic_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    filemgr_open_result result = filemgr_open((char*)"./hbtrie_testfile",
-                                              get_filemgr_ops(), &config, NULL);
+    filemgr_open_result result = filemgr::open(
+            (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL);
     file = result.file;
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
@@ -546,8 +546,8 @@ void skew_basic_test()
     hbtrie_free(&trie);
     docio_free(&dhandle);
     btreeblk_free(&bhandle);
-    filemgr_close(file, true, NULL, NULL);
-    filemgr_shutdown();
+    file->close(true, NULL, NULL);
+    filemgr::shutdown();
 
     TEST_RESULT("skew basic test");
 }
@@ -587,7 +587,7 @@ void hbtrie_reverse_iterator_test()
     config.chunksize = ksize;
     config.num_wal_shards = 8;
 
-    fr = filemgr_open(fname, get_filemgr_ops(), &config, NULL);
+    fr = filemgr::open(fname, get_filemgr_ops(), &config, NULL);
     file = fr.file;
 
     btreeblk_init(&bhandle, file, nodesize);
@@ -701,8 +701,8 @@ void hbtrie_reverse_iterator_test()
 
     hbtrie_free(&trie);
     btreeblk_free(&bhandle);
-    filemgr_close(file, true, NULL, NULL);
-    filemgr_shutdown();
+    file->close(true, NULL, NULL);
+    filemgr::shutdown();
 
     TEST_RESULT("HB+trie reverse iterator test");
 }
@@ -743,7 +743,7 @@ void hbtrie_partial_update_test()
     config.chunksize = ksize;
     config.num_wal_shards = 8;
 
-    fr = filemgr_open(fname, get_filemgr_ops(), &config, NULL);
+    fr = filemgr::open(fname, get_filemgr_ops(), &config, NULL);
     file = fr.file;
 
     btreeblk_init(&bhandle, file, nodesize);
@@ -865,8 +865,8 @@ void hbtrie_partial_update_test()
 
     hbtrie_free(&trie);
     btreeblk_free(&bhandle);
-    filemgr_close(file, true, NULL, NULL);
-    filemgr_shutdown();
+    file->close(true, NULL, NULL);
+    filemgr::shutdown();
 
     TEST_RESULT("HB+trie partial update test");
 }

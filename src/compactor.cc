@@ -985,7 +985,7 @@ fdb_status compactor_get_actual_filename(const char *filename,
         // keep the original file name for in-place compaction) on all
         // platforms.
         if (comp_mode == FDB_COMPACTION_MANUAL && does_file_exist(filename) &&
-            !filemgr_is_removal_pending(filename) &&
+            !filemgr::is_removal_pending(filename) &&
             compactor_is_file_removed(filename)) {
             strcpy(actual_filename, filename);
             return FDB_RESULT_SUCCESS;

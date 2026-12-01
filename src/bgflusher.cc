@@ -110,13 +110,13 @@ static void * bgflusher_thread(void *voidargs)
             } else {
                 elem->background_flush_in_progress = true;
                 log_callback = elem->log_callback;
-                ffs = filemgr_open(file->filename, file->ops,
-                        file->config, log_callback);
+                ffs = filemgr::open(
+                        file->filename, file->ops, file->config, log_callback);
                 fs = (fdb_status)ffs.rv;
                 mutex_unlock(&bgf_lock);
                 if (fs == FDB_RESULT_SUCCESS) {
                     num_blocks += file->flush_immutable(log_callback);
-                    filemgr_close(file, 0, file->filename, log_callback);
+                    file->close(0, file->filename, log_callback);
 
                 } else {
                     fdb_log(log_callback, fs,

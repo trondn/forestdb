@@ -178,10 +178,19 @@ struct filemgr_dirty_update_block {
     bool immutable;
 };
 
+typedef fdb_status (*register_file_removal_func)(
+        struct filemgr* file, err_log_callback* log_callback);
+typedef bool (*check_file_removal_func)(const char* filename);
+
+typedef struct {
+    struct filemgr* file;
+    int rv;
+} filemgr_open_result;
+
 /**
  * A file managed by the file manager.
  *
- * The objects are created by filemgr_open() and shared by all the handles
+ * The objects are created by filemgr::open() and shared by all the handles
  * which open the same file (see ref_count). A default constructed object
  * owns nothing but its locks, and the destructor frees everything the
  * object owns (it doesn't close the file descriptor).
@@ -660,6 +669,139 @@ struct filemgr {
 #endif // _LATENCY_STATS_DUMP_TO_FILE
 #endif // _LATENCY_STATS
 
+    /**
+     * Release a reference to the file (taken by open()). When the last
+     * reference is released the file is closed, and the object is deleted
+     * if the file is removed or cleanup_cache_onclose is set (so the object
+     * must not be used after the call).
+     *
+     * @param cleanup_cache_onclose Remove the file from the file hash and
+     *        free its cached blocks.
+     * @param orig_file_name The name the file was opened with (to rename
+     *        an in-place compacted file back to), or nullptr.
+     * @param log_callback Pointer to the log callback function.
+     * @return FDB_RESULT_SUCCESS on success.
+     */
+    fdb_status close(bool cleanup_cache_onclose,
+                     const char* orig_file_name,
+                     err_log_callback* log_callback);
+
+    /**
+     * Remove a file which is no longer referenced from the file hash, and
+     * delete the object (or hand it over to the lazy file deletion).
+     *
+     * @param log_callback Pointer to the log callback function.
+     */
+    void remove_file(err_log_callback* log_callback);
+
+    /**
+     * Initialize the global state of the file manager (the block cache and
+     * the file hash) the first time it is called.
+     *
+     * @param config The configuration to use.
+     */
+    static void init(struct filemgr_config* config);
+
+    /**
+     * Configure the lazy (background) deletion of compacted files.
+     *
+     * @param enable True to remove the files in the background.
+     * @param regis_func Called to register a file for removal.
+     * @param check_func Called to check if a file has been removed.
+     */
+    static void set_lazy_file_deletion(bool enable,
+                                       register_file_removal_func regis_func,
+                                       check_file_removal_func check_func);
+
+    /**
+     * Assign superblock operations.
+     *
+     * @param ops Set of superblock operations to be assigned.
+     * @return void.
+     */
+    static void set_sb_operation(struct sb_ops ops);
+
+    /**
+     * Get the number of bytes used in the block cache.
+     */
+    static uint64_t get_bcache_used_space();
+
+    /**
+     * Get filemgr instance corresponding to the given file name.
+     *
+     * @param filename File name to find.
+     * @return filemgr instance. NULL if not found.
+     */
+    static struct filemgr* get_instance(const char* filename);
+
+    /**
+     * Check if the file with the given name has been compacted and is
+     * waiting to be removed (while other handles still refer to it).
+     *
+     * @param filename File name to check.
+     * @return true if the file is open and its removal is pending.
+     */
+    static bool is_removal_pending(const char* filename);
+
+    /**
+     * Open a file, or get the already open object for it (and increment
+     * its reference count). Release it with close().
+     *
+     * @param filename The name of the file.
+     * @param ops The file operations to use.
+     * @param config The configuration to use.
+     * @param log_callback Pointer to the log callback function.
+     * @return The file and FDB_RESULT_SUCCESS, or the error.
+     */
+    static filemgr_open_result open(char* filename,
+                                    FileOps* ops,
+                                    struct filemgr_config* config,
+                                    err_log_callback* log_callback);
+
+    /**
+     * Shut down the file manager and free all the files.
+     *
+     * @return FDB_RESULT_SUCCESS, or FDB_RESULT_FILE_IS_BUSY if a file is
+     *         still open.
+     */
+    static fdb_status shutdown();
+
+    /**
+     * Remove a file which isn't open, and the files it was compacted from.
+     * The open lock (mutex_openlock()) must be held.
+     *
+     * @param filename The name of the file.
+     * @param config The configuration to use.
+     * @param destroy_set The files already being removed (nullptr in the
+     *        initial call).
+     * @return FDB_RESULT_SUCCESS on success.
+     */
+    static fdb_status destroy_file(char* filename,
+                                   struct filemgr_config* config,
+                                   struct hash* destroy_set);
+
+    /**
+     * Acquire the lock which serializes opening and closing files
+     * (initializing the file manager first, if needed).
+     *
+     * @param config The configuration to use for the initialization.
+     */
+    static void mutex_openlock(struct filemgr_config* config);
+
+    /**
+     * Release the lock acquired by mutex_openlock().
+     */
+    static void mutex_openunlock();
+
+    /**
+     * Check if a block is a commit (DB) header.
+     *
+     * @param head_buffer The contents of the block.
+     * @param blocksize The size of the block.
+     * @return True if the block is a DB header.
+     */
+    static bool is_commit_header(void* head_buffer, size_t blocksize);
+
     char* filename = nullptr; // Current file name.
     atomic_uint32_t ref_count{0};
     uint8_t fflags = 0;
@@ -738,47 +880,6 @@ struct filemgr {
     spin_t fhandle_idx_lock;
 };
 
-typedef fdb_status (*register_file_removal_func)(struct filemgr *file,
-                                                 err_log_callback *log_callback);
-typedef bool (*check_file_removal_func)(const char *filename);
-
-typedef struct {
-    struct filemgr *file;
-    int rv;
-} filemgr_open_result;
-
-void filemgr_init(struct filemgr_config *config);
-void filemgr_set_lazy_file_deletion(bool enable,
-                                    register_file_removal_func regis_func,
-                                    check_file_removal_func check_func);
-
-/**
- * Assign superblock operations.
- *
- * @param ops Set of superblock operations to be assigned.
- * @return void.
- */
-void filemgr_set_sb_operation(struct sb_ops ops);
-
-uint64_t filemgr_get_bcache_used_space(void);
-
-/**
- * Get filemgr instance corresponding to the given file name.
- *
- * @param filename File name to find.
- * @return filemgr instance. NULL if not found.
- */
-struct filemgr* filemgr_get_instance(const char* filename);
-
-/**
- * Check if the file with the given name has been compacted and is
- * waiting to be removed (while other handles still refer to it).
- *
- * @param filename File name to check.
- * @return true if the file is open and its removal is pending.
- */
-bool filemgr_is_removal_pending(const char* filename);
-
 /**
  * Compare the directory parts of two file names.
  *
@@ -787,20 +888,6 @@ bool filemgr_is_removal_pending(const char* filename);
  * @return 0 if both files are in the same directory, non-zero otherwise.
  */
 int compare_directory_paths(char* file1, char* file2);
-
-filemgr_open_result filemgr_open(char* filename,
-                                 FileOps* ops,
-                                 struct filemgr_config* config,
-                                 err_log_callback* log_callback);
-
-fdb_status filemgr_close(struct filemgr *file,
-                         bool cleanup_cache_onclose,
-                         const char *orig_file_name,
-                         err_log_callback *log_callback);
-
-void filemgr_remove_file(struct filemgr *file);
-
-fdb_status filemgr_shutdown();
 
 /**
  * Return name of the latency stat given its type.
@@ -823,15 +910,6 @@ void filemgr_init_latency_stat(struct latency_stat *val);
  */
 void filemgr_destroy_latency_stat(struct latency_stat *val);
 #endif // _LATENCY_STATS
-
-fdb_status filemgr_destroy_file(char *filename,
-                                struct filemgr_config *config,
-                                struct hash *destroy_set);
-
-void filemgr_mutex_openlock(struct filemgr_config *config);
-void filemgr_mutex_openunlock(void);
-
-bool filemgr_is_commit_header(void *head_buffer, size_t blocksize);
 
 /**
  * The node structure of fhandle index.

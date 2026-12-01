@@ -667,7 +667,7 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
         // remove self: WARNING must not close this handle if snapshots
         // are yet to open this file
         old_file->remove_pending(new_db.file, &new_db.log_callback);
-        filemgr_close(old_file, 0, handle->filename, &handle->log_callback);
+        old_file->close(0, handle->filename, &handle->log_callback);
         free(new_db.filename);
         return FDB_RESULT_FAIL_BY_COMPACTION;
     }
@@ -761,16 +761,16 @@ fdb_status fdb_init(fdb_config *config)
         f_config.blocksize = _config.blocksize;
         f_config.ncacheblock = _config.buffercache_size / _config.blocksize;
         f_config.seqtree_opt = _config.seqtree_opt;
-        filemgr_init(&f_config);
-        filemgr_set_lazy_file_deletion(true,
-                                       compactor_register_file_removing,
-                                       compactor_is_file_removed);
+        filemgr::init(&f_config);
+        filemgr::set_lazy_file_deletion(true,
+                                        compactor_register_file_removing,
+                                        compactor_is_file_removed);
         if (ver_superblock_support(ver_get_latest_magic())) {
             struct sb_ops sb_ops = {sb_init, sb_get_default_config,
                                     sb_read_latest, sb_alloc_block,
                                     sb_bmp_is_writable, sb_get_bmp_revnum,
                                     sb_get_min_live_revnum, sb_free};
-            filemgr_set_sb_operation(sb_ops);
+            filemgr::set_sb_operation(sb_ops);
             sb_bmp_mask_init();
         }
 
@@ -1507,7 +1507,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     handle_out->fileops = handle_in->fileops;
     handle_out->file = handle_in->file;
     // Note that the file ref count will be decremented when the cloned snapshot
-    // is closed through filemgr_close().
+    // is closed through filemgr::close().
     handle_out->file->incr_ref_count();
 
     bool filename_allocated = false;
@@ -1684,9 +1684,10 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     }
 
     handle->fileops = get_filemgr_ops();
-    filemgr_open_result result = filemgr_open((char *)actual_filename,
-                                              handle->fileops,
-                                              &fconfig, &handle->log_callback);
+    filemgr_open_result result = filemgr::open((char*)actual_filename,
+                                               handle->fileops,
+                                               &fconfig,
+                                               &handle->log_callback);
     if (result.rv != FDB_RESULT_SUCCESS) {
         return (fdb_status) result.rv;
     }
@@ -1731,8 +1732,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         if (status != FDB_RESULT_SUCCESS) {
             free(handle->filename);
             handle->filename = NULL;
-            filemgr_close(handle->file, false, handle->filename,
-                              &handle->log_callback);
+            handle->file->close(false, handle->filename, &handle->log_callback);
             return status;
         }
     } else { // Normal open
@@ -1755,8 +1755,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         free(handle->dhandle);
         free(handle->filename);
         handle->filename = NULL;
-        filemgr_close(handle->file, false, handle->filename,
-                          &handle->log_callback);
+        handle->file->close(false, handle->filename, &handle->log_callback);
         return status;
     }
 
@@ -1769,8 +1768,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
             free(handle->dhandle);
             free(handle->filename);
             handle->filename = NULL;
-            filemgr_close(handle->file, false, handle->filename,
-                              &handle->log_callback);
+            handle->file->close(false, handle->filename, &handle->log_callback);
             return status;
         }
     }
@@ -1991,8 +1989,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 free(handle->filename);
                 free(prev_filename);
                 handle->filename = NULL;
-                filemgr_close(handle->file, false, handle->filename,
-                              &handle->log_callback);
+                handle->file->close(
+                        false, handle->filename, &handle->log_callback);
                 return FDB_RESULT_NO_DB_INSTANCE;
             }
 
@@ -2017,8 +2015,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                     free(handle->filename);
                     free(prev_filename);
                     handle->filename = NULL;
-                    filemgr_close(handle->file, false, handle->filename,
-                                  &handle->log_callback);
+                    handle->file->close(
+                            false, handle->filename, &handle->log_callback);
                     return FDB_RESULT_NO_DB_INSTANCE;
                 }
             } // end of zero max_seqnum but non-rollback check
@@ -2089,8 +2087,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 free(handle->bhandle);
                 free(handle->filename);
                 handle->filename = NULL;
-                filemgr_close(handle->file, false, handle->filename,
-                              &handle->log_callback);
+                handle->file->close(
+                        false, handle->filename, &handle->log_callback);
                 return fs;
             }
         }
@@ -2177,8 +2175,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                     free(handle->dhandle);
                     free(handle->filename);
                     handle->filename = NULL;
-                    filemgr_close(handle->file, false, handle->filename,
-                                  &handle->log_callback);
+                    handle->file->close(
+                            false, handle->filename, &handle->log_callback);
                     return FDB_RECOVERABLE_ERR;
                 }
             }
@@ -2210,8 +2208,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 free(handle->dhandle);
                 free(handle->filename);
                 handle->filename = NULL;
-                filemgr_close(handle->file, false, handle->filename,
-                              &handle->log_callback);
+                handle->file->close(
+                        false, handle->filename, &handle->log_callback);
                 return FDB_RECOVERABLE_ERR;
             }
             // prefetch stale info into memory
@@ -2262,15 +2260,13 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 dummy_cb.callback = fdb_dummy_log_callback;
                 dummy_cb.ctx_data = NULL;
                 fconfig.options = FILEMGR_READONLY;
-                filemgr_open_result result = filemgr_open(prev_filename,
-                                                          handle->fileops,
-                                                          &fconfig,
-                                                          &dummy_cb);
+                filemgr_open_result result = filemgr::open(
+                        prev_filename, handle->fileops, &fconfig, &dummy_cb);
                 if (result.file) {
                     result.file->remove_pending(handle->file,
                                                 &handle->log_callback);
-                    filemgr_close(result.file, 0, handle->filename,
-                                  &handle->log_callback);
+                    result.file->close(
+                            0, handle->filename, &handle->log_callback);
                 }
             }
         }
@@ -4127,7 +4123,7 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
         fdb_fetch_header() and associated callers in forestdb.cc
         ver_get_new_filename_off() in version.cc
         _fdb_redirect_header() in forestdb.cc
-        filemgr_destroy_file() in filemgr.cc
+        filemgr::destroy_file() in filemgr.cc
         print_header() in dump_common.cc
         decode_dblock() and dblock in forestdb_hexamine.cc
         fdb_get_reusable_block() in staleblock.cc
@@ -4638,7 +4634,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
                               &handle->log_callback);
     if (status != FDB_RESULT_SUCCESS) {
         old_file->unlock_writer();
-        filemgr_close(old_file, 0, handle->filename, &handle->log_callback);
+        old_file->close(0, handle->filename, &handle->log_callback);
         new_file->unlock_writer();
         return status;
     }
@@ -4658,8 +4654,8 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
             // I/O errors here are not propogated since this is best-effort
             // Since search_stale_links() will have opened the file
             // we must close it here to ensure decrement of ref counter
-            filemgr_close(very_old_file, 1, very_old_file->filename,
-                          &handle->log_callback);
+            very_old_file->close(
+                    1, very_old_file->filename, &handle->log_callback);
         }
     } while (very_old_file);
 
@@ -4685,7 +4681,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
 
     // Don't clean up the buffer cache entries for the old file.
     // They will be cleaned up later.
-    filemgr_close(old_file, 0, handle->filename, &handle->log_callback);
+    old_file->close(0, handle->filename, &handle->log_callback);
 
     btreeblk_reset_subblock_info(handle->bhandle);
 
@@ -5825,7 +5821,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
         if (!docio_check_buffer(handle->dhandle, offset / blocksize,
                                 cur_bmp_revnum)) {
             if (compact_upto &&
-                filemgr_is_commit_header(handle->dhandle->readbuffer, blocksize)) {
+                filemgr::is_commit_header(handle->dhandle->readbuffer,
+                                          blocksize)) {
                 // Read the KV sequence numbers from the old file's commit header
                 // and copy them into the new_file.
                 size_t len = 0;
@@ -6273,8 +6270,7 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle *handle,
         new_file->unlock_writer();
     }
     new_file->fhandle_remove(handle->fhandle);
-    filemgr_close(new_file, cleanup_cache, new_file->filename,
-                  &handle->log_callback);
+    new_file->close(cleanup_cache, new_file->filename, &handle->log_callback);
     // Free all the resources allocated in this function.
     btreeblk_free(new_bhandle);
     free(new_bhandle);
@@ -6453,7 +6449,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     fconfig.options |= FILEMGR_CREATE;
 
     // open same file again, so the root kv handle can be redirected to this
-    result = filemgr_open((char *)handle->filename,
+    result = filemgr::open((char*)handle->filename,
                            handle->fileops,
                            &fconfig,
                            &handle->log_callback);
@@ -6521,10 +6517,10 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     fconfig.options |= FILEMGR_CREATE;
 
     // open new file
-    filemgr_open_result result = filemgr_open((char *)new_filename,
-                                              handle->fileops,
-                                              &fconfig,
-                                              &handle->log_callback);
+    filemgr_open_result result = filemgr::open((char*)new_filename,
+                                               handle->fileops,
+                                               &fconfig,
+                                               &handle->log_callback);
     if (result.rv != FDB_RESULT_SUCCESS) {
         handle->file->unlock_writer();
         return (fdb_status) result.rv;
@@ -7289,8 +7285,9 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
         btreeblk_clear_dirty_update(handle->bhandle);
     }
 
-    fs = filemgr_close(handle->file, handle->config.cleanup_cache_onclose,
-                                  handle->filename, &handle->log_callback);
+    fs = handle->file->close(handle->config.cleanup_cache_onclose,
+                             handle->filename,
+                             &handle->log_callback);
     if (fs != FDB_RESULT_SUCCESS) {
         return fs;
     }
@@ -7353,15 +7350,15 @@ fdb_status fdb_destroy(const char *fname,
 
     _fdb_init_file_config(&config, &fconfig);
 
-    filemgr_mutex_openlock(&fconfig);
+    filemgr::mutex_openlock(&fconfig);
 
     // Destroy file whose name is exactly matched.
     // In auto compaction mode, exact matching file name will not exist in
     // file system, so we allow failure returned by this function.
-    status = filemgr_destroy_file(filename, &fconfig, NULL);
+    status = filemgr::destroy_file(filename, &fconfig, NULL);
     if (status != FDB_RESULT_SUCCESS &&
         config.compaction_mode != FDB_COMPACTION_AUTO) {
-        filemgr_mutex_openunlock();
+        filemgr::mutex_openunlock();
         return status;
     }
 
@@ -7369,12 +7366,12 @@ fdb_status fdb_destroy(const char *fname,
         // Destroy all files whose prefix is matched.
         status = compactor_destroy_file(filename, &config);
         if (status != FDB_RESULT_SUCCESS) {
-            filemgr_mutex_openunlock();
+            filemgr::mutex_openunlock();
             return status;
         }
     }
 
-    filemgr_mutex_openunlock();
+    filemgr::mutex_openunlock();
 
     return status;
 }
@@ -7811,7 +7808,7 @@ size_t fdb_get_buffer_cache_used() {
         return 0;
     }
 
-    return (size_t) filemgr_get_bcache_used_space();
+    return (size_t)filemgr::get_bcache_used_space();
 }
 
 LIBFDB_API
@@ -7875,7 +7872,7 @@ fdb_status fdb_shutdown()
         }
         compactor_shutdown();
         bgflusher_shutdown();
-        ret = filemgr_shutdown();
+        ret = filemgr::shutdown();
         if (ret == FDB_RESULT_SUCCESS) {
             fdb_initialized = 0;
             spin_unlock(&initial_lock);

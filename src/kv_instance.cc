@@ -1408,7 +1408,7 @@ fdb_kvs_create_start:
     // if compaction is in-progress,
     // create a same kvs_node for the new file
     if (file->get_file_status() == FILE_COMPACT_OLD) {
-        struct filemgr *new_file = filemgr_get_instance(file->new_filename);
+        struct filemgr* new_file = filemgr::get_instance(file->new_filename);
 
         if (new_file) {
             struct kvs_node *node_new;
