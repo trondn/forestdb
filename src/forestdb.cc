@@ -6939,13 +6939,11 @@ fdb_status _fdb_compact_file(fdb_kvs_handle *handle,
                              bid_t marker_bid,
                              bool clone_docs);
 
-fdb_status fdb_compact_file(fdb_file_handle *fhandle,
-                            const char *new_filename,
+fdb_status fdb_compact_file(fdb_file_handle* fhandle,
+                            const char* new_filename,
                             bool in_place_compaction,
                             bid_t marker_bid,
-                            bool clone_docs,
-                            const fdb_encryption_key *new_encryption_key)
-{
+                            bool clone_docs) {
     struct filemgr *new_file;
     struct filemgr_config fconfig;
     struct btreeblk_handle *new_bhandle;
@@ -6973,9 +6971,6 @@ fdb_status fdb_compact_file(fdb_file_handle *fhandle,
     // set filemgr configuration
     _fdb_init_file_config(&handle->config, &fconfig);
     fconfig.options |= FILEMGR_CREATE;
-    if (new_encryption_key) {
-        fconfig.encryption_key = *new_encryption_key;
-    }
 
     // open new file
     filemgr_open_result result = filemgr_open((char *)new_filename,
@@ -7385,8 +7380,6 @@ fdb_status _fdb_compact_file(fdb_kvs_handle *handle,
     free(handle->trie);
     handle->trie = new_trie;
 
-    handle->config.encryption_key = new_file->encryption.key;
-
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
             hbtrie_free(handle->seqtrie);
@@ -7422,12 +7415,10 @@ fdb_status _fdb_compact_file(fdb_kvs_handle *handle,
     return fs;
 }
 
-static fdb_status _fdb_compact(fdb_file_handle *fhandle,
-                               const char *new_filename,
+static fdb_status _fdb_compact(fdb_file_handle* fhandle,
+                               const char* new_filename,
                                fdb_snapshot_marker_t marker,
-                               bool clone_docs,
-                               const fdb_encryption_key *new_encryption_key)
-{
+                               bool clone_docs) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7448,8 +7439,11 @@ static fdb_status _fdb_compact(fdb_file_handle *fhandle,
             compactor_get_next_filename(handle->file->filename, nextfile);
             new_filename = nextfile;
         }
-        fs = fdb_compact_file(fhandle, new_filename, in_place_compaction,
-                              (bid_t)marker, clone_docs, new_encryption_key);
+        fs = fdb_compact_file(fhandle,
+                              new_filename,
+                              in_place_compaction,
+                              (bid_t)marker,
+                              clone_docs);
     } else { // auto compaction mode.
         bool ret;
         // set compaction flag
@@ -7461,8 +7455,11 @@ static fdb_status _fdb_compact(fdb_file_handle *fhandle,
         }
         // get next filename
         compactor_get_next_filename(handle->file->filename, nextfile);
-        fs = fdb_compact_file(fhandle, nextfile, in_place_compaction,
-                              (bid_t)marker, clone_docs, new_encryption_key);
+        fs = fdb_compact_file(fhandle,
+                              nextfile,
+                              in_place_compaction,
+                              (bid_t)marker,
+                              clone_docs);
         // clear compaction flag
         ret = compactor_switch_compaction_flag(handle->file, false);
         (void)ret;
@@ -7475,14 +7472,14 @@ LIBFDB_API
 fdb_status fdb_compact(fdb_file_handle *fhandle,
                        const char *new_filename)
 {
-    return _fdb_compact(fhandle, new_filename, BLK_NOT_FOUND, false, NULL);
+    return _fdb_compact(fhandle, new_filename, BLK_NOT_FOUND, false);
 }
 
 LIBFDB_API
 fdb_status fdb_compact_with_cow(fdb_file_handle *fhandle,
                                 const char *new_filename)
 {
-    return _fdb_compact(fhandle, new_filename, BLK_NOT_FOUND, true, NULL);
+    return _fdb_compact(fhandle, new_filename, BLK_NOT_FOUND, true);
 }
 
 LIBFDB_API
@@ -7490,7 +7487,7 @@ fdb_status fdb_compact_upto(fdb_file_handle *fhandle,
                             const char *new_filename,
                             fdb_snapshot_marker_t marker)
 {
-    return _fdb_compact(fhandle, new_filename, marker, false, NULL);
+    return _fdb_compact(fhandle, new_filename, marker, false);
 }
 
 LIBFDB_API
@@ -7498,14 +7495,21 @@ fdb_status fdb_compact_upto_with_cow(fdb_file_handle *fhandle,
                                   const char *new_filename,
                                   fdb_snapshot_marker_t marker)
 {
-    return _fdb_compact(fhandle, new_filename, marker, true, NULL);
+    return _fdb_compact(fhandle, new_filename, marker, true);
 }
 
 LIBFDB_API
 fdb_status fdb_rekey(fdb_file_handle *fhandle,
                      fdb_encryption_key new_key)
 {
-    return _fdb_compact(fhandle, NULL, BLK_NOT_FOUND, false, &new_key);
+    if (!fhandle || !fhandle->root) {
+        return FDB_RESULT_INVALID_HANDLE;
+    }
+    if (new_key.algorithm != FDB_ENCRYPTION_NONE) {
+        // encryption is not supported
+        return FDB_RESULT_CRYPTO_ERROR;
+    }
+    return _fdb_compact(fhandle, NULL, BLK_NOT_FOUND, false);
 }
 
 LIBFDB_API

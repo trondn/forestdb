@@ -45,8 +45,6 @@ include_directories(BEFORE ${CMAKE_CURRENT_BINARY_DIR}/src)
 CONFIGURE_FILE (${CMAKE_CURRENT_SOURCE_DIR}/src/config.cmake.h
                 ${CMAKE_CURRENT_BINARY_DIR}/src/config.h)
 
-LIST(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/Modules")
-
 ADD_DEFINITIONS(-D_DOC_COMP=1)
 include_directories(AFTER SYSTEM ${SNAPPY_INCLUDE_DIR})
 
@@ -119,10 +117,6 @@ else (BREAKPAD_FOUND)
     SET(BREAKPAD_SRC src/breakpad_dummy.cc)
 endif(BREAKPAD_FOUND)
 
-IF (_ENCRYPTION)
-    INCLUDE(FindEncryptionLib)
-ENDIF (_ENCRYPTION)
-
 SET(FORESTDB_CORE_SRC
     ${PROJECT_SOURCE_DIR}/src/api_wrapper.cc
     ${PROJECT_SOURCE_DIR}/src/avltree.cc
@@ -138,9 +132,6 @@ SET(FORESTDB_CORE_SRC
     ${PROJECT_SOURCE_DIR}/src/compactor.cc
     ${PROJECT_SOURCE_DIR}/src/configuration.cc
     ${PROJECT_SOURCE_DIR}/src/docio.cc
-    ${PROJECT_SOURCE_DIR}/src/encryption.cc
-    ${PROJECT_SOURCE_DIR}/src/encryption_aes.cc
-    ${PROJECT_SOURCE_DIR}/src/encryption_bogus.cc
     ${PROJECT_SOURCE_DIR}/src/fdb_errors.cc
     ${PROJECT_SOURCE_DIR}/src/filemgr.cc
     ${PROJECT_SOURCE_DIR}/src/filemgr_ops.cc
@@ -172,7 +163,6 @@ add_library(forestdb SHARED
             ${FORESTDB_UTILS_SRC})
 target_link_libraries(forestdb ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${LIBRT}
-                      ${CRYPTO_LIB}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
 # Create objects libraries for the different "tools" parts forestdb, which can be reused
@@ -192,7 +182,7 @@ add_executable(forestdb_dump
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(forestdb_dump ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
-                      ${LIBRT} ${CRYPTO_LIB}
+                      ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(forestdb_dump PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
@@ -205,7 +195,7 @@ cb_add_test_executable(forestdb_hexamine
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(forestdb_hexamine ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
-                      ${LIBRT} ${CRYPTO_LIB}
+                      ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(forestdb_hexamine PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 

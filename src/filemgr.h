@@ -33,7 +33,6 @@
 #include "atomic.h"
 #include "checksum.h"
 #include "filemgr_ops.h"
-#include "encryption.h"
 #include "superblock.h"
 
 #define FILEMGR_SYNC 0x01
@@ -205,7 +204,6 @@ struct filemgr {
     // CRC the file is using.
     crc_mode_e crc_mode;
 
-    encryptor encryption;
 
     // temporary in-memory list of stale blocks
     struct list *stale_list;

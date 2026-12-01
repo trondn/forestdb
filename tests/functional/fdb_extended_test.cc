@@ -42,8 +42,6 @@
 #include <vector>
 #endif
 
-#define FDB_ENCRYPTION_BOGUS (-1)
-
 static size_t num_readers(2);
 static const char *test_filename;
 
@@ -94,13 +92,9 @@ struct compactor_thread_args {
 
 typedef void *(thread_func) (void *);
 
-static fdb_encryption_algorithm_t cur_encryption;
-
 static fdb_config getDefaultConfig(void) {
     fdb_config c = fdb_get_default_config();
     c.seqtree_opt = FDB_SEQTREE_USE; // enable seqtree for get_byseq
-    c.encryption_key.algorithm = cur_encryption;
-    _set_random_string((char*)c.encryption_key.bytes, sizeof(c.encryption_key.bytes));
     return c;
 }
 
@@ -841,10 +835,7 @@ static void test_rollback_compaction(const char *test_name) {
     TEST_RESULT(test_name);
 }
 
-void run_tests_with_encryption(fdb_encryption_algorithm_t encryption) {
-    fprintf(stderr, "----testing with encryption algorithm %d\n", encryption);
-    cur_encryption = encryption;
-
+void run_tests() {
     // Read-only with multiple readers.
     test_multi_readers(MULTI_READERS, "test multi readers");
     test_multi_readers(MULTI_SNAPSHOT_READERS, "test multi snapshot readers");
@@ -914,13 +905,7 @@ void run_tests_with_encryption(fdb_encryption_algorithm_t encryption) {
 
 int main() {
     enter_test_directory("fdb_extended_test");
-    test_filename = "./test.fdb_a";
-    run_tests_with_encryption(FDB_ENCRYPTION_NONE);
-    test_filename = "./test.fdb_b";
-    run_tests_with_encryption(FDB_ENCRYPTION_BOGUS);
-    test_filename = "./test.fdb_c";
-#if defined(_CRYPTO_CC) || defined(_CRYPTO_LIBTOMCRYPT) || defined(_CRYPTO_OPENSSL)
-    run_tests_with_encryption(FDB_ENCRYPTION_AES256);
-#endif
+    test_filename = "./test.fdb";
+    run_tests();
     return 0;
 }

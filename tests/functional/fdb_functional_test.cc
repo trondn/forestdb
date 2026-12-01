@@ -4202,7 +4202,11 @@ void get_byoffset_diff_kvs_test()
     TEST_RESULT("get byoffset diff kvs");
 }
 
-
+/**
+ * Verify that encryption is rejected: opening a file with an encryption key
+ * and changing the key with fdb_rekey() fail with FDB_RESULT_CRYPTO_ERROR,
+ * while fdb_rekey() without encryption just compacts the file.
+ */
 void rekey_test()
 {
     TEST_INIT();
@@ -4227,19 +4231,25 @@ void rekey_test()
     fconfig.purging_interval = 0;
     fconfig.compaction_threshold = 0;
 
-    fconfig.encryption_key.algorithm = -1; // Bogus encryption
+    // opening a file with an encryption key must fail
+    fconfig.encryption_key.algorithm = FDB_ENCRYPTION_AES256;
     memset(fconfig.encryption_key.bytes, 0x42, sizeof(fconfig.encryption_key.bytes));
+    status = fdb_open(&dbfile, "./dummy1", &fconfig);
+    TEST_CHK(status == FDB_RESULT_CRYPTO_ERROR);
+    TEST_CHK(!path_exists("dummy1"));
 
-    // open db
-    fdb_open(&dbfile, "./dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile, &db, &kvs_config);
+    // open db without encryption
+    fconfig.encryption_key.algorithm = FDB_ENCRYPTION_NONE;
+    memset(fconfig.encryption_key.bytes,
+           0,
+           sizeof(fconfig.encryption_key.bytes));
+    status = fdb_open(&dbfile, "./dummy1", &fconfig);
+    TEST_STATUS(status);
+    status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
+    TEST_STATUS(status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "api_wrapper_test");
     TEST_STATUS(status);
-
-    // error check
-    status = fdb_set_kv(db, NULL, 0, NULL, 0);
-    TEST_CHK(status == FDB_RESULT_INVALID_ARGS);
 
     // insert key-value pairs
     for (i=0;i<n;++i){
@@ -4249,12 +4259,16 @@ void rekey_test()
         TEST_STATUS(status);
     }
 
-    // change the encryption key:
+    // changing to an encryption key must fail
     fdb_encryption_key new_key;
-    new_key.algorithm = -1; // Bogus encryption
+    new_key.algorithm = FDB_ENCRYPTION_AES256;
     memset(new_key.bytes, 0xBD, sizeof(new_key.bytes));
-    strcpy((char*)new_key.bytes, "bar");
+    status = fdb_rekey(dbfile, new_key);
+    TEST_CHK(status == FDB_RESULT_CRYPTO_ERROR);
 
+    // "changing" to no encryption compacts the file
+    new_key.algorithm = FDB_ENCRYPTION_NONE;
+    memset(new_key.bytes, 0, sizeof(new_key.bytes));
     status = fdb_rekey(dbfile, new_key);
     TEST_STATUS(status);
 
@@ -4263,7 +4277,6 @@ void rekey_test()
     fdb_close(dbfile);
 
     // reopen db
-    fconfig.encryption_key = new_key;
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
     TEST_STATUS(status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);

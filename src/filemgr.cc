@@ -35,7 +35,6 @@
 #include "list.h"
 #include "fdb_internal.h"
 #include "time_utils.h"
-#include "encryption.h"
 #include "version.h"
 
 #ifdef __DEBUG
@@ -351,47 +350,18 @@ static void _filemgr_shutdown_temp_buf()
     spin_unlock(&temp_buf_lock);
 }
 
-// Read a block from the file, decrypting if necessary.
+// Read a block from the file.
 static ssize_t filemgr_read_block(struct filemgr *file, void *buf, bid_t bid) {
-    ssize_t result = file->ops->pread(file->fd, buf, file->blocksize,
-                                      file->blocksize*bid);
-    if (file->encryption.ops && result > 0) {
-        if (result != (ssize_t)file->blocksize)
-            return FDB_RESULT_READ_FAIL;
-        fdb_status status = fdb_decrypt_block(&file->encryption, buf, result, bid);
-        if (status != FDB_RESULT_SUCCESS)
-            return status;
-    }
-    return result;
+    return file->ops->pread(
+            file->fd, buf, file->blocksize, file->blocksize * bid);
 }
 
-// Write consecutive block(s) to the file, encrypting if necessary.
+// Write consecutive block(s) to the file.
 ssize_t filemgr_write_blocks(struct filemgr *file, void *buf, unsigned num_blocks, bid_t start_bid) {
     size_t blocksize = file->blocksize;
     cs_off_t offset = start_bid * blocksize;
     size_t nbytes = num_blocks * blocksize;
-    if (file->encryption.ops == NULL) {
-        return file->ops->pwrite(file->fd, buf, nbytes, offset);
-    } else {
-        uint8_t *encrypted_buf;
-        if (nbytes > 4096)
-            encrypted_buf = (uint8_t*)malloc(nbytes);
-        else
-            encrypted_buf = alca(uint8_t, nbytes); // most common case (writing single block)
-        if (!encrypted_buf)
-            return FDB_RESULT_ALLOC_FAIL;
-        fdb_status status = fdb_encrypt_blocks(&file->encryption,
-                                               encrypted_buf,
-                                               buf,
-                                               blocksize,
-                                               num_blocks,
-                                               start_bid);
-        if (nbytes > 4096)
-            free(encrypted_buf);
-        if (status != FDB_RESULT_SUCCESS)
-            return status;
-        return file->ops->pwrite(file->fd, encrypted_buf, nbytes, offset);
-    }
+    return file->ops->pwrite(file->fd, buf, nbytes, offset);
 }
 
 int filemgr_is_writable(struct filemgr *file, bid_t bid)
@@ -834,8 +804,8 @@ filemgr_open_result filemgr_open(char *filename, struct filemgr_ops *ops,
 
     filemgr_init(config);
 
-    if (config->encryption_key.algorithm != FDB_ENCRYPTION_NONE && global_config.ncacheblock <= 0) {
-        // cannot use encryption without a block cache
+    if (config->encryption_key.algorithm != FDB_ENCRYPTION_NONE) {
+        // encryption is not supported
         result.rv = FDB_RESULT_CRYPTO_ERROR;
         return result;
     }
@@ -946,15 +916,6 @@ filemgr_open_result filemgr_open(char *filename, struct filemgr_ops *ops,
 
     atomic_init_uint32_t(&file->ref_count, 1);
     file->stale_list = NULL;
-
-    status = fdb_init_encryptor(&file->encryption, &config->encryption_key);
-    if (status != FDB_RESULT_SUCCESS) {
-        ops->close(fd);
-        free(file);
-        spin_unlock(&filemgr_openlock);
-        result.rv = status;
-        return result;
-    }
 
     file->wal = (struct wal *)calloc(1, sizeof(struct wal));
     file->wal->flag = 0;
@@ -2860,7 +2821,6 @@ fdb_status filemgr_destroy_file(char *filename,
         file->blocksize = global_config.blocksize;
         file->config = (struct filemgr_config *)alca(struct filemgr_config, 1);
         *file->config = *config;
-        fdb_init_encryptor(&file->encryption, &config->encryption_key);
         if (file->fd < 0) {
             if (file->fd != FDB_RESULT_NO_SUCH_FILE) {
                 if (!destroy_file_set) { // top level or non-recursive call
