@@ -53,7 +53,6 @@ struct filemgr_config {
         seqtree_opt = config.seqtree_opt;
         chunksize = config.chunksize;
         options = config.options;
-        prefetch_duration = config.prefetch_duration;
         num_wal_shards = config.num_wal_shards;
         num_bcache_shards = config.num_bcache_shards;
         encryption_key = config.encryption_key;
@@ -75,7 +74,6 @@ struct filemgr_config {
     int chunksize;
     uint8_t options;
     uint8_t seqtree_opt;
-    uint64_t prefetch_duration;
     uint16_t num_wal_shards;
     uint16_t num_bcache_shards;
     fdb_encryption_key encryption_key;
@@ -132,13 +130,6 @@ struct filemgr_header{
     void *data;
 };
 
-typedef uint8_t filemgr_prefetch_status_t;
-enum {
-    FILEMGR_PREFETCH_IDLE = 0,
-    FILEMGR_PREFETCH_RUNNING = 1,
-    FILEMGR_PREFETCH_ABORT = 2
-};
-
 struct wal;
 struct fnamedic_item;
 struct kvs_header;
@@ -177,10 +168,6 @@ struct filemgr {
     struct kvs_header *kv_header;
     void (*free_kv_header)(struct filemgr *file); // callback function
     atomic_uint32_t throttling_delay;
-
-    // variables related to prefetching
-    atomic_uint8_t prefetch_status;
-    thread_t prefetch_tid;
 
     // File format version
     filemgr_magic_t version;

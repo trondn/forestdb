@@ -617,111 +617,6 @@ uint64_t filemgr_get_bcache_used_space(void)
     return bcache_free_space;
 }
 
-struct filemgr_prefetch_args {
-    struct filemgr *file;
-    uint64_t duration;
-    err_log_callback *log_callback;
-    void *aux;
-};
-
-static void *_filemgr_prefetch_thread(void *voidargs)
-{
-    struct filemgr_prefetch_args *args = (struct filemgr_prefetch_args*)voidargs;
-    uint8_t *buf = alca(uint8_t, args->file->blocksize);
-    uint64_t cur_pos = 0, i;
-    uint64_t bcache_free_space;
-    bid_t bid;
-    bool terminate = false;
-    struct timeval begin, cur, gap;
-
-    spin_lock(&args->file->lock);
-    cur_pos = atomic_get_uint64_t(&args->file->last_commit);
-    spin_unlock(&args->file->lock);
-    if (cur_pos < FILEMGR_PREFETCH_UNIT) {
-        terminate = true;
-    } else {
-        cur_pos -= FILEMGR_PREFETCH_UNIT;
-    }
-    // read backwards from the end of the file, in the unit of FILEMGR_PREFETCH_UNIT
-    gettimeofday(&begin, NULL);
-    while (!terminate) {
-        for (i = cur_pos;
-             i < cur_pos + FILEMGR_PREFETCH_UNIT;
-             i += args->file->blocksize) {
-
-            gettimeofday(&cur, NULL);
-            gap = _utime_gap(begin, cur);
-            bcache_free_space = bcache_get_num_free_blocks();
-            bcache_free_space *= args->file->blocksize;
-
-            if (atomic_get_uint8_t(&args->file->prefetch_status)
-                == FILEMGR_PREFETCH_ABORT ||
-                gap.tv_sec >= (int64_t)args->duration ||
-                bcache_free_space < FILEMGR_PREFETCH_UNIT) {
-                // terminate thread when
-                // 1. got abort signal
-                // 2. time out
-                // 3. not enough free space in block cache
-                terminate = true;
-                break;
-            } else {
-                bid = i / args->file->blocksize;
-                if (filemgr_read(args->file, bid, buf, NULL, true)
-                        != FDB_RESULT_SUCCESS) {
-                    // 4. read failure
-                    fdb_log(args->log_callback, FDB_RESULT_READ_FAIL,
-                            "Prefetch thread failed to read a block with block id %" _F64
-                            " from a database file '%s'", bid, args->file->filename);
-                    terminate = true;
-                    break;
-                }
-            }
-        }
-
-        if (cur_pos >= FILEMGR_PREFETCH_UNIT) {
-            cur_pos -= FILEMGR_PREFETCH_UNIT;
-        } else {
-            // remaining space is less than FILEMGR_PREFETCH_UNIT
-            terminate = true;
-        }
-    }
-
-    atomic_cas_uint8_t(&args->file->prefetch_status, FILEMGR_PREFETCH_RUNNING,
-                       FILEMGR_PREFETCH_IDLE);
-    free(args);
-    return NULL;
-}
-
-// prefetch the given DB file
-void filemgr_prefetch(struct filemgr *file,
-                      struct filemgr_config *config,
-                      err_log_callback *log_callback)
-{
-    uint64_t bcache_free_space;
-
-    bcache_free_space = bcache_get_num_free_blocks();
-    bcache_free_space *= file->blocksize;
-
-    // block cache should have free space larger than FILEMGR_PREFETCH_UNIT
-    spin_lock(&file->lock);
-    if (atomic_get_uint64_t(&file->last_commit) > 0 &&
-        bcache_free_space >= FILEMGR_PREFETCH_UNIT) {
-        // invoke prefetch thread
-        struct filemgr_prefetch_args *args;
-        args = (struct filemgr_prefetch_args *)
-               calloc(1, sizeof(struct filemgr_prefetch_args));
-        args->file = file;
-        args->duration = config->prefetch_duration;
-        args->log_callback = log_callback;
-
-        if (atomic_cas_uint8_t(&file->prefetch_status, FILEMGR_PREFETCH_IDLE,
-                               FILEMGR_PREFETCH_RUNNING)) {
-            thread_create(&file->prefetch_tid, _filemgr_prefetch_thread, args);
-        }
-    }
-    spin_unlock(&file->lock);
-}
-
 fdb_status filemgr_does_file_exist(char *filename) {
     struct filemgr_ops *ops = get_filemgr_ops();
     int fd = ops->open(filename, O_RDONLY, 0444);
@@ -959,7 +854,6 @@ filemgr_open_result filemgr_open(char *filename, struct filemgr_ops *ops,
     file->bcache = NULL;
     file->in_place_compaction = false;
     file->kv_header = NULL;
-    atomic_init_uint8_t(&file->prefetch_status, FILEMGR_PREFETCH_IDLE);
 
     atomic_init_uint64_t(&file->header.bid, 0);
     _init_op_stats(&file->header.op_stat);
@@ -1081,9 +975,6 @@ filemgr_open_result filemgr_open(char *filename, struct filemgr_ops *ops,
     wal_add_transaction(file, &file->global_txn);
 
     hash_insert(&hash, &file->e);
-    if (config->prefetch_duration > 0) {
-        filemgr_prefetch(file, config, log_callback);
-    }
 
     spin_unlock(&filemgr_openlock);
 
@@ -1627,17 +1518,6 @@ void _free_fhandle_idx(struct avl_tree *idx);
 void filemgr_free_func(struct hash_elem *h)
 {
     struct filemgr *file = _get_entry(h, struct filemgr, e);
-
-    filemgr_prefetch_status_t prefetch_state =
-                              atomic_get_uint8_t(&file->prefetch_status);
-
-    atomic_store_uint8_t(&file->prefetch_status, FILEMGR_PREFETCH_ABORT);
-    if (prefetch_state == FILEMGR_PREFETCH_RUNNING) {
-        // prefetch thread was running
-        void *ret;
-        // wait (the thread must have been created..)
-        thread_join(file->prefetch_tid, &ret);
-    }
 
     // remove all cached blocks
     if (global_config.ncacheblock > 0 &&

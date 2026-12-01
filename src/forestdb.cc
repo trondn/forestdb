@@ -1474,7 +1474,6 @@ static void _fdb_init_file_config(const fdb_config *config,
         fconfig->flag |= _ARCH_O_DIRECT;
     }
 
-    fconfig->prefetch_duration = config->prefetch_duration;
     fconfig->num_wal_shards = config->num_wal_partitions;
     fconfig->num_bcache_shards = config->num_bcache_partitions;
     fconfig->encryption_key = config->encryption_key;
@@ -8439,8 +8438,6 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
     fprintf(stderr, "file: config: flag %d\n", h->file->config->flag);
     fprintf(stderr, "file: config: chunksize %d\n", h->file->config->chunksize);
     fprintf(stderr, "file: config: options %x\n", h->file->config->options);
-    fprintf(stderr, "file: config: prefetch_duration %" _F64 "\n",
-           h->file->config->prefetch_duration);
     fprintf(stderr, "file: config: num_wal_shards %d\n",
            h->file->config->num_wal_shards);
     fprintf(stderr, "file: config: num_bcache_shards %d\n",
