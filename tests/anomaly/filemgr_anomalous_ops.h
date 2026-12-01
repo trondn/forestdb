@@ -32,32 +32,38 @@ public:
         : next(next) {
     }
 
-    int open(const char* pathname, int flags, mode_t mode) override {
+    std::expected<int, std::error_code> open(const char* pathname,
+                                             int flags,
+                                             mode_t mode) override {
         return next.open(pathname, flags, mode);
     }
-    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+    std::expected<size_t, std::error_code> pwrite(int fd,
+                                                  const void* buf,
+                                                  size_t count,
+                                                  cs_off_t offset) override {
         return next.pwrite(fd, buf, count, offset);
     }
-    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
+    std::expected<size_t, std::error_code> pread(int fd,
+                                                 void* buf,
+                                                 size_t count,
+                                                 cs_off_t offset) override {
         return next.pread(fd, buf, count, offset);
     }
-    int close(int fd) override {
+    std::expected<void, std::error_code> close(int fd) override {
         return next.close(fd);
     }
-    cs_off_t goto_eof(int fd) override {
+    std::expected<cs_off_t, std::error_code> goto_eof(int fd) override {
         return next.goto_eof(fd);
     }
-    cs_off_t file_size(const char* filename) override {
+    std::expected<cs_off_t, std::error_code> file_size(
+            const char* filename) override {
         return next.file_size(filename);
     }
-    int fdatasync(int fd) override {
+    std::expected<void, std::error_code> fdatasync(int fd) override {
         return next.fdatasync(fd);
     }
-    int fsync(int fd) override {
+    std::expected<void, std::error_code> fsync(int fd) override {
         return next.fsync(fd);
-    }
-    void get_errno_str(char* buf, size_t size) override {
-        next.get_errno_str(buf, size);
     }
 
 protected:

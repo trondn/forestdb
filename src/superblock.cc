@@ -1215,7 +1215,6 @@ bool sb_bmp_is_writable(struct filemgr *file, bid_t bid)
 fdb_status sb_write(struct filemgr *file, size_t sb_no,
                     err_log_callback * log_callback)
 {
-    int r;
     int real_blocksize = file->blocksize;
     int blocksize = file->blocksize - BLK_MARKER_SIZE;
     uint8_t *buf = alca(uint8_t, real_blocksize);
@@ -1337,14 +1336,15 @@ fdb_status sb_write(struct filemgr *file, size_t sb_no,
     memset(buf + blocksize, BLK_MARKER_SB, BLK_MARKER_SIZE);
 
     // directly write a block bypassing block cache
-    r = file->ops->pwrite(file->fd, buf, real_blocksize, sb_no * real_blocksize);
-    if (r != real_blocksize) {
-        char errno_msg[512];
-        file->ops->get_errno_str(errno_msg, 512);
+    auto written = file->ops->pwrite(
+            file->fd, buf, real_blocksize, sb_no * real_blocksize);
+    if (!written || *written != static_cast<size_t>(real_blocksize)) {
         fs = FDB_RESULT_SB_RACE_CONDITION;
-        fdb_log(log_callback, fs,
+        fdb_log(log_callback,
+                fs,
                 "Failed to write the superblock (number: %" _F64 "), %s",
-                sb_no, errno_msg);
+                sb_no,
+                written ? "short write" : written.error().message().c_str());
         return fs;
     }
 
@@ -1366,7 +1366,6 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
                                     struct superblock *sb,
                                     err_log_callback *log_callback)
 {
-    int r;
     int real_blocksize = file->blocksize;
     int blocksize = file->blocksize - BLK_MARKER_SIZE;
     size_t i, num_docs;
@@ -1380,14 +1379,16 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
     offset = 0;
 
     // directly read a block bypassing block cache
-    r = file->ops->pread(file->fd, buf, real_blocksize, sb_no * real_blocksize);
-    if (r != real_blocksize) {
-        char errno_msg[512];
-        file->ops->get_errno_str(errno_msg, 512);
+    auto nread = file->ops->pread(
+            file->fd, buf, real_blocksize, sb_no * real_blocksize);
+    if (!nread || *nread != static_cast<size_t>(real_blocksize)) {
         fs = FDB_RESULT_SB_READ_FAIL;
-        fdb_log(log_callback, fs,
-                "Failed to read the superblock: file read failure (SB No.: %" _F64 "), %s",
-                sb_no, errno_msg);
+        fdb_log(log_callback,
+                fs,
+                "Failed to read the superblock: file read failure (SB No.: "
+                "%" _F64 "), %s",
+                sb_no,
+                nread ? "short read" : nread.error().message().c_str());
         return fs;
     }
 

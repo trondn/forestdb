@@ -35,19 +35,24 @@ void _set_random_string_smallabt(char *str, int len)
 
 int _disk_dump(const char *filepath, size_t pos, size_t bytes) {
     FileOps* ops = get_filemgr_ops();
-    int fd = ops->open(filepath, O_CREAT| O_RDWR, 0666);
-    if (fd < 0) {
-        fprintf(stderr, "failure to open %s\n", filepath);
-        return fd;
+    auto opened = ops->open(filepath, O_CREAT | O_RDWR, 0666);
+    if (!opened) {
+        fprintf(stderr,
+                "failure to open %s: %s\n",
+                filepath,
+                opened.error().message().c_str());
+        return to_fdb_status(opened.error(), FDB_RESULT_OPEN_FAIL);
     }
+    const int fd = *opened;
     char *buf = (char *)malloc(bytes);
     if (!buf) {
         return -2;
     }
-    if (ops->pwrite(fd, buf, bytes, pos) != (int) bytes) {
+    auto written = ops->pwrite(fd, buf, bytes, pos);
+    if (!written || *written != bytes) {
         return -1;
     }
-    ops->close(fd);
+    (void)ops->close(fd);
     free(buf);
     return fd;
 }

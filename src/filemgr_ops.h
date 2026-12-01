@@ -17,16 +17,24 @@
 
 #pragma once
 
-#include "libforestdb/fdb_types.h"
 #include "arch.h"
+#include "libforestdb/fdb_errors.h"
+#include "libforestdb/fdb_types.h"
+
+#include <expected>
+#include <system_error>
 
 /**
  * The file operations used by the file manager.
  *
- * The functions return the result of the underlying system call, or a
- * (negative) fdb_status code on failure. get_platform_file_ops() provides
- * the implementation for the current platform. Tests can install their own
- * implementation with set_filemgr_ops() (see ForwardingFileOps in
+ * Every operation returns its result, or the error reported by the
+ * operating system (errno or GetLastError()) as a std::error_code, which
+ * also provides the error message. to_fdb_status() maps the error to the
+ * fdb_status reported by the ForestDB API.
+ *
+ * get_platform_file_ops() provides the implementation for the current
+ * platform. Tests can install their own implementation with
+ * set_filemgr_ops() (see ForwardingFileOps in
  * tests/anomaly/filemgr_anomalous_ops.h, which forwards all operations and
  * lets a test override the ones it wants to fail).
  */
@@ -40,70 +48,73 @@ public:
      * @param pathname The name of the file to open.
      * @param flags The open flags (O_CREAT, O_RDWR, ...).
      * @param mode The permissions to use when the file is created.
-     * @return The file descriptor, or an fdb_status error code.
+     * @return The file descriptor.
      */
-    virtual int open(const char* pathname, int flags, mode_t mode) = 0;
+    virtual std::expected<int, std::error_code> open(const char* pathname,
+                                                     int flags,
+                                                     mode_t mode) = 0;
 
     /**
      * Write to a file at the given offset.
      *
-     * @return The number of bytes written, or an fdb_status error code.
+     * @return The number of bytes written.
      */
-    virtual ssize_t pwrite(int fd,
-                           void* buf,
-                           size_t count,
-                           cs_off_t offset) = 0;
+    virtual std::expected<size_t, std::error_code> pwrite(int fd,
+                                                          const void* buf,
+                                                          size_t count,
+                                                          cs_off_t offset) = 0;
 
     /**
      * Read from a file at the given offset.
      *
-     * @return The number of bytes read, or an fdb_status error code.
+     * @return The number of bytes read.
      */
-    virtual ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) = 0;
+    virtual std::expected<size_t, std::error_code> pread(int fd,
+                                                         void* buf,
+                                                         size_t count,
+                                                         cs_off_t offset) = 0;
 
     /**
-     * Close a file.
-     *
-     * @return FDB_RESULT_SUCCESS, or an fdb_status error code.
+     * Close a file. Closing -1 does nothing.
      */
-    virtual int close(int fd) = 0;
+    virtual std::expected<void, std::error_code> close(int fd) = 0;
 
     /**
      * Move the file position to the end of the file.
      *
-     * @return The size of the file, or an fdb_status error code.
+     * @return The size of the file.
      */
-    virtual cs_off_t goto_eof(int fd) = 0;
+    virtual std::expected<cs_off_t, std::error_code> goto_eof(int fd) = 0;
 
     /**
      * Get the size of a file.
      *
-     * @return The size of the file, or an fdb_status error code.
+     * @return The size of the file.
      */
-    virtual cs_off_t file_size(const char* filename) = 0;
+    virtual std::expected<cs_off_t, std::error_code> file_size(
+            const char* filename) = 0;
 
     /**
      * Flush the data of a file to disk.
-     *
-     * @return FDB_RESULT_SUCCESS, or an fdb_status error code.
      */
-    virtual int fdatasync(int fd) = 0;
+    virtual std::expected<void, std::error_code> fdatasync(int fd) = 0;
 
     /**
      * Flush the data and the metadata of a file to disk.
-     *
-     * @return FDB_RESULT_SUCCESS, or an fdb_status error code.
      */
-    virtual int fsync(int fd) = 0;
-
-    /**
-     * Describe the last error (errno, or GetLastError() on Windows).
-     *
-     * @param buf The buffer to store the description in.
-     * @param size The size of the buffer.
-     */
-    virtual void get_errno_str(char* buf, size_t size) = 0;
+    virtual std::expected<void, std::error_code> fsync(int fd) = 0;
 };
+
+/**
+ * Map an error from the file operations to the fdb_status reported by the
+ * ForestDB API.
+ *
+ * @param error The error reported by the operation.
+ * @param default_status The status to use if there is no specific status
+ *                       for the error (e.g. FDB_RESULT_READ_FAIL).
+ */
+fdb_status to_fdb_status(const std::error_code& error,
+                         fdb_status default_status);
 
 /**
  * Get the file operations for the current platform.

@@ -387,7 +387,28 @@ fdb_status filemgr_write_offset(struct filemgr *file, bid_t bid, uint64_t offset
                           err_log_callback *log_callback);
 fdb_status filemgr_write(struct filemgr *file, bid_t bid, void *buf,
                    err_log_callback *log_callback);
-ssize_t filemgr_write_blocks(struct filemgr *file, void *buf, unsigned num_blocks, bid_t start_bid);
+/**
+ * A failed file operation: the status to report through the ForestDB API,
+ * and the error reported by the operating system (empty if the operation
+ * failed without one, e.g. a short read or write).
+ */
+struct FileError {
+    fdb_status status;
+    std::error_code error;
+};
+
+/**
+ * Write consecutive blocks to the file.
+ *
+ * @param file The file to write to.
+ * @param buf The data to write (num_blocks blocks).
+ * @param num_blocks The number of blocks to write.
+ * @param start_bid The block ID of the first block.
+ */
+std::expected<void, FileError> filemgr_write_blocks(struct filemgr* file,
+                                                    void* buf,
+                                                    unsigned num_blocks,
+                                                    bid_t start_bid);
 int filemgr_is_writable(struct filemgr *file, bid_t bid);
 
 void filemgr_remove_file(struct filemgr *file);

@@ -417,7 +417,7 @@ void * compactor_thread(void *voidargs)
             } else if (_compactor_check_file_removal(elem)) {
 
                 // remove file
-                int ret;
+                std::error_code error;
 
                 // set activation flag to prevent other compactor threads attempt
                 // to remove the same file and double free the 'elem' structure,
@@ -426,23 +426,30 @@ void * compactor_thread(void *voidargs)
 
                 mutex_unlock(&cpt_lock);
                 // As the file is already unlinked, just close it.
-                ret = elem->file->ops->close(elem->file->fd);
+                auto closed = elem->file->ops->close(elem->file->fd);
+                if (!closed) {
+                    error = closed.error();
+                }
 #if defined(WIN32) || defined(_WIN32)
                 // For Windows, we need to manually remove the file.
-                ret = remove(elem->file->filename);
+                error.clear();
+                if (remove(elem->file->filename) != 0) {
+                    error = std::error_code(errno, std::generic_category());
+                }
 #endif
                 filemgr_remove_all_buffer_blocks(elem->file);
                 mutex_lock(&cpt_lock);
 
-                if (elem->log_callback && ret != 0) {
-                    char errno_msg[512];
-                    elem->file->ops->get_errno_str(errno_msg, 512);
+                if (elem->log_callback && error) {
                     // As a workaround for MB-17009, call fprintf instead of fdb_log
                     // until c->cgo->go callback trace issue is resolved.
                     fprintf(stderr,
                             "Error status code: %d, Error in REMOVE on a "
-                            "database file '%s', %s",
-                            ret, elem->file->filename, errno_msg);
+                            "database file '%s', errno = %d: '%s'\n",
+                            to_fdb_status(error, FDB_RESULT_FILE_REMOVE_FAIL),
+                            elem->file->filename,
+                            error.value(),
+                            error.message().c_str());
                 }
 
                 // free filemgr structure
@@ -770,8 +777,6 @@ struct compactor_meta * _compactor_read_metafile(char *metafile,
                                                  struct compactor_meta *metadata,
                                                  err_log_callback *log_callback)
 {
-    int fd_meta, fd_db;
-    ssize_t ret;
     uint8_t *buf = alca(uint8_t, sizeof(struct compactor_meta));
     uint32_t crc;
     char fullpath[MAX_FNAMELEN];
@@ -779,34 +784,37 @@ struct compactor_meta * _compactor_read_metafile(char *metafile,
     struct compactor_meta meta;
 
     ops = get_filemgr_ops();
-    fd_meta = ops->open(metafile, O_RDONLY, 0644);
+    auto fd_meta = ops->open(metafile, O_RDONLY, 0644);
 
-    if (fd_meta >= 0) {
+    if (fd_meta) {
         // metafile exists .. read metadata
-        ret = ops->pread(fd_meta, buf, sizeof(struct compactor_meta), 0);
-        if (ret < 0 || (size_t)ret < sizeof(struct compactor_meta)) {
-            char errno_msg[512];
-            ops->get_errno_str(errno_msg, 512);
+        auto nread =
+                ops->pread(*fd_meta, buf, sizeof(struct compactor_meta), 0);
+        if (!nread || *nread < sizeof(struct compactor_meta)) {
             // As a workaround for MB-17009, call fprintf instead of fdb_log
             // until c->cgo->go callback trace issue is resolved.
             fprintf(stderr,
                     "Error status code: %d, Failed to read the meta file '%s', "
                     "errno_message: %s\n",
-                    (int)ret, metafile, errno_msg);
-            ret = ops->close(fd_meta);
-            if (ret < 0) {
-                ops->get_errno_str(errno_msg, 512);
+                    nread ? FDB_RESULT_READ_FAIL
+                          : to_fdb_status(nread.error(), FDB_RESULT_READ_FAIL),
+                    metafile,
+                    nread ? "short read" : nread.error().message().c_str());
+            auto closed = ops->close(*fd_meta);
+            if (!closed) {
                 fprintf(stderr,
                         "Error status code: %d, Failed to close the meta "
                         "file '%s', errno_message: %s\n",
-                        (int)ret, metafile, errno_msg);
+                        to_fdb_status(closed.error(), FDB_RESULT_CLOSE_FAIL),
+                        metafile,
+                        closed.error().message().c_str());
             }
             return NULL;
         }
         memcpy(&meta, buf, sizeof(struct compactor_meta));
         meta.version = _endian_decode(meta.version);
         meta.crc = _endian_decode(meta.crc);
-        ops->close(fd_meta);
+        (void)ops->close(*fd_meta);
 
         // CRC check, mode UNKNOWN means all modes are checked.
         if (!perform_integrity_check(buf,
@@ -820,12 +828,12 @@ struct compactor_meta * _compactor_read_metafile(char *metafile,
         }
         // check if the file exists
         _reconstruct_path(fullpath, metafile, meta.filename);
-        fd_db = ops->open(fullpath, O_RDONLY, 0644);
-        if (fd_db < 0) {
+        auto fd_db = ops->open(fullpath, O_RDONLY, 0644);
+        if (!fd_db) {
             // file doesn't exist
             return NULL;
         }
-        ops->close(fd_db);
+        (void)ops->close(*fd_db);
     } else {
         // file doesn't exist
         return NULL;
@@ -839,46 +847,55 @@ static fdb_status _compactor_store_metafile(char *metafile,
                                             struct compactor_meta *metadata,
                                             err_log_callback *log_callback)
 {
-    int fd_meta;
-    ssize_t ret;
     uint32_t crc;
     FileOps* ops;
     struct compactor_meta meta;
 
     ops = get_filemgr_ops();
-    fd_meta = ops->open(metafile, O_RDWR | O_CREAT, 0644);
+    auto fd_meta = ops->open(metafile, O_RDWR | O_CREAT, 0644);
 
-    if (fd_meta >= 0){
+    if (fd_meta) {
         meta.version = _endian_encode(COMPACTOR_META_VERSION);
         strcpy(meta.filename, metadata->filename);
         crc = get_checksum(reinterpret_cast<const uint8_t*>(&meta),
                            sizeof(struct compactor_meta) - sizeof(crc));
         meta.crc = _endian_encode(crc);
 
-        char errno_msg[512];
-        ret = ops->pwrite(fd_meta, &meta, sizeof(struct compactor_meta), 0);
-        if (ret < 0 || (size_t)ret < sizeof(struct compactor_meta)) {
-            ops->get_errno_str(errno_msg, 512);
+        auto written =
+                ops->pwrite(*fd_meta, &meta, sizeof(struct compactor_meta), 0);
+        if (!written || *written < sizeof(struct compactor_meta)) {
+            const fdb_status status =
+                    written ? FDB_RESULT_WRITE_FAIL
+                            : to_fdb_status(written.error(),
+                                            FDB_RESULT_WRITE_FAIL);
             // As a workaround for MB-17009, call fprintf instead of fdb_log
             // until c->cgo->go callback trace issue is resolved.
             fprintf(stderr,
-                    "Error status code: %d, Failed to perform a write in the meta "
+                    "Error status code: %d, Failed to perform a write in the "
+                    "meta "
                     "file '%s', errno_message: %s\n",
-                    (int)ret, metafile, errno_msg);
-            ops->close(fd_meta);
-            return (fdb_status) ret;
+                    status,
+                    metafile,
+                    written ? "short write"
+                            : written.error().message().c_str());
+            (void)ops->close(*fd_meta);
+            return status;
         }
-        ret = ops->fsync(fd_meta);
-        if (ret < 0) {
-            ops->get_errno_str(errno_msg, 512);
+        auto synced = ops->fsync(*fd_meta);
+        if (!synced) {
+            const fdb_status status =
+                    to_fdb_status(synced.error(), FDB_RESULT_FSYNC_FAIL);
             fprintf(stderr,
-                    "Error status code: %d, Failed to perform a sync in the meta "
+                    "Error status code: %d, Failed to perform a sync in the "
+                    "meta "
                     "file '%s', errno_message: %s\n",
-                    (int)ret, metafile, errno_msg);
-            ops->close(fd_meta);
-            return (fdb_status) ret;
+                    status,
+                    metafile,
+                    synced.error().message().c_str());
+            (void)ops->close(*fd_meta);
+            return status;
         }
-        ops->close(fd_meta);
+        (void)ops->close(*fd_meta);
     } else {
         return FDB_RESULT_OPEN_FAIL;
     }
@@ -1087,7 +1104,6 @@ fdb_status compactor_get_actual_filename(const char *filename,
 
 bool compactor_is_valid_mode(const char *filename, fdb_config *config)
 {
-    int fd;
     char path[MAX_FNAMELEN];
     FileOps* ops;
 
@@ -1096,9 +1112,13 @@ bool compactor_is_valid_mode(const char *filename, fdb_config *config)
     if (config->compaction_mode == FDB_COMPACTION_AUTO) {
         // auto compaction mode: invalid when
         // the file '[filename]' exists
-        fd = ops->open(filename, O_RDONLY, 0644);
-        if (fd != FDB_RESULT_NO_SUCH_FILE) {
-            ops->close(fd);
+        auto fd = ops->open(filename, O_RDONLY, 0644);
+        if (fd) {
+            (void)ops->close(*fd);
+            return false;
+        }
+        if (to_fdb_status(fd.error(), FDB_RESULT_OPEN_FAIL) !=
+            FDB_RESULT_NO_SUCH_FILE) {
             return false;
         }
 
@@ -1106,9 +1126,13 @@ bool compactor_is_valid_mode(const char *filename, fdb_config *config)
         // manual compaction mode: invalid when
         // the file '[filename].meta' exists
         sprintf(path, "%s.meta", filename);
-        fd = ops->open(path, O_RDONLY, 0644);
-        if (fd != FDB_RESULT_NO_SUCH_FILE) {
-            ops->close(fd);
+        auto fd = ops->open(path, O_RDONLY, 0644);
+        if (fd) {
+            (void)ops->close(*fd);
+            return false;
+        }
+        if (to_fdb_status(fd.error(), FDB_RESULT_OPEN_FAIL) !=
+            FDB_RESULT_NO_SUCH_FILE) {
             return false;
         }
 

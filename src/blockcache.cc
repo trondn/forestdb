@@ -370,7 +370,6 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
     struct avl_node *node = NULL;
     struct dirty_bid *dbid = NULL;
     uint64_t count = 0;
-    ssize_t ret = 0;
     bid_t start_bid = 0, prev_bid = 0;
     void *ptr = NULL;
     uint8_t marker = 0x0;
@@ -539,14 +538,12 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
             }
             if (o_direct) {
                 if (count > 0 && !consecutive_blocks) {
-                    int64_t bytes_written;
                     // Note that this path can be only executed in flush_all case.
-                    bytes_written = filemgr_write_blocks(fname_item->curfile,
-                                                         buf, count, start_bid);
-                    if ((uint64_t)bytes_written != count * bcache_blocksize) {
+                    auto written = filemgr_write_blocks(
+                            fname_item->curfile, buf, count, start_bid);
+                    if (!written) {
                         count = 0;
-                        status = bytes_written < 0 ?
-                            (fdb_status) bytes_written : FDB_RESULT_WRITE_FAIL;
+                        status = written.error().status;
                         break;
                     }
                     // Start a new batch again.
@@ -556,16 +553,16 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
                 memcpy((uint8_t *)(buf) + count*bcache_blocksize,
                        dirty_block->item->addr, bcache_blocksize);
             } else {
-                ret = filemgr_write_blocks(fname_item->curfile,
-                                           dirty_block->item->addr,
-                                           1,
-                                           dirty_block->item->bid);
-                if (ret != bcache_blocksize) {
+                auto written = filemgr_write_blocks(fname_item->curfile,
+                                                    dirty_block->item->addr,
+                                                    1,
+                                                    dirty_block->item->bid);
+                if (!written) {
                     if (!(dirty_block->item->flag & BCACHE_IMMUTABLE) &&
                         !(sync && o_direct)) {
                         spin_unlock(&fname_item->shards[shard_num].lock);
                     }
-                    status = ret < 0 ? (fdb_status) ret : FDB_RESULT_WRITE_FAIL;
+                    status = written.error().status;
                     break;
                 }
             }
@@ -600,10 +597,11 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
         if (count*bcache_blocksize >= bcache_flush_unit && sync) {
             if (flush_all) {
                 if (o_direct) {
-                    ret = filemgr_write_blocks(fname_item->curfile, buf, count, start_bid);
-                    if ((size_t)ret != count * bcache_blocksize) {
+                    auto written = filemgr_write_blocks(
+                            fname_item->curfile, buf, count, start_bid);
+                    if (!written) {
                         count = 0;
-                        status = ret < 0 ? (fdb_status) ret : FDB_RESULT_WRITE_FAIL;
+                        status = written.error().status;
                         break;
                     }
                     count = 0;
@@ -619,9 +617,10 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
     // synchronize
     if (sync && o_direct) {
         if (count > 0) {
-            ret = filemgr_write_blocks(fname_item->curfile, buf, count, start_bid);
-            if ((size_t)ret != count * bcache_blocksize) {
-                status = ret < 0 ? (fdb_status) ret : FDB_RESULT_WRITE_FAIL;
+            auto written = filemgr_write_blocks(
+                    fname_item->curfile, buf, count, start_bid);
+            if (!written) {
+                status = written.error().status;
             }
         }
         _release_all_shard_locks(fname_item);
