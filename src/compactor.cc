@@ -141,7 +141,7 @@ INLINE bool _compactor_is_threshold_satisfied(struct openfiles_elem *elem)
     uint64_t active_data;
     int threshold;
 
-    if (elem->compaction_flag || filemgr_is_rollback_on(elem->file)) {
+    if (elem->compaction_flag || elem->file->is_rollback_on()) {
         // do not perform compaction if the file is already being compacted or
         // in rollback.
         return false;
@@ -159,7 +159,7 @@ INLINE bool _compactor_is_threshold_satisfied(struct openfiles_elem *elem)
     if (elem->config.compaction_mode == FDB_COMPACTION_AUTO &&
         threshold > 0)
         {
-        filesize = filemgr_get_pos(elem->file);
+        filesize = elem->file->get_pos();
         active_data = _compactor_estimate_space(elem);
         if (active_data == 0 || active_data >= filesize ||
             filesize < elem->config.compaction_minimum_filesize) {
@@ -595,7 +595,7 @@ fdb_status compactor_register_file(struct filemgr *file,
 
     // Ignore files whose status is COMPACT_OLD or REMOVED_PENDING.
     // Those files do not need to be compacted again.
-    fstatus = filemgr_get_file_status(file);
+    fstatus = file->get_file_status();
     if (fstatus == FILE_COMPACT_OLD ||
         fstatus == FILE_REMOVED_PENDING) {
         return fs;

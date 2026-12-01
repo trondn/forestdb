@@ -548,7 +548,7 @@ sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle)
         return SBD_NONE;
     }
 
-    if (filemgr_get_file_status(handle->file) != FILE_NORMAL) {
+    if (handle->file->get_file_status() != FILE_NORMAL) {
         // being compacted file does not allow block reusing
         return SBD_NONE;
     }
@@ -561,7 +561,7 @@ sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle)
         return SBD_NONE;
     }
 
-    filesize = filemgr_get_pos(handle->file);
+    filesize = handle->file->get_pos();
     if (filesize < SB_MIN_BLOCK_REUSING_FILESIZE) {
         return SBD_NONE;
     }
@@ -634,7 +634,7 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
 
     // update superblock's bitmap
     uint8_t *new_bmp = NULL, *old_bmp = NULL;
-    num_blocks = filemgr_get_pos(handle->file) / handle->file->blocksize;
+    num_blocks = handle->file->get_pos() / handle->file->blocksize;
     // 8 bitmaps per byte
     bmp_size_byte = (num_blocks+7) / 8;
     fdb_assert(num_blocks >= SB_DEFAULT_NUM_SUPERBLOCKS,
@@ -696,7 +696,7 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
     }
 
     // calculate bitmap size
-    num_blocks = filemgr_get_pos(handle->file) / handle->file->blocksize;
+    num_blocks = handle->file->get_pos() / handle->file->blocksize;
     bmp_size_byte = (num_blocks+7) / 8;
     if (num_blocks) {
         rsv = (struct sb_rsv_bmp*)calloc(1, sizeof(struct sb_rsv_bmp));
@@ -1747,7 +1747,7 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
         return FDB_RESULT_SUCCESS;
     }
     // no data should be written in the file before initialization of superblock.
-    if (filemgr_get_pos(file) > 0) {
+    if (file->get_pos() > 0) {
         return FDB_RESULT_SB_INIT_FAIL;
     }
 

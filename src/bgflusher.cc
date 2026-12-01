@@ -237,7 +237,7 @@ fdb_status bgflusher_register_file(struct filemgr *file,
     // Ignore files whose status is FILE_COMPACT_OLD to prevent
     // reinserting of files undergoing compaction if it is in the catchup phase
     // Also ignore files whose status is REMOVED_PENDING.
-    fstatus = filemgr_get_file_status(file);
+    fstatus = file->get_file_status();
     if (fstatus == FILE_COMPACT_OLD ||
         fstatus == FILE_REMOVED_PENDING) {
         return fs;

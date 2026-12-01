@@ -645,12 +645,11 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
     return status;
 }
 
-size_t filemgr_get_ref_count(struct filemgr *file)
-{
+size_t filemgr::get_ref_count() {
     size_t ret = 0;
-    spin_lock(&file->lock);
-    ret = atomic_get_uint32_t(&file->ref_count);
-    spin_unlock(&file->lock);
+    spin_lock(&lock);
+    ret = atomic_get_uint32_t(&ref_count);
+    spin_unlock(&lock);
     return ret;
 }
 
@@ -683,7 +682,7 @@ static fdb_status _filemgr_load_sb(struct filemgr *file,
 
     if (sb_ops.init && sb_ops.get_default_config && sb_ops.read_latest) {
         sconfig = sb_ops.get_default_config();
-        if (filemgr_get_pos(file)) {
+        if (file->get_pos()) {
             // existing file
             status = sb_ops.read_latest(file, sconfig, log_callback);
         } else {
@@ -1750,8 +1749,8 @@ bid_t filemgr_alloc(struct filemgr *file, err_log_callback *log_callback)
 
     // block reusing is not allowed for being compacted file
     // for easy implementation.
-    if (filemgr_get_file_status(file) == FILE_NORMAL &&
-        file->sb && sb_ops.alloc_block) {
+    if (file->get_file_status() == FILE_NORMAL && file->sb &&
+        sb_ops.alloc_block) {
         bid = sb_ops.alloc_block(file);
     }
     if (bid == BLK_NOT_FOUND) {
@@ -2255,13 +2254,13 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
     int result = FDB_RESULT_SUCCESS;
     bool block_reusing = false;
 
-    filemgr_set_io_inprog(file);
+    file->set_io_inprog();
     if (global_config.ncacheblock > 0) {
         result = bcache_flush(file);
         if (result != FDB_RESULT_SUCCESS) {
             _log_errno_str(
                     log_callback, (fdb_status)result, "FLUSH", file->filename);
-            filemgr_clear_io_inprog(file);
+            file->clear_io_inprog();
             return (fdb_status)result;
         }
     }
@@ -2368,7 +2367,7 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
                     log_callback, written.error(), "WRITE", file->filename);
             _filemgr_release_temp_buf(buf);
             spin_unlock(&file->lock);
-            filemgr_clear_io_inprog(file);
+            file->clear_io_inprog();
             return written.error().status;
         }
 
@@ -2416,7 +2415,7 @@ fdb_status filemgr_commit_bid(struct filemgr *file, bid_t bid,
     if (sync) {
         result = _filemgr_fsync(file, log_callback);
     }
-    filemgr_clear_io_inprog(file);
+    file->clear_io_inprog();
     return (fdb_status) result;
 }
 
@@ -2439,11 +2438,10 @@ fdb_status filemgr_sync(struct filemgr *file, bool sync_option,
     return result;
 }
 
-void filemgr_update_file_status(struct filemgr *file, file_status_t status)
-{
-    spin_lock(&file->lock);
-    atomic_store_uint8_t(&file->status, status);
-    spin_unlock(&file->lock);
+void filemgr::update_file_status(file_status_t status) {
+    spin_lock(&lock);
+    atomic_store_uint8_t(&this->status, status);
+    spin_unlock(&lock);
 }
 
 static void assign_old_filename(struct filemgr *file, const char *old_filename)
@@ -2468,72 +2466,64 @@ static void assign_new_filename(struct filemgr *file, const char *new_filename)
     }
 }
 
-bool filemgr_update_file_linkage(struct filemgr *file,
-                                 const char *old_filename,
-                                 const char *new_filename)
-{
-
+bool filemgr::update_file_linkage(const char* old_filename,
+                                  const char* new_filename) {
     bool ret = true;
-    spin_lock(&file->lock);
+    spin_lock(&lock);
     if (old_filename) {
-        if (!file->old_filename) {
-            assign_old_filename(file, old_filename);
+        if (!this->old_filename) {
+            assign_old_filename(this, old_filename);
         } else {
             ret = false;
-            fdb_assert(atomic_get_uint32_t(&file->ref_count),
-                       atomic_get_uint32_t(&file->ref_count), 0);
+            fdb_assert(atomic_get_uint32_t(&ref_count),
+                       atomic_get_uint32_t(&ref_count),
+                       0);
         }
     }
     if (new_filename) {
-        assign_new_filename(file, new_filename);
+        assign_new_filename(this, new_filename);
     }
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
     return ret;
 }
 
-void filemgr_set_compaction_state(struct filemgr *old_file,
-                                  struct filemgr *new_file,
-                                  file_status_t status)
-{
-    if (old_file) {
-        spin_lock(&old_file->lock);
-        assign_new_filename(old_file, new_file ? new_file->filename : NULL);
-        atomic_store_uint8_t(&old_file->status, status);
-        spin_unlock(&old_file->lock);
+void filemgr::set_compaction_state(struct filemgr* new_file,
+                                   file_status_t status) {
+    spin_lock(&lock);
+    assign_new_filename(this, new_file ? new_file->filename : NULL);
+    atomic_store_uint8_t(&this->status, status);
+    spin_unlock(&lock);
 
-        if (new_file) {
-            spin_lock(&new_file->lock);
-            assign_old_filename(new_file, old_file->filename);
-            spin_unlock(&new_file->lock);
-        }
+    if (new_file) {
+        spin_lock(&new_file->lock);
+        assign_old_filename(new_file, filename);
+        spin_unlock(&new_file->lock);
     }
 }
 
-bool filemgr_set_kv_header(struct filemgr *file, struct kvs_header *kv_header,
-                           void (*free_kv_header)(struct filemgr *file))
-{
+bool filemgr::set_kv_header(struct kvs_header* kv_header,
+                            void (*free_kv_header)(struct filemgr* file)) {
     bool ret;
-    spin_lock(&file->lock);
+    spin_lock(&lock);
 
-    if (!file->kv_header) {
-        file->kv_header = kv_header;
-        file->free_kv_header = free_kv_header;
+    if (!this->kv_header) {
+        this->kv_header = kv_header;
+        this->free_kv_header = free_kv_header;
         ret = true;
     } else {
         ret = false;
     }
 
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
 
     return ret;
 }
 
-struct kvs_header *filemgr_get_kv_header(struct filemgr *file)
-{
+struct kvs_header* filemgr::get_kv_header() {
     struct kvs_header *kv_header = NULL;
-    spin_lock(&file->lock);
-    kv_header = file->kv_header;
-    spin_unlock(&file->lock);
+    spin_lock(&lock);
+    kv_header = this->kv_header;
+    spin_unlock(&lock);
     return kv_header;
 }
 
@@ -2557,37 +2547,36 @@ void *_filemgr_check_stale_link(struct hash_elem *h, void *ctx) {
     return (void *)NULL;
 }
 
-struct filemgr *filemgr_search_stale_links(struct filemgr *cur_file) {
+struct filemgr* filemgr::search_stale_links() {
     struct filemgr *very_old_file;
     spin_lock(&filemgr_openlock);
-    very_old_file = (struct filemgr *)hash_scan(&hash,
-                                         _filemgr_check_stale_link, cur_file);
+    very_old_file =
+            (struct filemgr*)hash_scan(&hash, _filemgr_check_stale_link, this);
     spin_unlock(&filemgr_openlock);
     return very_old_file;
 }
 
-char *filemgr_redirect_old_file(struct filemgr *very_old_file,
-                                struct filemgr *new_file,
-                                filemgr_redirect_hdr_func
-                                redirect_header_func) {
-    if (!very_old_file || !new_file) {
+char* filemgr::redirect_old_file(
+        struct filemgr* new_file,
+        filemgr_redirect_hdr_func redirect_header_func) {
+    if (!new_file) {
         return NULL;
     }
 
     size_t old_header_len, new_header_len;
     uint16_t new_filename_len;
     char *past_filename;
-    spin_lock(&very_old_file->lock);
+    spin_lock(&lock);
 
-    struct filemgr *new_file_of_very_old_file =
-        filemgr_get_instance(very_old_file->new_filename);
+    struct filemgr* new_file_of_very_old_file =
+            filemgr_get_instance(new_filename);
 
-    if (very_old_file->header.size == 0 || !new_file_of_very_old_file) {
-        spin_unlock(&very_old_file->lock);
+    if (header.size == 0 || !new_file_of_very_old_file) {
+        spin_unlock(&lock);
         return NULL;
     }
 
-    old_header_len = very_old_file->header.size;
+    old_header_len = header.size;
     new_filename_len = strlen(new_file->filename);
     // Find out the new DB header length with new_file's filename
     new_header_len = old_header_len
@@ -2596,21 +2585,20 @@ char *filemgr_redirect_old_file(struct filemgr *very_old_file,
     // As we are going to change the new_filename field in the DB header of the
     // very_old_file, maybe reallocate DB header buf to accomodate bigger value
     if (new_header_len > old_header_len) {
-        very_old_file->header.data = realloc(very_old_file->header.data,
-                                             new_file->blocksize);
+        header.data = realloc(header.data, new_file->blocksize);
     }
     // Re-direct very_old_file to new_file
-    assign_new_filename(very_old_file, new_file->filename);
+    assign_new_filename(this, new_file->filename);
     // Note that the old_filename of the new_file is not updated, this
     // is so that every file in the history is reachable from the current file.
 
-    past_filename = redirect_header_func(very_old_file,
-                                         (uint8_t *)very_old_file->header.data,
-                                         new_file);//Update in-memory header
-    very_old_file->header.size = new_header_len;
-    ++(very_old_file->header.revnum);
+    past_filename = redirect_header_func(this,
+                                         (uint8_t*)header.data,
+                                         new_file); // Update in-memory header
+    header.size = new_header_len;
+    ++(header.revnum);
 
-    spin_unlock(&very_old_file->lock);
+    spin_unlock(&lock);
     return past_filename;
 }
 
@@ -2643,21 +2631,19 @@ int compare_directory_paths(char *file1, char *file2) {
     return dir1.compare(dir2);
 }
 
-void filemgr_remove_pending(struct filemgr *old_file,
-                            struct filemgr *new_file,
-                            err_log_callback *log_callback)
-{
+void filemgr::remove_pending(struct filemgr* new_file,
+                             err_log_callback* log_callback) {
     if (new_file == NULL) {
         return;
     }
 
-    int diff_dir = compare_directory_paths(old_file->filename, new_file->filename);
-    spin_lock(&old_file->lock);
-    if (atomic_get_uint32_t(&old_file->ref_count) > 0) {
+    int diff_dir = compare_directory_paths(filename, new_file->filename);
+    spin_lock(&lock);
+    if (atomic_get_uint32_t(&ref_count) > 0) {
         // delay removing
-        assign_new_filename(old_file, new_file->filename);
+        assign_new_filename(this, new_file->filename);
         if (!diff_dir) {
-            atomic_store_uint8_t(&old_file->status, FILE_REMOVED_PENDING);
+            atomic_store_uint8_t(&status, FILE_REMOVED_PENDING);
         }
 #if !(defined(WIN32) || defined(_WIN32))
         // Only for Posix
@@ -2666,53 +2652,48 @@ void filemgr_remove_pending(struct filemgr *old_file,
            do not remove the old_file
         */
         if (!diff_dir){
-            ret = unlink(old_file->filename);
-            _log_errno_str(log_callback,
-                           (fdb_status)ret,
-                           "UNLINK",
-                           old_file->filename);
+            ret = unlink(filename);
+            _log_errno_str(log_callback, (fdb_status)ret, "UNLINK", filename);
         }
 #endif
 
-        spin_unlock(&old_file->lock);
+        spin_unlock(&lock);
 
         // Update new_file's old_filename
         spin_lock(&new_file->lock);
-        assign_old_filename(new_file, old_file->filename);
+        assign_old_filename(new_file, filename);
         spin_unlock(&new_file->lock);
     } else {
         // immediatly remove
         // LCOV_EXCL_START
-        spin_unlock(&old_file->lock);
+        spin_unlock(&lock);
 
-        struct filemgr *new_file_of_old_file =
-            filemgr_get_instance(old_file->new_filename);
+        struct filemgr* new_file_of_old_file =
+                filemgr_get_instance(new_filename);
 
         if (!lazy_file_deletion_enabled ||
             (new_file_of_old_file && new_file_of_old_file->in_place_compaction)) {
             if (!diff_dir) {
-                remove(old_file->filename);
+                remove(filename);
             }
         }
-        filemgr_remove_file(old_file, log_callback);
+        filemgr_remove_file(this, log_callback);
         // LCOV_EXCL_STOP
     }
 }
 
 // migrate default kv store stats over to new_file
-struct kvs_ops_stat *filemgr_migrate_op_stats(struct filemgr *old_file,
-                                              struct filemgr *new_file,
-                                              struct kvs_info *kvs)
-{
+struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
+                                               struct kvs_info* kvs) {
     kvs_ops_stat *ret = NULL;
     if (new_file == NULL) {
         return NULL;
     }
 
-    spin_lock(&old_file->lock);
-    new_file->header.op_stat = old_file->header.op_stat;
+    spin_lock(&lock);
+    new_file->header.op_stat = header.op_stat;
     ret = &new_file->header.op_stat;
-    spin_unlock(&old_file->lock);
+    spin_unlock(&lock);
     return ret;
 }
 
@@ -2878,76 +2859,69 @@ fdb_status filemgr_destroy_file(char *filename,
     return status;
 }
 
-bool filemgr_is_rollback_on(struct filemgr *file)
-{
+bool filemgr::is_rollback_on() {
     bool rv;
-    spin_lock(&file->lock);
-    rv = (file->fflags & FILEMGR_ROLLBACK_IN_PROG);
-    spin_unlock(&file->lock);
+    spin_lock(&lock);
+    rv = (fflags & FILEMGR_ROLLBACK_IN_PROG);
+    spin_unlock(&lock);
     return rv;
 }
 
-void filemgr_set_rollback(struct filemgr *file, uint8_t new_val)
-{
-    spin_lock(&file->lock);
+void filemgr::set_rollback(uint8_t new_val) {
+    spin_lock(&lock);
     if (new_val) {
-        file->fflags |= FILEMGR_ROLLBACK_IN_PROG;
+        fflags |= FILEMGR_ROLLBACK_IN_PROG;
     } else {
-        file->fflags &= ~FILEMGR_ROLLBACK_IN_PROG;
+        fflags &= ~FILEMGR_ROLLBACK_IN_PROG;
     }
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
 }
 
-void filemgr_set_cancel_compaction(struct filemgr *file, bool cancel)
-{
-    spin_lock(&file->lock);
+void filemgr::set_cancel_compaction(bool cancel) {
+    spin_lock(&lock);
     if (cancel) {
-        file->fflags |= FILEMGR_CANCEL_COMPACTION;
+        fflags |= FILEMGR_CANCEL_COMPACTION;
     } else {
-        file->fflags &= ~FILEMGR_CANCEL_COMPACTION;
+        fflags &= ~FILEMGR_CANCEL_COMPACTION;
     }
-    spin_unlock(&file->lock);
+    spin_unlock(&lock);
 }
 
-bool filemgr_is_compaction_cancellation_requested(struct filemgr *file)
-{
+bool filemgr::is_compaction_cancellation_requested() {
     bool rv;
-    spin_lock(&file->lock);
-    rv = (file->fflags & FILEMGR_CANCEL_COMPACTION);
-    spin_unlock(&file->lock);
+    spin_lock(&lock);
+    rv = (fflags & FILEMGR_CANCEL_COMPACTION);
+    spin_unlock(&lock);
     return rv;
 }
 
-void filemgr_set_successfully_compacted(struct filemgr *file)
-{
-    spin_lock(&file->lock);
-    file->fflags |= FILEMGR_SUCCESSFULLY_COMPACTED;
-    spin_unlock(&file->lock);
+void filemgr::set_successfully_compacted() {
+    spin_lock(&lock);
+    fflags |= FILEMGR_SUCCESSFULLY_COMPACTED;
+    spin_unlock(&lock);
 }
 
-bool filemgr_is_successfully_compacted(struct filemgr *file)
-{
+bool filemgr::is_successfully_compacted() {
     bool rv;
-    spin_lock(&file->lock);
-    rv = (file->fflags & FILEMGR_SUCCESSFULLY_COMPACTED);
-    spin_unlock(&file->lock);
+    spin_lock(&lock);
+    rv = (fflags & FILEMGR_SUCCESSFULLY_COMPACTED);
+    spin_unlock(&lock);
     return rv;
 }
 
-void filemgr_set_in_place_compaction(struct filemgr *file,
-                                     bool in_place_compaction) {
-    spin_lock(&file->lock);
-    file->in_place_compaction = in_place_compaction;
-    spin_unlock(&file->lock);
+void filemgr::set_in_place_compaction(bool in_place_compaction) {
+    spin_lock(&lock);
+    this->in_place_compaction = in_place_compaction;
+    spin_unlock(&lock);
 }
 
-bool filemgr_is_in_place_compaction_set(struct filemgr *file)
+bool filemgr::is_in_place_compaction_set()
 
 {
     bool ret = false;
-    spin_lock(&file->lock);
-    ret = file->in_place_compaction;
-    spin_unlock(&file->lock);
+    spin_lock(&lock);
+    ret = in_place_compaction;
+    spin_unlock(&lock);
     return ret;
 }
 
@@ -3002,16 +2976,13 @@ bool filemgr_is_commit_header(void *head_buffer, size_t blocksize)
     return ver_is_valid_magic(magic);
 }
 
-void filemgr_set_throttling_delay(struct filemgr *file, uint64_t delay_us)
-{
-    atomic_store_uint32_t(&file->throttling_delay, delay_us,
-                          std::memory_order_relaxed);
+void filemgr::set_throttling_delay(uint64_t delay_us) {
+    atomic_store_uint32_t(
+            &throttling_delay, delay_us, std::memory_order_relaxed);
 }
 
-uint32_t filemgr_get_throttling_delay(struct filemgr *file)
-{
-    return atomic_get_uint32_t(&file->throttling_delay,
-                               std::memory_order_relaxed);
+uint32_t filemgr::get_throttling_delay() {
+    return atomic_get_uint32_t(&throttling_delay, std::memory_order_relaxed);
 }
 
 void filemgr_clear_stale_list(struct filemgr *file)
@@ -3237,51 +3208,49 @@ void _free_fhandle_idx(struct avl_tree *idx)
     }
 }
 
-bool filemgr_fhandle_add(struct filemgr *file, void *fhandle)
-{
+bool filemgr::fhandle_add(void* fhandle) {
     bool ret;
     struct filemgr_fhandle_idx_node *item, query;
     struct avl_node *a;
 
-    spin_lock(&file->fhandle_idx_lock);
+    spin_lock(&fhandle_idx_lock);
 
     query.fhandle = fhandle;
-    a = avl_search(&file->fhandle_idx, &query.avl, _fhandle_idx_cmp);
+    a = avl_search(&fhandle_idx, &query.avl, _fhandle_idx_cmp);
     if (!a) {
         // not exist, create a node and insert
         item = (struct filemgr_fhandle_idx_node *)calloc(1, sizeof(struct filemgr_fhandle_idx_node));
         item->fhandle = fhandle;
-        avl_insert(&file->fhandle_idx, &item->avl, _fhandle_idx_cmp);
+        avl_insert(&fhandle_idx, &item->avl, _fhandle_idx_cmp);
         ret = true;
     } else {
         ret = false;
     }
 
-    spin_unlock(&file->fhandle_idx_lock);
+    spin_unlock(&fhandle_idx_lock);
     return ret;
 }
 
-bool filemgr_fhandle_remove(struct filemgr *file, void *fhandle)
-{
+bool filemgr::fhandle_remove(void* fhandle) {
     bool ret;
     struct filemgr_fhandle_idx_node *item, query;
     struct avl_node *a;
 
-    spin_lock(&file->fhandle_idx_lock);
+    spin_lock(&fhandle_idx_lock);
 
     query.fhandle = fhandle;
-    a = avl_search(&file->fhandle_idx, &query.avl, _fhandle_idx_cmp);
+    a = avl_search(&fhandle_idx, &query.avl, _fhandle_idx_cmp);
     if (a) {
         // exist, remove & free the item
         item = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
-        avl_remove(&file->fhandle_idx, &item->avl);
+        avl_remove(&fhandle_idx, &item->avl);
         free(item);
         ret = true;
     } else {
         ret = false;
     }
 
-    spin_unlock(&file->fhandle_idx_lock);
+    spin_unlock(&fhandle_idx_lock);
     return ret;
 }
 
@@ -3696,14 +3665,12 @@ fdb_seqnum_t fdb_kvs_get_seqnum(struct filemgr *file,
     return _fdb_kvs_get_seqnum(file->kv_header, id);
 }
 
-struct kvs_ops_stat *filemgr_get_ops_stats(struct filemgr *file,
-                                           struct kvs_info *kvs)
-{
+struct kvs_ops_stat* filemgr::get_ops_stats(struct kvs_info* kvs) {
     struct kvs_ops_stat *stat = NULL;
     if (!kvs || (kvs && kvs->id == 0)) {
-        return &file->header.op_stat;
+        return &header.op_stat;
     } else {
-        struct kvs_header *kv_header = file->kv_header;
+        struct kvs_header* kv_header = this->kv_header;
         struct avl_node *a;
         struct kvs_node query, *node;
         spin_lock(&kv_header->lock);

@@ -413,7 +413,7 @@ void compact_to_new_directory()
     // commit
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
-    fpos = filemgr_get_pos(db->file);
+    fpos = db->file->get_pos();
     // perform compaction
     fdb_compact(dbfile, (char *) "./backup_dir/compact_test2");
     // close db file
@@ -426,7 +426,7 @@ void compact_to_new_directory()
     status = fdb_set_log_callback(db, logCallbackFunc,
                  (void *) "compaction_delete_old_test");
     TEST_CHK(status == FDB_RESULT_SUCCESS);
-    TEST_CHK(fpos > filemgr_get_pos(db->file));
+    TEST_CHK(fpos > db->file->get_pos());
 
     // close db file
     fdb_kvs_close(db);
