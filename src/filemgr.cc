@@ -747,12 +747,6 @@ filemgr_open_result filemgr_open(char* filename,
 
     filemgr_init(config);
 
-    if (config->encryption_key.algorithm != FDB_ENCRYPTION_NONE) {
-        // encryption is not supported
-        result.rv = FDB_RESULT_CRYPTO_ERROR;
-        return result;
-    }
-
     // check whether file is already opened or not
     query.filename = filename;
     spin_lock(&filemgr_openlock);

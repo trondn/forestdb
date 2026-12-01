@@ -1477,7 +1477,6 @@ static void _fdb_init_file_config(const fdb_config *config,
 
     fconfig->num_wal_shards = config->num_wal_partitions;
     fconfig->num_bcache_shards = config->num_bcache_partitions;
-    fconfig->encryption_key = config->encryption_key;
     atomic_store_uint64_t(&fconfig->block_reusing_threshold,
                           config->block_reusing_threshold,
                           std::memory_order_relaxed);
@@ -1637,6 +1636,11 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     if (filename_mode == FDB_VFILENAME &&
         !compactor_is_valid_mode(filename, (fdb_config *)config)) {
         return FDB_RESULT_INVALID_COMPACTION_MODE;
+    }
+
+    if (config->encryption_key.algorithm != FDB_ENCRYPTION_NONE) {
+        // encryption is not supported
+        return FDB_RESULT_CRYPTO_ERROR;
     }
 
     _fdb_init_file_config(config, &fconfig);

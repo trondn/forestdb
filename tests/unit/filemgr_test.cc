@@ -59,30 +59,6 @@ void basic_test() {
     TEST_RESULT("basic test");
 }
 
-/**
- * Verify that filemgr_open() refuses to open a file with an encryption
- * key, as encryption is not supported.
- */
-void encryption_not_supported_test() {
-    TEST_INIT();
-
-    struct filemgr_config config;
-    memset(&config, 0, sizeof(config));
-    config.blocksize = 4096;
-    config.ncacheblock = 1024;
-    config.options = FILEMGR_CREATE;
-    config.num_wal_shards = 8;
-    config.encryption_key.algorithm = FDB_ENCRYPTION_AES256;
-
-    filemgr_open_result result = filemgr_open(
-            (char*)"./filemgr_encrypted", get_filemgr_ops(), &config, nullptr);
-    TEST_CHK(result.rv == FDB_RESULT_CRYPTO_ERROR);
-    TEST_CHK(result.file == nullptr);
-    TEST_CHK(!path_exists("filemgr_encrypted"));
-
-    TEST_RESULT("encryption not supported test");
-}
-
 void mt_init_test()
 {
     TEST_INIT();
@@ -120,7 +96,6 @@ int main()
     remove_path("filemgr_testfile");
 
     basic_test();
-    encryption_not_supported_test();
     mt_init_test();
     compare_directory_paths_test();
 
