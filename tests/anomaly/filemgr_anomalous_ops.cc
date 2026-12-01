@@ -119,38 +119,6 @@ void _get_errno_str_cb(void *ctx, struct filemgr_ops *normal_ops,
     normal_ops->get_errno_str(buf, size);
 }
 
-int _aio_init_cb(void *ctx, struct filemgr_ops *normal_ops,
-                 struct async_io_handle *aio_handle)
-{
-    return normal_ops->aio_init(aio_handle);
-}
-
-int _aio_prep_read_cb(void *ctx, struct filemgr_ops *normal_ops,
-                      struct async_io_handle *aio_handle,
-                      size_t aio_idx, size_t read_size, uint64_t offset)
-{
-    return normal_ops->aio_prep_read(aio_handle, aio_idx, read_size, offset);
-}
-
-int _aio_submit_cb(void *ctx, struct filemgr_ops *normal_ops,
-                   struct async_io_handle *aio_handle, int num_subs)
-{
-    return normal_ops->aio_submit(aio_handle, num_subs);
-}
-
-int _aio_getevents_cb(void *ctx, struct filemgr_ops *normal_ops,
-                      struct async_io_handle *aio_handle, int min,
-                      int max, unsigned int timeout)
-{
-    return normal_ops->aio_getevents(aio_handle, min, max, timeout);
-}
-
-int _aio_destroy_cb(void *ctx, struct filemgr_ops *normal_ops,
-                    struct async_io_handle *aio_handle)
-{
-    return normal_ops->aio_destroy(aio_handle);
-}
-
 int _get_fs_type_cb(void *ctx, struct filemgr_ops *normal_ops, int src)
 {
     return normal_ops->get_fs_type(src);
@@ -173,11 +141,6 @@ struct anomalous_callbacks default_callbacks = {
     _fdatasync_cb,
     _fsync_cb,
     _get_errno_str_cb,
-    _aio_init_cb,
-    _aio_prep_read_cb,
-    _aio_submit_cb,
-    _aio_getevents_cb,
-    _aio_destroy_cb,
     _get_fs_type_cb,
     _copy_file_range_cb
 };
@@ -252,36 +215,6 @@ void _filemgr_anomalous_get_errno_str(char *buf, size_t size)
     return anon_cbs->get_errno_str_cb(anon_ctx, normal_filemgr_ops, buf, size);
 }
 
-int _filemgr_anomalous_aio_init(struct async_io_handle *aio_handle)
-{
-    return anon_cbs->aio_init_cb(anon_ctx, normal_filemgr_ops, aio_handle);
-}
-
-int _filemgr_anomalous_aio_prep_read(struct async_io_handle *aio_handle,
-                                     size_t aio_idx, size_t read_size,
-                                     uint64_t offset)
-{
-    return anon_cbs->aio_prep_read_cb(anon_ctx, normal_filemgr_ops, aio_handle,
-                                      aio_idx, read_size, offset);
-}
-
-int _filemgr_anomalous_aio_submit(struct async_io_handle *aio_handle, int num_subs)
-{
-    return anon_cbs->aio_submit_cb(anon_ctx, normal_filemgr_ops, aio_handle,
-                                   num_subs);
-}
-
-int _filemgr_anomalous_aio_getevents(struct async_io_handle *aio_handle, int min,
-                                     int max, unsigned int timeout)
-{
-    return anon_cbs->aio_getevents_cb(anon_ctx, normal_filemgr_ops, aio_handle, min, max, timeout);
-}
-
-int _filemgr_anomalous_aio_destroy(struct async_io_handle *aio_handle)
-{
-    return anon_cbs->aio_destroy_cb(anon_ctx, normal_filemgr_ops, aio_handle);
-}
-
 int _filemgr_anomalous_get_fs_type(int src_fd)
 {
     return anon_cbs->get_fs_type_cb(anon_ctx, normal_filemgr_ops, src_fd);
@@ -305,11 +238,6 @@ struct filemgr_ops anomalous_ops = {
     _filemgr_anomalous_fdatasync,
     _filemgr_anomalous_fsync,
     _filemgr_anomalous_get_errno_str,
-    _filemgr_anomalous_aio_init,
-    _filemgr_anomalous_aio_prep_read,
-    _filemgr_anomalous_aio_submit,
-    _filemgr_anomalous_aio_getevents,
-    _filemgr_anomalous_aio_destroy,
     _filemgr_anomalous_get_fs_type,
     _filemgr_anomalous_copy_file_range
 };

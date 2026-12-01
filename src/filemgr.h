@@ -23,13 +23,6 @@
 #include <stdint.h>
 #include <errno.h>
 
-#ifdef _ASYNC_IO
-#if !defined(WIN32) && !defined(_WIN32)
-#include <libaio.h>
-#include <sys/time.h>
-#endif
-#endif
-
 #include "libforestdb/fdb_errors.h"
 
 #include "atomic.h"
@@ -117,21 +110,6 @@ struct latency_stat {
 };
 
 #endif // _LATENCY_STATS
-
-struct async_io_handle {
-#ifdef _ASYNC_IO
-#if !defined(WIN32) && !defined(_WIN32)
-    struct iocb **ioq;
-    struct io_event *events;
-    io_context_t ioctx;
-#endif
-#endif
-    uint8_t *aio_buf;
-    uint64_t *offset_array;
-    size_t queue_depth;
-    size_t block_size;
-    int fd;
-};
 
 typedef int filemgr_fs_type_t;
 enum {
