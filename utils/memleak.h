@@ -38,13 +38,8 @@ extern "C" {
 
 #if !defined(WIN32)
 
-#if !defined(__ANDROID__)
     #define posix_memalign(memptr, alignment, size) \
         memleak_posix_memalign(memptr, alignment, size, (char*)__FILE__, __LINE__)
-#else // not __ANDROID__
-    #define memalign(alignment, size) \
-        memleak_memalign(alignment, size, (char*)__FILE__, __LINE__)
-#endif // not __ANDROID__
 
 #else // not WIN32
     #define _aligned_malloc(size, align) \
@@ -66,9 +61,6 @@ void * memleak_alloc(size_t size, char *file, size_t line);
 
 LIBMEMLEAK_API
 void * memleak_calloc(size_t nmemb, size_t size, char *file, size_t line);
-
-LIBMEMLEAK_API
-void * memleak_memalign(size_t alignment, size_t size, char *file, size_t line);
 
 LIBMEMLEAK_API
 void *memleak_realloc(void *ptr, size_t size);
