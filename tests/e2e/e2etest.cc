@@ -1161,7 +1161,7 @@ void corrupt_latest_superblock(const char* filename) {
      * - The 8 bytes following the first 8 bytes of a
      *   superblock contains the block revision num.
      */
-    struct filemgr_ops *ops = get_filemgr_ops();
+    FileOps* ops = get_filemgr_ops();
     int64_t offset = 8;
     int latest_sb = 0;
     int fd = ops->open(filename, O_RDWR, 0644);

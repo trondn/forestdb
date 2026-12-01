@@ -29,8 +29,7 @@
 
 #if !defined(WIN32) && !defined(_WIN32)
 
-int _filemgr_linux_open(const char *pathname, int flags, mode_t mode)
-{
+static int _filemgr_linux_open(const char* pathname, int flags, mode_t mode) {
     int fd;
     do {
         fd = open(pathname, flags | O_LARGEFILE, mode);
@@ -43,8 +42,10 @@ int _filemgr_linux_open(const char *pathname, int flags, mode_t mode)
     return fd;
 }
 
-ssize_t _filemgr_linux_pwrite(int fd, void *buf, size_t count, cs_off_t offset)
-{
+static ssize_t _filemgr_linux_pwrite(int fd,
+                                     void* buf,
+                                     size_t count,
+                                     cs_off_t offset) {
     ssize_t rv;
     do {
         rv = pwrite(fd, buf, count, offset);
@@ -57,8 +58,10 @@ ssize_t _filemgr_linux_pwrite(int fd, void *buf, size_t count, cs_off_t offset)
     return rv;
 }
 
-ssize_t _filemgr_linux_pread(int fd, void *buf, size_t count, cs_off_t offset)
-{
+static ssize_t _filemgr_linux_pread(int fd,
+                                    void* buf,
+                                    size_t count,
+                                    cs_off_t offset) {
     ssize_t rv;
     do {
         rv = pread(fd, buf, count, offset);
@@ -71,8 +74,7 @@ ssize_t _filemgr_linux_pread(int fd, void *buf, size_t count, cs_off_t offset)
     return rv;
 }
 
-int _filemgr_linux_close(int fd)
-{
+static int _filemgr_linux_close(int fd) {
     int rv = 0;
     if (fd != -1) {
         do {
@@ -88,8 +90,7 @@ int _filemgr_linux_close(int fd)
     return FDB_RESULT_SUCCESS;
 }
 
-cs_off_t _filemgr_linux_goto_eof(int fd)
-{
+static cs_off_t _filemgr_linux_goto_eof(int fd) {
     cs_off_t rv = lseek(fd, 0, SEEK_END);
     if (rv < 0) {
         return (cs_off_t) convert_errno_to_fdb_status(errno, // LCOV_EXCL_LINE
@@ -99,8 +100,7 @@ cs_off_t _filemgr_linux_goto_eof(int fd)
 }
 
 // LCOV_EXCL_START
-cs_off_t _filemgr_linux_file_size(const char *filename)
-{
+static cs_off_t _filemgr_linux_file_size(const char* filename) {
     struct stat st;
     if (stat(filename, &st) == -1) {
         return (cs_off_t) convert_errno_to_fdb_status(errno,
@@ -110,8 +110,7 @@ cs_off_t _filemgr_linux_file_size(const char *filename)
 }
 // LCOV_EXCL_STOP
 
-int _filemgr_linux_fsync(int fd)
-{
+static int _filemgr_linux_fsync(int fd) {
     int rv;
     do {
         rv = fsync(fd);
@@ -126,8 +125,7 @@ int _filemgr_linux_fsync(int fd)
 }
 
 // LCOV_EXCL_START
-int _filemgr_linux_fdatasync(int fd)
-{
+static int _filemgr_linux_fdatasync(int fd) {
 #ifdef __linux__
     int rv;
     do {
@@ -146,7 +144,7 @@ int _filemgr_linux_fdatasync(int fd)
 }
 // LCOV_EXCL_STOP
 
-void _filemgr_linux_get_errno_str(char *buf, size_t size) {
+static void _filemgr_linux_get_errno_str(char* buf, size_t size) {
     if (!buf) {
         return;
     } else {
@@ -161,21 +159,43 @@ void _filemgr_linux_get_errno_str(char *buf, size_t size) {
     }
 }
 
-struct filemgr_ops linux_ops = {
-    _filemgr_linux_open,
-    _filemgr_linux_pwrite,
-    _filemgr_linux_pread,
-    _filemgr_linux_close,
-    _filemgr_linux_goto_eof,
-    _filemgr_linux_file_size,
-    _filemgr_linux_fdatasync,
-    _filemgr_linux_fsync,
-    _filemgr_linux_get_errno_str,
+namespace {
+/** The file operations for Linux and macOS. */
+class PosixFileOps final : public FileOps {
+public:
+    int open(const char* pathname, int flags, mode_t mode) override {
+        return _filemgr_linux_open(pathname, flags, mode);
+    }
+    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+        return _filemgr_linux_pwrite(fd, buf, count, offset);
+    }
+    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
+        return _filemgr_linux_pread(fd, buf, count, offset);
+    }
+    int close(int fd) override {
+        return _filemgr_linux_close(fd);
+    }
+    cs_off_t goto_eof(int fd) override {
+        return _filemgr_linux_goto_eof(fd);
+    }
+    cs_off_t file_size(const char* filename) override {
+        return _filemgr_linux_file_size(filename);
+    }
+    int fdatasync(int fd) override {
+        return _filemgr_linux_fdatasync(fd);
+    }
+    int fsync(int fd) override {
+        return _filemgr_linux_fsync(fd);
+    }
+    void get_errno_str(char* buf, size_t size) override {
+        _filemgr_linux_get_errno_str(buf, size);
+    }
 };
+} // namespace
 
-struct filemgr_ops * get_linux_filemgr_ops()
-{
-    return &linux_ops;
+FileOps& get_platform_file_ops() {
+    static PosixFileOps ops;
+    return ops;
 }
 
 #endif

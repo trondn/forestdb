@@ -15,34 +15,69 @@
  *   limitations under the License.
  */
 
-#ifndef _FILEMGR_ANOMALOUS_OPS
-#define _FILEMGR_ANOMALOUS_OPS
+#pragma once
 
-void filemgr_ops_set_anomalous(int behavior);
+#include "filemgr_ops.h"
 
-struct filemgr_ops *get_normal_ops_ptr();
+/**
+ * File operations which forward every call to another implementation
+ * (the platform's file operations by default).
+ *
+ * Tests inject failures and delays by subclassing it and overriding the
+ * operations they want to change, and install it with ScopedFileOps.
+ */
+class ForwardingFileOps : public FileOps {
+public:
+    explicit ForwardingFileOps(FileOps& next = get_platform_file_ops())
+        : next(next) {
+    }
 
-// These callbacks allow test-suite to control how the file ops should behave
-// If these return 0, then normal operation will happen,
-// If these return a non-zero value, then the file ops will return the same result
-struct anomalous_callbacks {
-    int (*open_cb)(void *ctx, struct filemgr_ops *normal_ops,
-                   const char *pathname, int flags, mode_t mode);
-    ssize_t (*pwrite_cb)(void *ctx, struct filemgr_ops *normal_ops,
-                         int fd, void *buf, size_t count, cs_off_t offset);
-    ssize_t (*pread_cb)(void *ctx, struct filemgr_ops *normal_ops,
-                        int fd, void *buf, size_t count, cs_off_t offset);
-    int (*close_cb)(void *ctx, struct filemgr_ops *normal_ops, int fd);
-    cs_off_t (*goto_eof_cb)(void *ctx, struct filemgr_ops *normal_ops, int fd);
-    cs_off_t (*file_size_cb)(void *ctx, struct filemgr_ops *normal_ops,
-                             const char *filename);
-    int (*fdatasync_cb)(void *ctx, struct filemgr_ops *normal_ops, int fd);
-    int (*fsync_cb)(void *ctx, struct filemgr_ops *normal_ops, int fd);
-    void (*get_errno_str_cb)(void *ctx, struct filemgr_ops *normal_ops,
-                             char *buf, size_t size);
+    int open(const char* pathname, int flags, mode_t mode) override {
+        return next.open(pathname, flags, mode);
+    }
+    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+        return next.pwrite(fd, buf, count, offset);
+    }
+    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
+        return next.pread(fd, buf, count, offset);
+    }
+    int close(int fd) override {
+        return next.close(fd);
+    }
+    cs_off_t goto_eof(int fd) override {
+        return next.goto_eof(fd);
+    }
+    cs_off_t file_size(const char* filename) override {
+        return next.file_size(filename);
+    }
+    int fdatasync(int fd) override {
+        return next.fdatasync(fd);
+    }
+    int fsync(int fd) override {
+        return next.fsync(fd);
+    }
+    void get_errno_str(char* buf, size_t size) override {
+        next.get_errno_str(buf, size);
+    }
+
+protected:
+    /** The implementation the calls are forwarded to. */
+    FileOps& next;
 };
 
-struct anomalous_callbacks * get_default_anon_cbs();
-void filemgr_ops_anomalous_init(struct anomalous_callbacks *cbs, void *ctx);
-
-#endif
+/**
+ * Install file operations (with set_filemgr_ops()) for the lifetime of the
+ * object, and restore the platform's file operations when it goes out of
+ * scope. Files must be closed (fdb_shutdown()) before that.
+ */
+class ScopedFileOps {
+public:
+    explicit ScopedFileOps(FileOps& ops) {
+        set_filemgr_ops(&ops);
+    }
+    ~ScopedFileOps() {
+        set_filemgr_ops(nullptr);
+    }
+    ScopedFileOps(const ScopedFileOps&) = delete;
+    ScopedFileOps& operator=(const ScopedFileOps&) = delete;
+};

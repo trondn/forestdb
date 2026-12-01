@@ -146,7 +146,7 @@ struct filemgr {
     atomic_uint8_t io_in_prog;
     struct wal *wal;
     struct filemgr_header header;
-    struct filemgr_ops *ops;
+    FileOps* ops;
     struct hash_elem e;
     atomic_uint8_t status;
     struct filemgr_config *config;
@@ -307,10 +307,10 @@ bool filemgr_is_removal_pending(const char* filename);
  */
 int compare_directory_paths(char* file1, char* file2);
 
-filemgr_open_result filemgr_open(char *filename,
-                                 struct filemgr_ops *ops,
-                                 struct filemgr_config *config,
-                                 err_log_callback *log_callback);
+filemgr_open_result filemgr_open(char* filename,
+                                 FileOps* ops,
+                                 struct filemgr_config* config,
+                                 err_log_callback* log_callback);
 
 uint64_t filemgr_update_header(struct filemgr *file,
                                void *buf,

@@ -35,8 +35,7 @@ static inline HANDLE handle_to_win(int fd)
     return (HANDLE)_get_osfhandle(fd);
 }
 
-int _filemgr_win_open(const char *pathname, int flags, mode_t mode)
-{
+static int _filemgr_win_open(const char* pathname, int flags, mode_t mode) {
 #ifdef _MSC_VER
     int fd = _open(pathname, flags, mode);
     if (fd < 0) {
@@ -58,8 +57,10 @@ int _filemgr_win_open(const char *pathname, int flags, mode_t mode)
 #endif
 }
 
-ssize_t _filemgr_win_pwrite(int fd, void *buf, size_t count, cs_off_t offset)
-{
+static ssize_t _filemgr_win_pwrite(int fd,
+                                   void* buf,
+                                   size_t count,
+                                   cs_off_t offset) {
     HANDLE file = handle_to_win(fd);
     BOOL rv;
     DWORD byteswritten;
@@ -80,8 +81,10 @@ ssize_t _filemgr_win_pwrite(int fd, void *buf, size_t count, cs_off_t offset)
     return (ssize_t) byteswritten;
 }
 
-ssize_t _filemgr_win_pread(int fd, void *buf, size_t count, cs_off_t offset)
-{
+static ssize_t _filemgr_win_pread(int fd,
+                                  void* buf,
+                                  size_t count,
+                                  cs_off_t offset) {
     HANDLE file = handle_to_win(fd);
     BOOL rv;
     DWORD bytesread;
@@ -102,8 +105,7 @@ ssize_t _filemgr_win_pread(int fd, void *buf, size_t count, cs_off_t offset)
     return (ssize_t) bytesread;
 }
 
-int _filemgr_win_close(int fd)
-{
+static int _filemgr_win_close(int fd) {
 #ifdef _MSC_VER
     int rv = 0;
     if (fd != -1) {
@@ -131,8 +133,7 @@ int _filemgr_win_close(int fd)
 #endif
 }
 
-cs_off_t _filemgr_win_goto_eof(int fd)
-{
+static cs_off_t _filemgr_win_goto_eof(int fd) {
 #ifdef _MSC_VER
     cs_off_t rv = _lseeki64(fd, 0, SEEK_END);
     if (rv < 0) {
@@ -150,8 +151,7 @@ cs_off_t _filemgr_win_goto_eof(int fd)
 #endif
 }
 
-cs_off_t _filemgr_win_file_size(const char *filename)
-{
+static cs_off_t _filemgr_win_file_size(const char* filename) {
 #ifdef _MSC_VER
     struct _stat st;
     if (_stat(filename, &st) == -1) {
@@ -169,8 +169,7 @@ cs_off_t _filemgr_win_file_size(const char *filename)
 #endif
 }
 
-int _filemgr_win_fsync(int fd)
-{
+static int _filemgr_win_fsync(int fd) {
     HANDLE file = handle_to_win(fd);
 
     if (!FlushFileBuffers(file)) {
@@ -185,13 +184,11 @@ int _filemgr_win_fsync(int fd)
     return FDB_RESULT_SUCCESS;
 }
 
-int _filemgr_win_fdatasync(int fd)
-{
+static int _filemgr_win_fdatasync(int fd) {
     return _filemgr_win_fsync(fd);
 }
 
-void _filemgr_win_get_errno_str(char *buf, size_t size)
-{
+static void _filemgr_win_get_errno_str(char* buf, size_t size) {
     if (!buf) {
         return;
     }
@@ -209,21 +206,43 @@ void _filemgr_win_get_errno_str(char *buf, size_t size)
     LocalFree(win_msg);
 }
 
-struct filemgr_ops win_ops = {
-    _filemgr_win_open,
-    _filemgr_win_pwrite,
-    _filemgr_win_pread,
-    _filemgr_win_close,
-    _filemgr_win_goto_eof,
-    _filemgr_win_file_size,
-    _filemgr_win_fdatasync,
-    _filemgr_win_fsync,
-    _filemgr_win_get_errno_str,
+namespace {
+/** The file operations for Windows. */
+class WindowsFileOps final : public FileOps {
+public:
+    int open(const char* pathname, int flags, mode_t mode) override {
+        return _filemgr_win_open(pathname, flags, mode);
+    }
+    ssize_t pwrite(int fd, void* buf, size_t count, cs_off_t offset) override {
+        return _filemgr_win_pwrite(fd, buf, count, offset);
+    }
+    ssize_t pread(int fd, void* buf, size_t count, cs_off_t offset) override {
+        return _filemgr_win_pread(fd, buf, count, offset);
+    }
+    int close(int fd) override {
+        return _filemgr_win_close(fd);
+    }
+    cs_off_t goto_eof(int fd) override {
+        return _filemgr_win_goto_eof(fd);
+    }
+    cs_off_t file_size(const char* filename) override {
+        return _filemgr_win_file_size(filename);
+    }
+    int fdatasync(int fd) override {
+        return _filemgr_win_fdatasync(fd);
+    }
+    int fsync(int fd) override {
+        return _filemgr_win_fsync(fd);
+    }
+    void get_errno_str(char* buf, size_t size) override {
+        _filemgr_win_get_errno_str(buf, size);
+    }
 };
+} // namespace
 
-struct filemgr_ops * get_win_filemgr_ops()
-{
-    return &win_ops;
+FileOps& get_platform_file_ops() {
+    static WindowsFileOps ops;
+    return ops;
 }
 
 #endif

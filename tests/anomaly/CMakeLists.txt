@@ -1,43 +1,5 @@
-# every file same as FORESTDB_CORE_SRC execept filemgr_ops.cc replaced
-# with filemgr_anomalous_ops.cc
-SET(FORESTDB_COMMON_CORE_SRC
-    ${PROJECT_SOURCE_DIR}/src/api_wrapper.cc
-    ${PROJECT_SOURCE_DIR}/src/avltree.cc
-    ${PROJECT_SOURCE_DIR}/src/bgflusher.cc
-    ${PROJECT_SOURCE_DIR}/src/blockcache.cc
-    ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
-    ${PROJECT_SOURCE_DIR}/src/btree.cc
-    ${PROJECT_SOURCE_DIR}/src/btree_kv.cc
-    ${PROJECT_SOURCE_DIR}/src/btree_str_kv.cc
-    ${PROJECT_SOURCE_DIR}/src/btree_fast_str_kv.cc
-    ${PROJECT_SOURCE_DIR}/src/btreeblock.cc
-    ${PROJECT_SOURCE_DIR}/src/checksum.cc
-    ${PROJECT_SOURCE_DIR}/src/compactor.cc
-    ${PROJECT_SOURCE_DIR}/src/configuration.cc
-    ${PROJECT_SOURCE_DIR}/src/docio.cc
-    ${PROJECT_SOURCE_DIR}/src/fdb_errors.cc
-    ${PROJECT_SOURCE_DIR}/src/filemgr.cc
-    ${PROJECT_SOURCE_DIR}/src/forestdb.cc
-    ${PROJECT_SOURCE_DIR}/src/hash.cc
-    ${PROJECT_SOURCE_DIR}/src/hash_functions.cc
-    ${PROJECT_SOURCE_DIR}/src/hbtrie.cc
-    ${PROJECT_SOURCE_DIR}/src/iterator.cc
-    ${PROJECT_SOURCE_DIR}/src/kv_instance.cc
-    ${PROJECT_SOURCE_DIR}/src/list.cc
-    ${PROJECT_SOURCE_DIR}/src/staleblock.cc
-    ${PROJECT_SOURCE_DIR}/src/superblock.cc
-    ${PROJECT_SOURCE_DIR}/src/transaction.cc
-    ${PROJECT_SOURCE_DIR}/src/version.cc
-    ${PROJECT_SOURCE_DIR}/src/wal.cc)
-
-add_library(FDB_TOOLS_CCORE OBJECT ${FORESTDB_COMMON_CORE_SRC})
-set_target_properties(FDB_TOOLS_CCORE PROPERTIES
-                      COMPILE_FLAGS "-D_FDB_TOOLS")
-set_target_properties(FDB_TOOLS_CCORE PROPERTIES EXCLUDE_FROM_ALL TRUE)
-
 cb_add_test_executable(fdb_anomaly_test
-               $<TARGET_OBJECTS:FDB_TOOLS_CCORE>
-               filemgr_anomalous_ops.cc
+               $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                fdb_anomaly_test.cc
                ${GETTIMEOFDAY_VS}
@@ -50,8 +12,7 @@ target_link_libraries(fdb_anomaly_test ${PTHREAD_LIB} ${LIBM}
 set_target_properties(fdb_anomaly_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
 cb_add_test_executable(disk_sim_test
-               $<TARGET_OBJECTS:FDB_TOOLS_CCORE>
-               filemgr_anomalous_ops.cc
+               $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                disk_sim_test.cc
                ${GETTIMEOFDAY_VS}

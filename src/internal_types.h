@@ -33,6 +33,7 @@ struct btreeblk_handle;
 struct docio_handle;
 struct btree_blk_ops;
 struct snap_handle;
+class FileOps;
 
 #define OFFSET_SIZE (sizeof(uint64_t))
 
@@ -350,7 +351,7 @@ struct _fdb_kvs_handle {
     /**
      * File manager IO operation handle.
      */
-    struct filemgr_ops *fileops;
+    FileOps* fileops;
     /**
      * ForestDB file level config.
      */
