@@ -40,11 +40,6 @@ struct anomalous_callbacks {
     int (*fsync_cb)(void *ctx, struct filemgr_ops *normal_ops, int fd);
     void (*get_errno_str_cb)(void *ctx, struct filemgr_ops *normal_ops,
                              char *buf, size_t size);
-    int (*get_fs_type_cb)(void *ctx, struct filemgr_ops *normal_ops,
-                          int src_fd);
-    int (*copy_file_range_cb)(void *ctx, struct filemgr_ops *normal_ops,
-                              int fs_type, int src_fd, int dst_fd,
-                              uint64_t src_off, uint64_t dst_off, uint64_t len);
 };
 
 struct anomalous_callbacks * get_default_anon_cbs();

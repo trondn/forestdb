@@ -4658,6 +4658,14 @@ void apis_with_invalid_handles_test() {
     TEST_CHK(FDB_RESULT_INVALID_HANDLE == fdb_commit(NULL, FDB_COMMIT_NORMAL));
     TEST_CHK(FDB_RESULT_INVALID_HANDLE == fdb_compact(NULL, NULL));
     TEST_CHK(FDB_RESULT_INVALID_HANDLE == fdb_compact_with_cow(NULL, NULL));
+    TEST_CHK(FDB_RESULT_INVALID_HANDLE ==
+             fdb_compact_upto_with_cow(NULL, NULL, 0));
+    // copy-on-write compaction is not supported
+    TEST_CHK(FDB_RESULT_COMPACTION_FAIL ==
+             fdb_compact_with_cow(dbfile, "dummy_cow"));
+    TEST_CHK(FDB_RESULT_COMPACTION_FAIL ==
+             fdb_compact_upto_with_cow(dbfile, "dummy_cow", 0));
+    TEST_CHK(!path_exists("dummy_cow"));
     TEST_CHK(FDB_RESULT_INVALID_HANDLE == fdb_rekey(NULL, new_key));
     TEST_CHK(FDB_RESULT_INVALID_HANDLE == fdb_iterator_seek(NULL, "key", 3, 0));
     TEST_CHK(FDB_RESULT_INVALID_HANDLE == fdb_iterator_seek_to_min(NULL));

@@ -5021,343 +5021,15 @@ INLINE void _fdb_update_block_distance(bid_t writer_curr_bid,
     *compactor_prev_bid = compactor_curr_bid;
 }
 
-// Warning: This api assumes writer cannot access newly compacted file until
-// compaction is complete. If this behavior changes to interleave writer with
-// compactor in new file, this function must be modified!
-static fdb_status _fdb_compact_clone_docs(fdb_kvs_handle *handle,
-                                          struct filemgr *new_file,
-                                          struct hbtrie *new_trie,
-                                          struct btree *new_idtree,
-                                          struct btree *new_seqtree,
-                                          struct btree *new_staletree,
-                                          struct docio_handle *new_dhandle,
-                                          struct btreeblk_handle *new_bhandle,
-                                          size_t *prob)
-{
-    uint8_t deleted;
-    uint64_t offset, _offset;
-    uint64_t old_offset, new_offset;
-    uint64_t *offset_array;
-    uint64_t src_bid, dst_bid, contiguous_bid;
-    uint64_t clone_len;
-    uint64_t n_moved_docs = 0;
-    uint32_t blocksize;
-    size_t i, c, rv;
-    size_t offset_array_max;
-    hbtrie_result hr;
-    struct docio_object doc, *_doc;
-    struct hbtrie_iterator it;
-    struct timeval tv;
-    fdb_doc wal_doc;
-    fdb_kvs_handle new_handle;
-    bid_t compactor_curr_bid, writer_curr_bid;
-    bid_t compactor_prev_bid, writer_prev_bid;
-    struct _fdb_key_cmp_info cmp_info;
-    bool locked = false;
-
-    timestamp_t cur_timestamp;
-    fdb_status fs = FDB_RESULT_SUCCESS;
-    blocksize = handle->file->config->blocksize;
-
-    compactor_prev_bid = 0;
-    writer_prev_bid = filemgr_get_pos(handle->file) /
-                      handle->file->config->blocksize;
-
-    if (handle->config.compaction_cb &&
-        handle->config.compaction_cb_mask & FDB_CS_BEGIN) {
-        atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
-        handle->config.compaction_cb(handle->fhandle, FDB_CS_BEGIN, NULL, NULL,
-                                     0, 0, handle->config.compaction_cb_ctx);
-        atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
-    }
-
-    gettimeofday(&tv, NULL);
-    cur_timestamp = tv.tv_sec;
-
-    cmp_info.kvs_config = handle->kvs_config;
-    cmp_info.kvs = handle->kvs;
-
-    new_handle = *handle;
-    new_handle.file = new_file;
-    new_handle.trie = new_trie;
-    if (handle->kvs) {
-        new_handle.seqtrie = (struct hbtrie *)new_seqtree;
-    } else {
-        new_handle.seqtree = new_seqtree;
-    }
-    new_handle.staletree = new_staletree;
-    new_handle.dhandle = new_dhandle;
-    new_handle.bhandle = new_bhandle;
-
-    _doc = (struct docio_object *)
-        calloc(FDB_COMP_BATCHSIZE, sizeof(struct docio_object));
-    offset_array_max = FDB_COMP_BATCHSIZE / sizeof(uint64_t);
-    offset_array = (uint64_t*)malloc(sizeof(uint64_t) * offset_array_max);
-
-    c = old_offset = new_offset = 0;
-
-    hr = hbtrie_iterator_init(handle->trie, &it, NULL, 0);
-    if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
-        free(_doc);
-        free(offset_array);
-        _fdb_invalidate_dbheader(handle);
-        return FDB_RECOVERABLE_ERR;
-    }
-
-    while( hr == HBTRIE_RESULT_SUCCESS ) {
-        hr = hbtrie_next_value_only(&it, (void*)&offset);
-        fs = btreeblk_end(handle->bhandle);
-        if (fs != FDB_RESULT_SUCCESS) {
-            free(_doc);
-            hbtrie_iterator_free(&it);
-            free(offset_array);
-            return fs;
-        }
-        offset = _endian_decode(offset);
-
-        if ( hr == HBTRIE_RESULT_SUCCESS ) {
-            // add to offset array
-            offset_array[c] = offset;
-            c++;
-        }
-
-        // if array exceeds the threshold, OR
-        // there's no next item (hr == HBTRIE_RESULT_FAIL),
-        // sort and move the documents in the array
-        if (c >= offset_array_max ||
-            (c > 0 && hr != HBTRIE_RESULT_SUCCESS)) {
-            // quick sort
-            qsort(offset_array, c, sizeof(uint64_t), _fdb_cmp_uint64_t);
-
-            size_t num_batch_reads = docio_batch_read_docs(
-                    handle->dhandle,
-                    &offset_array[0],
-                    _doc,
-                    c,
-                    FDB_COMP_MOVE_UNIT,
-                    (size_t)(-1), // We are not reading the value portion
-                    true);
-            if (num_batch_reads != c) {
-                fs = FDB_RESULT_COMPACTION_FAIL;
-                break;
-            }
-            src_bid = offset_array[0] / blocksize;
-            contiguous_bid = src_bid;
-            clone_len = 0;
-            docio_reset(new_dhandle);
-            dst_bid = filemgr_get_pos(new_file) / blocksize;
-            if (filemgr_get_pos(new_file) % blocksize) {
-                dst_bid = dst_bid + 1; // adjust to start of next block
-            } // else This means destination file position is already
-              // at a block boundary, no need to adjust to next block start
-
-            // 1) read all document key, meta in offset_array, and
-            // 2) flush WAL periodically
-            for (i = 0; i < c; ++i) {
-                uint64_t _bid;
-                fdb_compact_decision decision;
-                doc = _doc[i];
-                // === read docs from the old file ===
-                offset = offset_array[i];
-                _bid = offset / blocksize;
-                _offset = offset + _fdb_get_docsize(doc.length);
-                deleted = doc.length.flag & DOCIO_DELETED;
-                wal_doc.keylen = doc.length.keylen;
-                wal_doc.metalen = doc.length.metalen;
-                wal_doc.bodylen = doc.length.bodylen;
-                wal_doc.key = doc.key;
-                wal_doc.seqnum = doc.seqnum;
-
-                wal_doc.deleted = deleted;
-                // If user has specified a callback for move doc then
-                // the decision on to whether or not the document is moved
-                // into new file will rest completely on the return value
-                // from the callback
-                if (handle->config.compaction_cb &&
-                    handle->config.compaction_cb_mask & FDB_CS_MOVE_DOC) {
-                    size_t key_offset;
-                    const char *kvs_name = _fdb_kvs_extract_name_off(handle,
-                                                     wal_doc.key, &key_offset);
-                    wal_doc.keylen -= key_offset;
-                    wal_doc.key = (void *)((uint8_t*)wal_doc.key + key_offset);
-                    atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
-                    decision = handle->config.compaction_cb(
-                               handle->fhandle, FDB_CS_MOVE_DOC,
-                               kvs_name, &wal_doc, _offset, BLK_NOT_FOUND,
-                               handle->config.compaction_cb_ctx);
-                    atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
-                    wal_doc.key = (void *)((uint8_t*)wal_doc.key - key_offset);
-                    wal_doc.keylen += key_offset;
-                } else {
-                    // compare timestamp
-                    // 1. the document is not deleted
-                    // 2. the document is logically deleted but
-                    //    its timestamp isn't overdue
-                    if (!deleted ||
-                        (cur_timestamp < doc.timestamp +
-                                     handle->config.purging_interval &&
-                        deleted)) {
-                        decision = FDB_CS_KEEP_DOC;
-                    } else {
-                        decision = FDB_CS_DROP_DOC;
-                    }
-                }
-
-                if (decision == FDB_CS_KEEP_DOC) { // Clone doc to new file
-                    if (_bid - contiguous_bid > 1) {
-                        // Non-Contiguous copy range hit!
-                        // Perform file range copy over existing blocks
-                        fs = filemgr_copy_file_range(handle->file, new_file,
-                                                     src_bid, dst_bid,
-                                                     1 + clone_len);
-                        if (fs != FDB_RESULT_SUCCESS) {
-                            break;
-                        }
-
-                        dst_bid = dst_bid + 1 + clone_len;
-
-                        // reset start block id, contiguous bid & len for
-                        src_bid = _bid; // .. next round of file range copy
-                        contiguous_bid = src_bid;
-                        clone_len = 0;
-                    } else if (_bid == contiguous_bid + 1) {
-                        contiguous_bid = _bid; // next contiguous block
-                        ++clone_len;
-                    } // else the document is from the same block as previous
-
-                    // compute document's offset in new_file
-                    new_offset = (dst_bid + clone_len) * blocksize
-                               + (offset % blocksize);
-
-                    // Adjust contiguous_bid & clone_len if doc spans 1+ blocks
-                    if (_offset / blocksize > offset / blocksize) {
-                        uint64_t more_blocks = _offset / blocksize
-                                             - offset / blocksize;
-                        contiguous_bid = _offset / blocksize;
-                        clone_len += more_blocks;
-                    }
-
-                    old_offset = offset;
-                    wal_doc.offset = new_offset;
-                    wal_doc.size_ondisk= _fdb_get_docsize(doc.length);
-
-                    wal_insert(&new_file->global_txn, new_file, &cmp_info,
-                               &wal_doc, new_offset, WAL_INS_COMPACT_PHASE1);
-                    ++n_moved_docs;
-                } // if non-deleted or deleted-but-not-yet-purged doc check
-                free(doc.key);
-                free(doc.meta);
-
-                if (handle->config.compaction_cb &&
-                    handle->config.compaction_cb_mask & FDB_CS_BATCH_MOVE) {
-                    atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
-                    handle->config.compaction_cb(handle->fhandle,
-                                                 FDB_CS_BATCH_MOVE, NULL, NULL,
-                                                 old_offset, new_offset,
-                                                 handle->config.compaction_cb_ctx);
-                    atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
-                }
-            } // repeat until no more offset in the offset_array
-
-            // copy out the last set of contiguous blocks
-            fs = filemgr_copy_file_range(handle->file, new_file, src_bid,
-                                         dst_bid, 1 + clone_len);
-            if (fs != FDB_RESULT_SUCCESS) {
-                break;
-            }
-            // === flush WAL entries by compactor ===
-            if (wal_get_num_flushable(new_file) > 0) {
-                uint64_t delay_us = _fdb_calculate_throttling_delay(n_moved_docs, tv);
-                // We intentionally try to slow down the normal writer if
-                // the compactor can't catch up with the writer. This is a
-                // short-term approach and we plan to address this issue without
-                // sacrificing the writer's performance soon.
-                rv = (size_t)random(100);
-                if (rv < *prob) {
-                    // Set the sleep time for the normal writer
-                    // according to the current speed of compactor
-                    filemgr_set_throttling_delay(handle->file, delay_us);
-                    locked = true;
-                } else {
-                    locked = false;
-                }
-                union wal_flush_items flush_items;
-                wal_flush_by_compactor(new_file, (void*)&new_handle,
-                                       _fdb_wal_flush_func,
-                                       _fdb_wal_get_old_offset,
-                                       _fdb_wal_flush_seq_purge,
-                                       _fdb_wal_flush_kvs_delta_stats,
-                                       &flush_items);
-                wal_set_dirty_status(new_file, FDB_WAL_PENDING);
-                wal_release_flushed_items(new_file, &flush_items);
-                if (locked) {
-                    filemgr_set_throttling_delay(handle->file, 0);
-                }
-
-                if (handle->config.compaction_cb &&
-                    handle->config.compaction_cb_mask & FDB_CS_FLUSH_WAL) {
-                    atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
-                    handle->config.compaction_cb(handle->fhandle,
-                                                 FDB_CS_FLUSH_WAL, NULL, NULL,
-                                                 old_offset, new_offset,
-                                                 handle->config.compaction_cb_ctx);
-                    atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
-                }
-            }
-
-            writer_curr_bid = filemgr_get_pos(handle->file) /
-                              handle->file->config->blocksize;
-            compactor_curr_bid = filemgr_get_pos(new_file) /
-                                 new_file->config->blocksize;
-            _fdb_update_block_distance(writer_curr_bid, compactor_curr_bid,
-                    &writer_prev_bid, &compactor_prev_bid,
-                    prob, handle->config.max_writer_lock_prob);
-
-            // If the rollback operation is issued, abort the compaction task.
-            if (filemgr_is_rollback_on(handle->file)) {
-                fs = FDB_RESULT_FAIL_BY_ROLLBACK;
-                break;
-            }
-            if (filemgr_is_compaction_cancellation_requested(handle->file)) {
-                fs = FDB_RESULT_COMPACTION_CANCELLATION;
-                break;
-            }
-
-            c = 0; // reset offset_array
-        } // end of if (array exceeded threshold || no more docs in trie)
-        if (fs == FDB_RESULT_FAIL_BY_ROLLBACK ||
-            fs == FDB_RESULT_COMPACTION_CANCELLATION) {
-            break;
-        }
-    } // end of while (hr != HBTRIE_RESULT_FAIL) (forall items in trie)
-
-    free(_doc);
-    hbtrie_iterator_free(&it);
-    free(offset_array);
-
-    if (handle->config.compaction_cb &&
-        handle->config.compaction_cb_mask & FDB_CS_END) {
-        atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
-        handle->config.compaction_cb(handle->fhandle, FDB_CS_END,
-                                     NULL, NULL, old_offset, new_offset,
-                                     handle->config.compaction_cb_ctx);
-        atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
-    }
-
-    return fs;
-}
-
-static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
-                                         struct filemgr *new_file,
-                                         struct hbtrie *new_trie,
-                                         struct btree *new_idtree,
-                                         struct btree *new_seqtree,
-                                         struct btree *new_staletree,
-                                         struct docio_handle *new_dhandle,
-                                         struct btreeblk_handle *new_bhandle,
-                                         size_t *prob,
-                                         bool clone_docs)
-{
+static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
+                                         struct filemgr* new_file,
+                                         struct hbtrie* new_trie,
+                                         struct btree* new_idtree,
+                                         struct btree* new_seqtree,
+                                         struct btree* new_staletree,
+                                         struct docio_handle* new_dhandle,
+                                         struct btreeblk_handle* new_bhandle,
+                                         size_t* prob) {
     uint8_t deleted;
     uint64_t window_size;
     uint64_t offset;
@@ -5379,15 +5051,6 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
     bid_t compactor_curr_bid, writer_curr_bid;
     bid_t compactor_prev_bid, writer_prev_bid;
     bool locked = false;
-
-    if (clone_docs) {
-        if (!filemgr_is_cow_supported(handle->file, new_file)) {
-            return FDB_RESULT_COMPACTION_FAIL;
-        }
-        return _fdb_compact_clone_docs(handle, new_file, new_trie,
-                                       new_idtree, new_seqtree, new_staletree, new_dhandle,
-                                       new_bhandle, prob);
-    }
 
     compactor_prev_bid = 0;
     writer_prev_bid = filemgr_get_pos(handle->file) /
@@ -5694,21 +5357,19 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle *handle,
     return fs;
 }
 
-static fdb_status
-_fdb_compact_move_docs_upto_marker(fdb_kvs_handle *rhandle,
-                                   struct filemgr *new_file,
-                                   struct hbtrie *new_trie,
-                                   struct btree *new_idtree,
-                                   struct btree *new_seqtree,
-                                   struct btree *new_staletree,
-                                   struct docio_handle *new_dhandle,
-                                   struct btreeblk_handle *new_bhandle,
-                                   bid_t marker_bid,
-                                   bid_t last_hdr_bid,
-                                   fdb_seqnum_t last_seq,
-                                   size_t *prob,
-                                   bool clone_docs)
-{
+static fdb_status _fdb_compact_move_docs_upto_marker(
+        fdb_kvs_handle* rhandle,
+        struct filemgr* new_file,
+        struct hbtrie* new_trie,
+        struct btree* new_idtree,
+        struct btree* new_seqtree,
+        struct btree* new_staletree,
+        struct docio_handle* new_dhandle,
+        struct btreeblk_handle* new_bhandle,
+        bid_t marker_bid,
+        bid_t last_hdr_bid,
+        fdb_seqnum_t last_seq,
+        size_t* prob) {
     size_t header_len = 0;
     bid_t old_hdr_bid = 0;
     fdb_seqnum_t old_seqnum = 0;
@@ -5729,9 +5390,15 @@ _fdb_compact_move_docs_upto_marker(fdb_kvs_handle *rhandle,
         return FDB_RESULT_NO_DB_INSTANCE;
     } else if (last_hdr_bid == marker_bid) {
         // compact_upto marker is the same as the latest commit header.
-        return _fdb_compact_move_docs(rhandle, new_file, new_trie, new_idtree,
-                                      new_seqtree, new_staletree, new_dhandle, new_bhandle,
-                                      prob, clone_docs);
+        return _fdb_compact_move_docs(rhandle,
+                                      new_file,
+                                      new_trie,
+                                      new_idtree,
+                                      new_seqtree,
+                                      new_staletree,
+                                      new_dhandle,
+                                      new_bhandle,
+                                      prob);
     }
 
     old_hdr_bid = last_hdr_bid;
@@ -5820,9 +5487,15 @@ _fdb_compact_move_docs_upto_marker(fdb_kvs_handle *rhandle,
     }
 
     // Move all docs from old file to new file
-    fs = _fdb_compact_move_docs(&handle, new_file, new_trie, new_idtree,
-                                new_seqtree, new_staletree, new_dhandle, new_bhandle,
-                                prob, clone_docs);
+    fs = _fdb_compact_move_docs(&handle,
+                                new_file,
+                                new_trie,
+                                new_idtree,
+                                new_seqtree,
+                                new_staletree,
+                                new_dhandle,
+                                new_bhandle,
+                                prob);
     if (fs != FDB_RESULT_SUCCESS) {
         btreeblk_end(handle.bhandle);
         _fdb_close(&handle);
@@ -5892,167 +5565,11 @@ _fdb_compact_move_docs_upto_marker(fdb_kvs_handle *rhandle,
     return fs;
 }
 
-// WARNING: caller must ensure n_buf > 0!
-INLINE void _fdb_clone_batched_delta(fdb_kvs_handle *handle,
-                                     fdb_kvs_handle *new_handle,
-                                     struct docio_object *doc,
-                                     uint64_t *old_offset_array,
-                                     uint64_t n_buf,
-                                     bool got_lock,
-                                     size_t *prob,
-                                     uint64_t delay_us)
-
-{
-    uint64_t i;
-    uint64_t doc_offset = 0;
-    struct filemgr *file = handle->file;
-    struct filemgr *new_file = new_handle->file;
-    uint64_t src_bid, dst_bid, contiguous_bid;
-    uint64_t clone_len;
-    uint32_t blocksize = handle->file->blocksize;
-    struct _fdb_key_cmp_info cmp_info;
-    bool locked = false;
-    fdb_status fs = FDB_RESULT_SUCCESS;
-
-    cmp_info.kvs_config = handle->kvs_config;
-    cmp_info.kvs = handle->kvs;
-
-    clone_len = 0;
-    src_bid = old_offset_array[0] / blocksize;
-    contiguous_bid = src_bid;
-    dst_bid = filemgr_get_pos(new_file) / blocksize;
-    if (filemgr_get_pos(new_file) % blocksize) {
-        dst_bid = dst_bid + 1; // adjust to start of next block
-    } // else This means destination file position is already
-     // at a block boundary, no need to adjust to next block start
-    for (i=0; i<n_buf; ++i) {
-        uint64_t _bid;
-        fdb_doc wal_doc;
-        uint64_t offset = old_offset_array[i];
-        uint64_t end_offset = offset + _fdb_get_docsize(doc[i].length);
-        _bid = offset / blocksize;
-        if (_bid - contiguous_bid > 1) {
-            // Non-Contiguous copy range hit!
-            // Perform file range copy over existing blocks
-            // IF AND ONLY IF block is evicted to disk!.....
-            fs = filemgr_copy_file_range(file, new_file, src_bid, dst_bid,
-                                         1 + clone_len);
-            if (fs != FDB_RESULT_SUCCESS) {
-                break;
-            }
-            docio_reset(new_handle->dhandle);
-            dst_bid = dst_bid + 1 + clone_len;
-
-            // reset start block id, contiguous bid & len for
-            src_bid = _bid; // .. next round of file range copy
-            contiguous_bid = src_bid;
-            clone_len = 0;
-        } else if (_bid == contiguous_bid + 1) {
-            contiguous_bid = _bid; // next contiguous block
-            ++clone_len;
-        } // else the document is from the same block as previous
-
-        // compute document's offset in new_file
-        doc_offset = (dst_bid + clone_len) * blocksize
-                   + (offset % blocksize);
-
-        // Adjust contiguous_bid & clone_len if doc spans 1+ blocks
-        if (end_offset / blocksize > offset / blocksize) {
-            contiguous_bid = end_offset / blocksize;
-            clone_len += end_offset / blocksize - offset / blocksize;
-        }
-        // insert into the new file's WAL
-        wal_doc.keylen = doc[i].length.keylen;
-        wal_doc.bodylen = doc[i].length.bodylen;
-        wal_doc.key = doc[i].key;
-        wal_doc.seqnum = doc[i].seqnum;
-        wal_doc.deleted = doc[i].length.flag & DOCIO_DELETED;
-        wal_doc.metalen = doc[i].length.metalen;
-        wal_doc.meta = doc[i].meta;
-        wal_doc.size_ondisk = _fdb_get_docsize(doc[i].length);
-        if (handle->config.compaction_cb &&
-            handle->config.compaction_cb_mask & FDB_CS_MOVE_DOC) {
-            if (locked) {
-                filemgr_mutex_unlock(handle->file);
-            }
-            size_t key_offset;
-            const char *kvs_name = _fdb_kvs_extract_name_off(handle,
-                                                 wal_doc.key, &key_offset);
-            wal_doc.keylen -= key_offset;
-            wal_doc.key = (void *)((uint8_t*)wal_doc.key + key_offset);
-            atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
-            handle->config.compaction_cb(handle->fhandle, FDB_CS_MOVE_DOC,
-                                         kvs_name, &wal_doc,
-                                         old_offset_array[i],
-                                         doc_offset,
-                                         handle->config.compaction_cb_ctx);
-            atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
-            wal_doc.key = (void *)((uint8_t*)wal_doc.key - key_offset);
-            wal_doc.keylen += key_offset;
-            if (locked) {
-                filemgr_mutex_lock(handle->file);
-            }
-        }
-
-        wal_insert(&new_file->global_txn, new_file, &cmp_info,
-                   &wal_doc, doc_offset, WAL_INS_COMPACT_PHASE2);
-
-        // free
-        free(doc[i].key);
-        free(doc[i].meta);
-        free(doc[i].body);
-    }
-
-    // copy out the last set of contiguous blocks
-    filemgr_copy_file_range(file, new_file, src_bid, dst_bid, 1 + clone_len);
-    docio_reset(new_handle->dhandle);
-
-    if (!got_lock) {
-        // We intentionally try to slow down the normal writer if
-        // the compactor can't catch up with the writer. This is a
-        // short-term approach and we plan to address this issue without
-        // sacrificing the writer's performance soon.
-        size_t rv = (size_t)random(100);
-        if (rv < *prob && delay_us) {
-            // Set the sleep time for the normal writer
-            // according to the current speed of compactor.
-            filemgr_set_throttling_delay(handle->file, delay_us);
-            locked = true;
-        }
-    }
-
-    // WAL flush
-    union wal_flush_items flush_items;
-    wal_commit(&new_handle->file->global_txn, new_handle->file, NULL, &handle->log_callback);
-    wal_flush(new_handle->file, (void*)new_handle,
-              _fdb_wal_flush_func,
-              _fdb_wal_get_old_offset,
-              _fdb_wal_flush_seq_purge, _fdb_wal_flush_kvs_delta_stats,
-              &flush_items);
-    wal_set_dirty_status(new_handle->file, FDB_WAL_PENDING);
-    wal_release_flushed_items(new_handle->file, &flush_items);
-
-    if (locked) {
-        filemgr_set_throttling_delay(handle->file, 0);
-    }
-
-    if (handle->config.compaction_cb &&
-        handle->config.compaction_cb_mask & FDB_CS_FLUSH_WAL) {
-        atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
-        handle->config.compaction_cb(
-            handle->fhandle, FDB_CS_FLUSH_WAL, NULL, NULL,
-            old_offset_array[i], doc_offset,
-            handle->config.compaction_cb_ctx);
-        atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
-    }
-}
-
 INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
                                       fdb_kvs_handle *new_handle,
                                       struct docio_object *doc,
                                       uint64_t *old_offset_array,
                                       uint64_t n_buf,
-                                      bool clone_docs,
                                       bool got_lock,
                                       size_t *prob,
                                       uint64_t delay_us)
@@ -6063,19 +5580,6 @@ INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
     struct timeval tv;
     struct _fdb_key_cmp_info cmp_info;
     timestamp_t cur_timestamp;
-
-    if (clone_docs) {
-        // Copy on write is a file-system / disk optimization, so it can't be
-        // invoked if the blocks of the old-file have not been synced to disk
-        bool flushed_blocks = (!got_lock || // blocks before committed DB header
-                !handle->file->config->ncacheblock); // buffer cache is disabled
-        if (flushed_blocks &&
-            filemgr_is_cow_supported(handle->file, new_handle->file)) {
-            _fdb_clone_batched_delta(handle, new_handle, doc,
-                                     old_offset_array, n_buf, got_lock, prob, delay_us);
-            return; // TODO: return status from function above
-        }
-    }
 
     cmp_info.kvs_config = handle->kvs_config;
     cmp_info.kvs = handle->kvs;
@@ -6192,7 +5696,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                                           struct btreeblk_handle *new_bhandle,
                                           bid_t begin_hdr, bid_t end_hdr,
                                           bool compact_upto,
-                                          bool clone_docs,
                                           bool got_lock,
                                           bool last_loop,
                                           size_t *prob)
@@ -6338,9 +5841,14 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                     uint64_t delay_us;
                     delay_us = _fdb_calculate_throttling_delay(n_moved_docs, tv);
                     // TODO: return error code from this function...
-                    _fdb_append_batched_delta(handle, &new_handle, doc,
-                                              old_offset_array, c, clone_docs,
-                                              got_lock, prob, delay_us);
+                    _fdb_append_batched_delta(handle,
+                                              &new_handle,
+                                              doc,
+                                              old_offset_array,
+                                              c,
+                                              got_lock,
+                                              prob,
+                                              delay_us);
                     c = sum_docsize = 0;
                 }
                 btreeblk_end(handle->bhandle);
@@ -6502,9 +6010,14 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
 
                             // append batched docs & flush WAL
                             // TODO: return error code from this function
-                            _fdb_append_batched_delta(handle, &new_handle, doc,
-                                                      old_offset_array, c, clone_docs,
-                                                      got_lock, prob, delay_us);
+                            _fdb_append_batched_delta(handle,
+                                                      &new_handle,
+                                                      doc,
+                                                      old_offset_array,
+                                                      c,
+                                                      got_lock,
+                                                      prob,
+                                                      delay_us);
                             c = sum_docsize = 0;
                             writer_curr_bid = filemgr_get_pos(handle->file) / blocksize;
                             compactor_curr_bid = offset / blocksize;
@@ -6580,9 +6093,14 @@ move_delta_next_loop:
         uint64_t delay_us;
         delay_us = _fdb_calculate_throttling_delay(n_moved_docs, tv);
 
-        _fdb_append_batched_delta(handle, &new_handle, doc,
-                                  old_offset_array, c, clone_docs, got_lock,
-                                  prob, delay_us);
+        _fdb_append_batched_delta(handle,
+                                  &new_handle,
+                                  doc,
+                                  old_offset_array,
+                                  c,
+                                  got_lock,
+                                  prob,
+                                  delay_us);
         if (!distance_updated) {
             // Probability was not updated since the amount of delta was not big
             // enough. We need to update it at least once for each iteration.
@@ -6917,22 +6435,20 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status _fdb_compact_file(fdb_kvs_handle *handle,
-                             struct filemgr *new_file,
-                             struct btreeblk_handle *new_bhandle,
-                             struct docio_handle *new_dhandle,
-                             struct hbtrie *new_trie,
-                             struct hbtrie *new_seqtrie,
-                             struct btree *new_seqtree,
-                             struct btree *new_staletree,
-                             bid_t marker_bid,
-                             bool clone_docs);
+fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
+                             struct filemgr* new_file,
+                             struct btreeblk_handle* new_bhandle,
+                             struct docio_handle* new_dhandle,
+                             struct hbtrie* new_trie,
+                             struct hbtrie* new_seqtrie,
+                             struct btree* new_seqtree,
+                             struct btree* new_staletree,
+                             bid_t marker_bid);
 
 fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             const char* new_filename,
                             bool in_place_compaction,
-                            bid_t marker_bid,
-                            bool clone_docs) {
+                            bid_t marker_bid) {
     struct filemgr *new_file;
     struct filemgr_config fconfig;
     struct btreeblk_handle *new_bhandle;
@@ -7054,25 +6570,29 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
         new_staletree = NULL;
     }
 
-    status = _fdb_compact_file(handle, new_file, new_bhandle, new_dhandle,
-                               new_trie, new_seqtrie, new_seqtree, new_staletree,
-                               marker_bid, clone_docs);
+    status = _fdb_compact_file(handle,
+                               new_file,
+                               new_bhandle,
+                               new_dhandle,
+                               new_trie,
+                               new_seqtrie,
+                               new_seqtree,
+                               new_staletree,
+                               marker_bid);
     LATENCY_STAT_END(fhandle->root->file, FDB_LATENCY_COMPACTS);
 
     return status;
 }
 
-fdb_status _fdb_compact_file(fdb_kvs_handle *handle,
-                             struct filemgr *new_file,
-                             struct btreeblk_handle *new_bhandle,
-                             struct docio_handle *new_dhandle,
-                             struct hbtrie *new_trie,
-                             struct hbtrie *new_seqtrie,
-                             struct btree *new_seqtree,
-                             struct btree *new_staletree,
-                             bid_t marker_bid,
-                             bool clone_docs)
-{
+fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
+                             struct filemgr* new_file,
+                             struct btreeblk_handle* new_bhandle,
+                             struct docio_handle* new_dhandle,
+                             struct hbtrie* new_trie,
+                             struct hbtrie* new_seqtrie,
+                             struct btree* new_seqtree,
+                             struct btree* new_staletree,
+                             bid_t marker_bid) {
     union wal_flush_items flush_items;
     struct filemgr *old_file;
     struct btree *new_idtree = NULL;
@@ -7179,18 +6699,29 @@ fdb_status _fdb_compact_file(fdb_kvs_handle *handle,
     }
 
     if (marker_bid != BLK_NOT_FOUND) {
-        fs = _fdb_compact_move_docs_upto_marker(handle, new_file, new_trie,
-                                                new_idtree, target_seqtree,
+        fs = _fdb_compact_move_docs_upto_marker(handle,
+                                                new_file,
+                                                new_trie,
+                                                new_idtree,
+                                                target_seqtree,
                                                 new_staletree,
-                                                new_dhandle, new_bhandle,
+                                                new_dhandle,
+                                                new_bhandle,
                                                 marker_bid,
-                                                handle->last_hdr_bid, seqnum,
-                                                &prob, clone_docs);
+                                                handle->last_hdr_bid,
+                                                seqnum,
+                                                &prob);
         cur_hdr = marker_bid; // Move delta documents from the compaction marker.
     } else {
-        fs = _fdb_compact_move_docs(handle, new_file, new_trie, new_idtree,
-                                    target_seqtree, new_staletree, new_dhandle,
-                                    new_bhandle, &prob, clone_docs);
+        fs = _fdb_compact_move_docs(handle,
+                                    new_file,
+                                    new_trie,
+                                    new_idtree,
+                                    target_seqtree,
+                                    new_staletree,
+                                    new_dhandle,
+                                    new_bhandle,
+                                    &prob);
     }
 
     if (fs != FDB_RESULT_SUCCESS) {
@@ -7258,10 +6789,20 @@ fdb_status _fdb_compact_file(fdb_kvs_handle *handle,
             }
         }
 
-        fs = _fdb_compact_move_delta(handle, new_file, new_trie, new_idtree,
-                                     target_seqtree, new_staletree, new_dhandle,
-                                     new_bhandle, last_hdr, cur_hdr,
-                                     compact_upto, clone_docs, got_lock, escape, &prob);
+        fs = _fdb_compact_move_delta(handle,
+                                     new_file,
+                                     new_trie,
+                                     new_idtree,
+                                     target_seqtree,
+                                     new_staletree,
+                                     new_dhandle,
+                                     new_bhandle,
+                                     last_hdr,
+                                     cur_hdr,
+                                     compact_upto,
+                                     got_lock,
+                                     escape,
+                                     &prob);
         if (fs != FDB_RESULT_SUCCESS) {
             filemgr_set_compaction_state(handle->file, NULL, FILE_NORMAL);
 
@@ -7406,8 +6947,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle *handle,
 
 static fdb_status _fdb_compact(fdb_file_handle* fhandle,
                                const char* new_filename,
-                               fdb_snapshot_marker_t marker,
-                               bool clone_docs) {
+                               fdb_snapshot_marker_t marker) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7428,11 +6968,8 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
             compactor_get_next_filename(handle->file->filename, nextfile);
             new_filename = nextfile;
         }
-        fs = fdb_compact_file(fhandle,
-                              new_filename,
-                              in_place_compaction,
-                              (bid_t)marker,
-                              clone_docs);
+        fs = fdb_compact_file(
+                fhandle, new_filename, in_place_compaction, (bid_t)marker);
     } else { // auto compaction mode.
         bool ret;
         // set compaction flag
@@ -7444,11 +6981,8 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
         }
         // get next filename
         compactor_get_next_filename(handle->file->filename, nextfile);
-        fs = fdb_compact_file(fhandle,
-                              nextfile,
-                              in_place_compaction,
-                              (bid_t)marker,
-                              clone_docs);
+        fs = fdb_compact_file(
+                fhandle, nextfile, in_place_compaction, (bid_t)marker);
         // clear compaction flag
         ret = compactor_switch_compaction_flag(handle->file, false);
         (void)ret;
@@ -7461,14 +6995,18 @@ LIBFDB_API
 fdb_status fdb_compact(fdb_file_handle *fhandle,
                        const char *new_filename)
 {
-    return _fdb_compact(fhandle, new_filename, BLK_NOT_FOUND, false);
+    return _fdb_compact(fhandle, new_filename, BLK_NOT_FOUND);
 }
 
 LIBFDB_API
 fdb_status fdb_compact_with_cow(fdb_file_handle *fhandle,
                                 const char *new_filename)
 {
-    return _fdb_compact(fhandle, new_filename, BLK_NOT_FOUND, true);
+    if (!fhandle || !fhandle->root) {
+        return FDB_RESULT_INVALID_HANDLE;
+    }
+    // copy-on-write compaction is not supported
+    return FDB_RESULT_COMPACTION_FAIL;
 }
 
 LIBFDB_API
@@ -7476,7 +7014,7 @@ fdb_status fdb_compact_upto(fdb_file_handle *fhandle,
                             const char *new_filename,
                             fdb_snapshot_marker_t marker)
 {
-    return _fdb_compact(fhandle, new_filename, marker, false);
+    return _fdb_compact(fhandle, new_filename, marker);
 }
 
 LIBFDB_API
@@ -7484,7 +7022,11 @@ fdb_status fdb_compact_upto_with_cow(fdb_file_handle *fhandle,
                                   const char *new_filename,
                                   fdb_snapshot_marker_t marker)
 {
-    return _fdb_compact(fhandle, new_filename, marker, true);
+    if (!fhandle || !fhandle->root) {
+        return FDB_RESULT_INVALID_HANDLE;
+    }
+    // copy-on-write compaction is not supported
+    return FDB_RESULT_COMPACTION_FAIL;
 }
 
 LIBFDB_API
@@ -7498,7 +7040,7 @@ fdb_status fdb_rekey(fdb_file_handle *fhandle,
         // encryption is not supported
         return FDB_RESULT_CRYPTO_ERROR;
     }
-    return _fdb_compact(fhandle, NULL, BLK_NOT_FOUND, false);
+    return _fdb_compact(fhandle, NULL, BLK_NOT_FOUND);
 }
 
 LIBFDB_API

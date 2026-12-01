@@ -257,10 +257,7 @@ void multi_writers(const char *test_name) {
     printf("\n"); // flush stdio buffer
     gettimeofday(&ts_begin, NULL);
 
-    status = fdb_compact_with_cow(dbfile, TEST_FILENAME "2");
-    if (status == FDB_RESULT_COMPACTION_FAIL) {
-        status = fdb_compact(dbfile, TEST_FILENAME "2");
-    }
+    status = fdb_compact(dbfile, TEST_FILENAME "2");
     TEST_CHK(status == FDB_RESULT_SUCCESS);
 
     gettimeofday(&ts_cur, NULL);

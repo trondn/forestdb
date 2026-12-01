@@ -2330,26 +2330,6 @@ fdb_status filemgr_sync(struct filemgr *file, bool sync_option,
     return result;
 }
 
-fdb_status filemgr_copy_file_range(struct filemgr *src_file,
-                                   struct filemgr *dst_file,
-                                   bid_t src_bid, bid_t dst_bid,
-                                   bid_t clone_len)
-{
-    uint32_t blocksize = src_file->blocksize;
-    fdb_status fs = (fdb_status)dst_file->ops->copy_file_range(
-                                            src_file->fs_type,
-                                            src_file->fd,
-                                            dst_file->fd,
-                                            src_bid * blocksize,
-                                            dst_bid * blocksize,
-                                            clone_len * blocksize);
-    if (fs != FDB_RESULT_SUCCESS) {
-        return fs;
-    }
-    atomic_store_uint64_t(&dst_file->pos, (dst_bid + clone_len) * blocksize);
-    return FDB_RESULT_SUCCESS;
-}
-
 void filemgr_update_file_status(struct filemgr *file, file_status_t status)
 {
     spin_lock(&file->lock);
@@ -2911,22 +2891,6 @@ bool filemgr_is_commit_header(void *head_buffer, size_t blocksize)
     magic = _endian_decode(magic);
 
     return ver_is_valid_magic(magic);
-}
-
-bool filemgr_is_cow_supported(struct filemgr *src, struct filemgr *dst)
-{
-    src->fs_type = src->ops->get_fs_type(src->fd);
-    if (src->fs_type < 0) {
-        return false;
-    }
-    dst->fs_type = dst->ops->get_fs_type(dst->fd);
-    if (dst->fs_type < 0) {
-        return false;
-    }
-    if (src->fs_type == dst->fs_type && src->fs_type != FILEMGR_FS_NO_COW) {
-        return true;
-    }
-    return false;
 }
 
 void filemgr_set_throttling_delay(struct filemgr *file, uint64_t delay_us)

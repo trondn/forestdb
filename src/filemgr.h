@@ -104,13 +104,6 @@ struct latency_stat {
 
 #endif // _LATENCY_STATS
 
-typedef int filemgr_fs_type_t;
-enum {
-    FILEMGR_FS_NO_COW = 0x01,
-    FILEMGR_FS_EXT4_WITH_COW = 0x02,
-    FILEMGR_FS_BTRFS = 0x03
-};
-
 struct filemgr_buffer{
     void *block;
     bid_t lastbid;
@@ -164,7 +157,6 @@ struct filemgr {
     std::atomic<struct fnamedic_item *> bcache;
     fdb_txn global_txn;
     bool in_place_compaction;
-    filemgr_fs_type_t fs_type;
     struct kvs_header *kv_header;
     void (*free_kv_header)(struct filemgr *file); // callback function
     atomic_uint32_t throttling_delay;
@@ -537,11 +529,6 @@ INLINE uint64_t filemgr_get_pos(struct filemgr *file)
     return atomic_get_uint64_t(&file->pos);
 }
 
-fdb_status filemgr_copy_file_range(struct filemgr *src_file,
-                                   struct filemgr *dst_file,
-                                   bid_t src_bid, bid_t dst_bid,
-                                   bid_t clone_len);
-
 bool filemgr_is_rollback_on(struct filemgr *file);
 void filemgr_set_rollback(struct filemgr *file, uint8_t new_val);
 
@@ -576,8 +563,6 @@ bool filemgr_mutex_trylock(struct filemgr *file);
 void filemgr_mutex_unlock(struct filemgr *file);
 
 bool filemgr_is_commit_header(void *head_buffer, size_t blocksize);
-
-bool filemgr_is_cow_supported(struct filemgr *src, struct filemgr *dst);
 
 void filemgr_set_throttling_delay(struct filemgr *file, uint64_t delay_us);
 uint32_t filemgr_get_throttling_delay(struct filemgr *file);
