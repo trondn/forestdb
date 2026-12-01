@@ -302,9 +302,12 @@ INLINE void * _btreeblk_read(void *voidhandle, bid_t bid, int sb_no)
     fdb_status status;
     if (handle->dirty_update || handle->dirty_update_writer) {
         // read from the given dirty update entry
-        status = filemgr_read_dirty(handle->file, block->bid, block->addr,
-                                    handle->dirty_update, handle->dirty_update_writer,
-                                    handle->log_callback, true);
+        status = handle->file->read_dirty(block->bid,
+                                          block->addr,
+                                          handle->dirty_update,
+                                          handle->dirty_update_writer,
+                                          handle->log_callback,
+                                          true);
     } else {
         // normal read
         status = handle->file->read(
@@ -800,9 +803,10 @@ INLINE fdb_status _btreeblk_write_dirty_block(struct btreeblk_handle *handle,
     _btreeblk_encode(handle, block);
     if (handle->dirty_update_writer) {
         // dirty update is in-progress
-        status = filemgr_write_dirty(handle->file, block->bid, block->addr,
-                                     handle->dirty_update_writer,
-                                     handle->log_callback);
+        status = handle->file->write_dirty(block->bid,
+                                           block->addr,
+                                           handle->dirty_update_writer,
+                                           handle->log_callback);
     } else {
         // normal write into file
         status = handle->file->write(

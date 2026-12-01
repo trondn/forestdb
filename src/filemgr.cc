@@ -1560,7 +1560,7 @@ void _free_fhandle_idx(struct avl_tree *idx);
 filemgr::filemgr() {
     spin_init(&lock);
     spin_init(&fhandle_idx_lock);
-    filemgr_dirty_update_init(this);
+    dirty_update_init();
 
     static struct plock_ops pops = {
             .init_user = mutex_init_wrap,
@@ -1650,7 +1650,7 @@ filemgr::~filemgr() {
     }
 
     // free dirty update index
-    filemgr_dirty_update_free(this);
+    dirty_update_free();
 
     // free fhandle idx
     _free_fhandle_idx(&fhandle_idx);
@@ -3274,26 +3274,24 @@ bool filemgr::fhandle_remove(void* fhandle) {
 static void _filemgr_dirty_update_remove_node(struct filemgr *file,
                                               struct filemgr_dirty_update_node *node);
 
-void filemgr_dirty_update_init(struct filemgr *file)
-{
-    avl_init(&file->dirty_update_idx, NULL);
-    spin_init(&file->dirty_update_lock);
-    atomic_init_uint64_t(&file->dirty_update_counter, 0);
-    file->latest_dirty_update = NULL;
+void filemgr::dirty_update_init() {
+    avl_init(&dirty_update_idx, NULL);
+    spin_init(&dirty_update_lock);
+    atomic_init_uint64_t(&dirty_update_counter, 0);
+    latest_dirty_update = NULL;
 }
 
-void filemgr_dirty_update_free(struct filemgr *file)
-{
-    struct avl_node *a = avl_first(&file->dirty_update_idx);
+void filemgr::dirty_update_free() {
+    struct avl_node* a = avl_first(&dirty_update_idx);
     struct filemgr_dirty_update_node *node;
 
     while (a) {
         node = _get_entry(a, struct filemgr_dirty_update_node, avl);
         a = avl_next(a);
-        avl_remove(&file->dirty_update_idx, &node->avl);
-        _filemgr_dirty_update_remove_node(file, node);
+        avl_remove(&dirty_update_idx, &node->avl);
+        _filemgr_dirty_update_remove_node(this, node);
     }
-    spin_destroy(&file->dirty_update_lock);
+    spin_destroy(&dirty_update_lock);
 }
 
 INLINE int _dirty_update_idx_cmp(struct avl_node *a, struct avl_node *b, void *aux)
@@ -3314,39 +3312,37 @@ INLINE int _dirty_blocks_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     return _CMP_U64(aa->bid, bb->bid);
 }
 
-struct filemgr_dirty_update_node *filemgr_dirty_update_new_node(struct filemgr *file)
-{
+struct filemgr_dirty_update_node* filemgr::dirty_update_new_node() {
     struct filemgr_dirty_update_node *node;
 
     node = (struct filemgr_dirty_update_node *)
            calloc(1, sizeof(struct filemgr_dirty_update_node));
-    node->id = atomic_incr_uint64_t(&file->dirty_update_counter);
+    node->id = atomic_incr_uint64_t(&dirty_update_counter);
     node->immutable = false; // currently being written
     node->expired = false;
     atomic_init_uint32_t(&node->ref_count, 0);
     node->idtree_root = node->seqtree_root = BLK_NOT_FOUND;
     avl_init(&node->dirty_blocks, NULL);
 
-    spin_lock(&file->dirty_update_lock);
-    avl_insert(&file->dirty_update_idx, &node->avl, _dirty_update_idx_cmp);
-    spin_unlock(&file->dirty_update_lock);
+    spin_lock(&dirty_update_lock);
+    avl_insert(&dirty_update_idx, &node->avl, _dirty_update_idx_cmp);
+    spin_unlock(&dirty_update_lock);
 
     return node;
 }
 
-struct filemgr_dirty_update_node *filemgr_dirty_update_get_latest(struct filemgr *file)
-{
+struct filemgr_dirty_update_node* filemgr::dirty_update_get_latest() {
     struct filemgr_dirty_update_node *node = NULL;
 
     // find the first immutable node from the end
-    spin_lock(&file->dirty_update_lock);
+    spin_lock(&dirty_update_lock);
 
-    node = file->latest_dirty_update;
+    node = latest_dirty_update;
     if (node) {
         atomic_incr_uint32_t(&node->ref_count);
     }
 
-    spin_unlock(&file->dirty_update_lock);
+    spin_unlock(&dirty_update_lock);
     return node;
 }
 
@@ -3381,10 +3377,8 @@ INLINE void filemgr_dirty_update_flush(struct filemgr *file,
     node->expired = true;
 }
 
-void filemgr_dirty_update_commit(struct filemgr *file,
-                                 struct filemgr_dirty_update_node *commit_node,
-                                 err_log_callback *log_callback)
-{
+void filemgr::dirty_update_commit(struct filemgr_dirty_update_node* commit_node,
+                                  err_log_callback* log_callback) {
     struct avl_node *a;
     struct filemgr_dirty_update_node *node;
     struct list remove_queue;
@@ -3394,13 +3388,13 @@ void filemgr_dirty_update_commit(struct filemgr *file,
     // 2. remove all other immutable dirty update entries
     list_init(&remove_queue);
     if (commit_node) {
-        filemgr_dirty_update_flush(file, commit_node, log_callback);
+        filemgr_dirty_update_flush(this, commit_node, log_callback);
     }
 
-    spin_lock(&file->dirty_update_lock);
-    file->latest_dirty_update = NULL;
+    spin_lock(&dirty_update_lock);
+    latest_dirty_update = NULL;
 
-    a = avl_first(&file->dirty_update_idx);
+    a = avl_first(&dirty_update_idx);
     while (a) {
         node = _get_entry(a, struct filemgr_dirty_update_node, avl);
         a = avl_next(a);
@@ -3408,25 +3402,24 @@ void filemgr_dirty_update_commit(struct filemgr *file,
         if (node->immutable &&
             atomic_get_uint32_t(&node->ref_count) == 0) {
             // detach from tree and insert into remove queue
-            avl_remove(&file->dirty_update_idx, &node->avl);
+            avl_remove(&dirty_update_idx, &node->avl);
             list_push_front(&remove_queue, &node->le);
         }
     }
 
-    spin_unlock(&file->dirty_update_lock);
+    spin_unlock(&dirty_update_lock);
 
     le = list_begin(&remove_queue);
     while (le) {
         node = _get_entry(le, struct filemgr_dirty_update_node, le);
         le = list_remove(&remove_queue, &node->le);
-        _filemgr_dirty_update_remove_node(file, node);
+        _filemgr_dirty_update_remove_node(this, node);
     }
 }
 
-void filemgr_dirty_update_set_immutable(struct filemgr *file,
-                                        struct filemgr_dirty_update_node *prev_node,
-                                        struct filemgr_dirty_update_node *node)
-{
+void filemgr::dirty_update_set_immutable(
+        struct filemgr_dirty_update_node* prev_node,
+        struct filemgr_dirty_update_node* node) {
     struct avl_node *a;
     struct filemgr_dirty_update_node *cur_node;
     struct list remove_queue;
@@ -3438,7 +3431,7 @@ void filemgr_dirty_update_set_immutable(struct filemgr *file,
 
     list_init(&remove_queue);
 
-    spin_lock(&file->dirty_update_lock);
+    spin_lock(&dirty_update_lock);
     node->immutable = true;
 
     // absorb all blocks that exist in the previous dirty update
@@ -3466,7 +3459,7 @@ void filemgr_dirty_update_set_immutable(struct filemgr *file,
             block = _get_entry(aa, struct filemgr_dirty_update_block, avl);
             aa = avl_next(aa);
 
-            if (block->immutable || !file->is_writable(block->bid)) {
+            if (block->immutable || !is_writable(block->bid)) {
                 // this block is already committed.
                 // it can happen when previous dirty update was flushed but
                 // was not closed as other handle was still referring it.
@@ -3491,11 +3484,11 @@ void filemgr_dirty_update_set_immutable(struct filemgr *file,
                     block_copy = (struct filemgr_dirty_update_block *)
                                  calloc(1, sizeof(struct filemgr_dirty_update_block));
                     void *addr;
-                    malloc_align(addr, FDB_SECTOR_SIZE, file->blocksize);
+                    malloc_align(addr, FDB_SECTOR_SIZE, blocksize);
                     block_copy->addr = addr;
                     block_copy->bid = block->bid;
                     block_copy->immutable = block->immutable;
-                    memcpy(block_copy->addr, block->addr, file->blocksize);
+                    memcpy(block_copy->addr, block->addr, blocksize);
                 }
                 avl_insert(&node->dirty_blocks, &block_copy->avl, _dirty_blocks_cmp);
             }
@@ -3506,11 +3499,11 @@ void filemgr_dirty_update_set_immutable(struct filemgr *file,
     }
 
     // set latest dirty update
-    file->latest_dirty_update = node;
+    latest_dirty_update = node;
 
     // remove all previous dirty updates whose ref_count == 0
     // (except for 'node')
-    a = avl_first(&file->dirty_update_idx);
+    a = avl_first(&dirty_update_idx);
     while (a) {
         cur_node = _get_entry(a, struct filemgr_dirty_update_node, avl);
         if (cur_node == node) {
@@ -3520,18 +3513,18 @@ void filemgr_dirty_update_set_immutable(struct filemgr *file,
         if (cur_node->immutable && atomic_get_uint32_t(&cur_node->ref_count) == 0 &&
             cur_node != node) {
             // detach from tree and insert into remove queue
-            avl_remove(&file->dirty_update_idx, &cur_node->avl);
+            avl_remove(&dirty_update_idx, &cur_node->avl);
             list_push_front(&remove_queue, &cur_node->le);
         }
     }
 
-    spin_unlock(&file->dirty_update_lock);
+    spin_unlock(&dirty_update_lock);
 
     le = list_begin(&remove_queue);
     while (le) {
         cur_node = _get_entry(le, struct filemgr_dirty_update_node, le);
         le = list_remove(&remove_queue, &cur_node->le);
-        _filemgr_dirty_update_remove_node(file, cur_node);
+        _filemgr_dirty_update_remove_node(this, cur_node);
     }
 }
 
@@ -3558,21 +3551,17 @@ static void _filemgr_dirty_update_remove_node(struct filemgr *file,
     free(node);
 }
 
-void filemgr_dirty_update_remove_node(struct filemgr *file,
-                                      struct filemgr_dirty_update_node *node)
-{
+void filemgr::dirty_update_remove_node(struct filemgr_dirty_update_node* node) {
     if (node == NULL) return;
 
-    spin_lock(&file->dirty_update_lock);
-    avl_remove(&file->dirty_update_idx, &node->avl);
-    spin_unlock(&file->dirty_update_lock);
+    spin_lock(&dirty_update_lock);
+    avl_remove(&dirty_update_idx, &node->avl);
+    spin_unlock(&dirty_update_lock);
 
-    _filemgr_dirty_update_remove_node(file, node);
+    _filemgr_dirty_update_remove_node(this, node);
 }
 
-void filemgr_dirty_update_close_node(struct filemgr *file,
-                                     struct filemgr_dirty_update_node *node)
-{
+void filemgr::dirty_update_close_node(struct filemgr_dirty_update_node* node) {
     if (!node) {
         return;
     }
@@ -3582,10 +3571,10 @@ void filemgr_dirty_update_close_node(struct filemgr *file,
     atomic_decr_uint32_t(&node->ref_count);
 }
 
-fdb_status filemgr_write_dirty(struct filemgr *file, bid_t bid, void *buf,
-                               struct filemgr_dirty_update_node *node,
-                               err_log_callback *log_callback)
-{
+fdb_status filemgr::write_dirty(bid_t bid,
+                                void* buf,
+                                struct filemgr_dirty_update_node* node,
+                                err_log_callback* log_callback) {
     struct avl_node *a;
     struct filemgr_dirty_update_block *block, query;
 
@@ -3599,23 +3588,23 @@ fdb_status filemgr_write_dirty(struct filemgr *file, bid_t bid, void *buf,
         block = (struct filemgr_dirty_update_block *)
                 calloc(1, sizeof(struct filemgr_dirty_update_block));
         void *addr = NULL;
-        malloc_align(addr, FDB_SECTOR_SIZE, file->blocksize);
+        malloc_align(addr, FDB_SECTOR_SIZE, blocksize);
         block->addr = addr;
         block->bid = bid;
         block->immutable = false;
         avl_insert(&node->dirty_blocks, &block->avl, _dirty_blocks_cmp);
     }
 
-    memcpy(block->addr, buf, file->blocksize);
+    memcpy(block->addr, buf, blocksize);
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr_read_dirty(struct filemgr *file, bid_t bid, void *buf,
-                              struct filemgr_dirty_update_node *node_reader,
-                              struct filemgr_dirty_update_node *node_writer,
-                              err_log_callback *log_callback,
-                              bool read_on_cache_miss)
-{
+fdb_status filemgr::read_dirty(bid_t bid,
+                               void* buf,
+                               struct filemgr_dirty_update_node* node_reader,
+                               struct filemgr_dirty_update_node* node_writer,
+                               err_log_callback* log_callback,
+                               bool read_on_cache_miss) {
     struct avl_node *a;
     struct filemgr_dirty_update_block *block, query;
 
@@ -3626,7 +3615,7 @@ fdb_status filemgr_read_dirty(struct filemgr *file, bid_t bid, void *buf,
         if (a) {
             // exist .. directly read the dirty block
             block = _get_entry(a, struct filemgr_dirty_update_block, avl);
-            memcpy(buf, block->addr, file->blocksize);
+            memcpy(buf, block->addr, blocksize);
             return FDB_RESULT_SUCCESS;
         }
         // not exist .. search the latest immutable dirty update next
@@ -3638,13 +3627,13 @@ fdb_status filemgr_read_dirty(struct filemgr *file, bid_t bid, void *buf,
         if (a) {
             // exist .. directly read the dirty block
             block = _get_entry(a, struct filemgr_dirty_update_block, avl);
-            memcpy(buf, block->addr, file->blocksize);
+            memcpy(buf, block->addr, blocksize);
             return FDB_RESULT_SUCCESS;
         }
     }
 
     // not exist in both dirty update entries .. call read()
-    return file->read(bid, buf, log_callback, read_on_cache_miss);
+    return read(bid, buf, log_callback, read_on_cache_miss);
 }
 
 fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,

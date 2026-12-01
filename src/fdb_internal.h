@@ -270,7 +270,7 @@ INLINE void _fdb_dirty_update_ready(fdb_kvs_handle *handle,
     *prev_node = *new_node = NULL;
     *dirty_idtree_root = *dirty_seqtree_root = BLK_NOT_FOUND;
 
-    *prev_node = filemgr_dirty_update_get_latest(handle->file);
+    *prev_node = handle->file->dirty_update_get_latest();
 
     // discard all cached index blocks
     // to avoid data inconsistency with other writers
@@ -284,10 +284,10 @@ INLINE void _fdb_dirty_update_ready(fdb_kvs_handle *handle,
     // although there is no previous immutable dirty updates.
 
     if (*prev_node || dirty_wal_flush) {
-        *new_node = filemgr_dirty_update_new_node(handle->file);
+        *new_node = handle->file->dirty_update_new_node();
         // sync dirty root nodes
-        filemgr_dirty_update_get_root(handle->file, *prev_node,
-                                      dirty_idtree_root, dirty_seqtree_root);
+        handle->file->dirty_update_get_root(
+                *prev_node, dirty_idtree_root, dirty_seqtree_root);
     }
     btreeblk_set_dirty_update(handle->bhandle, *prev_node);
     btreeblk_set_dirty_update_writer(handle->bhandle, *new_node);
@@ -310,22 +310,22 @@ INLINE void _fdb_dirty_update_finalize(fdb_kvs_handle *handle,
     _fdb_export_dirty_root(handle, dirty_idtree_root, dirty_seqtree_root);
     // assign dirty root nodes to dirty update entry
     if (new_node) {
-        filemgr_dirty_update_set_root(handle->file, new_node,
-                                      *dirty_idtree_root, *dirty_seqtree_root);
+        handle->file->dirty_update_set_root(
+                new_node, *dirty_idtree_root, *dirty_seqtree_root);
     }
     // clear dirty update setting in bhandle
     btreeblk_clear_dirty_update(handle->bhandle);
     // finalize new_node
     if (new_node) {
-        filemgr_dirty_update_set_immutable(handle->file, prev_node, new_node);
+        handle->file->dirty_update_set_immutable(prev_node, new_node);
     }
     // close previous immutable node
     if (prev_node) {
-        filemgr_dirty_update_close_node(handle->file, prev_node);
+        handle->file->dirty_update_close_node(prev_node);
     }
     if (commit) {
         // write back new_node's dirty blocks
-        filemgr_dirty_update_commit(handle->file, new_node, &handle->log_callback);
+        handle->file->dirty_update_commit(new_node, &handle->log_callback);
     } else {
         // if this update set is still dirty,
         // discard all cached index blocks to avoid data inconsistency.
