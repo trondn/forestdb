@@ -22,10 +22,6 @@
 #include "btree.h"
 #include "list.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define HBTRIE_MAX_KEYLEN (FDB_MAX_KEYLEN_INTERNAL+16)
 #define HBTRIE_HEADROOM (256)
 
@@ -179,9 +175,5 @@ hbtrie_result hbtrie_insert(struct hbtrie *trie,
 hbtrie_result hbtrie_insert_partial(struct hbtrie *trie,
                                     void *rawkey, int rawkeylen,
                                     void *value, void *oldvalue_out);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

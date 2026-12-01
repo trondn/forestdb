@@ -26,10 +26,6 @@
 #include <unistd.h>
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct timeval _utime_gap(struct timeval a, struct timeval b);
 
 #if defined(WIN32) || defined(_WIN32)
@@ -40,10 +36,6 @@ void decaying_usleep(unsigned int *sleep_time, unsigned int max_sleep_time);
 
 #if !defined(WIN32) && !defined(_WIN32)
 struct timespec convert_reltime_to_abstime(unsigned int ms);
-#endif
-
-#ifdef __cplusplus
-}
 #endif
 
 #endif

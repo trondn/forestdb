@@ -19,10 +19,6 @@
 
 //#define __DEBUG_E2E
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 static const char E2EDB_MAIN[] = "e2edb_main";
 static const char E2EDB_RECORDS[] = "e2edb_records";
 static const char E2EKV_ALLDOCS[] = "e2ekv_alldocs";
@@ -130,7 +126,3 @@ void rm_storage_fs();
 bool is_indexed(idx_prams_t *idxp, person_t *p);
 void save_tx(storage_t *st, void *key, size_t keylen, tx_type_t type);
 fdb_kvs_handle *scan(storage_t *st, fdb_kvs_handle *reuse_kv);
-
-#ifdef __cplusplus
-}
-#endif

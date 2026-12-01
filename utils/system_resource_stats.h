@@ -20,16 +20,8 @@
 
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int64_t get_memory_size(void);
 
 size_t get_num_cores(void);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

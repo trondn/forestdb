@@ -22,10 +22,6 @@
 
 #include "internal_types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct bgflusher_config{
     size_t num_threads;
 };
@@ -38,9 +34,5 @@ fdb_status bgflusher_register_file(struct filemgr *file,
 void bgflusher_switch_file(struct filemgr *old_file, struct filemgr *new_file,
                            err_log_callback *log_callback);
 void bgflusher_deregister_file(struct filemgr *file);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif // _FDB_BGFLUSHER_H

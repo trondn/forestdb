@@ -12,10 +12,6 @@
 
 #include "list.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef uint64_t plock_range_t;
 typedef struct plock_node plock_entry_t; // opaque reference
 
@@ -58,10 +54,6 @@ int plock_init(struct plock *plock, struct plock_config *config);
 plock_entry_t *plock_lock(struct plock *plock, void *start, void *len);
 int plock_unlock(struct plock *plock, plock_entry_t *plock_entry);
 int plock_destroy(struct plock *plock);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif
 

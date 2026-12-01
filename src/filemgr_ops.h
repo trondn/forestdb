@@ -21,10 +21,6 @@
 #include "libforestdb/fdb_types.h"
 #include "arch.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 // Note: Please try to ensure that the following filemgr ops also have
 // equivalent test/filemgr_anomalous_ops.h/cc test apis for failure testing
 struct filemgr_ops {
@@ -43,9 +39,5 @@ struct filemgr_ops {
 };
 
 struct filemgr_ops * get_filemgr_ops();
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

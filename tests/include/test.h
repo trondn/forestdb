@@ -27,10 +27,6 @@
 
 #include "common.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define _TEST_GLOBAL
 #ifdef _TEST_GLOBAL
 
@@ -64,10 +60,6 @@ extern "C" {
 #define TEST_CHK(cond, sw) {if (!(cond)) {fprintf(stderr, "Test failed: %s %d\n", __FILE__, __LINE__); sw=0; assert(cond);}}
 #define TEST_RESULT(name, sw) {if ((sw)) fprintf(stderr, "%s PASSED\n", (name)); else fprintf(stderr, "%s FAILED\n", (name)); }
 
-#endif
-
-#ifdef __cplusplus
-}
 #endif
 
 #include "test_fs.h"

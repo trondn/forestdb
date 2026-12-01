@@ -26,10 +26,6 @@
 #include "atomic.h"
 #include "libforestdb/fdb_errors.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef uint8_t wal_item_action;
 enum{
     WAL_ACT_INSERT,
@@ -518,9 +514,5 @@ bool wal_txn_exists(struct filemgr *file);
  * @return the memory overhead of a given file manager's WAL index
  */
 size_t wal_get_mem_overhead(struct filemgr *file);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

@@ -20,10 +20,6 @@
 
 #include "filemgr.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef enum {
     BCACHE_REQ_CLEAN,
     BCACHE_REQ_DIRTY
@@ -46,9 +42,5 @@ fdb_status bcache_flush_immutable(struct filemgr *file);
 void bcache_shutdown();
 uint64_t bcache_get_num_free_blocks();
 void bcache_print_items();
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

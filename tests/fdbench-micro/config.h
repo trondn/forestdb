@@ -24,10 +24,6 @@
 
 //#define __DEBUG_E2E
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 static const char BENCHDB_NAME[] = "fdb_bench_dbfile";
 static const char BENCHKV_NAME[] = "fdb_bench_kv";
 static const int  KEY_SIZE = 16;
@@ -48,7 +44,3 @@ struct reader_context {
 };
 
 #define alca(type, n) ((type*)alloca(sizeof(type) * (n)))
-
-#ifdef __cplusplus
-}
-#endif

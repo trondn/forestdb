@@ -37,10 +37,6 @@
 
 #include "iniparser.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /* strlib.c following */
 
 #define ASCIILINESZ 1024
@@ -987,7 +983,3 @@ void iniparser_free(dictionary * d)
 {
     dictionary_del(d);
 }
-
-#ifdef __cplusplus
-}
-#endif

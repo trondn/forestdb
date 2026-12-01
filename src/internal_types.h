@@ -26,10 +26,6 @@
 #include "avltree.h"
 #include "list.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct hbtrie;
 struct btree;
 struct filemgr;
@@ -739,9 +735,5 @@ struct stale_regions {
 #define FDB_FLAG_ROOT_INITIALIZED (0x2)
 #define FDB_FLAG_ROOT_CUSTOM_CMP (0x4)
 #define FDB_FLAG_SUCCESSFULLY_COMPACTED (0x8)
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif
