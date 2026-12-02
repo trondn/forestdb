@@ -235,12 +235,11 @@ static void sb_bmp_barrier_on(struct superblock *sb)
         // now bmp pointer & related variables are being changed.
         // decrease count and grab lock until the change is done.
         atomic_decr_uint64_t(&sb->bmp_rcount);
-        spin_lock(&sb->bmp_lock);
+        std::lock_guard<std::mutex> guard(sb->bmp_lock);
 
         // got control: means that change is done.
         // re-increase the count
         atomic_incr_uint64_t(&sb->bmp_rcount);
-        spin_unlock(&sb->bmp_lock);
     }
 }
 
@@ -254,7 +253,8 @@ static void sb_bmp_change_begin(struct superblock *sb)
     // grab lock and increase writer count
     // now new readers cannot increase the reader count
     // (note that there is always one bitmap writer at a time)
-    spin_lock(&sb->bmp_lock);
+    // (released by sb_bmp_change_end())
+    sb->bmp_lock.lock();
     atomic_incr_uint64_t(&sb->bmp_wcount);
 
     // wait until previous BMP readers terminate
@@ -274,7 +274,7 @@ static void sb_bmp_change_begin(struct superblock *sb)
 static void sb_bmp_change_end(struct superblock *sb)
 {
     atomic_decr_uint64_t(&sb->bmp_wcount);
-    spin_unlock(&sb->bmp_lock);
+    sb->bmp_lock.unlock();
     // now resume all pending readers
 }
 
@@ -413,19 +413,17 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
         return FDB_RESULT_SUCCESS;
     }
 
-    spin_lock(&sb->lock);
+    std::lock_guard<std::mutex> guard(sb->bmp_load_lock);
 
     // check once again if superblock is already initialized
     // while the thread was blocked by the lock.
     if (sb->bmp.load(std::memory_order_relaxed)) {
-        spin_unlock(&sb->lock);
         return FDB_RESULT_SUCCESS;
     }
 
     uint64_t sb_bmp_size = atomic_get_uint64_t(&sb->bmp_size);
     sb->num_bmp_docs = num_docs = _bmp_size_to_num_docs(sb_bmp_size);
     if (!num_docs) {
-        spin_unlock(&sb->lock);
         return FDB_RESULT_SUCCESS;
     }
 
@@ -446,7 +444,6 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
             free(sb->bmp);
             sb->bmp = NULL;
 
-            spin_unlock(&sb->lock);
             return r_offset < 0 ? (fdb_status) r_offset : FDB_RESULT_SB_READ_FAIL;
         }
     }
@@ -459,7 +456,6 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
         // reserved bitmap exists
         rsv->num_bmp_docs = num_docs = _bmp_size_to_num_docs(rsv->bmp_size);
         if (!num_docs) {
-            spin_unlock(&sb->lock);
             return FDB_RESULT_SUCCESS;
         }
 
@@ -481,7 +477,6 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
                 free(sb->bmp);
                 rsv->bmp = sb->bmp = NULL;
 
-                spin_unlock(&sb->lock);
                 return r_offset < 0 ? (fdb_status) r_offset : FDB_RESULT_SB_READ_FAIL;
             }
         }
@@ -490,7 +485,6 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
         atomic_store_uint32_t(&rsv->status, SB_RSV_READY);
     }
 
-    spin_unlock(&sb->lock);
     return FDB_RESULT_SUCCESS;
 }
 
@@ -1551,7 +1545,6 @@ static void _sb_free(struct superblock *sb)
     // as key/body fields point to static memory regions.
     free(sb->bmp_docs);
     free(sb->config);
-    spin_destroy(&sb->lock);
 
     sb->bmp = NULL;
     sb->bmp_doc_offset = NULL;
@@ -1568,7 +1561,6 @@ void _sb_init(struct superblock *sb, struct sb_config sconfig)
     sb->bmp = NULL;
     atomic_init_uint64_t(&sb->bmp_rcount, 0);
     atomic_init_uint64_t(&sb->bmp_wcount, 0);
-    spin_init(&sb->bmp_lock);
     sb->bmp_prev_size = 0;
     sb->bmp_prev = NULL;
     sb->bmp_doc_offset = NULL;
@@ -1584,7 +1576,6 @@ void _sb_init(struct superblock *sb, struct sb_config sconfig)
     sb->num_alloc = 0;
     sb->rsv_bmp = NULL;
     avl_init(&sb->bmp_idx, NULL);
-    spin_init(&sb->lock);
 }
 
 INLINE void _sb_copy(struct superblock *dst, struct superblock *src)
@@ -1597,7 +1588,6 @@ INLINE void _sb_copy(struct superblock *dst, struct superblock *src)
     dst->bmp.store(src->bmp.load(std::memory_order_relaxed), std::memory_order_relaxed);
     atomic_store_uint64_t(&dst->bmp_rcount, atomic_get_uint64_t(&src->bmp_rcount));
     atomic_store_uint64_t(&dst->bmp_wcount, atomic_get_uint64_t(&src->bmp_wcount));
-    spin_init(&dst->bmp_lock);
     dst->bmp_prev_size = src->bmp_prev_size;
     dst->bmp_prev = src->bmp_prev;
     dst->bmp_idx = src->bmp_idx;
@@ -1613,7 +1603,6 @@ INLINE void _sb_copy(struct superblock *dst, struct superblock *src)
     dst->min_live_hdr_bid = src->min_live_hdr_bid;
     atomic_store_uint64_t(&dst->last_hdr_revnum, atomic_get_uint64_t(&src->last_hdr_revnum));
     dst->num_alloc = src->num_alloc;
-    spin_init(&dst->lock);
 }
 
 fdb_status sb_read_latest(struct filemgr *file,
