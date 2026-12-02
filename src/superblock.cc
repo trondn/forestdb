@@ -1751,6 +1751,9 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
                     i);
             free(file->sb->config);
             free(file->sb);
+            // don't leave a dangling pointer: the caller deletes the file,
+            // which frees file->sb again (through sb_free())
+            file->sb = NULL;
             return fs;
         }
 
