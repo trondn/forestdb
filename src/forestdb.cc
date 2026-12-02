@@ -748,7 +748,7 @@ fdb_status fdb_init(fdb_config *config)
         bgflusher_init(&bgf_config);
 
         // Initialize breakpad
-        _dbg_handle_crashes(config->breakpad_minidump_dir);
+        _dbg_handle_crashes(_config.breakpad_minidump_dir);
 
         fdb_initialized = 1;
     }
