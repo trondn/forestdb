@@ -823,8 +823,9 @@ struct filemgr {
     struct latency_stat lat_stats[FDB_LATENCY_NUM_STATS];
 #endif //_LATENCY_STATS
 
-    // spin lock for small region
-    spin_t lock;
+    // protects the file's state and header (e.g. header, filenames, fflags
+    // and status changes) against concurrent updates
+    std::mutex file_lock;
 
     // reader/writer locks of the (uncommitted) blocks, serializing the
     // block cache updates and reads of the same block

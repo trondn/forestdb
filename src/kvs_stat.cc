@@ -20,6 +20,8 @@
 #include "filemgr.h"
 #include "internal_types.h"
 
+#include <mutex>
+
 int kvs_stat_id_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     struct kvs_node *aa, *bb;
     aa = _get_entry(a, struct kvs_node, avl_id);
@@ -38,9 +40,9 @@ void kvs_stat_set(struct filemgr* file,
                   fdb_kvs_id_t kv_id,
                   struct kvs_stat stat) {
     if (kv_id == 0) {
-        spin_lock(&file->lock);
+        file->file_lock.lock();
         file->header.stat = stat;
-        spin_unlock(&file->lock);
+        file->file_lock.unlock();
     } else {
         struct avl_node* a;
         struct kvs_node query, *node;
@@ -57,35 +59,13 @@ void kvs_stat_set(struct filemgr* file,
     }
 }
 
-void kvs_stat_update_attr(struct filemgr* file,
-                          fdb_kvs_id_t kv_id,
-                          kvs_stat_attr_t attr,
-                          int delta) {
-    spin_t* lock = NULL;
-    struct kvs_stat* stat;
-
-    if (kv_id == 0) {
-        stat = &file->header.stat;
-        lock = &file->lock;
-        spin_lock(lock);
-    } else {
-        struct avl_node* a;
-        struct kvs_node query, *node;
-        struct kvs_header* kv_header = file->kv_header;
-
-        lock = &kv_header->lock;
-        spin_lock(lock);
-        query.id = kv_id;
-        a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
-        if (!a) {
-            // KV instance corresponding to the kv_id is already removed
-            spin_unlock(lock);
-            return;
-        }
-        node = _get_entry(a, struct kvs_node, avl_id);
-        stat = &node->stat;
-    }
-
+/**
+ * Apply a delta to an attribute of the stats (the caller holds the lock
+ * protecting them).
+ */
+static void kvs_stat_apply_delta(struct kvs_stat* stat,
+                                 kvs_stat_attr_t attr,
+                                 int delta) {
     if (attr == KVS_STAT_DATASIZE) {
         stat->datasize += delta;
     } else if (attr == KVS_STAT_NDOCS) {
@@ -101,7 +81,31 @@ void kvs_stat_update_attr(struct filemgr* file,
     } else if (attr == KVS_STAT_DELTASIZE) {
         stat->deltasize += delta;
     }
-    spin_unlock(lock);
+}
+
+void kvs_stat_update_attr(struct filemgr* file,
+                          fdb_kvs_id_t kv_id,
+                          kvs_stat_attr_t attr,
+                          int delta) {
+    if (kv_id == 0) {
+        // the default KV store's stats are in the file header
+        std::lock_guard<std::mutex> guard(file->file_lock);
+        kvs_stat_apply_delta(&file->header.stat, attr, delta);
+        return;
+    }
+
+    struct kvs_header* kv_header = file->kv_header;
+    struct kvs_node query;
+    spin_lock(&kv_header->lock);
+    query.id = kv_id;
+    struct avl_node* a =
+            avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
+    // the KV instance corresponding to the kv_id may already be removed
+    if (a) {
+        struct kvs_node* node = _get_entry(a, struct kvs_node, avl_id);
+        kvs_stat_apply_delta(&node->stat, attr, delta);
+    }
+    spin_unlock(&kv_header->lock);
 }
 
 int kvs_stat_get_kv_header(struct kvs_header* kv_header,
@@ -128,9 +132,9 @@ int kvs_stat_get(struct filemgr* file,
     int ret = 0;
 
     if (kv_id == 0) {
-        spin_lock(&file->lock);
+        file->file_lock.lock();
         *stat = file->header.stat;
-        spin_unlock(&file->lock);
+        file->file_lock.unlock();
     } else {
         struct kvs_header* kv_header = file->kv_header;
 
@@ -148,7 +152,7 @@ uint64_t kvs_stat_get_sum(struct filemgr* file, kvs_stat_attr_t attr) {
     struct kvs_header* kv_header = file->kv_header;
 
     uint64_t ret = 0;
-    spin_lock(&file->lock);
+    file->file_lock.lock();
     if (attr == KVS_STAT_DATASIZE) {
         ret += file->header.stat.datasize;
     } else if (attr == KVS_STAT_NDOCS) {
@@ -164,7 +168,7 @@ uint64_t kvs_stat_get_sum(struct filemgr* file, kvs_stat_attr_t attr) {
     } else if (attr == KVS_STAT_DELTASIZE) {
         ret += file->header.stat.deltasize;
     }
-    spin_unlock(&file->lock);
+    file->file_lock.unlock();
 
     if (kv_header) {
         spin_lock(&kv_header->lock);
@@ -219,9 +223,9 @@ int kvs_ops_stat_get(struct filemgr* file,
     int ret = 0;
 
     if (kv_id == 0) {
-        spin_lock(&file->lock);
+        file->file_lock.lock();
         *stat = file->header.op_stat;
-        spin_unlock(&file->lock);
+        file->file_lock.unlock();
     } else {
         struct kvs_header* kv_header = file->kv_header;
 
