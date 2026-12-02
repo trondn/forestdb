@@ -28,6 +28,7 @@
 #include <time.h>
 
 #include <mutex>
+#include <vector>
 
 #include "blockcache.h"
 #include "fdb_internal.h"
@@ -66,16 +67,6 @@ static struct hash hash;
  * hash.
  */
 static std::mutex filemgr_openlock;
-
-struct temp_buf_item{
-    void *addr;
-    struct list_elem le;
-};
-static struct list temp_buf;
-/**
- * Protects temp_buf (the pool of block-sized temporary buffers).
- */
-static std::mutex temp_buf_lock;
 
 static bool lazy_file_deletion_enabled = false;
 static register_file_removal_func register_file_removal = NULL;
@@ -281,9 +272,6 @@ void filemgr::init(struct filemgr_config* config) {
 
             hash_init(&hash, NBUCKET, _file_hash, _file_cmp);
 
-            // initialize temp buffer
-            list_init(&temp_buf);
-
             // set the initialize flag
             filemgr_initialized = 1;
         }
@@ -302,59 +290,78 @@ void filemgr::set_sb_operation(struct sb_ops ops) {
     sb_ops = ops;
 }
 
-static void * _filemgr_get_temp_buf()
-{
-    struct list_elem *e;
-    {
-        std::lock_guard<std::mutex> guard(temp_buf_lock);
-        e = list_pop_front(&temp_buf);
-    }
-    if (e) {
-        return _get_entry(e, struct temp_buf_item, le)->addr;
-    }
-
-    // The pool is empty: allocate a new buffer (without holding the lock).
-    // The item which links it into the pool is stored after the block.
-    void* addr = NULL;
-    malloc_align(addr,
-                 FDB_SECTOR_SIZE,
-                 global_config.blocksize + sizeof(struct temp_buf_item));
-    auto* item =
-            (struct temp_buf_item*)((uint8_t*)addr + global_config.blocksize);
-    item->addr = addr;
-    return addr;
-}
-
-static void _filemgr_release_temp_buf(void *buf)
-{
-    auto* item =
-            (struct temp_buf_item*)((uint8_t*)buf + global_config.blocksize);
-    std::lock_guard<std::mutex> guard(temp_buf_lock);
-    list_push_front(&temp_buf, &item->le);
-}
-
-static void _filemgr_shutdown_temp_buf()
-{
-    std::lock_guard<std::mutex> guard(temp_buf_lock);
-    struct list_elem* e = list_begin(&temp_buf);
-    while (e) {
-        struct temp_buf_item* item = _get_entry(e, struct temp_buf_item, le);
-        e = list_remove(&temp_buf, e);
-        free_align(item->addr);
-    }
-}
-
 namespace {
+/**
+ * A pool of block-sized (global_config.blocksize) buffers, aligned for
+ * direct I/O, which are reused to read and write single blocks.
+ */
+class TempBufferPool {
+public:
+    /**
+     * Get the pool. It is never destroyed, so it can be used by other
+     * threads during process exit.
+     */
+    static TempBufferPool& instance() {
+        static auto* pool = new TempBufferPool();
+        return *pool;
+    }
+
+    /**
+     * Take a buffer from the pool, or allocate a new one if the pool is
+     * empty. Give it back with release().
+     */
+    uint8_t* acquire() {
+        {
+            std::lock_guard<std::mutex> guard(mutex);
+            if (!free_buffers.empty()) {
+                uint8_t* buffer = free_buffers.back();
+                free_buffers.pop_back();
+                return buffer;
+            }
+        }
+
+        // The pool is empty: allocate a new buffer without the lock held
+        void* buffer = nullptr;
+        malloc_align(buffer, FDB_SECTOR_SIZE, global_config.blocksize);
+        return static_cast<uint8_t*>(buffer);
+    }
+
+    /** Return a buffer obtained from acquire() to the pool. */
+    void release(uint8_t* buffer) {
+        std::lock_guard<std::mutex> guard(mutex);
+        free_buffers.push_back(buffer);
+    }
+
+    /**
+     * Free all the buffers in the pool (used when the file manager is
+     * shut down, as the block size may change).
+     */
+    void clear() {
+        std::lock_guard<std::mutex> guard(mutex);
+        for (uint8_t* buffer : free_buffers) {
+            free_align(buffer);
+        }
+        free_buffers.clear();
+    }
+
+private:
+    TempBufferPool() = default;
+
+    std::mutex mutex;
+    /** The buffers which aren't in use (protected by mutex). */
+    std::vector<uint8_t*> free_buffers;
+};
+
 /**
  * A block-sized buffer borrowed from the temp buffer pool, which is
  * returned to the pool when the object goes out of scope.
  */
 class TempBuffer {
 public:
-    TempBuffer() : buffer(static_cast<uint8_t*>(_filemgr_get_temp_buf())) {
+    TempBuffer() : buffer(TempBufferPool::instance().acquire()) {
     }
     ~TempBuffer() {
-        _filemgr_release_temp_buf(buffer);
+        TempBufferPool::instance().release(buffer);
     }
     TempBuffer(const TempBuffer&) = delete;
     TempBuffer& operator=(const TempBuffer&) = delete;
@@ -1629,7 +1636,7 @@ fdb_status filemgr::shutdown() {
                 bcache_shutdown();
             }
             filemgr_initialized = 0;
-            _filemgr_shutdown_temp_buf();
+            TempBufferPool::instance().clear();
         } else {
             ret = FDB_RESULT_FILE_IS_BUSY;
         }
