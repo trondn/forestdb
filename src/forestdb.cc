@@ -7546,9 +7546,8 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
     struct kvs_header *kv_header = handle->file->kv_header;
     size_t num = 1; // default KV store.
     if (kv_header) {
-        spin_lock(&kv_header->lock);
+        std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
         num += kv_header->num_kv_stores;
-        spin_unlock(&kv_header->lock);
     }
     info->num_kv_stores = num;
 

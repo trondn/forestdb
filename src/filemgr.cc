@@ -3398,7 +3398,7 @@ fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,
     struct kvs_node query, *node;
     struct avl_node *a;
 
-    spin_lock(&kv_header->lock);
+    std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
     query.id = id;
     a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
     if (a) {
@@ -3410,7 +3410,6 @@ fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,
         // not to restore documents in deleted KV store.
         seqnum = 0;
     }
-    spin_unlock(&kv_header->lock);
 
     return seqnum;
 }
@@ -3434,14 +3433,13 @@ struct kvs_ops_stat* filemgr::get_ops_stats(struct kvs_info* kvs) {
         struct kvs_header* kv_header = this->kv_header;
         struct avl_node *a;
         struct kvs_node query, *node;
-        spin_lock(&kv_header->lock);
+        std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
         query.id = kvs->id;
         a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
         if (a) {
             node = _get_entry(a, struct kvs_node, avl_id);
             stat = &node->op_stat;
         }
-        spin_unlock(&kv_header->lock);
     }
     return stat;
 }

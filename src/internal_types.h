@@ -19,6 +19,7 @@
 #define _INTERNAL_TYPES_H
 
 #include <stdint.h>
+#include <mutex>
 
 #include "libforestdb/fdb_types.h"
 #include "common.h"
@@ -238,9 +239,10 @@ struct _fdb_file_handle {
      */
     uint64_t flags;
     /**
-     * Spin lock for the file handle.
+     * Protects the list of open KV store handles and the custom compare
+     * function list.
      */
-    spin_t lock;
+    std::mutex mutex;
 };
 
 /**
@@ -632,9 +634,10 @@ struct kvs_header {
      */
     size_t num_kv_stores;
     /**
-     * lock to protect access to the idx_name and idx_id trees above
+     * Protects the idx_name and idx_id trees above (and the KV stores'
+     * stats in them).
      */
-    spin_t lock;
+    std::mutex mutex;
 };
 
 /** Mapping data for each KV store in DB file.
