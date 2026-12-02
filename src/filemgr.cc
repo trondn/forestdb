@@ -72,7 +72,10 @@ struct temp_buf_item{
     struct list_elem le;
 };
 static struct list temp_buf;
-static spin_t temp_buf_lock;
+/**
+ * Protects temp_buf (the pool of block-sized temporary buffers).
+ */
+static std::mutex temp_buf_lock;
 
 static bool lazy_file_deletion_enabled = false;
 static register_file_removal_func register_file_removal = NULL;
@@ -280,7 +283,6 @@ void filemgr::init(struct filemgr_config* config) {
 
             // initialize temp buffer
             list_init(&temp_buf);
-            spin_init(&temp_buf_lock);
 
             // set the initialize flag
             filemgr_initialized = 1;
@@ -303,51 +305,43 @@ void filemgr::set_sb_operation(struct sb_ops ops) {
 static void * _filemgr_get_temp_buf()
 {
     struct list_elem *e;
-    struct temp_buf_item *item;
-
-    spin_lock(&temp_buf_lock);
-    e = list_pop_front(&temp_buf);
-    if (e) {
-        item = _get_entry(e, struct temp_buf_item, le);
-    } else {
-        void *addr = NULL;
-
-        malloc_align(addr, FDB_SECTOR_SIZE,
-                     global_config.blocksize + sizeof(struct temp_buf_item));
-
-        item = (struct temp_buf_item *)((uint8_t *) addr + global_config.blocksize);
-        item->addr = addr;
+    {
+        std::lock_guard<std::mutex> guard(temp_buf_lock);
+        e = list_pop_front(&temp_buf);
     }
-    spin_unlock(&temp_buf_lock);
+    if (e) {
+        return _get_entry(e, struct temp_buf_item, le)->addr;
+    }
 
-    return item->addr;
+    // The pool is empty: allocate a new buffer (without holding the lock).
+    // The item which links it into the pool is stored after the block.
+    void* addr = NULL;
+    malloc_align(addr,
+                 FDB_SECTOR_SIZE,
+                 global_config.blocksize + sizeof(struct temp_buf_item));
+    auto* item =
+            (struct temp_buf_item*)((uint8_t*)addr + global_config.blocksize);
+    item->addr = addr;
+    return addr;
 }
 
 static void _filemgr_release_temp_buf(void *buf)
 {
-    struct temp_buf_item *item;
-
-    spin_lock(&temp_buf_lock);
-    item = (struct temp_buf_item*)((uint8_t *)buf + global_config.blocksize);
+    auto* item =
+            (struct temp_buf_item*)((uint8_t*)buf + global_config.blocksize);
+    std::lock_guard<std::mutex> guard(temp_buf_lock);
     list_push_front(&temp_buf, &item->le);
-    spin_unlock(&temp_buf_lock);
 }
 
 static void _filemgr_shutdown_temp_buf()
 {
-    struct list_elem *e;
-    struct temp_buf_item *item;
-    size_t count=0;
-
-    spin_lock(&temp_buf_lock);
-    e = list_begin(&temp_buf);
-    while(e){
-        item = _get_entry(e, struct temp_buf_item, le);
+    std::lock_guard<std::mutex> guard(temp_buf_lock);
+    struct list_elem* e = list_begin(&temp_buf);
+    while (e) {
+        struct temp_buf_item* item = _get_entry(e, struct temp_buf_item, le);
         e = list_remove(&temp_buf, e);
         free_align(item->addr);
-        count++;
     }
-    spin_unlock(&temp_buf_lock);
 }
 
 /**
