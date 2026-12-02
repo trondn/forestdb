@@ -176,7 +176,7 @@ void write_failure_test()
             anomaly_hit = 1;
             break;
         }
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CHK(!memcmp(rdoc->key, doc[i]->key, rdoc->keylen));
         TEST_CHK(!memcmp(rdoc->meta, doc[i]->meta, rdoc->metalen));
         TEST_CHK(!memcmp(rdoc->body, doc[i]->body, rdoc->bodylen));
@@ -253,13 +253,13 @@ void read_failure_test()
 
     // open db
     status = fdb_open(&dbfile, "./anomaly_test1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "read_failure_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // insert documents
     for (i=0;i<n;++i){
@@ -269,12 +269,12 @@ void read_failure_test()
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         status = fdb_set(db, doc[i]);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // commit
     status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
@@ -286,20 +286,20 @@ void read_failure_test()
     fail_ctx.start_failing_after = fail_ctx.num_ops+1000; //normal operation
 
     status = fdb_open(&dbfile, "./anomaly_test1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "read_failure_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fail_ctx.start_failing_after = fail_ctx.num_ops; // immediately fail
     i = 0;
     fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
     status = fdb_get(db, rdoc);
 
-    TEST_CHK(status == FDB_RESULT_READ_FAIL);
+    TEST_CHK_EQ(FDB_RESULT_READ_FAIL, status);
     // free result document
     fdb_doc_free(rdoc);
 
@@ -310,7 +310,7 @@ void read_failure_test()
         fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
 
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
@@ -360,31 +360,31 @@ void *bad_thread(void *voidargs) {
         // since the parent thread is hung in the fdb_set callback
         // all the forestdb apis calls on the same handle must return failure
         s = fdb_set(db, &doc);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_del(db, &doc);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_get(db, &doc);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_get_metaonly(db, &doc);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_get_byseq(db, &doc);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_get_metaonly_byseq(db, &doc);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         doc.offset = 5000; // some random non-zero value
         s = fdb_get_byoffset(db, &doc);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
     } else {
         s = fdb_iterator_next(itr);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_iterator_prev(itr);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_iterator_seek_to_min(itr);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_iterator_seek_to_max(itr);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
         s = fdb_iterator_seek(itr, doc.key, doc.keylen, 0);
-        TEST_CHK(s == FDB_RESULT_HANDLE_BUSY);
+        TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
     }
 
     return NULL;
@@ -446,9 +446,9 @@ void handle_busy_test()
 
     // open db
     status = fdb_open(&data.dbfile, "anomaly_test5", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(data.dbfile, &data.db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     db = data.db;
 
     // insert documents
@@ -460,27 +460,27 @@ void handle_busy_test()
             (void*)metabuf, strlen(metabuf) + 1, (void*)bodybuf,
             strlen(bodybuf) + 1);
         status = fdb_set(db, doc[i]);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // commit
     status = fdb_commit(data.dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_iterator_init(db, &itr, NULL, 0, NULL, 0,
                                FDB_ITR_NONE);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Set callback context to call bad_thread() and do a set invoking callback
     data.test_handle_busy = 1;
     status = fdb_set(db, doc[0]);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Test iterator callbacks by attemping a set call on the iterator handle..
     data.iterator = itr;
     // TODO: remove if concurrent access on iterator handle can never happen
-    //status = fdb_set(itr->handle, doc[0]);
-    //TEST_CHK(status == FDB_RESULT_SUCCESS);
+    // status = fdb_set(itr->handle, doc[0]);
+    // TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fdb_iterator_close(itr);
     data.test_handle_busy = 0;
@@ -517,25 +517,25 @@ void read_old_file()
 
     // create a file
     s = fdb_open(&dbfile, "anomaly_test1", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0; i<n; ++i) {
         sprintf(keybuf, "k%06d", i);
         sprintf(valuebuf, "v%06d", i);
         fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
     s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // hack the last 9 bytes (magic number + block marker) in the file
     const int fd = ops.open("anomaly_test1", O_RDWR, 0644).value();
@@ -547,10 +547,10 @@ void read_old_file()
     // reopen
     s = fdb_open(&dbfile, "anomaly_test1", &config);
     // successfully read
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     fdb_shutdown();
 
@@ -579,10 +579,10 @@ void corrupted_header_correct_superblock_test()
 
     // create a file
     s = fdb_open(&dbfile, "anomaly_test1", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (j=0; j<n_commits; ++j) {
         for (i=0; i<n; ++i) {
@@ -590,15 +590,15 @@ void corrupted_header_correct_superblock_test()
             sprintf(valuebuf, "v%d_%04d", j, i);
             fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
             s = fdb_set(db, doc);
-            TEST_CHK(s == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             fdb_doc_free(doc);
         }
         s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // copy the data in the file except for the last (header) block
     const int fd = ops.open("anomaly_test1", O_RDWR, 0644).value();
@@ -615,10 +615,10 @@ void corrupted_header_correct_superblock_test()
 
     // open the corrupted file
     s = fdb_open(&dbfile, "anomaly_test2", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // data at the 3rd commit should be read
     j = 2;
@@ -627,13 +627,13 @@ void corrupted_header_correct_superblock_test()
         sprintf(valuebuf, "v%d_%04d", j, i);
         fdb_doc_create(&doc, keybuf, 8, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->body, valuebuf, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     fdb_shutdown();
 
@@ -694,33 +694,33 @@ void compaction_failure_hangs_rollback_test()
                        (void*)metabuf, strlen(metabuf)+1,
                        (void*)bodybuf, strlen(bodybuf)+1);
         status = fdb_set(db, doc[i]);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i == n / 2) {
             status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
     }
 
     status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_open(&dbfile_comp, "anomaly_test2", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Due to anomalous ops this compaction should fail after new file
     // is created and a final commit is attempted..
     status = fdb_compact(dbfile_comp, "anomaly_test3");
-    TEST_CHK(status == FDB_RESULT_FSYNC_FAIL);
+    TEST_CHK_EQ(FDB_RESULT_FSYNC_FAIL, status);
     fail_ctx.start_failing_after = 99999; // reset this so rollback can proceed
 
     status = fdb_close(dbfile_comp);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // The above compaction failure should not result in rollback hanging..
     // MB-21953: Rollback hangs infinitely in decaying_usleep due to compaction
     // failure above which does not reset the file status to NORMAL
     status = fdb_rollback(&db, n/2 + 1);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fdb_close(dbfile);
 
@@ -780,47 +780,47 @@ void compaction_failure_recompact_remove_test()
                        (void*)metabuf, strlen(metabuf)+1,
                        (void*)bodybuf, strlen(bodybuf)+1);
         status = fdb_set(db, doc[i]);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i == n / 2) {
             status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
     }
 
     status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_close(dbfile);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_open(&dbfile_comp, "anomaly_test_compact_rm_1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Due to anomalous ops this compaction should fail after new file
     // is created and a final commit is attempted..
     status = fdb_compact(dbfile_comp, "anomaly_test_compact_rm_2");
-    TEST_CHK(status == FDB_RESULT_FSYNC_FAIL);
+    TEST_CHK_EQ(FDB_RESULT_FSYNC_FAIL, status);
     fail_ctx.start_failing_after = 99999; // reset this so rollback can proceed
     status = fdb_commit(dbfile_comp, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_close(dbfile_comp);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // remove the failed compacted file
     remove_path("anomaly_test_compact_rm_2");
 
     // shutdown
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fconfig.flags = 0;
     fconfig.purging_interval = 0;
     //reopen and recompact the original file
     status = fdb_open(&dbfile_comp, "anomaly_test_compact_rm_1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_compact(dbfile_comp, "anomaly_test_compact_rm_2");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_close(dbfile_comp);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // free all documents
     for (i=0;i<n;++i){
@@ -829,7 +829,7 @@ void compaction_failure_recompact_remove_test()
 
     // free all resources
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     sprintf(bodybuf, "failed compaction recompaction failure test :%d "
                      "failures out of %d commits",
@@ -879,47 +879,47 @@ void compaction_failure_recompact_test()
                        (void*)metabuf, strlen(metabuf)+1,
                        (void*)bodybuf, strlen(bodybuf)+1);
         status = fdb_set(db, doc[i]);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i == n / 2) {
             status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
     }
 
     status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_close(dbfile);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_open(&dbfile_comp, "anomaly_test_compact_1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Due to anomalous ops this compaction should fail after new file
     // is created and a final commit is attempted..
     status = fdb_compact(dbfile_comp, "anomaly_test_compact_2");
-    TEST_CHK(status == FDB_RESULT_FSYNC_FAIL);
+    TEST_CHK_EQ(FDB_RESULT_FSYNC_FAIL, status);
     fail_ctx.start_failing_after = 99999; // reset this so rollback can proceed
 
     status = fdb_close(dbfile_comp);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // shutdown
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fconfig.flags = 0;
     fconfig.purging_interval = 0;
     //reopen the orignal file, triggering a recovery of the comapcted file
     status = fdb_open(&dbfile_comp, "anomaly_test_compact_1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // try to compact the orignal file giving the same new name as before,
     // it should fail with invalid arguments
     // as the compacted file is already recovered to that new file name.
     status = fdb_compact(dbfile_comp, "anomaly_test_compact_2");
-    TEST_CHK(status == FDB_RESULT_INVALID_ARGS);
+    TEST_CHK_EQ(FDB_RESULT_INVALID_ARGS, status);
     // try to compact again with a new name, this should succeed.
     status = fdb_compact(dbfile_comp, "anomaly_test_compact_3");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // free all documents
     for (i=0;i<n;++i){
@@ -927,12 +927,11 @@ void compaction_failure_recompact_test()
     }
 
     status = fdb_close(dbfile_comp);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
-
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // free all resources
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     sprintf(bodybuf, "failed compaction recompaction failure test :%d "
                      "failures out of %d commits",

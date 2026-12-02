@@ -154,9 +154,9 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
         TEST_CMP(rdoc->body, mainkey, rdoc->bodylen);
         // Use body from back index to delete key from main index
         s = fdb_del_kv(st->main, rdoc->body, rdoc->bodylen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else { // key does not exist or deleted
-        TEST_CHK(s == FDB_RESULT_KEY_NOT_FOUND);
+        TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, s);
         TEST_CHK(key_ver <=0 ); // negative for deleted keys, 0 if new key
     }
 
@@ -171,21 +171,21 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
 
     if (isdel) { // delete indexed key from database
         s = fdb_del_kv(st->back, (void*)backkey, strlen(backkey)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         key_ver = -key_ver;
     } else { // update existing key in database, back index first, then main
         make_key(mainkey, docid, key_ver);
         s = fdb_set_kv(st->back, (void*)backkey, strlen(backkey)+1,
                 mainkey, strlen(mainkey)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         s = fdb_set_kv(st->main, (void *) mainkey, strlen(mainkey)+1,
                        NULL, 0);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     if (mutno && (mutno % COMMIT_FREQ) == 0) {
         s = fdb_commit(st->fhandle, FDB_COMMIT_NORMAL);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     if (mutno && (mutno % SNAPSHOT_FREQ) == 0) {
@@ -199,7 +199,7 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
 
         s = fdb_snapshot_open(st->main, &st->snaps[st->latest_snap_idx].snap,
                               FDB_SNAPSHOT_INMEM);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         memcpy(st->snaps[st->latest_snap_idx]._key_map, st->keymap, NUM_DOCS);
     } else { // just update the reference map
         std::lock_guard<std::mutex> guard(st->mutex);
@@ -219,21 +219,21 @@ static void *_writer_thread(void *voidargs)
 
     // open the file and the 3 kv stores - main, back and default
     s = fdb_kvs_open_default(db->fhandle, &db->def, &db->kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(db->fhandle, &db->main, "main", &db->kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(db->fhandle, &db->back, "back", &db->kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_set_log_callback(db->main, logCallbackFunc,
                                   (void *) "indexer_patter_main");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_set_log_callback(db->back, logCallbackFunc,
                                   (void *) "indexer_patter_back");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_set_log_callback(db->def, logCallbackFunc,
                                   (void *) "indexer_patter_default");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (int i = 0; i < NUM_DOCS; ++i) {
         indexer_set(db, i, i, false);
@@ -274,7 +274,7 @@ static void *_iterator_thread(void *voidargs)
     s = fdb_open(&fhandle, TEST_FILENAME, &st->fconfig);
     if (s != FDB_RESULT_SUCCESS) {
         printf("Iterator failed to open file %s %d\n", TEST_FILENAME, s);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     while (++j) {
@@ -295,7 +295,7 @@ static void *_iterator_thread(void *voidargs)
         memcpy(key_snap, st->snaps[snap_idx]._key_map, NUM_DOCS);
         s = fdb_snapshot_open(st->snaps[snap_idx].snap, &snapdb,
                               FDB_SNAPSHOT_INMEM);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         guard.unlock();
 
         start_key = rand() % NUM_DOCS;
@@ -308,12 +308,12 @@ static void *_iterator_thread(void *voidargs)
                               FDB_ITR_NO_DELETES);
         for (int i = start_key; i < end_key; ++i) {
             if (key_snap[i] > 0) { // if the key was non-deleted in snapshot
-                TEST_CHK(s == FDB_RESULT_SUCCESS); //next should be SUCCESS
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s); // next should be SUCCESS
                 s = fdb_iterator_get(it, &rdoc);
                 if (s == FDB_RESULT_ITERATOR_FAIL) {
                     break; // break!
                 }
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 make_key(buf, i, key_snap[i]);
                 TEST_CMP(rdoc->key, buf, rdoc->keylen); // validate it
                 fdb_doc_free(rdoc);
@@ -325,7 +325,7 @@ static void *_iterator_thread(void *voidargs)
             }
         }
         s = fdb_iterator_close(it);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_kvs_close(snapdb);
     }
     fdb_close(fhandle);
@@ -385,7 +385,7 @@ void indexer_pattern_test()
     db.kvs_config = kvs_config;
 
     s = fdb_open(&db.fhandle, TEST_FILENAME, &db.fconfig);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     printf("Num docs %d Num iterations %d Commit freq %d Snapshot freq %d "
            "Iterator batch %d\n",
@@ -422,7 +422,7 @@ void indexer_pattern_test()
         fdb_latency_stat stat;
         memset(&stat, 0, sizeof(fdb_latency_stat));
         s = fdb_get_latency_stats(db.fhandle, &stat, i);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fprintf(stderr, "%s:\t%u\t%u\t%u\t%" _F64 "\n",
                 fdb_latency_stat_name(i),
                 stat.lat_min, stat.lat_avg, stat.lat_max, stat.lat_count);

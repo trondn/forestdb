@@ -284,7 +284,7 @@ void do_bench() {
         // snap iterator read
         status = fdb_snapshot_open(db[0], &snap_db[0],
                                    FDB_SNAPSHOT_INMEM);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         ctx[0].handle = snap_db[0];
         reader(&ctx[0]);
 
@@ -302,7 +302,7 @@ void do_bench() {
         for (i = 0; i < n_kvs; ++i){
             status = fdb_snapshot_open(db[i], &snap_db[i],
                                        FDB_SNAPSHOT_INMEM);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             ctx[i].handle = snap_db[i];
             reader(&ctx[i]);
         }
