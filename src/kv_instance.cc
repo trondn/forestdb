@@ -465,8 +465,7 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_name(fdb_kvs_handle *handle,
     return NULL;
 }
 
-hbtrie_cmp_func *fdb_kvs_find_cmp_chunk(void *chunk, void *aux)
-{
+fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
     fdb_kvs_id_t kv_id;
     struct hbtrie *trie = (struct hbtrie *)aux;
     struct btreeblk_handle *bhandle;
@@ -493,11 +492,11 @@ hbtrie_cmp_func *fdb_kvs_find_cmp_chunk(void *chunk, void *aux)
 
         if (a) {
             node = _get_entry(a, struct kvs_node, avl_id);
-            return (hbtrie_cmp_func *)node->custom_cmp;
+            return node->custom_cmp;
         }
     } else {
         // root handle
-        return (hbtrie_cmp_func *)file->kv_header->default_kvs_cmp;
+        return file->kv_header->default_kvs_cmp;
     }
     return NULL;
 }

@@ -7,8 +7,9 @@
 #ifndef _JSAHN_BTREE_H
 #define _JSAHN_BTREE_H
 
-#include <stdint.h>
 #include "common.h"
+#include "libforestdb/fdb_types.h"
+#include <stdint.h>
 
 #define _get_kvsize(kvsize, ksize, vsize) \
     (ksize) = ((kvsize) & 0xff00) >> 8;    \
@@ -88,10 +89,19 @@ struct btree {
 
 typedef int btree_cmp_func(void *key1, void *key2, void *aux);
 
+/**
+ * The argument (aux) passed to the key comparison functions of the
+ * B+trees in the HB+trie.
+ */
 typedef struct {
-    btree_cmp_func *aux;
+    /**
+     * The custom compare function of the KV store being searched (only used
+     * by _fdb_custom_cmp_wrap(); nullptr if the KV store has none).
+     */
+    fdb_custom_cmp_variable custom_cmp;
+    /** The chunk size of the HB+trie. */
     uint8_t chunksize;
-} btree_cmp_args ;
+} btree_cmp_args;
 
 struct btree_kv_ops {
     void (*get_kv)(struct bnode *node, idx_t idx, void *key, void *value);
