@@ -179,7 +179,6 @@ fdb_status wal_init(struct filemgr *file, int nbucket)
     file->wal->wal_dirty = FDB_WAL_CLEAN;
 
     list_init(&file->wal->txn_list);
-    spin_init(&file->wal->lock);
 
     if (file->config->num_wal_shards) {
         file->wal->num_shards = file->config->num_wal_shards;
@@ -197,10 +196,8 @@ fdb_status wal_init(struct filemgr *file, int nbucket)
 
     for (int i = num_shards - 1; i >= 0; --i) {
         avl_init(&file->wal->key_shards[i]._map, NULL);
-        spin_init(&file->wal->key_shards[i].lock);
         if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
             avl_init(&file->wal->seq_shards[i]._map, NULL);
-            spin_init(&file->wal->seq_shards[i].lock);
         }
     }
 
@@ -212,18 +209,9 @@ fdb_status wal_init(struct filemgr *file, int nbucket)
 
 fdb_status wal_destroy(struct filemgr *file)
 {
-    size_t i = 0;
-    size_t num_shards = wal_get_num_shards(file);
     // Free all WAL shards
-    for (; i < num_shards; ++i) {
-        spin_destroy(&file->wal->key_shards[i].lock);
-        if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-            spin_destroy(&file->wal->seq_shards[i].lock);
-        }
-    }
-    spin_destroy(&file->wal->lock);
-    file->wal->key_shards = {};
-    file->wal->seq_shards = {};
+    file->wal->key_shards = std::vector<wal_shard>();
+    file->wal->seq_shards = std::vector<wal_shard>();
     return FDB_RESULT_SUCCESS;
 }
 
@@ -285,7 +273,7 @@ INLINE struct snap_handle * _wal_fetch_snapshot(struct wal *_wal,
 {
     struct snap_handle *open_snapshot;
     wal_snapid_t snap_id, snap_flush_id = 0;
-    spin_lock(&_wal->lock);
+    std::lock_guard<std::mutex> wal_guard(_wal->mutex);
     open_snapshot = _wal_get_latest_snapshot(_wal, kv_id);
     if (!open_snapshot || // if first WAL item inserted for KV store
         _wal_snap_is_immutable(open_snapshot) ||//Write barrier (snapshot_open)
@@ -315,7 +303,6 @@ INLINE struct snap_handle * _wal_fetch_snapshot(struct wal *_wal,
     // Increment ndocs for garbage collection of the snapshot
     // When no more docs refer to a snapshot, it can be safely deleted
     atomic_incr_uint64_t(&open_snapshot->wal_ndocs);
-    spin_unlock(&_wal->lock);
     return open_snapshot;
 }
 
@@ -432,8 +419,10 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
     query.keylen = keylen;
     chk_sum = get_checksum((uint8_t*)key, keylen);
     shard_num = chk_sum % file->wal->num_shards;
+    std::unique_lock<std::mutex> shard_guard(
+            file->wal->key_shards[shard_num].mutex, std::defer_lock);
     if (caller == WAL_INS_WRITER) {
-        spin_lock(&file->wal->key_shards[shard_num].lock);
+        shard_guard.lock();
     }
 
     // Since we can have a different custom comparison function per kv store
@@ -461,24 +450,30 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
                 if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                     // Re-index the item by new sequence number..
                     size_t seq_shard_num = item->seqnum % file->wal->num_shards;
+                    std::unique_lock<std::mutex> seq_shard_guard(
+                            file->wal->seq_shards[seq_shard_num].mutex,
+                            std::defer_lock);
                     if (caller == WAL_INS_WRITER) {
-                        spin_lock(&file->wal->seq_shards[seq_shard_num].lock);
+                        seq_shard_guard.lock();
                     }
                     avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
                             &item->avl_seq);
                     if (caller == WAL_INS_WRITER) {
-                        spin_unlock(&file->wal->seq_shards[seq_shard_num].lock);
+                        seq_shard_guard.unlock();
                     }
 
                     item->seqnum = doc->seqnum;
                     seq_shard_num = doc->seqnum % file->wal->num_shards;
+                    std::unique_lock<std::mutex> new_seq_shard_guard(
+                            file->wal->seq_shards[seq_shard_num].mutex,
+                            std::defer_lock);
                     if (caller == WAL_INS_WRITER) {
-                        spin_lock(&file->wal->seq_shards[seq_shard_num].lock);
+                        new_seq_shard_guard.lock();
                     }
                     avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
                             &item->avl_seq, _wal_cmp_byseq);
                     if (caller == WAL_INS_WRITER) {
-                        spin_unlock(&file->wal->seq_shards[seq_shard_num].lock);
+                        new_seq_shard_guard.unlock();
                     }
                 } else {
                     // just overwrite existing WAL item
@@ -586,13 +581,16 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
 
             if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                 size_t seq_shard_num = doc->seqnum % file->wal->num_shards;
+                std::unique_lock<std::mutex> seq_shard_guard(
+                        file->wal->seq_shards[seq_shard_num].mutex,
+                        std::defer_lock);
                 if (caller == WAL_INS_WRITER) {
-                    spin_lock(&file->wal->seq_shards[seq_shard_num].lock);
+                    seq_shard_guard.lock();
                 }
                 avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
                            &item->avl_seq, _wal_cmp_byseq);
                 if (caller == WAL_INS_WRITER) {
-                    spin_unlock(&file->wal->seq_shards[seq_shard_num].lock);
+                    seq_shard_guard.unlock();
                 }
             }
             // insert into header's list
@@ -668,13 +666,16 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
 
         if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
             size_t seq_shard_num = doc->seqnum % file->wal->num_shards;
+            std::unique_lock<std::mutex> seq_shard_guard(
+                    file->wal->seq_shards[seq_shard_num].mutex,
+                    std::defer_lock);
             if (caller == WAL_INS_WRITER) {
-                spin_lock(&file->wal->seq_shards[seq_shard_num].lock);
+                seq_shard_guard.lock();
             }
             avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
                        &item->avl_seq, _wal_cmp_byseq);
             if (caller == WAL_INS_WRITER) {
-                spin_unlock(&file->wal->seq_shards[seq_shard_num].lock);
+                seq_shard_guard.unlock();
             }
         }
 
@@ -692,7 +693,7 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
     }
 
     if (caller == WAL_INS_WRITER) {
-        spin_unlock(&file->wal->key_shards[shard_num].lock);
+        shard_guard.unlock();
     }
 
     return FDB_RESULT_SUCCESS;
@@ -818,7 +819,8 @@ static fdb_status _wal_find(fdb_txn *txn,
     if (doc->seqnum == SEQNUM_NOT_USED || (key && keylen>0)) {
         size_t chk_sum = get_checksum((uint8_t*)key, keylen);
         size_t shard_num = chk_sum % file->wal->num_shards;
-        spin_lock(&file->wal->key_shards[shard_num].lock);
+        std::unique_lock<std::mutex> shard_guard(
+                file->wal->key_shards[shard_num].mutex);
         // search by key
         query.key = key;
         query.keylen = keylen;
@@ -892,11 +894,11 @@ static fdb_status _wal_find(fdb_txn *txn,
                     }
                 }
                 doc->seqnum = item->seqnum;
-                spin_unlock(&file->wal->key_shards[shard_num].lock);
+                shard_guard.unlock();
                 return FDB_RESULT_SUCCESS;
             }
         }
-        spin_unlock(&file->wal->key_shards[shard_num].lock);
+        shard_guard.unlock();
     } else {
         if (file->config->seqtree_opt != FDB_SEQTREE_USE) {
             return FDB_RESULT_INVALID_CONFIG;
@@ -912,7 +914,8 @@ static fdb_status _wal_find(fdb_txn *txn,
         item_query.seqnum = doc->seqnum;
 
         size_t shard_num = doc->seqnum % file->wal->num_shards;
-        spin_lock(&file->wal->seq_shards[shard_num].lock);
+        std::unique_lock<std::mutex> seq_shard_guard(
+                file->wal->seq_shards[shard_num].mutex);
         node = avl_search(&file->wal->seq_shards[shard_num]._map,
                           &item_query.avl_seq, _wal_cmp_byseq);
         if (node) {
@@ -936,11 +939,11 @@ static fdb_status _wal_find(fdb_txn *txn,
                         *offset = BLK_NOT_FOUND;
                     }
                 }
-                spin_unlock(&file->wal->seq_shards[shard_num].lock);
+                seq_shard_guard.unlock();
                 return FDB_RESULT_SUCCESS;
             }
         }
-        spin_unlock(&file->wal->seq_shards[shard_num].lock);
+        seq_shard_guard.unlock();
     }
 
     return FDB_RESULT_KEY_NOT_FOUND;
@@ -984,7 +987,7 @@ fdb_status wal_find_kv_id(fdb_txn *txn,
 INLINE void _wal_free_item(struct wal_item *item, struct wal *_wal) {
     struct snap_handle *shandle = item->shandle;
     if (!atomic_decr_uint64_t(&shandle->wal_ndocs)) {
-        spin_lock(&_wal->lock);
+        std::lock_guard<std::mutex> wal_guard(_wal->mutex);
         DBG("%s Last item removed from snapshot %" _F64 "-%" _F64 " %" _F64
             " kv id %" _F64 ". Destroy snapshot handle..\n",
             shandle->snap_txn && shandle->snap_txn->handle
@@ -1003,7 +1006,6 @@ INLINE void _wal_free_item(struct wal_item *item, struct wal *_wal) {
             e = e_next;
         }
         free(shandle);
-        spin_unlock(&_wal->lock);
     }
     memset(item, 0, sizeof(struct wal_item));
     free(item);
@@ -1035,7 +1037,8 @@ fdb_status wal_txn_migration(void *dbhandle,
     // to the new_file filemgr instance.
 
     for (; i < num_shards; ++i) {
-        spin_lock(&old_file->wal->key_shards[i].lock);
+        std::unique_lock<std::mutex> shard_guard(
+                old_file->wal->key_shards[i].mutex);
         node = avl_first(&old_file->wal->key_shards[i]._map);
         while(node) {
             header = _get_entry(node, struct wal_item_header, avl_key);
@@ -1047,7 +1050,7 @@ fdb_status wal_txn_migration(void *dbhandle,
                     // move doc
                     offset = move_doc(dbhandle, new_dhandle, item, &doc);
                     if (offset <= 0) {
-                        spin_unlock(&old_file->wal->key_shards[i].lock);
+                        shard_guard.unlock();
                         return offset < 0 ? (fdb_status) offset : FDB_RESULT_READ_FAIL;
                     }
                     // Note that all items belonging to global_txn should be
@@ -1064,10 +1067,10 @@ fdb_status wal_txn_migration(void *dbhandle,
                     if (old_file->config->seqtree_opt == FDB_SEQTREE_USE) {
                         // remove from seq map
                         size_t shard_num = item->seqnum % num_shards;
-                        spin_lock(&old_file->wal->seq_shards[shard_num].lock);
+                        std::lock_guard<std::mutex> seq_shard_guard(
+                                old_file->wal->seq_shards[shard_num].mutex);
                         avl_remove(&old_file->wal->seq_shards[shard_num]._map,
                                 &item->avl_seq);
-                        spin_unlock(&old_file->wal->seq_shards[shard_num].lock);
                     }
 
                     // remove from header's list
@@ -1109,12 +1112,12 @@ fdb_status wal_txn_migration(void *dbhandle,
                 node = avl_next(node);
             }
         }
-        spin_unlock(&old_file->wal->key_shards[i].lock);
+        shard_guard.unlock();
     }
     atomic_sub_uint64_t(&old_file->wal->mem_overhead, mem_overhead,
                         std::memory_order_relaxed);
 
-    spin_lock(&old_file->wal->lock);
+    std::lock_guard<std::mutex> wal_guard(old_file->wal->mutex);
 
     // migrate all entries in txn list
     e = list_begin(&old_file->wal->txn_list);
@@ -1132,8 +1135,6 @@ fdb_status wal_txn_migration(void *dbhandle,
             e = list_next(e);
         }
     }
-
-    spin_unlock(&old_file->wal->lock);
 
     return FDB_RESULT_SUCCESS;
 }
@@ -1158,7 +1159,8 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
         shard_num = get_checksum((uint8_t*)item->header->key,
                                  item->header->keylen) %
                                  file->wal->num_shards;
-        spin_lock(&file->wal->key_shards[shard_num].lock);
+        std::unique_lock<std::mutex> shard_guard(
+                file->wal->key_shards[shard_num].mutex);
 
         if (!(item->flag & WAL_ITEM_COMMITTED)) {
             // get KVS ID
@@ -1191,7 +1193,7 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                             "a database file '%s'",
                             item->offset,
                             file->filename.c_str());
-                    spin_unlock(&file->wal->key_shards[shard_num].lock);
+                    shard_guard.unlock();
                     atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
                                         std::memory_order_relaxed);
                     return status;
@@ -1223,10 +1225,10 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                         size_t seq_shard_num = _item->seqnum
                                              % file->wal->num_shards;
-                        spin_lock(&file->wal->seq_shards[seq_shard_num].lock);
+                        std::lock_guard<std::mutex> seq_shard_guard(
+                                file->wal->seq_shards[seq_shard_num].mutex);
                         avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
                                    &_item->avl_seq);
-                        spin_unlock(&file->wal->seq_shards[seq_shard_num].lock);
                     }
 
                     // mark previous doc region as stale
@@ -1271,7 +1273,7 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
 
         // remove from transaction's list
         e1 = list_remove(txn->items, e1);
-        spin_unlock(&file->wal->key_shards[shard_num].lock);
+        shard_guard.unlock();
     }
     atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
                         std::memory_order_relaxed);
@@ -1321,10 +1323,10 @@ INLINE void _wal_release_item(struct filemgr *file, size_t shard_num,
     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
         size_t seq_shard_num;
         seq_shard_num = item->seqnum % file->wal->num_shards;
-        spin_lock(&file->wal->seq_shards[seq_shard_num].lock);
+        std::lock_guard<std::mutex> seq_shard_guard(
+                file->wal->seq_shards[seq_shard_num].mutex);
         avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
                 &item->avl_seq);
-        spin_unlock(&file->wal->seq_shards[seq_shard_num].lock);
     }
 
     if (item->action == WAL_ACT_LOGICAL_REMOVE ||
@@ -1401,13 +1403,12 @@ INLINE list_elem *_wal_release_items(struct filemgr *file, size_t shard_num,
 INLINE void _wal_snap_mark_flushed(struct wal *_wal)
 {
     struct avl_node *a;
-    spin_lock(&_wal->lock);
+    std::lock_guard<std::mutex> wal_guard(_wal->mutex);
     for (a = avl_first(&_wal->wal_snapshot_tree);
          a; a = avl_next(a)) {
         struct snap_handle *shandle = _get_entry(a, struct snap_handle, avl_id);
         shandle->is_flushed = true;
     }
-    spin_unlock(&_wal->lock);
 }
 
 #define WAL_SORTED_FLUSH ((void *)1) // stored in aux if avl tree is used
@@ -1440,11 +1441,11 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
             shard_num = get_checksum((uint8_t*)item->header->key,
                                      item->header->keylen)
                                      % file->wal->num_shards;
-            spin_lock(&file->wal->key_shards[shard_num].lock);
+            std::lock_guard<std::mutex> shard_guard(
+                    file->wal->key_shards[shard_num].mutex);
 
             _wal_release_items(file, shard_num, item);
 
-            spin_unlock(&file->wal->key_shards[shard_num].lock);
         }
     } else {
         struct list *list_head = &flush_items->list;
@@ -1461,9 +1462,9 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
             shard_num = get_checksum((uint8_t*)item->header->key,
                                      item->header->keylen)
                                      % file->wal->num_shards;
-            spin_lock(&file->wal->key_shards[shard_num].lock);
+            std::lock_guard<std::mutex> shard_guard(
+                    file->wal->key_shards[shard_num].mutex);
             _wal_release_items(file, shard_num, item);
-            spin_unlock(&file->wal->key_shards[shard_num].lock);
         }
     }
 
@@ -1565,7 +1566,8 @@ static fdb_status _wal_flush(struct filemgr *file,
     _wal_backup_root_info(dbhandle, &root_info);
 
     for (; i < num_shards; ++i) {
-        spin_lock(&file->wal->key_shards[i].lock);
+        std::unique_lock<std::mutex> shard_guard(
+                file->wal->key_shards[i].mutex);
         a = avl_first(&file->wal->key_shards[i]._map);
         while (a) {
             a_next = avl_next(a);
@@ -1599,11 +1601,11 @@ static fdb_status _wal_flush(struct filemgr *file,
                             list_push_back(list_head, &item->list_elem_flush);
                         }
                     } else {
-                        spin_unlock(&file->wal->key_shards[i].lock);
+                        shard_guard.unlock();
                         if (get_old_offset(dbhandle, item, &(item->old_offset))
                             == FDB_RECOVERABLE_ERR)
                             return FDB_RECOVERABLE_ERR;
-                        spin_lock(&file->wal->key_shards[i].lock);
+                        shard_guard.lock();
                         if (item->old_offset == item->offset) {
                             // Sometimes if there are uncommitted transactional
                             // items along with flushed committed items when
@@ -1629,7 +1631,7 @@ static fdb_status _wal_flush(struct filemgr *file,
             }
             a = a_next;
         }
-        spin_unlock(&file->wal->key_shards[i].lock);
+        shard_guard.unlock();
     }
 
     file->set_io_inprog(); // MB-16622:prevent parallel writes by flusher
@@ -1745,9 +1747,10 @@ fdb_status wal_dur_snapshot_open(fdb_seqnum_t seqnum,
     if (!_shandle) { // LCOV_EXCL_START
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
-    spin_lock(&file->wal->lock);
-    _wal_snapshot_init(_shandle, file, txn, seqnum, key_cmp_info);
-    spin_unlock(&file->wal->lock);
+    {
+        std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
+        _wal_snapshot_init(_shandle, file, txn, seqnum, key_cmp_info);
+    }
     *shandle = _shandle;
     return FDB_RESULT_SUCCESS;
 }
@@ -1835,7 +1838,8 @@ fdb_status wal_copyto_snapshot(struct filemgr *file,
 
     // Get the list of active transactions now
     for (; i < num_shards; ++i) {
-        spin_lock(&file->wal->key_shards[i].lock);
+        std::unique_lock<std::mutex> shard_guard(
+                file->wal->key_shards[i].mutex);
         a = avl_first(&file->wal->key_shards[i]._map);
         while (a) {
             header = _get_entry(a, struct wal_item_header, avl_key);
@@ -1888,7 +1892,7 @@ fdb_status wal_copyto_snapshot(struct filemgr *file,
             }
             a = avl_next(a);
         }
-        spin_unlock(&file->wal->key_shards[i].lock);
+        shard_guard.unlock();
     }
     return FDB_RESULT_SUCCESS;
 }
@@ -2051,7 +2055,7 @@ struct wal_item *_wal_itr_search_greater_bykey(struct wal_iterator *wal_itr,
     avl_init(&wal_itr->merge_tree, (void*)&wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
         struct wal_item *item = NULL;
-        spin_lock(&wal_itr->map_shards[i].lock);
+        std::unique_lock<std::mutex> shard_guard(wal_itr->map_shards[i].mutex);
         if (query) {
             avl_set_aux(&wal_itr->map_shards[i]._map,
                         (void*)&wal_itr->shandle->cmp_info);
@@ -2072,7 +2076,7 @@ struct wal_item *_wal_itr_search_greater_bykey(struct wal_iterator *wal_itr,
                 item = _wal_get_snap_item(header, wal_itr->shandle);
             } while (!item && (a = avl_next(a)));
         }
-        spin_unlock(&wal_itr->map_shards[i].lock);
+        shard_guard.unlock();
         if (item) {
             wal_itr->cursors[i].item = item;
             // re-insert into the merge-sorted AVL tree across all shards
@@ -2106,7 +2110,7 @@ struct wal_item *_wal_itr_search_greater_byseq(struct wal_iterator *wal_itr,
     avl_init(&wal_itr->merge_tree, &wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
         struct wal_item *item = NULL, *_item;
-        spin_lock(&wal_itr->map_shards[i].lock);
+        std::unique_lock<std::mutex> shard_guard(wal_itr->map_shards[i].mutex);
         if (query) {
             a = avl_search_greater(&wal_itr->map_shards[i]._map, &query->avl_seq,
                                    _wal_cmp_byseq);
@@ -2127,7 +2131,7 @@ struct wal_item *_wal_itr_search_greater_byseq(struct wal_iterator *wal_itr,
             }
             a = avl_next(a);
         }
-        spin_unlock(&wal_itr->map_shards[i].lock);
+        shard_guard.unlock();
         if (item) {
             wal_itr->cursors[i].item = item;
             // re-insert into the merge-sorted AVL tree across all shards
@@ -2189,7 +2193,7 @@ struct wal_item* _wal_itr_search_smaller_bykey(struct wal_iterator *wal_itr,
     avl_init(&wal_itr->merge_tree, &wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
         struct wal_item *item = NULL;
-        spin_lock(&wal_itr->map_shards[i].lock);
+        std::unique_lock<std::mutex> shard_guard(wal_itr->map_shards[i].mutex);
         if (query) {
             avl_set_aux(&wal_itr->map_shards[i]._map,
                         (void*)&wal_itr->shandle->cmp_info);
@@ -2210,7 +2214,7 @@ struct wal_item* _wal_itr_search_smaller_bykey(struct wal_iterator *wal_itr,
                 item = _wal_get_snap_item(header, wal_itr->shandle);
             } while (!item && (a = avl_prev(a)));
         }
-        spin_unlock(&wal_itr->map_shards[i].lock);
+        shard_guard.unlock();
         if (item) {
             wal_itr->cursors[i].item = item;
             // re-insert into the merge-sorted AVL tree across all shards
@@ -2244,7 +2248,7 @@ struct wal_item *_wal_itr_search_smaller_byseq(struct wal_iterator *wal_itr,
     avl_init(&wal_itr->merge_tree, &wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
         struct wal_item *item = NULL, *_item;
-        spin_lock(&wal_itr->map_shards[i].lock);
+        std::unique_lock<std::mutex> shard_guard(wal_itr->map_shards[i].mutex);
         if (query) {
             a = avl_search_smaller(&wal_itr->map_shards[i]._map,
                                    &query->avl_seq, _wal_cmp_byseq);
@@ -2266,7 +2270,7 @@ struct wal_item *_wal_itr_search_smaller_byseq(struct wal_iterator *wal_itr,
             }
             a = avl_prev(a);
         }
-        spin_unlock(&wal_itr->map_shards[i].lock);
+        shard_guard.unlock();
         if (item) {
             wal_itr->cursors[i].item = item;
             // re-insert into the merge-sorted AVL tree across all shards
@@ -2332,7 +2336,8 @@ struct wal_item *_wal_itr_next_bykey(struct wal_iterator *wal_itr)
 
     wal_itr->item_prev = cursor->item; // save for direction change
 
-    spin_lock(&wal_itr->map_shards[cur_shard_num].lock);
+    std::unique_lock<std::mutex> shard_guard(
+            wal_itr->map_shards[cur_shard_num].mutex);
     avl_set_aux(&wal_itr->map_shards[cur_shard_num]._map,
             (void*)&wal_itr->shandle->cmp_info);
     struct avl_node *a = avl_next(&header->avl_key);
@@ -2346,7 +2351,7 @@ struct wal_item *_wal_itr_next_bykey(struct wal_iterator *wal_itr)
             item = _wal_get_snap_item(header, wal_itr->shandle);
         } while (!item && (a = avl_next(a)));
     }
-    spin_unlock(&wal_itr->map_shards[cur_shard_num].lock);
+    shard_guard.unlock();
     avl_remove(&wal_itr->merge_tree, &cursor->avl_merge);
     if (item) {
         // re-insert this merge sorted item back into merge-sort tree..
@@ -2379,7 +2384,8 @@ struct wal_item *_wal_itr_next_byseq(struct wal_iterator *wal_itr)
 
     wal_itr->item_prev = cursor->item; // save for direction change
 
-    spin_lock(&wal_itr->map_shards[cur_shard_num].lock);
+    std::unique_lock<std::mutex> shard_guard(
+            wal_itr->map_shards[cur_shard_num].mutex);
     struct avl_node *a = avl_next(&cur_item.item->avl_seq);
     while (a) {
         item = _get_entry(a, struct wal_item, avl_seq);
@@ -2395,7 +2401,7 @@ struct wal_item *_wal_itr_next_byseq(struct wal_iterator *wal_itr)
         }
         a = avl_next(a);
     }
-    spin_unlock(&wal_itr->map_shards[cur_shard_num].lock);
+    shard_guard.unlock();
     avl_remove(&wal_itr->merge_tree, &cursor->avl_merge);
     if (item) {
         wal_itr->cursors[cur_shard_num].item = item;
@@ -2472,7 +2478,8 @@ struct wal_item *_wal_itr_prev_bykey(struct wal_iterator *wal_itr)
 
     wal_itr->item_prev = cursor->item; // save for direction change
 
-    spin_lock(&wal_itr->map_shards[cur_shard_num].lock);
+    std::unique_lock<std::mutex> shard_guard(
+            wal_itr->map_shards[cur_shard_num].mutex);
     avl_set_aux(&wal_itr->map_shards[cur_shard_num]._map,
                 (void*)&wal_itr->shandle->cmp_info);
     struct avl_node *a = avl_prev(&header->avl_key);
@@ -2486,7 +2493,7 @@ struct wal_item *_wal_itr_prev_bykey(struct wal_iterator *wal_itr)
             item = _wal_get_snap_item(header, wal_itr->shandle);
         } while (!item && (a = avl_prev(a)));
     }
-    spin_unlock(&wal_itr->map_shards[cur_shard_num].lock);
+    shard_guard.unlock();
     avl_remove(&wal_itr->merge_tree, &cursor->avl_merge);
     if (item) {
         // re-insert this merge sorted item back into merge-sort tree..
@@ -2519,7 +2526,8 @@ struct wal_item *_wal_itr_prev_byseq(struct wal_iterator *wal_itr)
 
     wal_itr->item_prev = cursor->item; // save for direction change
 
-    spin_lock(&wal_itr->map_shards[cur_shard_num].lock);
+    std::unique_lock<std::mutex> shard_guard(
+            wal_itr->map_shards[cur_shard_num].mutex);
     struct avl_node *a = avl_prev(&cur_item.item->avl_seq);
     while (a) {
         item = _get_entry(a, struct wal_item, avl_seq);
@@ -2535,7 +2543,7 @@ struct wal_item *_wal_itr_prev_byseq(struct wal_iterator *wal_itr)
         }
         a = avl_prev(a);
     }
-    spin_unlock(&wal_itr->map_shards[cur_shard_num].lock);
+    shard_guard.unlock();
     avl_remove(&wal_itr->merge_tree, &cursor->avl_merge);
     if (item) {
         wal_itr->cursors[cur_shard_num].item = item;
@@ -2708,15 +2716,16 @@ fdb_status wal_discard(struct filemgr *file, fdb_txn *txn)
         shard_num = get_checksum((uint8_t*)item->header->key,
                                  item->header->keylen) %
                                  file->wal->num_shards;
-        spin_lock(&file->wal->key_shards[shard_num].lock);
+        std::unique_lock<std::mutex> shard_guard(
+                file->wal->key_shards[shard_num].mutex);
 
         if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
             // remove from seq map
             seq_shard_num = item->seqnum % file->wal->num_shards;
-            spin_lock(&file->wal->seq_shards[seq_shard_num].lock);
+            std::lock_guard<std::mutex> seq_shard_guard(
+                    file->wal->seq_shards[seq_shard_num].mutex);
             avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
                        &item->avl_seq);
-            spin_unlock(&file->wal->seq_shards[seq_shard_num].lock);
         }
 
         // remove from header's list
@@ -2748,7 +2757,7 @@ fdb_status wal_discard(struct filemgr *file, fdb_txn *txn)
         free(item);
         atomic_decr_uint32_t(&file->wal->size);
         mem_overhead += sizeof(struct wal_item);
-        spin_unlock(&file->wal->key_shards[shard_num].lock);
+        shard_guard.unlock();
     }
     atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
                         std::memory_order_relaxed);
@@ -2849,7 +2858,8 @@ static fdb_status _wal_close(struct filemgr *file,
     }
 
     for (; i < num_shards; ++i) {
-        spin_lock(&file->wal->key_shards[i].lock);
+        std::unique_lock<std::mutex> shard_guard(
+                file->wal->key_shards[i].mutex);
         a = avl_first(&file->wal->key_shards[i]._map);
         while (a) {
             header = _get_entry(a, struct wal_item_header, avl_key);
@@ -2886,10 +2896,10 @@ static fdb_status _wal_close(struct filemgr *file,
                     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                         // remove from seq hash table
                         seq_shard_num = item->seqnum % num_shards;
-                        spin_lock(&file->wal->seq_shards[seq_shard_num].lock);
+                        std::lock_guard<std::mutex> seq_shard_guard(
+                                file->wal->seq_shards[seq_shard_num].mutex);
                         avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
                                    &item->avl_seq);
-                        spin_unlock(&file->wal->seq_shards[seq_shard_num].lock);
                     }
 
                     if (item->action != WAL_ACT_REMOVE) {
@@ -2923,7 +2933,7 @@ static fdb_status _wal_close(struct filemgr *file,
                 free(header);
             }
         }
-        spin_unlock(&file->wal->key_shards[i].lock);
+        shard_guard.unlock();
     }
     atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
                         std::memory_order_relaxed);
@@ -2992,36 +3002,33 @@ void wal_set_dirty_status(struct filemgr *file,
                           wal_dirty_t status,
                           bool set_on_non_pending)
 {
-    spin_lock(&file->wal->lock);
+    std::unique_lock<std::mutex> wal_guard(file->wal->mutex);
     if (set_on_non_pending && file->wal->wal_dirty == FDB_WAL_PENDING) {
-        spin_unlock(&file->wal->lock);
+        wal_guard.unlock();
         return;
     }
     file->wal->wal_dirty = status;
-    spin_unlock(&file->wal->lock);
+    wal_guard.unlock();
 }
 
 wal_dirty_t wal_get_dirty_status(struct filemgr *file)
 {
     wal_dirty_t ret;
-    spin_lock(&file->wal->lock);
+    std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
     ret = file->wal->wal_dirty;
-    spin_unlock(&file->wal->lock);
     return ret;
 }
 
 void wal_add_transaction(struct filemgr *file, fdb_txn *txn)
 {
-    spin_lock(&file->wal->lock);
+    std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
     list_push_front(&file->wal->txn_list, &txn->wrapper->le);
-    spin_unlock(&file->wal->lock);
 }
 
 void wal_remove_transaction(struct filemgr *file, fdb_txn *txn)
 {
-    spin_lock(&file->wal->lock);
+    std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
     list_remove(&file->wal->txn_list, &txn->wrapper->le);
-    spin_unlock(&file->wal->lock);
 }
 
 fdb_txn * wal_earliest_txn(struct filemgr *file, fdb_txn *cur_txn)
@@ -3032,7 +3039,7 @@ fdb_txn * wal_earliest_txn(struct filemgr *file, fdb_txn *cur_txn)
     fdb_txn *ret = NULL;
     uint64_t min_revnum = 0;
 
-    spin_lock(&file->wal->lock);
+    std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
 
     le = list_begin(&file->wal->txn_list);
     while(le) {
@@ -3047,7 +3054,6 @@ fdb_txn * wal_earliest_txn(struct filemgr *file, fdb_txn *cur_txn)
         }
         le = list_next(le);
     }
-    spin_unlock(&file->wal->lock);
 
     return ret;
 }
@@ -3058,19 +3064,19 @@ bool wal_txn_exists(struct filemgr *file)
     struct wal_txn_wrapper *txn_wrapper;
     fdb_txn *txn;
 
-    spin_lock(&file->wal->lock);
+    std::unique_lock<std::mutex> wal_guard(file->wal->mutex);
 
     le = list_begin(&file->wal->txn_list);
     while(le) {
         txn_wrapper = _get_entry(le, struct wal_txn_wrapper, le);
         txn = txn_wrapper->txn;
         if (txn != &file->global_txn) {
-            spin_unlock(&file->wal->lock);
+            wal_guard.unlock();
             return true;
         }
         le = list_next(le);
     }
-    spin_unlock(&file->wal->lock);
+    wal_guard.unlock();
 
     return false;
 }

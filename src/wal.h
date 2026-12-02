@@ -20,6 +20,7 @@
 
 #include <stdint.h>
 
+#include <mutex>
 #include <vector>
 
 #include "internal_types.h"
@@ -189,7 +190,8 @@ enum {
 
 struct wal_shard {
     struct avl_tree _map{};
-    spin_t lock;
+    // protects _map
+    std::mutex mutex;
 };
 
 struct wal {
@@ -209,7 +211,8 @@ struct wal {
     size_t num_shards;
     // Global shared WAL Snapshot Data
     struct avl_tree wal_snapshot_tree;
-    spin_t lock;
+    // protects the transaction list and the snapshot tree
+    std::mutex mutex;
 };
 
 struct wal_cursor {
