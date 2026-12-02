@@ -387,12 +387,6 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle);
  */
 void sb_bmp_set(uint8_t *bmp, bid_t bid, uint64_t len);
 /**
- * Initialize bitmap masks for bitmap operations.
- *
- * @return void.
- */
-void sb_bmp_mask_init();
-/**
  * Investigate if the given block is writable.
  *
  * @param file Pointer to filemgr handle.

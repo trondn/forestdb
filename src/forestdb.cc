@@ -677,13 +677,32 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
     return FDB_RESULT_SUCCESS;
 }
 
+/**
+ * Get the superblock operations for the file manager (nullptr if the file
+ * format doesn't support superblocks).
+ */
+static const struct sb_ops* _fdb_get_sb_ops() {
+    static const struct sb_ops ops = {sb_init,
+                                      sb_get_default_config,
+                                      sb_read_latest,
+                                      sb_alloc_block,
+                                      sb_bmp_is_writable,
+                                      sb_get_bmp_revnum,
+                                      sb_get_min_live_revnum,
+                                      sb_free};
+    if (ver_superblock_support(ver_get_latest_magic())) {
+        return &ops;
+    }
+    return nullptr;
+}
+
 LIBFDB_API
 fdb_status fdb_init(fdb_config *config)
 {
     fdb_config _config;
     compactor_config c_config;
     bgflusher_config bgf_config;
-    struct filemgr_config f_config;
+    struct filemgr_config f_config{};
 
     if (config) {
         if (validate_fdb_config(config)) {
@@ -724,18 +743,10 @@ fdb_status fdb_init(fdb_config *config)
         f_config.blocksize = _config.blocksize;
         f_config.ncacheblock = _config.buffercache_size / _config.blocksize;
         f_config.seqtree_opt = _config.seqtree_opt;
+        f_config.sb_ops = _fdb_get_sb_ops();
         filemgr::init(&f_config);
         filemgr::set_file_removal_callbacks(compactor_register_file_removing,
                                             compactor_is_file_removed);
-        if (ver_superblock_support(ver_get_latest_magic())) {
-            struct sb_ops sb_ops = {sb_init, sb_get_default_config,
-                                    sb_read_latest, sb_alloc_block,
-                                    sb_bmp_is_writable, sb_get_bmp_revnum,
-                                    sb_get_min_live_revnum, sb_free};
-            filemgr::set_sb_operation(sb_ops);
-            sb_bmp_mask_init();
-        }
-
         // initialize compaction daemon
         c_config.sleep_duration = _config.compactor_sleep_duration;
         c_config.num_threads = _config.num_compactor_threads;
@@ -1401,6 +1412,10 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
 
 static void _fdb_init_file_config(const fdb_config *config,
                                   struct filemgr_config *fconfig) {
+    // Every configuration carries the superblock operations, as whichever
+    // call initializes the file manager (fdb_open(), fdb_destroy(), ...)
+    // installs them.
+    fconfig->sb_ops = _fdb_get_sb_ops();
     fconfig->blocksize = config->blocksize;
     fconfig->ncacheblock = config->buffercache_size / config->blocksize;
     fconfig->chunksize = config->chunksize;
