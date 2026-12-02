@@ -22,6 +22,7 @@
 #include <time.h>
 
 #include <filesystem>
+#include <mutex>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -1679,7 +1680,7 @@ struct work_thread_args{
     size_t compact_term;
     int *n_opened;
     int *filename_count;
-    spin_t *filename_count_lock;
+    std::mutex* filename_count_lock;
     size_t nops;
     fdb_config *config;
     fdb_kvs_config *kvs_config;
@@ -1719,17 +1720,20 @@ void *_worker_thread(void *voidargs)
 
     // wait until all other threads open the DB file.
     // (to avoid performing compaction before opening the file)
-    spin_lock(args->filename_count_lock);
-    *args->n_opened += 1;
-    spin_unlock(args->filename_count_lock);
+    {
+        std::lock_guard<std::mutex> guard(*args->filename_count_lock);
+        *args->n_opened += 1;
+    }
     do {
-        spin_lock(args->filename_count_lock);
-        if ((size_t)(*args->n_opened) == args->nthreads) {
+        bool all_opened;
+        {
+            std::lock_guard<std::mutex> guard(*args->filename_count_lock);
+            all_opened = (size_t)(*args->n_opened) == args->nthreads;
+        }
+        if (all_opened) {
             // all threads open the DB file
-            spin_unlock(args->filename_count_lock);
             break;
         }
-        spin_unlock(args->filename_count_lock);
         // sleep 1 sec
         sleep(1);
     } while (1);
@@ -1776,18 +1780,20 @@ void *_worker_thread(void *voidargs)
                         info.new_filename == NULL &&
                         args->tid == 0) {
                         // do compaction for every COMPACT_TERM batch
-                        spin_lock(args->filename_count_lock);
-                        *args->filename_count += 1;
-                        filename_count = *args->filename_count;
-                        spin_unlock(args->filename_count_lock);
+                        {
+                            std::lock_guard<std::mutex> guard(
+                                    *args->filename_count_lock);
+                            *args->filename_count += 1;
+                            filename_count = *args->filename_count;
+                        }
 
                         sprintf(temp, FILENAME"%d", filename_count);
 
                         status = fdb_compact(dbfile, temp);
                         if (status != FDB_RESULT_SUCCESS) {
-                            spin_lock(args->filename_count_lock);
+                            std::lock_guard<std::mutex> guard(
+                                    *args->filename_count_lock);
                             *args->filename_count -= 1;
-                            spin_unlock(args->filename_count_lock);
                         }
 
                         commit_count = 0;
@@ -1837,8 +1843,7 @@ void multi_thread_test(
 
     int filename_count = 1;
     int n_opened = 0;
-    spin_t filename_count_lock;
-    spin_init(&filename_count_lock);
+    std::mutex filename_count_lock;
 
     char keybuf[1024], metabuf[1024], bodybuf[1024], temp[1024];
 

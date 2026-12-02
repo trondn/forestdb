@@ -16,11 +16,13 @@
  */
 
 #include <stdio.h>
+
+#include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <mutex>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #include <errno.h>
@@ -78,7 +80,8 @@ typedef struct storage_t {
     snapshot_t *snaps;
     int latest_snap_idx;
     bool shutdown;
-    spin_t lock;
+    // protects the fields above
+    std::mutex mutex;
 } storage_t;
 
 /**
@@ -187,7 +190,7 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
 
     if (mutno && (mutno % SNAPSHOT_FREQ) == 0) {
         // Take a snapshot of main kv store as well as the key_map for reference
-        spin_lock(&st->lock);
+        std::lock_guard<std::mutex> guard(st->mutex);
         st->latest_snap_idx = (st->latest_snap_idx + 1) % MAX_NUM_SNAPSHOTS;
         st->keymap[docid] = key_ver;
         if (st->snaps[st->latest_snap_idx].snap) {
@@ -198,12 +201,9 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
                               FDB_SNAPSHOT_INMEM);
         TEST_CHK(s == FDB_RESULT_SUCCESS);
         memcpy(st->snaps[st->latest_snap_idx]._key_map, st->keymap, NUM_DOCS);
-
-        spin_unlock(&st->lock);
     } else { // just update the reference map
-        spin_lock(&st->lock);
+        std::lock_guard<std::mutex> guard(st->mutex);
         st->keymap[docid] = key_ver;
-        spin_unlock(&st->lock);
     }
 
     fdb_doc_free(rdoc);
@@ -278,14 +278,14 @@ static void *_iterator_thread(void *voidargs)
     }
 
     while (++j) {
-        spin_lock(&st->lock);
+        std::unique_lock<std::mutex> guard(st->mutex);
         if (st->shutdown) {
-            spin_unlock(&st->lock);
+            guard.unlock();
             printf("Iterator thread shutting down after %d scans..\n", j);
             break;
         }
         if (!st->snaps[st->latest_snap_idx].snap) {
-            spin_unlock(&st->lock);
+            guard.unlock();
             usleep(10);
             --j;
             continue;
@@ -296,7 +296,7 @@ static void *_iterator_thread(void *voidargs)
         s = fdb_snapshot_open(st->snaps[snap_idx].snap, &snapdb,
                               FDB_SNAPSHOT_INMEM);
         TEST_CHK(s == FDB_RESULT_SUCCESS);
-        spin_unlock(&st->lock);
+        guard.unlock();
 
         start_key = rand() % NUM_DOCS;
         num_keys = ITERATOR_BATCH_SIZE;
@@ -367,10 +367,8 @@ void indexer_pattern_test()
     thread_t *tid = alca(thread_t, NUM_ITERATORS);
     void **thread_ret = alca(void *, NUM_ITERATORS);
 
-    storage_t db;
-    memset(&db, 0, sizeof(storage_t));
+    storage_t db{};
     db.keymap = (int8_t *)calloc(NUM_DOCS, sizeof(int8_t));
-    spin_init(&db.lock);
     db.snaps = (snapshot_t *)calloc(MAX_NUM_SNAPSHOTS, sizeof(snapshot_t));
     for (int i = 0; i < MAX_NUM_SNAPSHOTS; ++i) {
         db.snaps[i]._key_map = (int8_t *)calloc(NUM_DOCS, sizeof(int8_t));
@@ -409,9 +407,10 @@ void indexer_pattern_test()
         thread_join(wtid[i], &thread_ret[i]);
     }
 
-    spin_lock(&db.lock);
-    db.shutdown = true;
-    spin_unlock(&db.lock);
+    {
+        std::lock_guard<std::mutex> guard(db.mutex);
+        db.shutdown = true;
+    }
 
     for (int i = 0; i < NUM_ITERATORS; ++i) {
         thread_join(tid[i], &thread_ret[i]);
@@ -431,7 +430,6 @@ void indexer_pattern_test()
 
     // free all resources
     fdb_close(db.fhandle);
-    spin_destroy(&db.lock);
     free(db.keymap);
     for (int i = 0; i < MAX_NUM_SNAPSHOTS; ++i) {
         free(db.snaps[i]._key_map);
