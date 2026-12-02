@@ -2466,10 +2466,15 @@ char* filemgr::redirect_old_file(
     size_t old_header_len, new_header_len;
     uint16_t new_filename_len;
     char *past_filename;
+
+    // Take the open lock before the file lock (the same order as open()
+    // and close()), and keep it so the file found below can't be removed
+    // from the hash and freed while we use it.
+    std::lock_guard<std::mutex> open_guard(filemgr_openlock);
     spin_lock(&lock);
 
     struct filemgr* new_file_of_very_old_file =
-            filemgr::get_instance(new_filename);
+            get_instance_UNLOCKED(new_filename);
 
     if (header.size == 0 || !new_file_of_very_old_file) {
         spin_unlock(&lock);
