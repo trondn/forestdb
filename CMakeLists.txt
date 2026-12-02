@@ -116,7 +116,6 @@ endif(BREAKPAD_FOUND)
 SET(FORESTDB_CORE_SRC
     ${PROJECT_SOURCE_DIR}/src/api_wrapper.cc
     ${PROJECT_SOURCE_DIR}/src/avltree.cc
-    ${PROJECT_SOURCE_DIR}/src/bgflusher.cc
     ${PROJECT_SOURCE_DIR}/src/blockcache.cc
     ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
     ${PROJECT_SOURCE_DIR}/src/btree.cc

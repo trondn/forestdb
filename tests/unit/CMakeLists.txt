@@ -10,7 +10,6 @@ target_link_libraries(hash_test ${PTHREAD_LIB} ${LIBM} ${MALLOC_LIBRARIES})
 cb_add_test_executable(bcache_test
                bcache_test.cc
                ${ROOT_SRC}/avltree.cc
-               ${ROOT_SRC}/bgflusher.cc
                ${ROOT_SRC}/blockcache.cc
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
@@ -45,7 +44,6 @@ target_link_libraries(block_lock_table_test ${PTHREAD_LIB})
 cb_add_test_executable(filemgr_test
                filemgr_test.cc
                ${ROOT_SRC}/avltree.cc
-               ${ROOT_SRC}/bgflusher.cc
                ${ROOT_SRC}/blockcache.cc
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
@@ -70,7 +68,6 @@ target_link_libraries(filemgr_test ${PTHREAD_LIB} ${LIBM}
 cb_add_test_executable(btreeblock_test
                btreeblock_test.cc
                ${ROOT_SRC}/avltree.cc
-               ${ROOT_SRC}/bgflusher.cc
                ${ROOT_SRC}/blockcache.cc
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/btree.cc
@@ -98,7 +95,6 @@ target_link_libraries(btreeblock_test ${PTHREAD_LIB} ${LIBM}
 cb_add_test_executable(docio_test
                docio_test.cc
                ${ROOT_SRC}/avltree.cc
-               ${ROOT_SRC}/bgflusher.cc
                ${ROOT_SRC}/blockcache.cc
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
@@ -124,7 +120,6 @@ target_link_libraries(docio_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
 cb_add_test_executable(hbtrie_test
                hbtrie_test.cc
                ${ROOT_SRC}/avltree.cc
-               ${ROOT_SRC}/bgflusher.cc
                ${ROOT_SRC}/blockcache.cc
                ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/btree.cc

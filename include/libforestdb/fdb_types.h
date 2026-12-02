@@ -450,11 +450,9 @@ typedef struct {
      */
     size_t num_compactor_threads;
     /**
-     * Number of background flusher threads. It is set to 4 threads by default.
-     * For write intensive workloads with large commit intervals and many files
-     * it is recommended to increase this value if the host machine has enough
-     * cores and disk I/O bandwidth.
-     * This is a global config that is configured across all ForestDB files.
+     * Number of background flusher threads.
+     * Not used: ForestDB has no background flushers. The value is still
+     * validated (it must not exceed 64), but otherwise ignored.
      */
     size_t num_bgflusher_threads;
     /**

@@ -58,10 +58,6 @@
 #define FDB_COMPACTOR_SLEEP_DURATION (28800)
 #define FDB_DEFAULT_COMPACTION_THRESHOLD (30)
 
-#define FDB_BGFLUSHER_SLEEP_DURATION (2)
-#define FDB_BGFLUSHER_DIRTY_THRESHOLD (1024) //if more than this 4MB dirty
-                                             // wake up any sleeping bgflusher
-
 #define BCACHE_NBUCKET (4099) // a prime number
 #define BCACHE_NDICBUCKET (4099) // a prime number
 #define BCACHE_FLUSH_UNIT (1048576) // 1MB

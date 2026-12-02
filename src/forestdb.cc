@@ -32,7 +32,6 @@
 #include <map>
 #endif
 
-#include "bgflusher.h"
 #include "breakpad.h"
 #include "btree.h"
 #include "btree_kv.h"
@@ -714,7 +713,6 @@ fdb_status fdb_init(fdb_config *config)
 {
     fdb_config _config;
     compactor_config c_config;
-    bgflusher_config bgf_config;
     struct filemgr_config f_config{};
 
     if (config) {
@@ -767,8 +765,6 @@ fdb_status fdb_init(fdb_config *config)
         // initialize background flusher daemon
         // Temporarily disable background flushers until blockcache contention
         // issue is resolved.
-        bgf_config.num_threads = 0; //_config.num_bgflusher_threads;
-        bgflusher_init(&bgf_config);
 
         // Initialize breakpad
         _dbg_handle_crashes(_config.breakpad_minidump_dir);
@@ -2276,11 +2272,6 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     if (!(config->flags & FDB_OPEN_FLAG_RDONLY)) {
         if (config->compaction_mode == FDB_COMPACTION_AUTO) {
             status = compactor_register_file(handle->file,
-                                             (fdb_config *)config,
-                                             &handle->log_callback);
-        }
-        if (status == FDB_RESULT_SUCCESS) {
-            status = bgflusher_register_file(handle->file,
                                              (fdb_config *)config,
                                              &handle->log_callback);
         }
@@ -6765,7 +6756,6 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         prob = 20;
     }
 
-    bool file_switched = false; // bg flusher file
 
     // It is guaranteed that new delta updates during the compaction are not written
     // in reused blocks, but are appended at the end of file. This minimizes code
@@ -6783,12 +6773,6 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
             // latest commit. They also should be moved.
             // But at this time, we should grab the old file's lock to prevent
             // any additional updates on it.
-            // Also stop flushing blocks from old file in favor of new file
-            if (!file_switched) {
-                bgflusher_switch_file(handle->file, new_file,
-                                      &handle->log_callback);
-                file_switched = true;
-            }
             handle->file->lock_writer();
             got_lock = true;
 
@@ -6827,12 +6811,6 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
             _fdb_cleanup_compact_err(handle, new_file, true, false,
                                      new_bhandle, new_dhandle, new_trie,
                                      new_seqtrie, new_seqtree, new_staletree);
-
-            // failure in compaction means switch back to old file
-            if (file_switched) {
-                bgflusher_switch_file(new_file, handle->file,
-                                      &handle->log_callback);
-            }
 
             return fs;
         }
@@ -6898,10 +6876,6 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         _fdb_cleanup_compact_err(handle, new_file, true, false, new_bhandle,
                                  new_dhandle, new_trie, new_seqtrie,
                                  new_seqtree, new_staletree);
-        if (file_switched) {
-            bgflusher_switch_file(new_file, handle->file,
-                                  &handle->log_callback);
-        }
         return fs;
     }
 
@@ -7249,7 +7223,6 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
             // read-only file is not registered in compactor
             compactor_deregister_file(handle->file);
         }
-        bgflusher_deregister_file(handle->file);
     }
 
     btreeblk_end(handle->bhandle);
@@ -7825,7 +7798,6 @@ fdb_status fdb_shutdown()
                 return FDB_RESULT_FILE_IS_BUSY;
             }
             compactor_shutdown();
-            bgflusher_shutdown();
             ret = filemgr::shutdown();
             if (ret == FDB_RESULT_SUCCESS) {
                 fdb_initialized = 0;
