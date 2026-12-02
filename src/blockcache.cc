@@ -19,6 +19,8 @@
 #include <string.h>
 #include <stdint.h>
 
+#include <mutex>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <sys/time.h>
 #endif
@@ -42,8 +44,8 @@
 #endif
 #endif
 
-// global lock
-static spin_t bcache_lock;
+// global lock (protects fnamedic and the creation of a file's cache)
+static std::mutex bcache_lock;
 
 // hash table for filename
 static struct hash fnamedic;
@@ -51,7 +53,7 @@ static struct hash fnamedic;
 // free block list
 static atomic_uint64_t freelist_count(0);
 static struct list freelist;
-static spin_t freelist_lock;
+static std::mutex freelist_lock; // protects freelist
 
 static const size_t MAX_VICTIM_SELECTIONS = 5;
 
@@ -274,12 +276,13 @@ static struct bcache_item *_bcache_alloc_freeblock()
     struct list_elem *e = NULL;
     struct bcache_item *item;
 
-    spin_lock(&freelist_lock);
-    e = list_pop_front(&freelist);
-    if (e) {
-        freelist_count--;
+    {
+        std::lock_guard<std::mutex> guard(freelist_lock);
+        e = list_pop_front(&freelist);
+        if (e) {
+            freelist_count--;
+        }
     }
-    spin_unlock(&freelist_lock);
 
     if (e) {
         item = _get_entry(e, struct bcache_item, list_elem);
@@ -290,12 +293,11 @@ static struct bcache_item *_bcache_alloc_freeblock()
 
 static void _bcache_release_freeblock(struct bcache_item *item)
 {
-    spin_lock(&freelist_lock);
+    std::lock_guard<std::mutex> guard(freelist_lock);
     item->flag = BCACHE_FREE;
     item->score = 0;
     list_push_front(&freelist, &item->list_elem);
     freelist_count++;
-    spin_unlock(&freelist_lock);
 }
 
 static struct fnamedic_item *_next_dead_fname_zombie(void) {
@@ -1022,13 +1024,12 @@ int bcache_write(struct filemgr *file,
 
     fname_new = file->bcache;
     if (fname_new == NULL) {
-        spin_lock(&bcache_lock);
+        std::lock_guard<std::mutex> guard(bcache_lock);
         fname_new = file->bcache;
         if (fname_new == NULL) {
             // filename doesn't exist in filename dictionary .. create
             fname_new = _fname_create(file);
         }
-        spin_unlock(&bcache_lock);
     }
 
     // Update the access timestamp.
@@ -1145,13 +1146,12 @@ int bcache_write_partial(struct filemgr *file,
 
     fname_new = file->bcache;
     if (fname_new == NULL) {
-        spin_lock(&bcache_lock);
+        std::lock_guard<std::mutex> guard(bcache_lock);
         fname_new = file->bcache;
         if (fname_new == NULL) {
             // filename doesn't exist in filename dictionary .. create
             fname_new = _fname_create(file);
         }
-        spin_unlock(&bcache_lock);
     }
 
     // Update the access timestamp.
@@ -1311,10 +1311,10 @@ bool bcache_remove_file(struct filemgr *file)
 
     if (fname_item) {
         // acquire lock
-        spin_lock(&bcache_lock);
+        std::unique_lock<std::mutex> guard(bcache_lock);
         // file must be empty
         if (!_file_empty(fname_item)) {
-            spin_unlock(&bcache_lock);
+            guard.unlock();
             DBG("Warning: failed to remove fnamedic_item instance for a file "
                 "'%s' "
                 "because the fnamedic_item instance is not empty!\n",
@@ -1324,7 +1324,7 @@ bool bcache_remove_file(struct filemgr *file)
 
         // remove from fname dictionary hash table
         hash_remove(&fnamedic, &fname_item->hash_elem);
-        spin_unlock(&bcache_lock);
+        guard.unlock();
 
         // We don't need to grab the file buffer cache's partition locks
         // at once because this function is only invoked when there are
@@ -1371,8 +1371,6 @@ void bcache_init(int nblock, int blocksize)
     bcache_blocksize = blocksize;
     bcache_flush_unit = BCACHE_FLUSH_UNIT;
     bcache_nblock = nblock;
-    spin_init(&bcache_lock);
-    spin_init(&freelist_lock);
 
     int rv = init_rw_lock(&filelist_lock);
     if (rv != 0) {
@@ -1465,15 +1463,16 @@ void bcache_shutdown()
     struct bcache_item *item;
     struct list_elem *e;
 
-    spin_lock(&freelist_lock);
-    e = list_begin(&freelist);
-    while(e) {
-        item = _get_entry(e, struct bcache_item, list_elem);
-        e = list_remove(&freelist, e);
-        freelist_count--;
-        free(item);
+    {
+        std::lock_guard<std::mutex> guard(freelist_lock);
+        e = list_begin(&freelist);
+        while (e) {
+            item = _get_entry(e, struct bcache_item, list_elem);
+            e = list_remove(&freelist, e);
+            freelist_count--;
+            free(item);
+        }
     }
-    spin_unlock(&freelist_lock);
 
     writer_lock(&filelist_lock);
     // Force clean zombies if any
@@ -1490,12 +1489,10 @@ void bcache_shutdown()
     // Free entire buffercache memory
     free(buffercache_addr);
 
-    spin_lock(&bcache_lock);
-    hash_free_active(&fnamedic, _bcache_free_fnamedic);
-    spin_unlock(&bcache_lock);
-
-    spin_destroy(&bcache_lock);
-    spin_destroy(&freelist_lock);
+    {
+        std::lock_guard<std::mutex> guard(bcache_lock);
+        hash_free_active(&fnamedic, _bcache_free_fnamedic);
+    }
 
     int rv = destroy_rw_lock(&filelist_lock);
     if (rv != 0) {
