@@ -84,63 +84,6 @@ static bool background_file_removal() {
 
 static struct sb_ops sb_ops;
 
-static void spin_init_wrap(void *lock) {
-    spin_init((spin_t*)lock);
-}
-
-static void spin_destroy_wrap(void *lock) {
-    spin_destroy((spin_t*)lock);
-}
-
-static void spin_lock_wrap(void *lock) {
-    spin_lock((spin_t*)lock);
-}
-
-static void spin_unlock_wrap(void *lock) {
-    spin_unlock((spin_t*)lock);
-}
-
-static void mutex_init_wrap(void *lock) {
-    mutex_init((mutex_t*)lock);
-}
-
-static void mutex_destroy_wrap(void *lock) {
-    mutex_destroy((mutex_t*)lock);
-}
-
-static void mutex_lock_wrap(void *lock) {
-    mutex_lock((mutex_t*)lock);
-}
-
-static void mutex_unlock_wrap(void *lock) {
-    mutex_unlock((mutex_t*)lock);
-}
-
-static int _block_is_overlapped(void *pbid1, void *pis_writer1,
-                                void *pbid2, void *pis_writer2,
-                                void *aux)
-{
-    (void)aux;
-    bid_t bid1, is_writer1, bid2, is_writer2;
-    bid1 = *(bid_t*)pbid1;
-    is_writer1 = *(bid_t*)pis_writer1;
-    bid2 = *(bid_t*)pbid2;
-    is_writer2 = *(bid_t*)pis_writer2;
-
-    if (bid1 != bid2) {
-        // not overlapped
-        return 0;
-    } else {
-        // overlapped
-        if (!is_writer1 && !is_writer2) {
-            // both are readers
-            return 0;
-        } else {
-            return 1;
-        }
-    }
-}
-
 void printISOTime(char* buffer, size_t buffer_len) {
     struct tm* tm_now;
     time_t rawtime;
@@ -1474,25 +1417,6 @@ filemgr::filemgr() {
     spin_init(&fhandle_idx_lock);
     dirty_update_init();
 
-    static struct plock_ops pops = {
-            .init_user = mutex_init_wrap,
-            .lock_user = mutex_lock_wrap,
-            .unlock_user = mutex_unlock_wrap,
-            .destroy_user = mutex_destroy_wrap,
-            .init_internal = spin_init_wrap,
-            .lock_internal = spin_lock_wrap,
-            .unlock_internal = spin_unlock_wrap,
-            .destroy_internal = spin_destroy_wrap,
-            .is_overlapped = _block_is_overlapped,
-    };
-    struct plock_config pconfig = {
-            .ops = &pops,
-            .sizeof_lock_user = sizeof(mutex_t),
-            .sizeof_lock_internal = sizeof(spin_t),
-            .sizeof_range = sizeof(bid_t),
-            .aux = nullptr,
-    };
-    plock_init(&plock, &pconfig);
 
     mutex_init(&writer_lock.mutex);
     writer_lock.locked = false;
@@ -1551,8 +1475,6 @@ filemgr::~filemgr() {
 
     // destroy locks
     spin_destroy(&lock);
-
-    plock_destroy(&plock);
 
     mutex_destroy(&writer_lock.mutex);
 
@@ -1842,24 +1764,18 @@ fdb_status filemgr::read(bid_t bid,
     }
 
     if (global_config.ncacheblock > 0) {
-        plock_entry_t *plock_entry = NULL;
-        bid_t is_writer = 0;
-        bool locked = false;
+        BlockLockTable::Guard block_guard;
         // Note: we don't need to grab lock for committed blocks
         // because they are immutable so that no writer will interfere and
         // overwrite dirty data
         if (is_writable(bid)) {
-            plock_entry = plock_lock(&plock, &bid, &is_writer);
-            locked = true;
+            block_guard = block_locks.lock_shared(bid);
         }
 
         r = bcache_read(this, bid, buf);
         if (r == 0) {
             // cache miss
             if (!read_on_cache_miss) {
-                if (locked) {
-                    plock_unlock(&plock, plock_entry);
-                }
                 const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
                     "doesn't exist in the cache and read_on_cache_miss flag is turned on.\n";
                 fdb_log(log_callback, FDB_RESULT_READ_FAIL, msg, bid, filename);
@@ -1870,9 +1786,6 @@ fdb_status filemgr::read(bid_t bid,
             auto read = filemgr_read_block(this, buf, bid);
             if (!read) {
                 _log_errno_str(log_callback, read.error(), "READ", filename);
-                if (locked) {
-                    plock_unlock(&plock, plock_entry);
-                }
                 const char* msg = "Read error: BID %" _F64
                                   " in a database file '%s' "
                                   "is not read correctly.\n";
@@ -1886,9 +1799,6 @@ fdb_status filemgr::read(bid_t bid,
             status = _filemgr_crc32_check(this, buf);
             if (status != FDB_RESULT_SUCCESS) {
                 _log_errno_str(log_callback, status, "READ", filename);
-                if (locked) {
-                    plock_unlock(&plock, plock_entry);
-                }
                 const char *msg = "Read error: checksum error on BID %" _F64 " in a database file '%s' "
                     ": marker %x\n";
                 fdb_log(log_callback,
@@ -1904,9 +1814,6 @@ fdb_status filemgr::read(bid_t bid,
             }
             r = bcache_write(this, bid, buf, BCACHE_REQ_CLEAN, false);
             if (r != global_config.blocksize) {
-                if (locked) {
-                    plock_unlock(&plock, plock_entry);
-                }
                 _log_errno_str(log_callback, (fdb_status)r, "WRITE", filename);
                 const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
                     "is not written in cache correctly: only %d bytes written.\n";
@@ -1917,9 +1824,6 @@ fdb_status filemgr::read(bid_t bid,
                 }
                 return status;
             }
-        }
-        if (locked) {
-            plock_unlock(&plock, plock_entry);
         }
     } else {
         if (!read_on_cache_miss) {
@@ -2014,19 +1918,12 @@ fdb_status filemgr::write_offset(bid_t bid,
     }
 
     if (global_config.ncacheblock > 0) {
-        bool locked = false;
-        plock_entry_t *plock_entry;
-        bid_t is_writer = 1;
-        plock_entry = plock_lock(&plock, &bid, &is_writer);
-        locked = true;
+        auto block_guard = block_locks.lock(bid);
 
         if (len == blocksize) {
             // write entire block .. we don't need to read previous block
             r = bcache_write(this, bid, buf, BCACHE_REQ_DIRTY, final_write);
             if (r != global_config.blocksize) {
-                if (locked) {
-                    plock_unlock(&plock, plock_entry);
-                }
                 _log_errno_str(log_callback, (fdb_status)r, "WRITE", filename);
                 return r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
             }
@@ -2038,9 +1935,6 @@ fdb_status filemgr::write_offset(bid_t bid,
                 // write partially .. we have to read previous contents of the block
                 auto cur_file_pos = ops->goto_eof(fd);
                 if (!cur_file_pos) {
-                    if (locked) {
-                        plock_unlock(&plock, plock_entry);
-                    }
                     const fdb_status seek_status = to_fdb_status(
                             cur_file_pos.error(), FDB_RESULT_SEEK_FAIL);
                     _log_errno_str(log_callback,
@@ -2060,9 +1954,6 @@ fdb_status filemgr::write_offset(bid_t bid,
                 } else {
                     auto read = filemgr_read_block(this, _buf, bid);
                     if (!read) {
-                        if (locked) {
-                            plock_unlock(&plock, plock_entry);
-                        }
                         _log_errno_str(
                                 log_callback, read.error(), "READ", filename);
                         return read.error().status;
@@ -2072,9 +1963,6 @@ fdb_status filemgr::write_offset(bid_t bid,
                 r = bcache_write(
                         this, bid, _buf, BCACHE_REQ_DIRTY, final_write);
                 if (r != global_config.blocksize) {
-                    if (locked) {
-                        plock_unlock(&plock, plock_entry);
-                    }
                     _log_errno_str(
                             log_callback, (fdb_status)r, "WRITE", filename);
                     return r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
@@ -2083,9 +1971,6 @@ fdb_status filemgr::write_offset(bid_t bid,
             } // cache miss
         } // full block or partial block
 
-        if (locked) {
-            plock_unlock(&plock, plock_entry);
-        }
     } else { // block cache disabled
 
         if (len == blocksize) {

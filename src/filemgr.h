@@ -30,12 +30,12 @@
 #include "libforestdb/fdb_errors.h"
 
 #include "atomic.h"
-#include "internal_types.h"
-#include "common.h"
-#include "hash.h"
-#include "partiallock.h"
+#include "block_lock_table.h"
 #include "checksum.h"
+#include "common.h"
 #include "filemgr_ops.h"
+#include "hash.h"
+#include "internal_types.h"
 #include "superblock.h"
 
 #define FILEMGR_SYNC 0x01
@@ -825,8 +825,9 @@ struct filemgr {
     // spin lock for small region
     spin_t lock;
 
-    // lock for data consistency
-    struct plock plock{};
+    // reader/writer locks of the (uncommitted) blocks, serializing the
+    // block cache updates and reads of the same block
+    BlockLockTable block_locks;
 
     // mutex for synchronization among multiple writers.
     mutex_lock_t writer_lock{};
