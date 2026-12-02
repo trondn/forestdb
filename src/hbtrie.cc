@@ -144,7 +144,7 @@ void hbtrie_init(struct hbtrie *trie, int chunksize, int valuelen,
     trie->flag = 0x0;
     trie->leaf_height_limit = 0;
     trie->cmp_args.chunksize = chunksize;
-    trie->cmp_args.aux = NULL;
+    trie->cmp_args.custom_cmp = nullptr;
     trie->aux = &trie->cmp_args;
 
     // assign key-value operations
@@ -527,7 +527,7 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
             item_new = (struct btreeit_item *)
                        mempool_alloc(sizeof(struct btreeit_item));
             if (_is_leaf_btree(hbmeta.chunkno)) {
-                hbtrie_cmp_func *void_cmp;
+                fdb_custom_cmp_variable custom_cmp;
 
                 if (trie->map) { // custom cmp functions exist
                     if (!memcmp(trie->last_map_chunk, it->curkey, trie->chunksize)) {
@@ -535,11 +535,11 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                         // do nothing
                     } else {
                         // get cmp function corresponding to the key
-                        void_cmp = trie->map(it->curkey, (void *)trie);
-                        if (void_cmp) {
+                        custom_cmp = trie->map(it->curkey, (void*)trie);
+                        if (custom_cmp) {
                             memcpy(trie->last_map_chunk, it->curkey, trie->chunksize);
                             // set aux for _fdb_custom_cmp_wrap()
-                            trie->cmp_args.aux = void_cmp;
+                            trie->cmp_args.custom_cmp = custom_cmp;
                             trie->aux = &trie->cmp_args;
                         }
                     }
@@ -840,7 +840,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
             item_new = (struct btreeit_item *)
                        mempool_alloc(sizeof(struct btreeit_item));
             if (_is_leaf_btree(hbmeta.chunkno)) {
-                hbtrie_cmp_func *void_cmp;
+                fdb_custom_cmp_variable custom_cmp;
 
                 if (trie->map) { // custom cmp functions exist
                     if (!memcmp(trie->last_map_chunk, it->curkey, trie->chunksize)) {
@@ -848,11 +848,11 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                         // do nothing
                     } else {
                         // get cmp function corresponding to the key
-                        void_cmp = trie->map(it->curkey, (void *)trie);
-                        if (void_cmp) {
+                        custom_cmp = trie->map(it->curkey, (void*)trie);
+                        if (custom_cmp) {
                             memcpy(trie->last_map_chunk, it->curkey, trie->chunksize);
                             // set aux for _fdb_custom_cmp_wrap()
-                            trie->cmp_args.aux = void_cmp;
+                            trie->cmp_args.custom_cmp = custom_cmp;
                             trie->aux = &trie->cmp_args;
                         }
                     }
@@ -1146,7 +1146,7 @@ static hbtrie_result _hbtrie_find(struct hbtrie *trie, void *key, int keylen,
     uint8_t *buf = alca(uint8_t, trie->btree_nodesize);
     uint8_t *btree_value = alca(uint8_t, trie->valuelen);
     void *chunk = NULL;
-    hbtrie_cmp_func *void_cmp;
+    fdb_custom_cmp_variable custom_cmp;
     bid_t bid_new;
     nchunk = _get_nchunk(trie, key, keylen);
 
@@ -1158,11 +1158,12 @@ static hbtrie_result _hbtrie_find(struct hbtrie *trie, void *key, int keylen,
             // same custom function was used in the last call .. do nothing
         } else {
             // get cmp function corresponding to the key
-            void_cmp = trie->map(key, (void *)trie);
-            if (void_cmp) { // custom cmp function matches .. turn on leaf b+tree mode
+            custom_cmp = trie->map(key, (void*)trie);
+            if (custom_cmp) { // custom cmp function matches .. turn on leaf
+                              // b+tree mode
                 memcpy(trie->last_map_chunk, key, trie->chunksize);
                 // set aux for _fdb_custom_cmp_wrap()
-                trie->cmp_args.aux = void_cmp;
+                trie->cmp_args.custom_cmp = custom_cmp;
                 trie->aux = &trie->cmp_args;
             }
         }
@@ -1680,7 +1681,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
     struct hbtrie_meta hbmeta;
     struct btree_meta meta;
     hbmeta_opt opt;
-    hbtrie_cmp_func *void_cmp;
+    fdb_custom_cmp_variable custom_cmp;
 
     nchunk = _get_nchunk_raw(trie, rawkey, rawkeylen);
 
@@ -1704,13 +1705,13 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
             leaf_cond = 1;
         } else {
             // get cmp function corresponding to the key
-            void_cmp = trie->map(key, (void *)trie);
-            if (void_cmp) {
+            custom_cmp = trie->map(key, (void*)trie);
+            if (custom_cmp) {
                 // custom cmp function matches .. turn on leaf b+tree mode
                 leaf_cond = 1;
                 memcpy(trie->last_map_chunk, key, trie->chunksize);
                 // set aux for _fdb_custom_cmp_wrap()
-                trie->cmp_args.aux = void_cmp;
+                trie->cmp_args.custom_cmp = custom_cmp;
                 trie->aux = &trie->cmp_args;
             }
         }

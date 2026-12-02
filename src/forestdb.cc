@@ -178,7 +178,7 @@ int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux)
     uint8_t *keystr2 = alca(uint8_t, FDB_MAX_KEYLEN_INTERNAL);
     size_t keylen1, keylen2;
     btree_cmp_args *args = (btree_cmp_args *)aux;
-    fdb_custom_cmp_variable cmp = (fdb_custom_cmp_variable)args->aux;
+    fdb_custom_cmp_variable cmp = args->custom_cmp;
 
     is_key1_inf = _is_inf_key(key1);
     is_key2_inf = _is_inf_key(key2);
