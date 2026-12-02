@@ -133,17 +133,17 @@ static void *_writer_thread(void *voidargs)
     fdb_kvs_config kvs_config = args->kvs_config;
 
     status = fdb_open(&dbfile, args->test_file_name, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open(dbfile, &db, "main", &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open(dbfile, &db2, "back", &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) args->test_file_name);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     doc->key = &bigKeyBuf[0];
     doc->keylen = KEY_LEN;
     memset(bigKeyBuf, 0, KEY_LEN);
@@ -151,16 +151,16 @@ static void *_writer_thread(void *voidargs)
     for (int j = args->ndocs; j; --j) {
         gen_key_fwd(j, bigKeyBuf);
         status = fdb_set(db, doc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         gen_key_back(j, bigKeyBuf);
         status = fdb_set(db, doc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // Commit based on batch-size set..
         if (j && j % args->batch_size == 0) {
             status = fdb_commit(dbfile, args->commit_opt);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         // Take in-memory snapshot based on frequency set..
         if (j && j % args->test->inmem_snap_freq == 0) {
@@ -170,10 +170,10 @@ static void *_writer_thread(void *voidargs)
                 fdb_kvs_close(*snap_db);
             }
             status = fdb_snapshot_open(db, snap_db, FDB_SNAPSHOT_INMEM);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_doc_create(&rdoc, bigKeyBuf, KEY_LEN, NULL, 0, NULL, 0);
             status = fdb_get(*snap_db, rdoc);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_doc_free(rdoc);
             rdoc = NULL;
         }
@@ -233,7 +233,7 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
 
     // shutdown
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     TEST_RESULT(test_name);
 }

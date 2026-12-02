@@ -80,7 +80,7 @@ static fdb_compact_decision compaction_cb(fdb_file_handle *fhandle,
         fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
         rdoc->offset = old_offset;
         s = fdb_get_byoffset(args->handle, rdoc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(rdoc);
 
         if (fhandle->root->config.multi_kv_instances) {
@@ -93,7 +93,7 @@ static fdb_compact_decision compaction_cb(fdb_file_handle *fhandle,
         fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
         rdoc->offset = old_offset;
         s = fdb_get_byoffset(args->handle, rdoc);
-        TEST_CHK (s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(rdoc);
     }
     return ret;
@@ -141,12 +141,12 @@ void compaction_callback_test(bool multi_kv)
         sprintf(keybuf, "key%04d", i);
         sprintf(bodybuf, "body%04d", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_compact(dbfile, "./compact_test2");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     TEST_CHK(cb_args.n_moved_docs == n);
     TEST_CHK(cb_args.begin);
@@ -168,7 +168,7 @@ void compaction_callback_test(bool multi_kv)
     }
     cb_args.handle = db;
     s = fdb_compact(dbfile, "./compact_test3");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(cb_args.n_moved_docs == 0);
     TEST_CHK(cb_args.begin);
     TEST_CHK(cb_args.end);
@@ -188,7 +188,7 @@ void compaction_callback_test(bool multi_kv)
     }
     cb_args.handle = db;
     s = fdb_compact(dbfile, "./compact_test4");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(cb_args.n_moved_docs == n);
     TEST_CHK(cb_args.begin);
     TEST_CHK(cb_args.end);
@@ -207,7 +207,7 @@ void compaction_callback_test(bool multi_kv)
     }
     cb_args.handle = db;
     s = fdb_compact(dbfile, "./compact_test5");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(cb_args.n_moved_docs == n);
     TEST_CHK(!cb_args.begin);
     TEST_CHK(!cb_args.end);
@@ -225,7 +225,7 @@ void compaction_callback_test(bool multi_kv)
     }
     cb_args.handle = db;
     s = fdb_compact(dbfile, "./compact_test6");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(cb_args.n_moved_docs == 0);
     TEST_CHK(cb_args.n_batch_move && cb_args.n_batch_move <= n);
     TEST_CHK(!cb_args.begin);
@@ -281,7 +281,7 @@ void compaction_delete_old_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_delete_old_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // insert documents
     for (i=0;i<n;++i){
@@ -330,7 +330,7 @@ void compaction_delete_old_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_delete_old_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // close db file
     fdb_kvs_close(db);
@@ -339,11 +339,11 @@ void compaction_delete_old_test()
     // Now open the original file.  This file should not have been removed as an old
     // compacted file when back up file was opened.
     status = fdb_open(&dbfile, "./original_dir/compact_test1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_delete_old_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // free all resources
     fdb_kvs_close(db);
@@ -392,7 +392,7 @@ void compact_to_new_directory()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_delete_old_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // insert documents
     for (i=0;i<n;++i){
@@ -425,7 +425,7 @@ void compact_to_new_directory()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                  (void *) "compaction_delete_old_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(fpos > db->file->get_pos());
 
     // close db file
@@ -470,7 +470,7 @@ void compact_rename_to_original_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_rename_to_original_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // insert documents
     for (i=0;i<n;++i){
@@ -512,11 +512,11 @@ void compact_rename_to_original_test()
 
     // Now open the original file.
     status = fdb_open(&dbfile, "./original_dir/compact_test1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_rename_to_original_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // free all resources
     fdb_kvs_close(db);
@@ -556,12 +556,12 @@ void compact_wo_reopen_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_wo_reopen_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_open(&dbfile_new, "./compact_test1", &fconfig);
     fdb_kvs_open_default(dbfile_new, &db_new, &kvs_config);
     status = fdb_set_log_callback(db_new, logCallbackFunc,
                                   (void *) "compact_wo_reopen_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // insert documents
     for (i=0;i<n;++i){
@@ -592,11 +592,11 @@ void compact_wo_reopen_test()
         status = fdb_get(db_new, rdoc);
 
         if (i != 1) {
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
             TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         }else{
-            TEST_CHK(status == FDB_RESULT_KEY_NOT_FOUND);
+            TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
         }
 
         // free result document
@@ -653,7 +653,7 @@ void compact_with_reopen_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_with_reopen_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // insert documents
     for (i=0;i<n;++i){
@@ -692,7 +692,7 @@ void compact_with_reopen_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_with_reopen_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // retrieve documents using the other handle without close/re-open
     for (i=0;i<n;++i){
@@ -701,11 +701,11 @@ void compact_with_reopen_test()
         status = fdb_get(db, rdoc);
 
         if (i != 1) {
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
             TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         }else{
-            TEST_CHK(status == FDB_RESULT_KEY_NOT_FOUND);
+            TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
         }
 
         // free result document
@@ -732,17 +732,17 @@ void compact_with_reopen_test()
     fdb_kvs_open_default(second_dbfile, &second_dbh, &kvs_config);
     status = fdb_set_log_callback(second_dbh, logCallbackFunc,
                                   (void *) "compact_with_reopen_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // In-place compactions with a handle still open on the first old file
     status = fdb_compact(dbfile, NULL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_compact(dbfile, NULL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // MB-12977: retest compaction again..
     status = fdb_compact(dbfile, NULL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
@@ -751,7 +751,7 @@ void compact_with_reopen_test()
         // search by key
         fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
         status = fdb_get(second_dbh, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         // free result document
@@ -760,12 +760,12 @@ void compact_with_reopen_test()
 
     // Open database with an original name.
     status = fdb_open(&dbfile, "./compact_test1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_with_reopen_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_get_file_info(dbfile, &info);
     // The actual file name should be a compacted one.
     TEST_CHK(!strcmp("./compact_test1.3", info.filename));
@@ -777,7 +777,7 @@ void compact_with_reopen_test()
         // search by key
         fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         // free result document
@@ -803,19 +803,19 @@ void compact_with_reopen_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_with_reopen_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // In-place compaction
     fdb_compact(dbfile, NULL);
     fdb_kvs_close(db);
     fdb_close(dbfile);
     // Open database with an original name.
     status = fdb_open(&dbfile, "./compact_test.fdb", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_with_reopen_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_get_file_info(dbfile, &info);
     TEST_CHK(!strcmp("./compact_test.fdb", info.filename));
     TEST_CHK(info.doc_count == 100);
@@ -962,7 +962,7 @@ void compact_reopen_named_kvs()
 
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_reopen_named_kvs");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     for (i=0;i<n;++i){
         sprintf(keybuf, "key%d", i);
@@ -1040,7 +1040,7 @@ void compact_reopen_with_iterator()
 
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_reopen_with_iterator");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     for (i=0;i<n;++i){
         sprintf(keybuf, "key%d", i);
@@ -1058,16 +1058,16 @@ void compact_reopen_with_iterator()
     fdb_open(&compact_file, "./compact_test1", &fconfig);
     // compact
     status = fdb_compact(compact_file, "./compact_test2");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // close file after compaction to make the new_file's ref count 0
     fdb_close(compact_file);
 
     i = 0;
     status = fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     do {
         status = fdb_iterator_get(iterator, &rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         TEST_CMP(rdoc->key, doc[i]->key, rdoc->keylen);
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
@@ -1083,7 +1083,7 @@ void compact_reopen_with_iterator()
 
 
     status = fdb_iterator_close(iterator);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // save ndocs
     fdb_get_kvs_info(db, &kvs_info);
@@ -1229,11 +1229,11 @@ void estimate_space_upto_test(bool multi_kv)
     for (r = 0; r < num_kvs; ++r) {
         status = fdb_set_log_callback(db[r], logCallbackFunc,
                                       (void *) "estimate_space_upto_test");
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     if (!multi_kv) {
         size_t space_used2;
@@ -1250,7 +1250,7 @@ void estimate_space_upto_test(bool multi_kv)
     }
 
     status = fdb_free_snap_markers(markers, num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // close db file
     fdb_close(dbfile);
@@ -1376,11 +1376,11 @@ void compact_upto_test(bool multi_kv)
     for (r = 0; r < num_kvs; ++r) {
         status = fdb_set_log_callback(db[r], logCallbackFunc,
                                       (void *) "compact_upto_test");
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     if (!multi_kv) {
         TEST_CHK(num_markers == 4);
@@ -1393,11 +1393,11 @@ void compact_upto_test(bool multi_kv)
         sprintf(compact_filename, "compact_test_compact%d", r);
         status = fdb_compact_upto(dbfile, compact_filename,
                                   markers[r].marker);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         // create a snapshot
         status = fdb_snapshot_open(db[0], &snapshot,
                                    markers[r].kvs_markers[0].seqnum);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         // close snapshot
         fdb_kvs_close(snapshot);
     } else {
@@ -1415,17 +1415,17 @@ void compact_upto_test(bool multi_kv)
         sprintf(compact_filename, "compact_test_compact%d", i);
         status = fdb_compact_upto(dbfile, compact_filename,
                 markers[i].marker);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         // create a snapshot
         status = fdb_snapshot_open(db[r], &snapshot,
                 markers[i].kvs_markers[r].seqnum);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         // close snapshot
         fdb_kvs_close(snapshot);
     }
 
     status = fdb_free_snap_markers(markers, num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // close db file
     fdb_close(dbfile);
@@ -1474,12 +1474,12 @@ void auto_recover_compact_ok_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "auto_recover_compact_ok_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_open(&dbfile_new, "./compact_test1", &fconfig);
     fdb_kvs_open_default(dbfile_new, &db_new, &kvs_config);
     status = fdb_set_log_callback(db_new, logCallbackFunc,
                                   (void *) "auto_recover_compact_ok_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // insert first two documents
     for (i=0;i<2;++i){
@@ -1538,7 +1538,7 @@ void auto_recover_compact_ok_test()
     fdb_kvs_open_default(dbfile_new, &db_new, &kvs_config);
     status = fdb_set_log_callback(db_new, logCallbackFunc,
                                   (void *) "auto_recover_compact_ok_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // retrieve documents using the old handle and expect all 3 docs
     for (i=0;i<n;++i){
@@ -1547,11 +1547,11 @@ void auto_recover_compact_ok_test()
         status = fdb_get(db_new, rdoc);
 
         if (i != 1) {
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
             TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         }else{
-            TEST_CHK(status == FDB_RESULT_KEY_NOT_FOUND);
+            TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
         }
 
         // free result document
@@ -1618,7 +1618,7 @@ void unlink_after_compaction_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     s = fdb_set_log_callback(db, logCallbackFunc,
                              (void *) "unlink_after_compaction_test");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // set docs
     for (i=0;i<n;++i){
@@ -1635,17 +1635,17 @@ void unlink_after_compaction_test()
 
     // create a snapshot
     s = fdb_snapshot_open(db, &snap, n);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // compaction
     s = fdb_compact(dbfile, "./compact_test2");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check on the new file
     for (i=0;i<n;++i){
         fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
         s = fdb_get(db, rdoc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(rdoc);
     }
 
@@ -1660,7 +1660,7 @@ void unlink_after_compaction_test()
     for (i=0;i<n;++i){
         fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
         s = fdb_get(snap, rdoc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(rdoc);
     }
 
@@ -1707,7 +1707,7 @@ void db_compact_overwrite()
     fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "db_destroy_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     for (i=0;i<n;++i){
         sprintf(keybuf, "key%d", i);
         sprintf(metabuf, "meta%d", i);
@@ -1723,7 +1723,7 @@ void db_compact_overwrite()
     fdb_kvs_open(dbfile2, &db2, NULL, &kvs_config);
     status = fdb_set_log_callback(db2, logCallbackFunc,
                                   (void *) "db_destroy_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // write to db2
     for (i=0;i < 2*n;++i){
         sprintf(keybuf, "k2ey%d", i);
@@ -1744,7 +1744,7 @@ void db_compact_overwrite()
 
     // compact db1
     status = fdb_compact(dbfile, NULL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // close db1
     fdb_kvs_close(db);
@@ -1755,13 +1755,13 @@ void db_compact_overwrite()
     fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "db_destroy_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // read db1
     for (i=0;i<n;++i){
         // search by key
         fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CHK(!memcmp(rdoc->meta, doc[i]->meta, rdoc->metalen));
         TEST_CHK(!memcmp(rdoc->body, doc[i]->body, rdoc->bodylen));
         // free result document
@@ -1773,7 +1773,7 @@ void db_compact_overwrite()
     fdb_kvs_open(dbfile2, &db2, NULL, &kvs_config);
     status = fdb_set_log_callback(db2, logCallbackFunc,
                                   (void *) "db_destroy_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fdb_get_kvs_info(db2, &kvs_info);
     TEST_CHK(kvs_info.last_seqnum = 2*n);
@@ -1783,7 +1783,7 @@ void db_compact_overwrite()
         // search by key
         fdb_doc_create(&rdoc, doc2[i]->key, doc2[i]->keylen, NULL, 0, NULL, 0);
         status = fdb_get(db2, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CHK(!memcmp(rdoc->meta, doc2[i]->meta, rdoc->metalen));
         TEST_CHK(!memcmp(rdoc->body, doc2[i]->body, rdoc->bodylen));
         // free result document
@@ -1840,9 +1840,9 @@ void *db_compact_during_doc_delete(void *args)
         remove_files_with_prefix("compact_test");
 
         status = fdb_open(&dbfile, "./compact_test1", &fconfig);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // insert documents
         for (i=0;i<n;++i){
@@ -1881,9 +1881,9 @@ void *db_compact_during_doc_delete(void *args)
         fdb_kvs_close(db);
         fdb_close(dbfile);
         status = fdb_open(&dbfile, "./compact_test1", &fconfig);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         fdb_get_kvs_info(db, &kvs_info);
         TEST_CHK(kvs_info.doc_count == 0);
@@ -1902,9 +1902,9 @@ void *db_compact_during_doc_delete(void *args)
 
     // compaction thread enters here //
     status = fdb_open(&dbfile, "./compact_test1", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_compact(dbfile, NULL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_close(dbfile);
 
     // shutdown
@@ -1945,7 +1945,7 @@ void compaction_daemon_test(size_t time_sec)
 
     fconfig.num_compactor_threads = 0;
     status = fdb_open(&dbfile, "compact_test", &fconfig);
-    TEST_CHK(status == FDB_RESULT_INVALID_CONFIG);
+    TEST_CHK_EQ(FDB_RESULT_INVALID_CONFIG, status);
 
     fconfig.num_compactor_threads = DEFAULT_NUM_COMPACTOR_THREADS;
     // open db
@@ -1953,7 +1953,7 @@ void compaction_daemon_test(size_t time_sec)
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_daemon_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // insert documents
     printf("Initialize..\n");
     for (i=0;i<n;++i){
@@ -1972,12 +1972,12 @@ void compaction_daemon_test(size_t time_sec)
     // ---- basic retrieve test ------------------------
     // reopen db file
     status = fdb_open(&dbfile, "compact_test", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_daemon_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // check db filename
     fdb_get_file_info(dbfile, &info);
     TEST_CHK(!strcmp(info.filename, "compact_test"));
@@ -1989,14 +1989,14 @@ void compaction_daemon_test(size_t time_sec)
             NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         //printf("%s %s\n", rdoc->key, rdoc->body);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
     }
 
     // create a snapshot
     status = fdb_snapshot_open(db, &snapshot, n);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // close snapshot
     fdb_kvs_close(snapshot);
 
@@ -2008,12 +2008,12 @@ void compaction_daemon_test(size_t time_sec)
     remove_path("compact_test.meta");
     // reopen db file
     status = fdb_open(&dbfile, "compact_test", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_daemon_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // retrieve documents
     for (i=0;i<n;++i){
         sprintf(keybuf, "key%04d", i);
@@ -2021,7 +2021,7 @@ void compaction_daemon_test(size_t time_sec)
             NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         //printf("%s %s\n", rdoc->key, rdoc->body);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
     }
@@ -2033,12 +2033,12 @@ void compaction_daemon_test(size_t time_sec)
     TEST_CHK(move_path("compact_test.0", "compact_test.23"));
     // reopen db file
     status = fdb_open(&dbfile, "compact_test", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_daemon_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // retrieve documents
     for (i=0;i<n;++i){
         sprintf(keybuf, "key%04d", i);
@@ -2046,7 +2046,7 @@ void compaction_daemon_test(size_t time_sec)
             NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         //printf("%s %s\n", rdoc->key, rdoc->body);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
     }
@@ -2061,32 +2061,32 @@ void compaction_daemon_test(size_t time_sec)
 
     // open & create db_less, db_non and db_manual
     status = fdb_open(&dbfile_less, "compact_test_less", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile_less, &db_less, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fconfig.compaction_threshold = 0;
     status = fdb_open(&dbfile_non, "compact_test_non", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile_non, &db_non, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fconfig.compaction_mode = FDB_COMPACTION_MANUAL;
     status = fdb_open(&dbfile_manual, "compact_test_manual", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile_manual, &db_manual, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // reopen db file
     fconfig.compaction_threshold = 30;
     fconfig.compaction_mode = FDB_COMPACTION_AUTO;
     status = fdb_open(&dbfile, "compact_test", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compaction_daemon_test");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // continuously update documents
     printf("wait for %d seconds..\n", (int)time_sec);
     gettimeofday(&ts_begin, NULL);
@@ -2121,57 +2121,57 @@ void compaction_daemon_test(size_t time_sec)
 
     // Change the compaction interval to 60 secs.
     status = fdb_set_daemon_compaction_interval(dbfile, 60);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // Change the compaction interval back to 1 sec.
     status = fdb_set_daemon_compaction_interval(dbfile, 1);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // perform manual compaction of auto-compact file
     status = fdb_compact(dbfile_non, NULL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // perform manual compaction of manual-compact file
     status = fdb_compact(dbfile_manual, "compact_test_manual_compacted");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // open compact_test_manual_compacted using new db handle
     fconfig.compaction_mode = FDB_COMPACTION_MANUAL;
     status = fdb_open(&dbfile_new, "compact_test_manual_compacted", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // try to switch compaction mode
     status = fdb_switch_compaction_mode(dbfile_manual, FDB_COMPACTION_AUTO, 30);
-    TEST_CHK(status == FDB_RESULT_FILE_IS_BUSY);
+    TEST_CHK_EQ(FDB_RESULT_FILE_IS_BUSY, status);
 
     // close db_new
     status = fdb_close(dbfile_new);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // switch compaction mode of 'db_manual' from MANUAL to AUTO
     status = fdb_switch_compaction_mode(dbfile_manual, FDB_COMPACTION_AUTO, 10);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // change compaction value
     status = fdb_switch_compaction_mode(dbfile_manual, FDB_COMPACTION_AUTO, 30);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // close and open with auto-compact option
     status = fdb_close(dbfile_manual);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fconfig.compaction_mode = FDB_COMPACTION_AUTO;
     status = fdb_open(&dbfile_manual, "compact_test_manual_compacted", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // switch compaction mode of 'db_non' from AUTO to MANUAL
     status = fdb_switch_compaction_mode(dbfile_non, FDB_COMPACTION_MANUAL, 0);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // close and open with manual-compact option
     status = fdb_close(dbfile_non);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fconfig.compaction_mode = FDB_COMPACTION_MANUAL;
     status = fdb_open(&dbfile_non, "compact_test_non", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Now perform one manual compaction on compact_test_non
     fdb_compact(dbfile_non, "compact_test_non.manual");
@@ -2184,55 +2184,55 @@ void compaction_daemon_test(size_t time_sec)
     // open manual compact file (compact_test_non) using auto compact mode
     fconfig.compaction_mode = FDB_COMPACTION_AUTO;
     status = fdb_open(&dbfile, "compact_test_non.manual", &fconfig);
-    TEST_CHK(status == FDB_RESULT_INVALID_COMPACTION_MODE);
+    TEST_CHK_EQ(FDB_RESULT_INVALID_COMPACTION_MODE, status);
 
     // Attempt to destroy manual compact file using auto compact mode
     status = fdb_destroy("compact_test_non.manual", &fconfig);
-    TEST_CHK(status == FDB_RESULT_INVALID_COMPACTION_MODE);
+    TEST_CHK_EQ(FDB_RESULT_INVALID_COMPACTION_MODE, status);
 
     // open auto copmact file (compact_test_manual_compacted) using manual compact mode
     fconfig.compaction_mode = FDB_COMPACTION_MANUAL;
     status = fdb_open(&dbfile, "compact_test_manual_compacted", &fconfig);
-    TEST_CHK(status == FDB_RESULT_INVALID_COMPACTION_MODE);
+    TEST_CHK_EQ(FDB_RESULT_INVALID_COMPACTION_MODE, status);
 
     // Attempt to destroy auto copmact file using manual compact mode
     status = fdb_destroy("compact_test_manual_compacted", &fconfig);
-    TEST_CHK(status == FDB_RESULT_INVALID_COMPACTION_MODE);
+    TEST_CHK_EQ(FDB_RESULT_INVALID_COMPACTION_MODE, status);
 
     // DESTROY auto copmact file with correct mode
     fconfig.compaction_mode = FDB_COMPACTION_AUTO;
     status = fdb_destroy("compact_test_manual_compacted", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // DESTROY manual compacted file with past version open!
     fconfig.compaction_mode = FDB_COMPACTION_MANUAL;
     status = fdb_destroy("compact_test_non.manual", &fconfig);
-    TEST_CHK(status == FDB_RESULT_FILE_IS_BUSY);
+    TEST_CHK_EQ(FDB_RESULT_FILE_IS_BUSY, status);
     fdb_close(dbfile_non);
 
     // Simulate a database crash by doing a premature shutdown
     // Note that db_non was never closed properly
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_destroy("compact_test_non.manual", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Attempt to read-only auto compacted and destroyed file
     fconfig.flags = FDB_OPEN_FLAG_RDONLY;
     status = fdb_open(&dbfile, "./compact_test_manual_compacted", &fconfig);
-    TEST_CHK(status == FDB_RESULT_NO_SUCH_FILE);
+    TEST_CHK_EQ(FDB_RESULT_NO_SUCH_FILE, status);
 
     status = fdb_open(&dbfile, "./compact_test_manual_compacted.meta", &fconfig);
-    TEST_CHK(status == FDB_RESULT_NO_SUCH_FILE);
+    TEST_CHK_EQ(FDB_RESULT_NO_SUCH_FILE, status);
 
     // Attempt to read-only past version of manually compacted destroyed file
     status = fdb_open(&dbfile, "compact_test_non", &fconfig);
-    TEST_CHK(status == FDB_RESULT_NO_SUCH_FILE);
+    TEST_CHK_EQ(FDB_RESULT_NO_SUCH_FILE, status);
 
     // Attempt to read-only current version of manually compacted destroyed file
     status = fdb_open(&dbfile, "compact_test_non.manual", &fconfig);
-    TEST_CHK(status == FDB_RESULT_NO_SUCH_FILE);
+    TEST_CHK_EQ(FDB_RESULT_NO_SUCH_FILE, status);
 
     // free all documents
     for (i=0;i<n;++i){
@@ -2265,12 +2265,12 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
     config.compaction_mode=FDB_COMPACTION_AUTO;
     config.compactor_sleep_duration = 1;
     status = fdb_open(&file, "compact_test", &config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Open KV Store
     kvs_config = fdb_get_default_kvs_config();
     status = fdb_kvs_open_default(file, &kvs, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     gettimeofday(&ts_begin, NULL);
     printf("wait for %d seconds..\n", (int)t_limit);
@@ -2280,11 +2280,11 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
         char str[15];
         sprintf(str, "%d", i);
         status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // Commit
         status = fdb_commit(file, FDB_COMMIT_NORMAL);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         gettimeofday(&ts_cur, NULL);
         ts_gap = _utime_gap(ts_begin, ts_cur);
@@ -2294,9 +2294,9 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
     }
 
     status = fdb_close(file);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     TEST_RESULT("auto compaction with concurrent insert test");
 }
@@ -2344,14 +2344,14 @@ void auto_compaction_with_custom_cmp_function()
     config.compaction_threshold = 10;
     status = fdb_open_custom_cmp(&file, "compact_test", &config,
                                  1, kvs_names, functions);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Open 2 KV Stores
     kvs_config = fdb_get_default_kvs_config();
     status = fdb_kvs_open_default(file, &db1, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open(file, &db2, "db", &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // initial load
     for(i=0;i<n;i++) {
@@ -2359,27 +2359,27 @@ void auto_compaction_with_custom_cmp_function()
         sprintf(bodybuf, "body%06d", i);
         status = fdb_set_kv(db1, keybuf, strlen(keybuf),
                                  bodybuf, strlen(bodybuf));
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         status = fdb_set_kv(db2, keybuf, strlen(keybuf),
                                  bodybuf, strlen(bodybuf));
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // create one more KVS using custom cmp
     // it doesn't exist on the initial cmp_func list
     kvs_config.custom_cmp = _compact_test_keycmp;
     status = fdb_kvs_open(file, &db3, "db_custom", &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     i = 0;
     sprintf(keybuf, "key%06d", i);
     sprintf(bodybuf, "body%06d", i);
     status = fdb_set_kv(db3, keybuf, strlen(keybuf),
                              bodybuf, strlen(bodybuf));
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Commit
     status = fdb_commit(file, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // update to trigger compaction
     for(i=0;i<n;i++) {
@@ -2387,20 +2387,20 @@ void auto_compaction_with_custom_cmp_function()
         sprintf(bodybuf, "body%06d", i);
         status = fdb_set_kv(db1, keybuf, strlen(keybuf),
                                  bodybuf, strlen(bodybuf));
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         status = fdb_get_file_info(file, &file_info);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (file_info.file_size > max_filesize) {
             max_filesize = file_info.file_size;
         }
     }
     // Commit
     status = fdb_commit(file, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_get_file_info(file, &file_info);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     if (file_info.file_size > max_filesize) {
         max_filesize = file_info.file_size;
     }
@@ -2410,7 +2410,7 @@ void auto_compaction_with_custom_cmp_function()
         sleep(1);
 
         status = fdb_get_file_info(file, &file_info);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (file_info.file_size < max_filesize) {
             break;
         }
@@ -2419,9 +2419,9 @@ void auto_compaction_with_custom_cmp_function()
     TEST_CHK(file_info.file_size < max_filesize);
 
     status = fdb_close(file);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     TEST_RESULT("auto compaction with custom comparison function");
 }
@@ -2508,15 +2508,15 @@ void compaction_with_concurrent_transaction_test()
         sprintf(bodybuf, "body%04d", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf)+1,
                            bodybuf, strlen(bodybuf)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     cb_args.ndocs = n;
     cb_args.nupdates = 2;
 
     s = fdb_compact(dbfile, "./compact_test2");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert new docs through transaction
     for (i=n/2;i<n;++i){
@@ -2524,7 +2524,7 @@ void compaction_with_concurrent_transaction_test()
         sprintf(bodybuf, "txn_body%04d", i);
         s = fdb_set_kv(txn, keybuf, strlen(keybuf)+1,
                             bodybuf, strlen(bodybuf)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     // all txn docs should be retrieved
     for (i=0;i<n;++i){
@@ -2532,16 +2532,16 @@ void compaction_with_concurrent_transaction_test()
         sprintf(bodybuf, "txn_body%04d", i);
         s = fdb_get_kv(txn, keybuf, strlen(keybuf)+1,
                             &value, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, bodybuf, valuelen);
         fdb_free_block(value);
     }
     s = fdb_end_transaction(txn_file, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     fdb_close(txn_file);
 
     s = fdb_compact(dbfile, "./compact_test3");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     fdb_close(dbfile);
     fdb_shutdown();
@@ -2587,7 +2587,7 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
             tdoc.key = doc->key;
             tdoc.keylen = doc->keylen;
             s = fdb_get(args->handle, &tdoc);
-            TEST_CHK(s == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             free(tdoc.meta);
             free(tdoc.body);
             // insert new docs
@@ -2596,9 +2596,9 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
                 sprintf(bodybuf, valuestr, i);
                 s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                                              bodybuf, strlen(bodybuf)+1);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 s = fdb_commit(args->file, FDB_COMMIT_NORMAL);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
                 for (j=0; j<=i; ++j){
                     void *v_out;
@@ -2607,7 +2607,7 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
                     sprintf(bodybuf, valuestr, i);
                     s = fdb_get_kv(args->handle2, keybuf, strlen(keybuf)+1,
                         &v_out, &vlen_out);
-                    TEST_CHK(s == FDB_RESULT_SUCCESS);
+                    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                     fdb_free_block(v_out);
                 }
             }
@@ -2620,9 +2620,9 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
                 sprintf(bodybuf, "xxxvalue%d", i);
                 s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                                              bodybuf, strlen(bodybuf)+1);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 s = fdb_commit(args->file, FDB_COMMIT_NORMAL);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             }
             args->done = 2;
         }
@@ -2634,7 +2634,7 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
                 sprintf(bodybuf, "zzzvalue%d", i);
                 s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                                              bodybuf, strlen(bodybuf)+1);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             }
             args->done = 3;
         }
@@ -2691,16 +2691,16 @@ void compaction_with_concurrent_update_test()
         sprintf(bodybuf, "body%04d", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf)+1,
                            bodybuf, strlen(bodybuf)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     cb_args.ndocs = n;
     cb_args.nupdates = 2;
     cb_args.nmoves = 0;
 
     s = fdb_compact(dbfile, "./compact_test2");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert new docs after compaction
     for (i=n/2;i<n;++i){
@@ -2708,7 +2708,7 @@ void compaction_with_concurrent_update_test()
         sprintf(bodybuf, "new_body%04d", i);
         s = fdb_set_kv(db2, keybuf, strlen(keybuf)+1,
                             bodybuf, strlen(bodybuf)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     // all interleaved docs should be retrieved
     // 1. inserted during the first phase of the compaction
@@ -2717,7 +2717,7 @@ void compaction_with_concurrent_update_test()
         sprintf(bodybuf, "new_body%04d", i);
         s = fdb_get_kv(db2, keybuf, strlen(keybuf)+1,
                             &value, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, bodybuf, valuelen);
         fdb_free_block(value);
     }
@@ -2727,7 +2727,7 @@ void compaction_with_concurrent_update_test()
         sprintf(bodybuf, "xxxvalue%d", i);
         s = fdb_get_kv(db2, keybuf, strlen(keybuf)+1,
                             &value, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, bodybuf, valuelen);
         fdb_free_block(value);
 
@@ -2735,7 +2735,7 @@ void compaction_with_concurrent_update_test()
         sprintf(bodybuf, "zzzvalue%d", i);
         s = fdb_get_kv(db2, keybuf, strlen(keybuf)+1,
                             &value, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, bodybuf, valuelen);
         fdb_free_block(value);
     }
@@ -2744,15 +2744,15 @@ void compaction_with_concurrent_update_test()
     fdb_close(dbfile3);
 
     s = fdb_get_kvs_info(db, &info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     seqnum = info.last_seqnum;
 
     cb_args.nmoves = 0;
     s = fdb_compact(dbfile, "./compact_test3");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_get_kvs_info(db, &info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     // No docs are inserted during the compaction.
     // Seqnum should be same.
     TEST_CHK(info.last_seqnum == seqnum);
@@ -2761,9 +2761,9 @@ void compaction_with_concurrent_update_test()
     sprintf(keybuf, "last");
     sprintf(bodybuf, "last_value");
     s = fdb_set_kv(db, keybuf, strlen(keybuf)+1, bodybuf, strlen(bodybuf)+1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     fdb_close(dbfile);
     fdb_shutdown();
@@ -2794,26 +2794,26 @@ static int compaction_del_cb(fdb_file_handle *fhandle,
         TEST_CHK(!kv_name);
         if (db) { // At end of first phase, mutate more docs...
             s = fdb_open(&dbfile, "./compact_test1", &fhandle->root->config);
-            TEST_CHK(s == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             fdb_kvs_open_default(dbfile, &db, &db->kvs_config);
             for (i = 0; i < n; ++i){
                 sprintf(keybuf, "key%d", i);
                 s = fdb_del_kv(db, keybuf, strlen(keybuf));
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             }
             // Now insert and delete a bunch of keys (all in WAL)
             for (i = 0; i < n; ++i){
                 sprintf(keybuf, "KEY%d", i);
                 s = fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 s = fdb_del_kv(db, keybuf, strlen(keybuf));
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             }
             sprintf(keybuf, "key%d", i);
             s = fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
-            TEST_CHK(s == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-            TEST_CHK(s == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             fdb_close(dbfile);
             *(fdb_kvs_handle **)ctx = NULL; // Don't run in 2nd, 3rd phases
         }
@@ -2861,27 +2861,27 @@ void compact_deleted_doc_test()
         sprintf(keybuf, "key%d", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // At end of phase 1, all documents get deleted
     s = fdb_compact(dbfile, "compact_test2");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(wal_get_num_flushable(dbfile->root->file) == 0);
 
     for (i=0;i<n;++i){
         sprintf(keybuf, "key%d", i);
         fdb_doc_create(&rdoc, keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         s = fdb_get_metaonly(db, rdoc);
-        TEST_CHK(s == FDB_RESULT_KEY_NOT_FOUND);
+        TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, s);
         fdb_doc_free(rdoc);
     }
 
     // documents inserted in the middle of phase 1 should be present
     sprintf(keybuf, "key%d", i);
     s = fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     fdb_free_block(value);
 
     fdb_kvs_close(db);
@@ -2918,27 +2918,27 @@ void compact_upto_twice_test()
         sprintf(keybuf, "key%d", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
     }
 
     // compact upto twice with incrementing seqnums
     status = fdb_get_all_snap_markers(dbfile, &markers,
                                       &num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_compact_upto(dbfile, NULL, markers[num_markers-1].marker);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_free_snap_markers(markers, num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // compact upto
     status = fdb_get_all_snap_markers(dbfile, &markers,
                                       &num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_compact_upto(dbfile, NULL, markers[num_markers-2].marker);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_free_snap_markers(markers, num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fdb_close(dbfile);
     fdb_shutdown();
@@ -2976,56 +2976,56 @@ void wal_delete_compact_upto_test()
         sprintf(keybuf, "key%d", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // insert keys such that last insert causes wal flush...
     for (; i<20;++i){
         sprintf(keybuf, "key%d", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
     // Now delete half of the newly inserted keys
     for (i = 15; i < 20; ++i){
         sprintf(keybuf, "key%d", i);
         status = fdb_del_kv(db, keybuf, strlen(keybuf));
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
     // Now deleted items are in the unflushed wal..
     status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Create another header for compact_upto()
     sprintf(keybuf, "key%d", i);
     status = fdb_set_kv(db, keybuf, strlen(keybuf),
             (void*)"value", 5);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Get all snap markers..
     status = fdb_get_all_snap_markers(dbfile, &markers,
                                       &num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // compact upto the delete wal's marker...
     status = fdb_compact_upto(dbfile, NULL, markers[1].marker);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_free_snap_markers(markers, num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_get_kvs_info(db, &kvs_info);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Deleted items should not be found..
     for (i = 15; i < 20; ++i){
         sprintf(keybuf, "key%d", i);
         status = fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
-        TEST_CHK(status == FDB_RESULT_KEY_NOT_FOUND);
+        TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
     }
 
     fdb_kvs_close(db);
@@ -3066,61 +3066,61 @@ void compact_upto_post_snapshot_test()
         sprintf(keybuf, "key%d", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
     }
 
     // check  db info
     status = fdb_get_kvs_info(db, &kvs_info);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(kvs_info.last_seqnum == 10);
 
     // open snapshot at seqnum 5
     status = fdb_snapshot_open(db, &snap_db, 5);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // check snap info
     status = fdb_get_kvs_info(snap_db, &kvs_info);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(kvs_info.last_seqnum == 5);
 
 
     // compact upto
     status = fdb_get_all_snap_markers(dbfile, &markers,
                                       &num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_compact_upto(dbfile, NULL, markers[5].marker);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_free_snap_markers(markers, num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // check db and snap info
     status = fdb_get_kvs_info(db, &kvs_info);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(kvs_info.last_seqnum == 10);
     status = fdb_get_kvs_info(snap_db, &kvs_info);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(kvs_info.last_seqnum == 5);
 
 
     // iterate over snapshot
     status = fdb_iterator_init(snap_db,
                                &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     i = 0;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
         rdoc = NULL;
         i++;
 
         // check db and snap info
         status = fdb_get_kvs_info(db, &kvs_info);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CHK(kvs_info.last_seqnum == 10);
         status = fdb_get_kvs_info(snap_db, &kvs_info);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CHK(kvs_info.last_seqnum == 5);
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
 
@@ -3174,9 +3174,9 @@ void compact_upto_overwrite_test(int opt)
     kvs_config = fdb_get_default_kvs_config();
 
     s = fdb_open(&db_file, "./compact_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(db_file, &db, "db", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // === write ===
     for (i=0;i<n;++i){
@@ -3190,7 +3190,7 @@ void compact_upto_overwrite_test(int opt)
             sprintf(value, valuestr2, idx);
         }
         s = fdb_set_kv(db, key, strlen(key)+1, value, value_len);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
         if (opt == 2) {
             // HB+trie, WAL, HB+trie, WAL...
@@ -3201,17 +3201,17 @@ void compact_upto_overwrite_test(int opt)
         }
 
         s = fdb_commit(db_file, commit_opt);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         s = fdb_get_kvs_info(db, &kvs_info);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     s = fdb_get_all_snap_markers(db_file, &markers, &n_markers);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     int upto = n_markers/2;
     s = fdb_compact_upto(db_file, "./compact_test2", markers[upto].marker);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // iterating using snapshots with various seqnums
     for (i=n_markers-1; i>=0; --i) {
@@ -3219,7 +3219,7 @@ void compact_upto_overwrite_test(int opt)
 
         s = fdb_snapshot_open(db, &snap, seqnum);
         if (i<=upto) {
-            TEST_CHK(s == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         } else {
             // seqnum < (n/2) must fail
             TEST_CHK(s != FDB_RESULT_SUCCESS);
@@ -3227,7 +3227,7 @@ void compact_upto_overwrite_test(int opt)
         }
 
         s = fdb_iterator_init(snap, &fit, NULL, 0, NULL, 0, 0);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         c = 0;
         do {
             doc = NULL;
@@ -3248,16 +3248,16 @@ void compact_upto_overwrite_test(int opt)
             fdb_doc_free(doc);
         } while(fdb_iterator_next(fit) == FDB_RESULT_SUCCESS);
         s = fdb_iterator_close(fit);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CHK(c == (n/2));
 
         s = fdb_kvs_close(snap);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     // iterating using the original handle
     s = fdb_iterator_init(db, &fit, NULL, 0, NULL, 0, 0);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     c = 0;
     do {
         doc = NULL;
@@ -3274,16 +3274,16 @@ void compact_upto_overwrite_test(int opt)
         fdb_doc_free(doc);
     } while(fdb_iterator_next(fit) == FDB_RESULT_SUCCESS);
     s = fdb_iterator_close(fit);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(c == (n/2));
 
     s = fdb_free_snap_markers(markers, n_markers);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     free(value);
     s = fdb_close(db_file);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     sprintf(cmd, "compact upto overwrite test");
     if (opt == 0) {
@@ -3322,14 +3322,14 @@ static int compaction_cb_get(fdb_file_handle *fhandle,
 
     // use snap markers
     s = fdb_get_all_snap_markers(fhandle, &markers, &num_markers);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     seqno = markers[0].kvs_markers[0].seqnum;
 
     // snapshot open
     s = fdb_snapshot_open(args->handle, &snap_db, seqno);
-    TEST_CHK(s==FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(snap_db);
-    TEST_CHK(s==FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     return 0;
 }
 
@@ -3367,30 +3367,30 @@ void compact_with_snapshot_open_test()
       sprintf(keybuf, "key%04d", i);
       sprintf(bodybuf, "body%04d", i);
       s = fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
-      TEST_CHK(s == FDB_RESULT_SUCCESS);
+      TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
   }
 
 
   // commit
   s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-  TEST_CHK(s == FDB_RESULT_SUCCESS);
+  TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
   // point compact callback handle to db2
   cb_args.handle = db2;
 
   // compact
   s = fdb_compact(dbfile, NULL);
-  TEST_CHK(s == FDB_RESULT_SUCCESS);
+  TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
   // open compaction end
   s = fdb_snapshot_open(db2, &snap_db, n);
-  TEST_CHK(s == FDB_RESULT_SUCCESS);
+  TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
   fdb_kvs_close(snap_db);
   s = fdb_close(dbfile);
-  TEST_CHK(s == FDB_RESULT_SUCCESS);
+  TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
   s = fdb_shutdown();
-  TEST_CHK(s == FDB_RESULT_SUCCESS);
+  TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
   TEST_RESULT("compact with snapshot_open test");
 }
 
@@ -3417,7 +3417,7 @@ static int compaction_cb_markers(fdb_file_handle *fhandle,
 
     // get snap markers
     s = fdb_get_all_snap_markers(fhandle, &markers, &num_markers);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(markers[0].num_kvs_markers == 5);
     seqno = markers[0].kvs_markers[0].seqnum;
     TEST_CHK(seqno == n);
@@ -3430,12 +3430,12 @@ static int compaction_cb_markers(fdb_file_handle *fhandle,
                          markers[j].kvs_markers[i].kv_store_name, &kvs_config);
             // snapshot the kv
             s = fdb_snapshot_open(db, &snap_db, seqno);
-            TEST_CHK(s==FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
             s = fdb_kvs_close(snap_db);
-            TEST_CHK(s==FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             s = fdb_kvs_close(db);
-            TEST_CHK(s==FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         }
     }
     return 0;
@@ -3489,18 +3489,18 @@ void compact_with_snapshot_open_multi_kvs_test()
 
         // commit
         s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
         // compact
         cb_args.n_moved_docs = n*(j+1);
         s = fdb_compact(dbfile, NULL);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_RESULT("compact with snapshot_open multi kvs test");
 }
 
@@ -3545,7 +3545,7 @@ void *db_compact_during_compaction_cancellation(void *args)
     config.compaction_cb_mask = FDB_CS_BEGIN | FDB_CS_END;
 
     status = fdb_open(&dbfile, "compact_test", &config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // compaction thread enters here
     status = fdb_compact(dbfile, NULL);
     TEST_CHK(status == FDB_RESULT_SUCCESS ||
@@ -3579,23 +3579,23 @@ void compaction_cancellation_test(compaction_test_mode mode)
     // Open Database File
     config = fdb_get_default_config();
     status = fdb_open(&file, "compact_test", &config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Open KV Store
     kvs_config = fdb_get_default_kvs_config();
     status = fdb_kvs_open_default(file, &kvs, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Load kv pairs
     for(i=0;i<n;i++) {
         char str[15];
         sprintf(str, "%d", i);
         status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         // Commit every 100 SETs
         if (i % 100 == 0) {
             status = fdb_commit(file, FDB_COMMIT_NORMAL);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
     }
 
@@ -3616,11 +3616,11 @@ void compaction_cancellation_test(compaction_test_mode mode)
             char str[15];
             sprintf(str, "%d", i);
             status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             // Commit every 100 SETs
             if (i % 100 == 0) {
                 status = fdb_commit(file, FDB_COMMIT_NORMAL);
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             }
         }
     }
@@ -3628,7 +3628,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
     if (mode == COMPACTION_CANCEL_MODE) {
         // Cancel the compaction task
         status = fdb_cancel_compaction(file);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     } else if (mode == COMPACTION_ROLLBACK_MODE) {
         // Rollback
 
@@ -3651,7 +3651,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
     if (!rollback_failed) {
         // Compact the database
         status = fdb_compact(file, NULL);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     char key[15];
@@ -3663,13 +3663,13 @@ void compaction_cancellation_test(compaction_test_mode mode)
         status = fdb_get_kv(kvs, key, strlen(key), &value, &val_size);
         if (mode == COMPACTION_CANCEL_MODE) {
             // compaction cancel mode: all docs should be retrieved
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_free_block(value);
         } else if (mode == COMPACTION_ROLLBACK_MODE) {
             // rollback mode: only the first half docs should be retrieved
             if (i<=n/2 || rollback_failed) {
                 // if rollback failed, all doc should be retrieved
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 fdb_free_block(value);
             } else {
                 TEST_CHK(status != FDB_RESULT_SUCCESS);
@@ -3678,9 +3678,9 @@ void compaction_cancellation_test(compaction_test_mode mode)
     }
 
     status = fdb_close(file);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     if (mode == COMPACTION_CANCEL_MODE) {
         TEST_RESULT("compaction cancellation test");
@@ -3712,16 +3712,16 @@ void compact_upto_with_circular_reuse_test()
 
     // create a file
     s = fdb_open(&dbfile, "compact_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_kvs_open(dbfile, &db[0], NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_kvs_open(dbfile, &db[1], "db1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_kvs_open(dbfile, &db[2], "db2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     memset(valuebuf, 'x', 256);
     valuebuf[256] = 0;
@@ -3733,15 +3733,15 @@ void compact_upto_with_circular_reuse_test()
                     sprintf(keybuf, "k%06d", idx);
                     sprintf(valuebuf, "v%d_%04d_%d", j, idx, k);
                     s = fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 257);
-                    TEST_CHK(s == FDB_RESULT_SUCCESS);
+                    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                     s = fdb_set(db[j], doc);
-                    TEST_CHK(s == FDB_RESULT_SUCCESS);
+                    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                     s = fdb_doc_free(doc);
-                    TEST_CHK(s == FDB_RESULT_SUCCESS);
+                    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 }
             }
             s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-            TEST_CHK(s == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         }
     }
 
@@ -3749,16 +3749,16 @@ void compact_upto_with_circular_reuse_test()
     uint64_t num_markers;
 
     s = fdb_get_all_snap_markers(dbfile, &markers_out, &num_markers);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // num_markers should be equal to or smaller than num_keeping_headers
     TEST_CHK(num_markers <= config.num_keeping_headers);
 
     s = fdb_compact_upto(dbfile, "compact_test_compact", markers_out[5].marker);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_free_snap_markers(markers_out, num_markers);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // all docs should be retrieved correclty.
     k = n_repeat - 1;
@@ -3769,23 +3769,23 @@ void compact_upto_with_circular_reuse_test()
                 sprintf(keybuf, "k%06d", idx);
                 sprintf(valuebuf, "v%d_%04d_%d", j, idx, k);
                 s = fdb_doc_create(&doc, keybuf, 8, NULL, 0, NULL, 0);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 s = fdb_get(db[j], doc);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 TEST_CMP(doc->body, valuebuf, doc->bodylen);
                 s = fdb_doc_free(doc);
-                TEST_CHK(s == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             }
         }
         s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     TEST_RESULT("compact upto with circular reuse test");
 }
@@ -3812,10 +3812,10 @@ void compact_upto_last_wal_flush_bid_check()
 
     // create a file
     s = fdb_open(&dbfile, "compact_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_kvs_open(dbfile, &db, "db", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     memset(valuebuf, 'x', 200);
     for (i=0; i<ncommit; ++i) {
@@ -3823,36 +3823,36 @@ void compact_upto_last_wal_flush_bid_check()
             sprintf(keybuf, "k%06d", j);
             sprintf(valuebuf, "v%d_%04d", i, j);
             s = fdb_set_kv(db, keybuf, strlen(keybuf)+1, valuebuf, 200);
-            TEST_CHK(s == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         }
         s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     fdb_snapshot_info_t *markers_out;
     uint64_t num_markers;
 
     s = fdb_get_all_snap_markers(dbfile, &markers_out, &num_markers);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // compact_upto() will copy DB headers to be kept
     s = fdb_compact_upto(dbfile, "compact_test2", markers_out[15].marker);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_free_snap_markers(markers_out, num_markers);
 
     s = fdb_get_all_snap_markers(dbfile, &markers_out, &num_markers);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // call compact_upto() again
     // copying the previous DB headers should be done correctly.
     s = fdb_compact_upto(dbfile, "compact_test3", markers_out[15].marker);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_free_snap_markers(markers_out, num_markers);
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_shutdown();
 
