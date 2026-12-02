@@ -37,10 +37,8 @@
 #ifndef __DEBUG_BCACHE
     #undef DBG
     #undef DBGCMD
-    #undef DBGSW
     #define DBG(...)
     #define DBGCMD(...)
-    #define DBGSW(n, ...)
 #endif
 #endif
 
@@ -1427,112 +1425,6 @@ uint64_t bcache_get_num_immutable(struct filemgr *file)
     return 0;
 
 }
-
-// LCOV_EXCL_START
-void bcache_print_items()
-{
-    size_t n=1;
-    size_t nfiles, nitems, nfileitems, nclean, ndirty;
-    size_t scores[100], i, scores_local[100];
-    size_t docs, bnodes;
-    size_t docs_local, bnodes_local;
-    uint8_t *ptr;
-
-    nfiles = nitems = nfileitems = nclean = ndirty = 0;
-    docs = bnodes = 0;
-    memset(scores, 0, sizeof(size_t)*100);
-
-    struct fnamedic_item *fname;
-    struct bcache_item *item;
-    struct dirty_item *dirty;
-    struct list_elem *ee;
-    struct avl_node *a;
-
-    printf(" === Block cache statistics summary ===\n");
-    printf("%3s %20s (%6s)(%6s)(c%6s d%6s)",
-        "No", "Filename", "#Pages", "#Evict", "Clean", "Dirty");
-    printf("%6s%6s", "Doc", "Node");
-    for (i=0;i<=n;++i) {
-        printf("   [%d] ", (int)i);
-    }
-    printf("\n");
-
-    for (size_t idx = 0; idx < num_files; ++idx) {
-        fname = file_list[idx];
-        memset(scores_local, 0, sizeof(size_t)*100);
-        nfileitems = nclean = ndirty = 0;
-        docs_local = bnodes_local = 0;
-
-        size_t i = 0;
-        for (; i < fname->num_shards; ++i) {
-            ee = list_begin(&fname->shards[i].cleanlist);
-            a = avl_first(&fname->shards[i].tree);
-
-            while(ee){
-                item = _get_entry(ee, struct bcache_item, list_elem);
-                scores[item->score]++;
-                scores_local[item->score]++;
-                nitems++;
-                nfileitems++;
-                nclean++;
-                ptr = (uint8_t*)item->addr + bcache_blocksize - 1;
-                switch (*ptr) {
-                case BLK_MARKER_BNODE:
-                    bnodes_local++;
-                    break;
-                case BLK_MARKER_DOC:
-                    docs_local++;
-                    break;
-                }
-                ee = list_next(ee);
-            }
-            while(a){
-                dirty = _get_entry(a, struct dirty_item, avl);
-                item = dirty->item;
-                scores[item->score]++;
-                scores_local[item->score]++;
-                nitems++;
-                nfileitems++;
-                ndirty++;
-                ptr = (uint8_t*)item->addr + bcache_blocksize - 1;
-                switch (*ptr) {
-                case BLK_MARKER_BNODE:
-                    bnodes_local++;
-                    break;
-                case BLK_MARKER_DOC:
-                    docs_local++;
-                    break;
-                }
-                a = avl_next(a);
-            }
-        }
-
-        printf("%3d %20s (%6d)(%6d)(c%6d d%6d)",
-               (int)nfiles+1, fname->filename,
-               (int)atomic_get_uint64_t(&fname->nitems),
-               (int)atomic_get_uint64_t(&fname->nvictim),
-               (int)nclean, (int)ndirty);
-        printf("%6d%6d", (int)docs_local, (int)bnodes_local);
-        for (i=0;i<=n;++i){
-            printf("%6d ", (int)scores_local[i]);
-        }
-        printf("\n");
-
-        docs += docs_local;
-        bnodes += bnodes_local;
-
-        nfiles++;
-    }
-    printf(" ===\n");
-
-    printf("%d files %d items\n", (int)nfiles, (int)nitems);
-    for (i=0;i<=n;++i){
-        printf("[%d]: %d\n", (int)i, (int)scores[i]);
-    }
-    printf("Documents: %d blocks\n", (int)docs);
-    printf("Index nodes: %d blocks\n", (int)bnodes);
-}
-// LCOV_EXCL_STOP
 
 // LCOV_EXCL_START
 INLINE void _bcache_free_bcache_item(struct hash_elem *h)

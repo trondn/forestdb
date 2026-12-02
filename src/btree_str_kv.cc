@@ -366,44 +366,6 @@ void btree_str_kv_set_key(void *key, void *str, size_t len)
     memcpy(key, &key_ptr, sizeof(void *));
 }
 
-// create an infinite key that is larger than any other keys
-// LCOV_EXCL_START
-void btree_str_kv_set_inf_key(void *key)
-{
-    void *key_ptr;
-    key_len_t keylen;
-    key_len_t _keylen;
-
-    // just containing length (0xff..) info
-    key_ptr = (void *)malloc(sizeof(key_len_t));
-    memset(&keylen, 0xff, sizeof(key_len_t));
-    _keylen = _endian_encode(keylen);
-    memcpy(key_ptr, &_keylen, sizeof(key_len_t));
-    memcpy(key, &key_ptr, sizeof(void *));
-}
-// LCOV_EXCL_STOP
-
-// return true if KEY is infinite key
-// LCOV_EXCL_START
-int btree_str_kv_is_inf_key(void *key)
-{
-    void *key_ptr;
-    key_len_t keylen, inflen;
-    key_len_t _keylen;
-
-    memset(&inflen, 0xff, sizeof(key_len_t));
-    memcpy(&key_ptr, key, sizeof(void *));
-    if (key_ptr) {
-        memcpy(&_keylen, key_ptr, sizeof(key_len_t));
-        keylen = _endian_decode(_keylen);
-        if (keylen == inflen) {
-            return 1;
-        }
-    }
-    return 0;
-}
-// LCOV_EXCL_STOP
-
 void btree_str_kv_get_key(void *key, void *strbuf, size_t *len)
 {
     void *key_ptr;

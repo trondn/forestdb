@@ -60,10 +60,8 @@
 #ifndef __DEBUG_FDB
     #undef DBG
     #undef DBGCMD
-    #undef DBGSW
     #define DBG(...)
     #define DBGCMD(...)
-    #define DBGSW(n, ...)
 #endif
 #endif
 

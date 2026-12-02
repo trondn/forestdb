@@ -43,10 +43,8 @@
 #ifndef __DEBUG_CPT
     #undef DBG
     #undef DBGCMD
-    #undef DBGSW
     #define DBG(...)
     #define DBGCMD(...)
-    #define DBGSW(n, ...)
 #endif
 #endif
 

@@ -45,18 +45,6 @@ void list_insert_before(struct list *list, struct list_elem *before, struct list
     before->prev = e;
 }
 
-// insert E just after AFTER
-// LCOV_EXCL_START
-void list_insert_after(struct list *list, struct list_elem *after, struct list_elem *e)
-{
-    e->next = after->next;
-    e->prev = after;
-    if (after->next) after->next->prev = e;
-    else list->tail = e;
-    after->next = e;
-}
-// LCOV_EXCL_STOP
-
 struct list_elem *list_remove(struct list *list, struct list_elem *e)
 {
     if (e) {

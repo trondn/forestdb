@@ -36,7 +36,6 @@ INLINE void list_init(struct list *list)
 void list_push_front(struct list *list, struct list_elem *e);
 void list_push_back(struct list *list, struct list_elem *e);
 void list_insert_before(struct list *list, struct list_elem *before, struct list_elem *e);
-void list_insert_after(struct list *list, struct list_elem *after, struct list_elem *e);
 
 struct list_elem *list_remove(struct list *list, struct list_elem *e);
 struct list_elem *list_remove_reverse(struct list *list, struct list_elem *e);

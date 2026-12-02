@@ -387,15 +387,6 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle);
  */
 void sb_bmp_set(uint8_t *bmp, bid_t bid, uint64_t len);
 /**
- * Clear bitmap bits for the given blocks.
- *
- * @param bmp Pointer to bitmap array.
- * @param bid Starting BID.
- * @param len Number of blocks.
- * @return void.
- */
-void sb_bmp_clear(uint8_t *bmp, bid_t bid, uint64_t len);
-/**
  * Initialize bitmap masks for bitmap operations.
  *
  * @return void.
@@ -468,14 +459,6 @@ uint64_t sb_get_bmp_revnum(struct filemgr *file);
  * @return Header revision number.
  */
 uint64_t sb_get_min_live_revnum(struct filemgr *file);
-
-/**
- * Get the number of free blocks in the bitmap of superblock.
- *
- * @param file Pointer to filemgr handle.
- * @return Number of free blocks.
- */
-uint64_t sb_get_num_free_blocks(struct filemgr *file);
 
 /**
  * Free all in-memory superblock structures.

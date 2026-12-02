@@ -27,14 +27,6 @@ bool ver_is_valid_magic(filemgr_magic_t magic)
     return false;
 }
 
-bool ver_is_magic_000(filemgr_magic_t magic)
-{
-    if (magic == FILEMGR_MAGIC_000) {
-        return true;
-    }
-    return false;
-}
-
 bool ver_is_atleast_magic_001(filemgr_magic_t magic)
 {
     // All magic numbers since FILEMGR_MAGIC_001
@@ -76,15 +68,6 @@ size_t ver_get_new_filename_off(filemgr_magic_t magic) {
         case FILEMGR_MAGIC_000: return 64;
         case FILEMGR_MAGIC_001: return 72;
         case FILEMGR_MAGIC_002: return 80;
-    }
-    return (size_t) -1;
-}
-
-size_t ver_get_last_wal_flush_hdr_off(filemgr_magic_t magic) {
-    switch(magic) {
-        case FILEMGR_MAGIC_000: return 40;
-        case FILEMGR_MAGIC_001: return 48;
-        case FILEMGR_MAGIC_002: return 56;
     }
     return (size_t) -1;
 }
