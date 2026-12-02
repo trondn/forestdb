@@ -20,12 +20,97 @@
 
 #include <stdio.h>
 #include <time.h>
+
+#include <string>
+#include <type_traits>
+#include <utility>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <sys/time.h>
 #endif
 #include "time_utils.h"
 
 #include "common.h"
+#include "libforestdb/forestdb.h"
+
+namespace test_detail {
+
+/**
+ * Format a value for a test failure message: fdb_status values with their
+ * error message, other enums and integers as numbers, bools as true/false,
+ * (C) strings as strings and other pointers as addresses.
+ */
+template <typename T>
+std::string format_value(const T& value) {
+    // (no iostreams: arch.h may redefine malloc & co. before this header)
+    if constexpr (std::is_same_v<T, fdb_status>) {
+        return std::to_string(static_cast<int>(value)) + " (" +
+               fdb_error_msg(value) + ")";
+    } else if constexpr (std::is_same_v<T, bool>) {
+        return value ? "true" : "false";
+    } else if constexpr (std::is_enum_v<T>) {
+        return std::to_string(static_cast<long long>(value));
+    } else if constexpr (std::is_same_v<T, std::string>) {
+        return "\"" + value + "\"";
+    } else if constexpr (std::is_same_v<std::decay_t<T>, char*> ||
+                         std::is_same_v<std::decay_t<T>, const char*>) {
+        return value ? std::string("\"") + value + "\"" : "nullptr";
+    } else if constexpr (std::is_pointer_v<T> || std::is_null_pointer_v<T>) {
+        char buffer[32];
+        snprintf(buffer, sizeof(buffer), "%p", static_cast<const void*>(value));
+        return buffer;
+    } else if constexpr (std::is_integral_v<T>) {
+        return std::to_string(value);
+    } else if constexpr (std::is_floating_point_v<T>) {
+        return std::to_string(value);
+    } else {
+        return "(value can't be printed)";
+    }
+}
+
+/**
+ * Compare two values, using std::cmp_equal for (non-bool) integers so that
+ * comparing signed and unsigned values is correct and warning free.
+ */
+template <typename A, typename B>
+bool values_equal(const A& a, const B& b) {
+    if constexpr (std::is_integral_v<A> && std::is_integral_v<B> &&
+                  !std::is_same_v<A, bool> && !std::is_same_v<B, bool>) {
+        return std::cmp_equal(a, b);
+    } else {
+        return a == b;
+    }
+}
+
+/**
+ * Check that two values are equal, and print both expressions and values to
+ * stderr if they aren't.
+ *
+ * @return true if the values are equal.
+ */
+template <typename E, typename A>
+bool check_eq(const E& expected,
+              const A& actual,
+              const char* expected_expr,
+              const char* actual_expr,
+              const char* file,
+              int line) {
+    if (values_equal(expected, actual)) {
+        return true;
+    }
+    fprintf(stderr,
+            "Test failed: %s:%d: %s == %s\n"
+            "  expected: %s\n"
+            "  actual:   %s\n",
+            file,
+            line,
+            expected_expr,
+            actual_expr,
+            format_value(expected).c_str(),
+            format_value(actual).c_str());
+    return false;
+}
+
+} // namespace test_detail
 
 #define _TEST_GLOBAL
 #ifdef _TEST_GLOBAL
@@ -41,6 +126,22 @@
     __test_cur = __test_begin
 
 #define TEST_CHK(cond) {if (!(cond)) {fprintf(stderr, "Test failed: %s %d\n", __FILE__, __LINE__); __test_pass=0; assert(cond);}}
+/**
+ * Check that 'actual' equals 'expected'. Unlike TEST_CHK(expected == actual)
+ * it prints both values on failure, and it evaluates each argument once.
+ */
+#define TEST_CHK_EQ(expected, actual)           \
+    {                                           \
+        if (!test_detail::check_eq((expected),  \
+                                   (actual),    \
+                                   #expected,   \
+                                   #actual,     \
+                                   __FILE__,    \
+                                   __LINE__)) { \
+            __test_pass = 0;                    \
+            assert(false);                      \
+        }                                       \
+    }
 #define TEST_CMP(str1, str2, len) {if (memcmp(str1, str2, len)) {fprintf(stderr, "Test expected %s but got %s failed: %s %d\n", (char*)str2,(char*) str1, __FILE__, __LINE__); __test_pass=0; assert(false);}}
 #define TEST_STATUS(status) {fdb_status s = (status); if (s != FDB_RESULT_SUCCESS) {fprintf(stderr, "Test failed with fdb_status %d (%s) at %s %d\n", s, fdb_error_msg(s), __FILE__, __LINE__); __test_pass=0; assert(false);}}
 #define TEST_RESULT(name) {if ((__test_pass)) fprintf(stderr, "%s PASSED\n", (name)); else fprintf(stderr, "%s FAILED\n", (name)); }
