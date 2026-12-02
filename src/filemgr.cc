@@ -27,6 +27,8 @@
 #endif
 #include <time.h>
 
+#include <mutex>
+
 #include "blockcache.h"
 #include "fdb_internal.h"
 #include "filemgr.h"
@@ -61,7 +63,11 @@ static spin_t initial_lock;
 static atomic_uint8_t filemgr_initialized(0);
 static struct filemgr_config global_config;
 static struct hash hash;
-static spin_t filemgr_openlock;
+/**
+ * Serializes opening, closing and removing files, and protects the file
+ * hash.
+ */
+static std::mutex filemgr_openlock;
 
 struct temp_buf_item{
     void *addr;
@@ -294,9 +300,6 @@ void filemgr::init(struct filemgr_config* config) {
             // initialize temp buffer
             list_init(&temp_buf);
             spin_init(&temp_buf_lock);
-
-            // initialize global lock
-            spin_init(&filemgr_openlock);
 
             // set the initialize flag
             filemgr_initialized = 1;
@@ -715,21 +718,14 @@ static filemgr* get_instance_UNLOCKED(const char *filename)
 }
 
 struct filemgr* filemgr::get_instance(const char* filename) {
-    spin_lock(&filemgr_openlock);
-    struct filemgr *file = get_instance_UNLOCKED(filename);
-    spin_unlock(&filemgr_openlock);
-
-    return file;
+    std::lock_guard<std::mutex> guard(filemgr_openlock);
+    return get_instance_UNLOCKED(filename);
 }
 
 bool filemgr::is_removal_pending(const char* filename) {
-    spin_lock(&filemgr_openlock);
+    std::lock_guard<std::mutex> guard(filemgr_openlock);
     struct filemgr* file = get_instance_UNLOCKED(filename);
-    const bool pending =
-            file && atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING;
-    spin_unlock(&filemgr_openlock);
-
-    return pending;
+    return file && atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING;
 }
 
 std::expected<filemgr*, fdb_status> filemgr::open(
@@ -747,7 +743,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     filemgr::init(config);
 
     // check whether file is already opened or not
-    spin_lock(&filemgr_openlock);
+    std::unique_lock<std::mutex> open_guard(filemgr_openlock);
     e = hash_find(&hash, FileNameKey(filename).elem());
 
     if (e) {
@@ -756,7 +752,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
         if (atomic_incr_uint32_t(&file->ref_count) > 1 &&
             atomic_get_uint8_t(&file->status) != FILE_CLOSED) {
-            spin_unlock(&filemgr_openlock);
             return file;
         }
 
@@ -793,7 +788,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                                        FDB_RESULT_NO_SUCH_FILE,
                                        "OPEN",
                                        filename);
-                        spin_unlock(&filemgr_openlock);
                         return std::unexpected(FDB_RESULT_NO_SUCH_FILE);
                     }
                 } else {
@@ -804,7 +798,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                                    opened.error());
                     atomic_decr_uint32_t(&file->ref_count);
                     spin_unlock(&file->lock);
-                    spin_unlock(&filemgr_openlock);
                     return std::unexpected(open_status);
                 }
             } else { // Reopening the closed file is succeed.
@@ -816,7 +809,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                 }
 
                 spin_unlock(&file->lock);
-                spin_unlock(&filemgr_openlock);
 
                 return file;
             }
@@ -829,7 +821,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
             }
 
             spin_unlock(&file->lock);
-            spin_unlock(&filemgr_openlock);
             return file;
         }
     }
@@ -845,7 +836,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                 to_fdb_status(opened.error(), FDB_RESULT_OPEN_FAIL);
         _log_errno_str(
                 log_callback, open_status, "OPEN", filename, opened.error());
-        spin_unlock(&filemgr_openlock);
         return std::unexpected(open_status);
     }
     fd = *opened;
@@ -876,7 +866,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                 log_callback, seek_status, "SEEK_END", filename, eof.error());
         file->ops->close(file->fd);
         delete file;
-        spin_unlock(&filemgr_openlock);
         return std::unexpected(seek_status);
     }
     const cs_off_t offset = *eof;
@@ -905,7 +894,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
             _log_errno_str(log_callback, status, "READ", file->filename);
             file->ops->close(file->fd);
             delete file;
-            spin_unlock(&filemgr_openlock);
             return std::unexpected(status);
         }
 
@@ -919,7 +907,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
             _log_errno_str(log_callback, status, "READ", filename);
             file->ops->close(file->fd);
             delete file;
-            spin_unlock(&filemgr_openlock);
             return std::unexpected(status);
         }
 
@@ -957,7 +944,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     hash_insert(&hash, &file->e);
 
-    spin_unlock(&filemgr_openlock);
+    open_guard.unlock();
 
     if (config->options & FILEMGR_SYNC) {
         file->fflags |= FILEMGR_SYNC;
@@ -1348,9 +1335,9 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             "Forestdb closed database file %s",
             filename);
 
-    spin_lock(&filemgr_openlock); // Grab the filemgr lock to avoid the race
-                                  // with filemgr::open() because file->lock
-                                  // won't prevent the race condition.
+    // Grab the filemgr lock to avoid the race with filemgr::open() because
+    // file->lock won't prevent the race condition.
+    std::unique_lock<std::mutex> open_guard(filemgr_openlock);
 
     // remove filemgr structure if no thread refers to the file
     spin_lock(&lock);
@@ -1407,7 +1394,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             struct hash_elem* ret = hash_remove(&hash, &e);
             fdb_assert(ret, 0, 0);
 
-            spin_unlock(&filemgr_openlock);
+            open_guard.unlock();
 
             if (foreground_deletion) {
                 delete this;
@@ -1454,7 +1441,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                 struct hash_elem* ret = hash_remove(&hash, &e);
                 fdb_assert(ret, this, 0);
 
-                spin_unlock(&filemgr_openlock);
+                open_guard.unlock();
 
                 delete this;
                 return (fdb_status) rv;
@@ -1465,7 +1452,6 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
     }
 
     spin_unlock(&lock);
-    spin_unlock(&filemgr_openlock);
     return rv;
 }
 
@@ -1605,10 +1591,11 @@ void filemgr::remove_file(err_log_callback* log_callback) {
     }
 
     // remove from global hash table
-    spin_lock(&filemgr_openlock);
-    ret = hash_remove(&hash, &e);
-    fdb_assert(ret, ret, NULL);
-    spin_unlock(&filemgr_openlock);
+    {
+        std::lock_guard<std::mutex> guard(filemgr_openlock);
+        ret = hash_remove(&hash, &e);
+        fdb_assert(ret, ret, NULL);
+    }
 
     struct filemgr* new_file = filemgr::get_instance(new_filename);
 
@@ -1648,9 +1635,10 @@ fdb_status filemgr::shutdown() {
             return ret;
         }
 
-        spin_lock(&filemgr_openlock);
-        open_file = hash_scan(&hash, _filemgr_is_closed, NULL);
-        spin_unlock(&filemgr_openlock);
+        {
+            std::lock_guard<std::mutex> guard(filemgr_openlock);
+            open_file = hash_scan(&hash, _filemgr_is_closed, NULL);
+        }
         if (!open_file) {
             hash_free_active(&hash, filemgr_free_func);
             if (global_config.ncacheblock > 0) {
@@ -2488,12 +2476,8 @@ void *_filemgr_check_stale_link(struct hash_elem *h, void *ctx) {
 }
 
 struct filemgr* filemgr::search_stale_links() {
-    struct filemgr *very_old_file;
-    spin_lock(&filemgr_openlock);
-    very_old_file =
-            (struct filemgr*)hash_scan(&hash, _filemgr_check_stale_link, this);
-    spin_unlock(&filemgr_openlock);
-    return very_old_file;
+    std::lock_guard<std::mutex> guard(filemgr_openlock);
+    return (struct filemgr*)hash_scan(&hash, _filemgr_check_stale_link, this);
 }
 
 char* filemgr::redirect_old_file(
@@ -2637,7 +2621,7 @@ struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
     return ret;
 }
 
-// Note: filemgr_openlock should be held before calling this function.
+// Note: the open lock (see lock_open()) must be held when calling this.
 fdb_status filemgr::destroy_file(char* filename,
                                  struct filemgr_config* config,
                                  struct hash* destroy_file_set) {
@@ -2864,14 +2848,9 @@ bool filemgr::is_in_place_compaction_set()
     return ret;
 }
 
-void filemgr::mutex_openlock(struct filemgr_config* config) {
+std::unique_lock<std::mutex> filemgr::lock_open(struct filemgr_config* config) {
     filemgr::init(config);
-
-    spin_lock(&filemgr_openlock);
-}
-
-void filemgr::mutex_openunlock() {
-    spin_unlock(&filemgr_openlock);
+    return std::unique_lock<std::mutex>(filemgr_openlock);
 }
 
 void filemgr::lock_writer() {
