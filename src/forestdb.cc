@@ -806,14 +806,14 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
         config = get_default_config();
     }
 
-    fhandle = (fdb_file_handle*)calloc(1, sizeof(fdb_file_handle));
+    fhandle = new fdb_file_handle{};
     if (!fhandle) { // LCOV_EXCL_START
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
     handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
     if (!handle) { // LCOV_EXCL_START
-        free(fhandle);
+        delete fhandle;
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
@@ -826,7 +826,7 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
     fdb_status fs = fdb_init(fconfig);
     if (fs != FDB_RESULT_SUCCESS) {
         free(handle);
-        free(fhandle);
+        delete fhandle;
         return fs;
     }
     fdb_file_handle_init(fhandle, handle);
@@ -872,14 +872,14 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
         return FDB_RESULT_INVALID_CONFIG;
     }
 
-    fhandle = (fdb_file_handle*)calloc(1, sizeof(fdb_file_handle));
+    fhandle = new fdb_file_handle{};
     if (!fhandle) { // LCOV_EXCL_START
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
     handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
     if (!handle) { // LCOV_EXCL_START
-        free(fhandle);
+        delete fhandle;
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
@@ -892,7 +892,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     fdb_status fs = fdb_init(fconfig);
     if (fs != FDB_RESULT_SUCCESS) {
         free(handle);
-        free(fhandle);
+        delete fhandle;
         return fs;
     }
     fdb_file_handle_init(fhandle, handle);
@@ -922,14 +922,14 @@ fdb_status fdb_open_for_compactor(fdb_file_handle **ptr_fhandle,
     fdb_file_handle *fhandle;
     fdb_kvs_handle *handle;
 
-    fhandle = (fdb_file_handle*)calloc(1, sizeof(fdb_file_handle));
+    fhandle = new fdb_file_handle{};
     if (!fhandle) { // LCOV_EXCL_START
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
     handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
     if (!handle) { // LCOV_EXCL_START
-        free(fhandle);
+        delete fhandle;
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
