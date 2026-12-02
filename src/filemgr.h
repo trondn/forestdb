@@ -23,6 +23,7 @@
 #include <errno.h>
 
 #include <expected>
+#include <mutex>
 #include <optional>
 #include <type_traits>
 
@@ -749,7 +750,7 @@ struct filemgr {
 
     /**
      * Remove a file which isn't open, and the files it was compacted from.
-     * The open lock (mutex_openlock()) must be held.
+     * The open lock (see lock_open()) must be held.
      *
      * @param filename The name of the file.
      * @param config The configuration to use.
@@ -762,17 +763,14 @@ struct filemgr {
                                    struct hash* destroy_set);
 
     /**
-     * Acquire the lock which serializes opening and closing files
+     * Acquire the lock which serializes opening, closing and removing files
      * (initializing the file manager first, if needed).
      *
      * @param config The configuration to use for the initialization.
+     * @return The lock, which is released when it goes out of scope.
      */
-    static void mutex_openlock(struct filemgr_config* config);
-
-    /**
-     * Release the lock acquired by mutex_openlock().
-     */
-    static void mutex_openunlock();
+    [[nodiscard]] static std::unique_lock<std::mutex> lock_open(
+            struct filemgr_config* config);
 
     /**
      * Check if a block is a commit (DB) header.

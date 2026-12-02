@@ -7296,7 +7296,7 @@ fdb_status fdb_destroy(const char *fname,
 
     _fdb_init_file_config(&config, &fconfig);
 
-    filemgr::mutex_openlock(&fconfig);
+    auto open_guard = filemgr::lock_open(&fconfig);
 
     // Destroy file whose name is exactly matched.
     // In auto compaction mode, exact matching file name will not exist in
@@ -7304,7 +7304,6 @@ fdb_status fdb_destroy(const char *fname,
     status = filemgr::destroy_file(filename, &fconfig, NULL);
     if (status != FDB_RESULT_SUCCESS &&
         config.compaction_mode != FDB_COMPACTION_AUTO) {
-        filemgr::mutex_openunlock();
         return status;
     }
 
@@ -7312,12 +7311,9 @@ fdb_status fdb_destroy(const char *fname,
         // Destroy all files whose prefix is matched.
         status = compactor_destroy_file(filename, &config);
         if (status != FDB_RESULT_SUCCESS) {
-            filemgr::mutex_openunlock();
             return status;
         }
     }
-
-    filemgr::mutex_openunlock();
 
     return status;
 }
