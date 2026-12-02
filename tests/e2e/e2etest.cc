@@ -58,12 +58,12 @@ void delete_persons(storage_t *st) {
     // delete every 5th doc
     status = fdb_iterator_sequence_init(st->all_docs, &it, 0, 0,
                                         FDB_ITR_NO_DELETES);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     i = 0;
     do {
         status = fdb_iterator_get(it, &rdoc);
-        TEST_CHK (status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if ((i % 5) == 0) {
 
             p = (person_t *)rdoc->body;
@@ -116,7 +116,7 @@ void update_index(storage_t *st, bool checkpointing) {
                                maxk, 12, FDB_ITR_NO_DELETES);
     if (status != FDB_RESULT_SUCCESS) {
         // no items within min max range
-        TEST_CHK(status == FDB_RESULT_ITERATOR_FAIL);
+        TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL, status);
     }
 
 
@@ -247,10 +247,10 @@ void db_compare(fdb_kvs_handle *src, fdb_kvs_handle *replay) {
 
     // all docs in replay db must be in source db with same status
     status = fdb_iterator_sequence_init(replay, &it, 0, 0, FDB_ITR_NONE);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     do {
         status = fdb_iterator_get_metaonly(it, &rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         fdb_doc_create(&vdoc, rdoc->key, rdoc->keylen,
                               rdoc->meta, rdoc->metalen,
@@ -259,9 +259,9 @@ void db_compare(fdb_kvs_handle *src, fdb_kvs_handle *replay) {
         status = fdb_get(src, vdoc);
 
         if (rdoc->deleted) {
-            TEST_CHK(status == FDB_RESULT_KEY_NOT_FOUND);
+            TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
         } else {
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
 
         fdb_doc_free(rdoc);
@@ -294,11 +294,11 @@ void load_replay_kvs(storage_t *st, fdb_kvs_handle *replay_kvs, fdb_seqnum_t seq
     // iterator end at seqnum
     status = fdb_iterator_sequence_init(st->rtx, &it, 0, seqnum,
                                         FDB_ITR_NONE);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     do {
         status = fdb_iterator_get(it, &rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         tx = (transaction_t *)rdoc->body;
         if (tx->type == SET_PERSON) {
@@ -306,13 +306,13 @@ void load_replay_kvs(storage_t *st, fdb_kvs_handle *replay_kvs, fdb_seqnum_t seq
                                 tx->refkey,
                                 tx->refkey_len,
                                 NULL,0);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         if (tx->type == DEL_PERSON) {
             status = fdb_del_kv(replay_kvs,
                                 tx->refkey,
                                 tx->refkey_len);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
         rdoc=NULL;
@@ -351,16 +351,15 @@ void replay(storage_t *st) {
 
     // create replay kvs
     status = fdb_open(&dbfile, E2EDB_RECORDS, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     e2e_fdb_commit(st->main, st->walflush);
     status = fdb_get_kvs_info(st->all_docs, &info);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
-
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // iterate over records kv and replay transactions
     status = fdb_iterator_sequence_init(st->rtx, &it, 0, 0, FDB_ITR_NONE);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // seek to end so we can reverse iterate
     // seq iterators cannot seek
@@ -373,13 +372,13 @@ void replay(storage_t *st) {
     i=0;
     while (fdb_iterator_prev(it) != FDB_RESULT_ITERATOR_FAIL) {
         status = fdb_iterator_get(it, &rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         tx = (transaction_t *)rdoc->body;
         if (tx->type == END_CHECKPOINT) {
 
             sprintf(kvsbuf, "rkvs%d", i);
             status = fdb_kvs_open(dbfile, &replay_kvs, kvsbuf,  &kvs_config);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
             // load replay db up to this seqnum
             load_replay_kvs(st, replay_kvs, rdoc->seqnum);
@@ -388,7 +387,7 @@ void replay(storage_t *st) {
             status = fdb_get_kv(st->chk, tx->refkey, tx->refkey_len,
                                 (void **)&chk, &v);
 
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             rollback_seqnum = chk->seqnum_all;
 ;
 #ifdef __DEBUG_E2E
@@ -399,12 +398,12 @@ void replay(storage_t *st) {
                 free(chk);
                 // drop replay kvs
                 status = fdb_kvs_close(replay_kvs);
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 status = fdb_kvs_remove(dbfile, kvsbuf);
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 break;
             }
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             free(chk);
             chk=NULL;
             // after rollback, WAL entries should be flushed for
@@ -412,7 +411,7 @@ void replay(storage_t *st) {
             e2e_fdb_commit(st->main, true);
 
             status = fdb_get_kvs_info(st->rtx, &info);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
             // compare rollback and replay db
             e2e_fdb_commit(dbfile, st->walflush);
@@ -420,9 +419,9 @@ void replay(storage_t *st) {
 
             // drop replay kvs
             status = fdb_kvs_close(replay_kvs);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             status = fdb_kvs_remove(dbfile, kvsbuf);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             i++;
         }
         fdb_doc_free(rdoc);
@@ -455,19 +454,19 @@ void *iterate_thread(void *args) {
 
         if ((i % 2) == 0) { //snapshot
             status = fdb_snapshot_open(all_docs, &snap_db, FDB_SNAPSHOT_INMEM);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             status = fdb_iterator_init(snap_db, &it, NULL, 0, NULL, 0, FDB_ITR_NONE);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         } else {
             status = fdb_iterator_init(all_docs, &it, NULL, 0, NULL, 0, FDB_ITR_NONE);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         j = 0;
         // forward
         do {
             status = fdb_iterator_get(it, &rdoc);
             if (j) {
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             }
             fdb_doc_free(rdoc);
             rdoc = NULL;
@@ -477,7 +476,7 @@ void *iterate_thread(void *args) {
         for (j = 0; j < 10; j++) {
             while (fdb_iterator_prev(it) != FDB_RESULT_ITERATOR_FAIL) {
                 status = fdb_iterator_get(it, &rdoc);
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 fdb_doc_free(rdoc);
                 rdoc = NULL;
             }
@@ -534,13 +533,13 @@ void *compact_upto_thread(void *args) {
         sleep(1);
         status = fdb_get_all_snap_markers(dbfile, &markers,
                                           &num_markers);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (num_markers == 0) {
             // No need of compaction as file is empty
             break;
         }
         status = fdb_compact_upto(dbfile, NULL, markers[0].marker);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_free_snap_markers(markers, num_markers);
     }
     fdb_close(dbfile);
@@ -591,9 +590,9 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
             }
             e2e_fdb_commit(st->main, walflush);
             status = fdb_get_kvs_info(st->all_docs, &info);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             status = fdb_snapshot_open(st->all_docs, &snap_db, info.last_seqnum);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             update_index(st, true);
             verify_db(st);
             fdb_kvs_close(snap_db);
@@ -691,7 +690,7 @@ void *disk_read_thread(void *args) {
     for (n = 0; n < 10; ++n) {
         status = fdb_get_all_snap_markers(st->main, &markers,
                                           &num_markers);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         for (i = 0; i < num_markers; i++) {
             // open disk snapshot to each marker
             seqno = markers[i].kvs_markers[0].seqnum;
@@ -703,7 +702,7 @@ void *disk_read_thread(void *args) {
                 doc->seqnum = seqno;
                 // can get doc
                 status = fdb_get_byseq(snap_db, doc);
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
                 // verify
                 memcpy(&p, (person_t *)doc->body, sizeof(person_t));
@@ -1114,9 +1113,9 @@ void e2e_scan_compact_upto_test() {
             load_persons(st);
             e2e_fdb_commit(st->main, walflush);
             status = fdb_get_kvs_info(st->all_docs, &info);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_snapshot_open(st->all_docs, &snap_db, info.last_seqnum);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             update_index(st, true);
             verify_db(st);
             fdb_kvs_close(snap_db);
@@ -1142,7 +1141,7 @@ void *kv_thread(void *args) {
     storage_t *st = (storage_t *)args;
     status = fdb_get_all_snap_markers(st->main, &markers,
                                       &num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     for (i = 0; i < num_markers; i += 10) {
         load_persons(st);
@@ -1244,19 +1243,19 @@ void e2e_crash_recover_test(bool do_rollback) {
     if (do_rollback) {
         status = fdb_get_all_snap_markers(st->main, &markers,
                                           &num_markers);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         for (k = 0; k < num_markers; k += 10) {
             // rollback to each marker
             seqno = markers[k].kvs_markers[0].seqnum;
             status = fdb_rollback(&st->all_docs, seqno);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         fdb_free_snap_markers(markers, num_markers);
     } else {
         status = fdb_get_all_snap_markers(st->main, &markers,
                                           &num_markers);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         for (k = 0; k < num_markers; k += 10) {
             load_persons(st);
@@ -1282,9 +1281,9 @@ void e2e_crash_recover_test(bool do_rollback) {
             load_persons(st);
             e2e_fdb_commit(st->main, walflush);
             status = fdb_get_kvs_info(st->all_docs, &info);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_snapshot_open(st->all_docs, &snap_db, info.last_seqnum);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             update_index(st, true);
             verify_db(st);
             fdb_kvs_close(snap_db);
@@ -1409,9 +1408,9 @@ void e2e_multi_dbfile_concurrent_wr() {
     for (i = 0; i < nf; i++) {
         sprintf(buf, "e2edb_ex%d", i);
         status = fdb_open(&dbfiles[i], buf, &fconfig);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         status = fdb_kvs_open_default(dbfiles[i], &kvs[i], &kvs_config);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // run update thread on each file to enter reuse
         thread_create(&tid_wr[i], update_thread, (void*)kvs[i]);
@@ -1458,7 +1457,7 @@ void e2e_multi_kvs_concurrent_wr() {
     for (i = 0; i < nf; i++) {
         sprintf(buf, "e2edb_kv%d", i);
         status = fdb_kvs_open(dbfile, &kvs[i], buf, &kvs_config);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // initial commits
@@ -1467,10 +1466,10 @@ void e2e_multi_kvs_concurrent_wr() {
             sprintf(buf, "%dkey%d", j, i);
             sprintf(body, "commit%d", j);
             status = fdb_set_kv(kvs[i], buf, strlen(buf), body, strlen(body));
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // run update thread on each file to enter reuse
@@ -1482,20 +1481,20 @@ void e2e_multi_kvs_concurrent_wr() {
     for (i = 0; i < nf; i++) {
         thread_join(tid_wr[i], &thread_ret_wr[i]);
         status = fdb_rollback(&kvs[i], 7);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     for (i = 0; i < nf; i++) {
         // verify rollback kvs
         status = fdb_iterator_init(kvs[i], &it, NULL, 0,
                                    NULL, 0, FDB_ITR_NONE);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         j = 0;
         do {
             status = fdb_iterator_get(it, &rdoc);
-            TEST_CHK (status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_doc_free(rdoc);
             rdoc=NULL;
             j++;
@@ -1537,19 +1536,19 @@ void e2e_multi_kvs_concurrent_wr_compact() {
     for (i = 0; i < nf; ++i) {
         sprintf(buf, "e2edb_ex%d", i);
         status = fdb_open(&dbfiles[i], buf, &fconfig);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         for (j = i*nf; j < (i * nf + nf); ++j) {
             sprintf(buf, "e2edb_kv%d", j);
             status = fdb_kvs_open(dbfiles[i], &kvs[j], buf, &kvs_config);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
     }
 
     // initial commits
     for (i = 0; i < nf; i++) {
         status = fdb_commit(dbfiles[i], FDB_COMMIT_MANUAL_WAL_FLUSH);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // run update thread on each file to enter reuse
@@ -1560,13 +1559,13 @@ void e2e_multi_kvs_concurrent_wr_compact() {
     // join update threads
     for (i = 0; i < (nf * nf); i++) {
       thread_join(tid_wr[i], &thread_ret_wr[i]);
-      TEST_CHK(status == FDB_RESULT_SUCCESS);
+      TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // more commits
     for (i = 0; i < nf; i++) {
         status = fdb_commit(dbfiles[i], FDB_COMMIT_MANUAL_WAL_FLUSH);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     for (i = 0; i < nf; i++) {
