@@ -2106,8 +2106,8 @@ struct wal_item *_wal_itr_search_greater_byseq(struct wal_iterator *wal_itr,
     avl_init(&wal_itr->merge_tree, &wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
         struct wal_item *item = NULL, *_item;
+        spin_lock(&wal_itr->map_shards[i].lock);
         if (query) {
-            spin_lock(&wal_itr->map_shards[i].lock);
             a = avl_search_greater(&wal_itr->map_shards[i]._map, &query->avl_seq,
                                    _wal_cmp_byseq);
         } else {
