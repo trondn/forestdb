@@ -33,12 +33,6 @@ struct btreeblk_subblocks{
     uint8_t *bitmap;
 };
 
-struct dirty_snapshot_t {
-    spin_t lock;
-    int ref_cnt;
-    struct avl_tree *snap_tree;
-};
-
 struct btreeblk_handle{
     uint32_t nodesize;
     uint16_t nnodeperblock;
