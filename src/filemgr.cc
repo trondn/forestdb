@@ -53,12 +53,10 @@
 #define NBUCKET (1024)
 
 // global static variables
-#ifdef SPIN_INITIALIZER
-static spin_t initial_lock = SPIN_INITIALIZER;
-#else
-static volatile unsigned int initial_lock_status = 0;
-static spin_t initial_lock;
-#endif
+/**
+ * Serializes the initialization and the shutdown of the file manager.
+ */
+static std::mutex initial_lock;
 
 static atomic_uint8_t filemgr_initialized(0);
 static struct filemgr_config global_config;
@@ -270,24 +268,7 @@ void filemgr::init(struct filemgr_config* config) {
     // global initialization
     // initialized only once at first time
     if (!filemgr_initialized) {
-#ifndef SPIN_INITIALIZER
-        // Note that only Windows passes through this routine. The lock is
-        // initialized only once and never destroyed (like on the other
-        // platforms where it is statically initialized), as other threads
-        // may still use it while (or after) filemgr is shut down.
-        if (InterlockedCompareExchange(&initial_lock_status, 1, 0) == 0) {
-            // atomically initialize spin lock only once
-            spin_init(&initial_lock);
-            initial_lock_status = 2;
-        } else {
-            // the others ... wait until initializing 'initial_lock' is done
-            while (initial_lock_status != 2) {
-                Sleep(1);
-            }
-        }
-#endif
-
-        spin_lock(&initial_lock);
+        std::lock_guard<std::mutex> guard(initial_lock);
         if (!filemgr_initialized) {
             memset(&sb_ops, 0x0, sizeof(sb_ops));
             global_config = *config;
@@ -304,7 +285,6 @@ void filemgr::init(struct filemgr_config* config) {
             // set the initialize flag
             filemgr_initialized = 1;
         }
-        spin_unlock(&initial_lock);
     }
 }
 
@@ -1626,12 +1606,10 @@ fdb_status filemgr::shutdown() {
     fdb_status ret = FDB_RESULT_SUCCESS;
     void *open_file;
     if (filemgr_initialized) {
-
-        spin_lock(&initial_lock);
+        std::lock_guard<std::mutex> guard(initial_lock);
 
         if (!filemgr_initialized) {
             // filemgr is already shut down
-            spin_unlock(&initial_lock);
             return ret;
         }
 
@@ -1646,9 +1624,7 @@ fdb_status filemgr::shutdown() {
             }
             filemgr_initialized = 0;
             _filemgr_shutdown_temp_buf();
-            spin_unlock(&initial_lock);
         } else {
-            spin_unlock(&initial_lock);
             ret = FDB_RESULT_FILE_IS_BUSY;
         }
     }
