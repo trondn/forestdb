@@ -148,7 +148,6 @@ SET(FORESTDB_CORE_SRC
 SET(FORESTDB_UTILS_SRC
     ${PROJECT_SOURCE_DIR}/utils/crc32.cc
     ${PROJECT_SOURCE_DIR}/utils/debug.cc
-    ${PROJECT_SOURCE_DIR}/utils/partiallock.cc
     ${PROJECT_SOURCE_DIR}/utils/system_resource_stats.cc
     ${PROJECT_SOURCE_DIR}/utils/time_utils.cc
     ${PROJECT_SOURCE_DIR}/utils/timing.cc)

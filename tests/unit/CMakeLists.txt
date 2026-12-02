@@ -26,7 +26,6 @@ cb_add_test_executable(bcache_test
                ${ROOT_SRC}/version.cc
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
-               ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(bcache_test ${PTHREAD_LIB} ${LIBM}
                       ${MALLOC_LIBRARIES}
@@ -37,6 +36,11 @@ cb_add_test_executable(atomic_test
                atomic_test.cc
                ${GETTIMEOFDAY_VS})
 target_link_libraries(atomic_test ${PTHREAD_LIB} ${LIBM})
+
+cb_add_test_executable(block_lock_table_test
+               block_lock_table_test.cc
+               ${GETTIMEOFDAY_VS})
+target_link_libraries(block_lock_table_test ${PTHREAD_LIB})
 
 cb_add_test_executable(filemgr_test
                filemgr_test.cc
@@ -57,7 +61,6 @@ cb_add_test_executable(filemgr_test
                ${ROOT_SRC}/version.cc
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
-               ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(filemgr_test ${PTHREAD_LIB} ${LIBM}
                       ${MALLOC_LIBRARIES}
@@ -86,7 +89,6 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_SRC}/version.cc
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
-               ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(btreeblock_test ${PTHREAD_LIB} ${LIBM}
                       ${MALLOC_LIBRARIES}
@@ -113,7 +115,6 @@ cb_add_test_executable(docio_test
                ${ROOT_SRC}/version.cc
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
-               ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(docio_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES}
@@ -145,7 +146,6 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_SRC}/version.cc
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
-               ${ROOT_UTILS}/partiallock.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(hbtrie_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES}
@@ -170,6 +170,7 @@ target_link_libraries(btree_kv_test ${LIBM} ${MALLOC_LIBRARIES})
 forestdb_add_test(hash_test)
 forestdb_add_test(bcache_test)
 forestdb_add_test(atomic_test)
+forestdb_add_test(block_lock_table_test)
 forestdb_add_test(filemgr_test)
 forestdb_add_test(btreeblock_test)
 forestdb_add_test(docio_test)
