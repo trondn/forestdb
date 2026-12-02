@@ -100,7 +100,7 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
     struct kvs_opened_node *opened_node;
     fdb_file_handle *file_handle;
 
-    spin_lock(&file->fhandle_idx_lock);
+    std::lock_guard<std::mutex> fhandle_idx_guard(file->fhandle_idx_lock);
     a = avl_first(&file->fhandle_idx);
     while (a) {
         fhandle_node = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
@@ -115,14 +115,12 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
             {
                 // there is an opened handle
                 spin_unlock(&file_handle->lock);
-                spin_unlock(&file->fhandle_idx_lock);
                 return true;
             }
             e = list_next(e);
         }
         spin_unlock(&file_handle->lock);
     }
-    spin_unlock(&file->fhandle_idx_lock);
 
     return false;
 }
@@ -2080,7 +2078,7 @@ bool _fdb_kvs_is_busy(fdb_file_handle *fhandle)
     struct filemgr_fhandle_idx_node *fhandle_node;
     fdb_file_handle *file_handle;
 
-    spin_lock(&file->fhandle_idx_lock);
+    std::lock_guard<std::mutex> fhandle_idx_guard(file->fhandle_idx_lock);
     a = avl_first(&file->fhandle_idx);
     while (a) {
         fhandle_node = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
@@ -2094,7 +2092,6 @@ bool _fdb_kvs_is_busy(fdb_file_handle *fhandle)
         }
         spin_unlock(&file_handle->lock);
     }
-    spin_unlock(&file->fhandle_idx_lock);
 
     return ret;
 }
@@ -2598,7 +2595,8 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
     ret.revnum = cur_revnum = handle->fhandle->root->cur_header_revnum;
     ret.bid = handle->fhandle->root->last_hdr_bid;
 
-    spin_lock(&handle->file->fhandle_idx_lock);
+    std::unique_lock<std::mutex> fhandle_idx_guard(
+            handle->file->fhandle_idx_lock);
 
     // check all opened file handles
     a = avl_first(&handle->file->fhandle_idx);
@@ -2631,7 +2629,7 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
         spin_unlock(&fhandle->lock);
     }
 
-    spin_unlock(&handle->file->fhandle_idx_lock);
+    fhandle_idx_guard.unlock();
 
     uint64_t num_keeping_headers =
         atomic_get_uint64_t(&handle->file->config->num_keeping_headers,

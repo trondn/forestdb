@@ -852,17 +852,17 @@ struct filemgr {
     atomic_uint64_t dirty_update_counter{0};
     // latest dirty (immutable but not committed yet) update
     struct filemgr_dirty_update_node* latest_dirty_update = nullptr;
-    // spin lock for dirty_update_idx
-    spin_t dirty_update_lock;
+    // protects dirty_update_idx and latest_dirty_update
+    std::mutex dirty_update_lock;
 
     /**
      * Index for fdb_file_handle belonging to the same filemgr handle.
      */
     struct avl_tree fhandle_idx{};
     /**
-     * Spin lock for file handle index.
+     * Protects the file handle index.
      */
-    spin_t fhandle_idx_lock;
+    std::mutex fhandle_idx_lock;
 
 private:
     /**
