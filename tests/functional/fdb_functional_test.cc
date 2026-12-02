@@ -307,6 +307,40 @@ void init_test()
     TEST_RESULT("init test");
 }
 
+/**
+ * fdb_init() and fdb_open() accept NULL for the configuration (meaning the
+ * default configuration), also when they are the call which initializes
+ * ForestDB.
+ */
+void init_with_default_config_test() {
+    TEST_INIT();
+
+    fdb_status status;
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+
+    remove_files_with_prefix("dummy");
+
+    status = fdb_init(NULL);
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    status = fdb_shutdown();
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+
+    // fdb_open() initializes ForestDB as it isn't initialized
+    status = fdb_open(&dbfile, "./dummy1", NULL);
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+
+    status = fdb_close(dbfile);
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    status = fdb_shutdown();
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+
+    TEST_RESULT("init with default config test");
+}
+
 void set_get_max_keylen()
 {
     TEST_INIT();
@@ -5284,6 +5318,7 @@ int main(){
     enter_test_directory("fdb_functional_test");
     basic_test();
     init_test();
+    init_with_default_config_test();
     set_get_max_keylen();
     config_test();
     delete_reopen_test();
