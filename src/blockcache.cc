@@ -733,9 +733,11 @@ static struct fnamedic_item * _fname_create(struct filemgr *file) {
     _garbage_collect_zombie_fnames();
     fname_new = (struct fnamedic_item *)malloc(sizeof(struct fnamedic_item));
 
-    fname_new->filename_len = strlen(file->filename);
+    fname_new->filename_len = strlen(file->filename.c_str());
     fname_new->filename = (char *)malloc(fname_new->filename_len + 1);
-    memcpy(fname_new->filename, file->filename, fname_new->filename_len);
+    memcpy(fname_new->filename,
+           file->filename.c_str(),
+           fname_new->filename_len);
     fname_new->filename[fname_new->filename_len] = 0;
 
     // calculate hash value
@@ -909,9 +911,10 @@ int bcache_read(struct filemgr *file, bid_t bid, void *buf)
             item = _get_entry(h, struct bcache_item, hash_elem);
             if (item->flag & BCACHE_FREE) {
                 spin_unlock(&fname->shards[shard_num].lock);
-                DBG("Warning: failed to read the buffer cache entry for a file '%s' "
+                DBG("Warning: failed to read the buffer cache entry for a file "
+                    "'%s' "
                     "because the entry belongs to the free list!\n",
-                    file->filename);
+                    file->filename.c_str());
                 return 0;
             }
 
@@ -974,9 +977,10 @@ bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
             item = _get_entry(h, struct bcache_item, hash_elem);
             if (item->flag & BCACHE_FREE) {
                 spin_unlock(&fname->shards[shard_num].lock);
-                DBG("Warning: failed to invalidate the buffer cache entry for a file '%s' "
+                DBG("Warning: failed to invalidate the buffer cache entry for "
+                    "a file '%s' "
                     "because the entry belongs to the free list!\n",
-                    file->filename);
+                    file->filename.c_str());
                 return false;
             }
 
@@ -1176,9 +1180,10 @@ int bcache_write_partial(struct filemgr *file,
     }
 
     if (item->flag & BCACHE_FREE) {
-        DBG("Warning: failed to write on the buffer cache entry for a file '%s' "
+        DBG("Warning: failed to write on the buffer cache entry for a file "
+            "'%s' "
             "because the entry belongs to the free list!\n",
-            file->filename);
+            file->filename.c_str());
         return 0;
     }
 
@@ -1309,9 +1314,10 @@ bool bcache_remove_file(struct filemgr *file)
         // file must be empty
         if (!_file_empty(fname_item)) {
             spin_unlock(&bcache_lock);
-            DBG("Warning: failed to remove fnamedic_item instance for a file '%s' "
+            DBG("Warning: failed to remove fnamedic_item instance for a file "
+                "'%s' "
                 "because the fnamedic_item instance is not empty!\n",
-                file->filename);
+                file->filename.c_str());
             return rv;
         }
 

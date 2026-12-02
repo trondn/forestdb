@@ -123,9 +123,15 @@ size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf)
             "offset %" _F64 " in a database file '%s' "
             ": FDB status %d, lastbid 0x%" _X64 ", "
             "curblock 0x%" _X64 ", curpos 0x%x\n";
-        fdb_log(NULL, FDB_RESULT_READ_FAIL, msg, offset,
-                dhandle->file->filename, fs, dhandle->lastbid,
-                dhandle->curblock, dhandle->curpos);
+        fdb_log(NULL,
+                FDB_RESULT_READ_FAIL,
+                msg,
+                offset,
+                dhandle->file->filename.c_str(),
+                fs,
+                dhandle->lastbid,
+                dhandle->curblock,
+                dhandle->curpos);
         dbg_print_buf(dhandle->readbuffer, dhandle->file->blocksize, true, 16);
         return 0;
     }
@@ -603,8 +609,9 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
 
     new_file = new_db.file;
 
-    if (new_file->old_filename &&
-        !strncmp(new_file->old_filename, handle->file->filename,
+    if (!new_file->old_filename.empty() &&
+        !strncmp(new_file->old_filename.c_str(),
+                 handle->file->filename.c_str(),
                  FDB_MAX_FILENAME_LEN)) {
         struct filemgr *old_file = handle->file;
         // If new file has a recorded old_filename then it means that
@@ -654,9 +661,12 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
         if (new_db.kvs) {
             fdb_kvs_info_free(&new_db);
         }
-        fdb_log(&handle->log_callback, FDB_RESULT_FAIL_BY_COMPACTION,
-                "Successfully used partially compacted file '%s' for recovery replacing old file %s.",
-                new_filename, new_file->old_filename);
+        fdb_log(&handle->log_callback,
+                FDB_RESULT_FAIL_BY_COMPACTION,
+                "Successfully used partially compacted file '%s' for recovery "
+                "replacing old file %s.",
+                new_filename,
+                new_file->old_filename.c_str());
         // remove self: WARNING must not close this handle if snapshots
         // are yet to open this file
         old_file->remove_pending(new_db.file, &new_db.log_callback);
@@ -668,9 +678,12 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
     // As the new file is partially compacted, it should be removed upon close.
     // Just in-case the new file gets opened before removal, point it to the old
     // file to ensure availability of data.
-    fdb_log(&handle->log_callback, FDB_RESULT_SUCCESS,
-            "Partially compacted file '%s' could not be used for recovery. Using old file %s.",
-                new_filename, handle->file->filename);
+    fdb_log(&handle->log_callback,
+            FDB_RESULT_SUCCESS,
+            "Partially compacted file '%s' could not be used for recovery. "
+            "Using old file %s.",
+            new_filename,
+            handle->file->filename.c_str());
     new_db.file->remove_pending(handle->file, &handle->log_callback);
     _fdb_close(&new_db);
 
@@ -1011,11 +1024,13 @@ fdb_snapshot_open_start:
             clone_snapshot = true;
             handle->max_seqnum = FDB_SNAPSHOT_INMEM; // temp value to skip WAL
         } else {
-            fdb_log(&handle_in->log_callback, fs,
+            fdb_log(&handle_in->log_callback,
+                    fs,
                     "Warning: Snapshot clone at sequence number %" _F64
-                    "does not match its snapshot handle %" _F64
-                    "in file '%s'.", seqnum, handle_in->seqnum,
-                    handle_in->file->filename);
+                    "does not match its snapshot handle %" _F64 "in file '%s'.",
+                    seqnum,
+                    handle_in->seqnum,
+                    handle_in->file->filename.c_str());
             free(handle);
             return fs;
         }
@@ -1049,16 +1064,19 @@ fdb_snapshot_open_start:
             fs = _fdb_kvs_clone_snapshot(handle_in, handle);
         } else {
             fs = _fdb_kvs_open(handle_in->kvs->root,
-                              &config, &kvs_config, file,
-                              file->filename,
-                              _fdb_kvs_get_name(handle_in, file),
-                              handle);
+                               &config,
+                               &kvs_config,
+                               file,
+                               file->filename.c_str(),
+                               _fdb_kvs_get_name(handle_in, file),
+                               handle);
         }
     } else {
         if (clone_snapshot) {
             fs = _fdb_clone_snapshot(handle_in, handle);
         } else {
-            fs = _fdb_open(handle, file->filename, FDB_AFILENAME, &config);
+            fs = _fdb_open(
+                    handle, file->filename.c_str(), FDB_AFILENAME, &config);
         }
     }
 
@@ -1172,9 +1190,11 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     }
 
     if (handle_in->config.flags & FDB_OPEN_FLAG_RDONLY) {
-        return fdb_log(&handle_in->log_callback, FDB_RESULT_RONLY_VIOLATION,
-                       "Warning: Rollback is not allowed on the read-only DB file '%s'.",
-                       handle_in->file->filename);
+        return fdb_log(&handle_in->log_callback,
+                       FDB_RESULT_RONLY_VIOLATION,
+                       "Warning: Rollback is not allowed on the read-only DB "
+                       "file '%s'.",
+                       handle_in->file->filename.c_str());
     }
 
     if (!atomic_cas_uint8_t(&handle_in->handle_busy, 0, 1)) {
@@ -1232,7 +1252,9 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         fs = _fdb_reset(handle, handle_in);
     } else {
         handle->max_seqnum = seqnum;
-        fs = _fdb_open(handle, handle_in->file->filename, FDB_AFILENAME,
+        fs = _fdb_open(handle,
+                       handle_in->file->filename.c_str(),
+                       FDB_AFILENAME,
                        &config);
     }
 
@@ -1311,9 +1333,11 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     log_callback = super_handle->log_callback;
 
     if (super_handle->config.flags & FDB_OPEN_FLAG_RDONLY) {
-        return fdb_log(&super_handle->log_callback, FDB_RESULT_RONLY_VIOLATION,
-                       "Warning: Rollback is not allowed on the read-only DB file '%s'.",
-                       super_handle->file->filename);
+        return fdb_log(&super_handle->log_callback,
+                       FDB_RESULT_RONLY_VIOLATION,
+                       "Warning: Rollback is not allowed on the read-only DB "
+                       "file '%s'.",
+                       super_handle->file->filename.c_str());
     }
 
     super_handle->file->lock_writer();
@@ -1364,7 +1388,7 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     }
     handle->config = config;
 
-    fs = _fdb_open(handle, file->filename, FDB_AFILENAME, &config);
+    fs = _fdb_open(handle, file->filename.c_str(), FDB_AFILENAME, &config);
 
     if (handle->config.multi_kv_instances) {
         handle->file->lock_writer();
@@ -1547,7 +1571,10 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     if (status != FDB_RESULT_SUCCESS) {
         const char *msg = "Snapshot clone operation fails due to the errors in "
             "btreeblk_end() in a database file '%s'\n";
-        fdb_log(&handle_in->log_callback, status, msg, handle_in->file->filename);
+        fdb_log(&handle_in->log_callback,
+                status,
+                msg,
+                handle_in->file->filename.c_str());
     }
 
     return status;
@@ -2076,8 +2103,10 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     if (!handle->op_stats) {
         const char *msg = "Database open fails due to the error in retrieving "
             "the global operational stats of KV store in a database file '%s'\n";
-        fdb_log(&handle->log_callback, FDB_RESULT_OPEN_FAIL, msg,
-                handle->file->filename);
+        fdb_log(&handle->log_callback,
+                FDB_RESULT_OPEN_FAIL,
+                msg,
+                handle->file->filename.c_str());
         return FDB_RESULT_OPEN_FAIL;
     }
 
@@ -2197,7 +2226,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     }
 
     if (prev_filename) {
-        if (!handle->shandle && strcmp(prev_filename, handle->file->filename)) {
+        if (!handle->shandle &&
+            strcmp(prev_filename, handle->file->filename.c_str())) {
             // record the old filename into the file handle of current file
             // and REMOVE old file on the first open
             // WARNING: snapshots must have been opened before this call
@@ -3743,9 +3773,11 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
     LATENCY_STAT_START();
 
     if (handle->config.flags & FDB_OPEN_FLAG_RDONLY) {
-        return fdb_log(&handle->log_callback, FDB_RESULT_RONLY_VIOLATION,
-                       "Warning: SET is not allowed on the read-only DB file '%s'.",
-                       handle->file->filename);
+        return fdb_log(
+                &handle->log_callback,
+                FDB_RESULT_RONLY_VIOLATION,
+                "Warning: SET is not allowed on the read-only DB file '%s'.",
+                handle->file->filename.c_str());
     }
 
     if (!doc || doc->key == NULL ||
@@ -3994,9 +4026,11 @@ fdb_status fdb_del(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if (handle->config.flags & FDB_OPEN_FLAG_RDONLY) {
-        return fdb_log(&handle->log_callback, FDB_RESULT_RONLY_VIOLATION,
-                       "Warning: DEL is not allowed on the read-only DB file '%s'.",
-                       handle->file->filename);
+        return fdb_log(
+                &handle->log_callback,
+                FDB_RESULT_RONLY_VIOLATION,
+                "Warning: DEL is not allowed on the read-only DB file '%s'.",
+                handle->file->filename.c_str());
     }
 
     if (doc->key == NULL || doc->keylen == 0 ||
@@ -4142,27 +4176,31 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
                sizeof(_edn_safe_64), offset);
 
     // size of newly compacted target file name
-    if (handle->file->new_filename) {
-        new_filename_len = strlen(handle->file->new_filename) + 1;
+    if (!handle->file->new_filename.empty()) {
+        new_filename_len = strlen(handle->file->new_filename.c_str()) + 1;
     }
     _edn_safe_16 = _endian_encode(new_filename_len);
     seq_memcpy(buf + offset, &_edn_safe_16, sizeof(new_filename_len), offset);
 
     // size of old filename before compaction
-    if (handle->file->old_filename) {
-        old_filename_len = strlen(handle->file->old_filename) + 1;
+    if (!handle->file->old_filename.empty()) {
+        old_filename_len = strlen(handle->file->old_filename.c_str()) + 1;
     }
     _edn_safe_16 = _endian_encode(old_filename_len);
     seq_memcpy(buf + offset, &_edn_safe_16, sizeof(old_filename_len), offset);
 
     if (new_filename_len) {
-        seq_memcpy(buf + offset, handle->file->new_filename,
-                   new_filename_len, offset);
+        seq_memcpy(buf + offset,
+                   handle->file->new_filename.c_str(),
+                   new_filename_len,
+                   offset);
     }
 
     if (old_filename_len) {
-        seq_memcpy(buf + offset, handle->file->old_filename,
-                   old_filename_len, offset);
+        seq_memcpy(buf + offset,
+                   handle->file->old_filename.c_str(),
+                   old_filename_len,
+                   offset);
     }
 
     // crc32
@@ -4178,7 +4216,7 @@ char *_fdb_redirect_header(struct filemgr *old_file, uint8_t *buf,
                            filemgr* new_file) {
     uint16_t old_compact_filename_len; // size of existing old_filename in buf
     uint16_t new_compact_filename_len; // size of existing new_filename in buf
-    uint16_t new_filename_len = strlen(new_file->filename) + 1;
+    uint16_t new_filename_len = strlen(new_file->filename.c_str()) + 1;
     uint16_t new_filename_len_enc = _endian_encode(new_filename_len);
     uint32_t crc;
     size_t crc_offset;
@@ -4206,7 +4244,7 @@ char *_fdb_redirect_header(struct filemgr *old_file, uint8_t *buf,
                 old_compact_filename_len);
     }
     // Update the DB header's new_filename to the redirected one
-    memcpy(buf + new_fname_off, new_file->filename, new_filename_len);
+    memcpy(buf + new_fname_off, new_file->filename.c_str(), new_filename_len);
     // Compute the DB header's new crc32 value
     crc_offset = new_fname_off + new_filename_len + old_compact_filename_len;
     crc = get_checksum(buf, crc_offset, new_file->crc_mode);
@@ -4276,9 +4314,11 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
         }
     }
     if (handle->config.flags & FDB_OPEN_FLAG_RDONLY) {
-        return fdb_log(&handle->log_callback, FDB_RESULT_RONLY_VIOLATION,
-                       "Warning: Commit is not allowed on the read-only DB file '%s'.",
-                       handle->file->filename);
+        return fdb_log(
+                &handle->log_callback,
+                FDB_RESULT_RONLY_VIOLATION,
+                "Warning: Commit is not allowed on the read-only DB file '%s'.",
+                handle->file->filename.c_str());
     }
 
     if (!atomic_cas_uint8_t(&handle->handle_busy, 0, 1)) {
@@ -4599,7 +4639,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
             // Since search_stale_links() will have opened the file
             // we must close it here to ensure decrement of ref counter
             very_old_file->close(
-                    1, very_old_file->filename, &handle->log_callback);
+                    1, very_old_file->filename.c_str(), &handle->log_callback);
         }
     } while (very_old_file);
 
@@ -5434,12 +5474,14 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     if (rhandle->kvs) {
         // sub-handle in multi KV instance mode
         fs = _fdb_kvs_open(NULL,
-                           &config, &kvs_config, file,
-                           file->filename,
+                           &config,
+                           &kvs_config,
+                           file,
+                           file->filename.c_str(),
                            NULL,
                            &handle);
     } else {
-        fs = _fdb_open(&handle, file->filename, FDB_AFILENAME, &config);
+        fs = _fdb_open(&handle, file->filename.c_str(), FDB_AFILENAME, &config);
     }
     if (fs != FDB_RESULT_SUCCESS) {
         return fs;
@@ -5772,10 +5814,13 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                     // Invalid and corrupted header.
                     free(doc);
                     free(old_offset_array);
-                    fdb_log(log_callback, fs,
-                            "A commit header with block id (%" _F64 ") in the file '%s'"
+                    fdb_log(log_callback,
+                            fs,
+                            "A commit header with block id (%" _F64
+                            ") in the file '%s'"
                             " seems corrupted!",
-                            offset / blocksize, handle->file->filename);
+                            offset / blocksize,
+                            handle->file->filename.c_str());
                     return fs;
                 }
 
@@ -5847,9 +5892,11 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                 if (fs != FDB_RESULT_SUCCESS) {
                     free(doc);
                     free(old_offset_array);
-                    fdb_log(log_callback, fs,
-                            "Commit failure on a new file '%s' during the compaction!",
-                            new_file->filename);
+                    fdb_log(log_callback,
+                            fs,
+                            "Commit failure on a new file '%s' during the "
+                            "compaction!",
+                            new_file->filename.c_str());
                     return fs;
                 }
                 btreeblk_reset_subblock_info(new_handle.bhandle);
@@ -6150,7 +6197,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
 
     // if the file is already compacted by other thread
     if (handle->file->get_file_status() != FILE_NORMAL ||
-        handle->file->new_filename) {
+        !handle->file->new_filename.empty()) {
         // update handle and return
         fdb_check_file_reopen(handle, NULL);
         fdb_sync_db_header(handle);
@@ -6172,10 +6219,12 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     if (strlen(new_filename) > FDB_MAX_FILENAME_LEN - 8) {
         return FDB_RESULT_TOO_LONG_FILENAME;
     }
-    if (!strcmp(new_filename, handle->file->filename)) {
-        fdb_log(&handle->log_callback, FDB_RESULT_INVALID_ARGS,
-            "New compacted file name '%s' matches old file '%s'.",
-                new_filename, handle->file->filename);
+    if (!strcmp(new_filename, handle->file->filename.c_str())) {
+        fdb_log(&handle->log_callback,
+                FDB_RESULT_INVALID_ARGS,
+                "New compacted file name '%s' matches old file '%s'.",
+                new_filename,
+                handle->file->filename.c_str());
         return FDB_RESULT_INVALID_ARGS;
     }
     if (handle->file->is_rollback_on()) {
@@ -6201,7 +6250,8 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle *handle,
         new_file->unlock_writer();
     }
     new_file->fhandle_remove(handle->fhandle);
-    new_file->close(cleanup_cache, new_file->filename, &handle->log_callback);
+    new_file->close(
+            cleanup_cache, new_file->filename.c_str(), &handle->log_callback);
     // Free all the resources allocated in this function.
     btreeblk_free(new_bhandle);
     free(new_bhandle);
@@ -6891,11 +6941,11 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     handle->staletree = new_staletree;
 
     // Update new_file's links
-    new_file->update_file_linkage(old_file->filename, NULL);
+    new_file->update_file_linkage(old_file->filename.c_str(), NULL);
     // Update new_file's status
     new_file->update_file_status(FILE_NORMAL);
     // Update old_file's links
-    old_file->update_file_linkage(NULL, new_file->filename);
+    old_file->update_file_linkage(NULL, new_file->filename.c_str());
 
     // Atomically perform
     // 1) commit new file
@@ -6929,7 +6979,8 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
         // manual compaction
         if (!new_filename) { // In-place compaction.
             in_place_compaction = true;
-            compactor_get_next_filename(handle->file->filename, nextfile);
+            compactor_get_next_filename(handle->file->filename.c_str(),
+                                        nextfile);
             new_filename = nextfile;
         }
         fs = fdb_compact_file(
@@ -6944,7 +6995,7 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
             return FDB_RESULT_FILE_IS_BUSY;
         }
         // get next filename
-        compactor_get_next_filename(handle->file->filename, nextfile);
+        compactor_get_next_filename(handle->file->filename.c_str(), nextfile);
         fs = fdb_compact_file(
                 fhandle, nextfile, in_place_compaction, (bid_t)marker);
         // clear compaction flag
@@ -7052,7 +7103,7 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
             }
 
             strcpy(vfilename, handle->filename);
-            strcpy(filename, handle->file->filename);
+            strcpy(filename, handle->file->filename.c_str());
             fs = _fdb_close(handle);
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
@@ -7071,8 +7122,9 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
             }
         } else if (handle->config.compaction_mode == FDB_COMPACTION_MANUAL) {
             // 1. rename [filename] as [filename].rev_num
-            strcpy(vfilename, handle->file->filename);
-            compactor_get_next_filename(handle->file->filename, filename);
+            strcpy(vfilename, handle->file->filename.c_str());
+            compactor_get_next_filename(handle->file->filename.c_str(),
+                                        filename);
             fs = _fdb_close(handle);
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
@@ -7478,7 +7530,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
         // compaction daemon mode
         info->filename = handle->filename;
     } else {
-        info->filename = handle->file->filename;
+        info->filename = handle->file->filename.c_str();
     }
 
     if (handle->shandle) {
@@ -7849,7 +7901,8 @@ int fdb_validate_files(const size_t num_filenames,
             break;
         }
         if (fhandle->root->file->is_successfully_compacted() ||
-            strcmp(fhandle->root->file->filename, entry.second.c_str())) {
+            strcmp(fhandle->root->file->filename.c_str(),
+                   entry.second.c_str())) {
             // 1) 'successfully_compacted' flag support version:
             //    -> just check flag
             // 2) Otherwise: if opened file name is different
@@ -7928,7 +7981,7 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
     fprintf(stderr, "seqtrie: root_bid %" _F64 "\n", h->seqtrie->root_bid);
     fprintf(stderr, "seqtrie: root_bid %" _F64 "\n", h->seqtrie->root_bid);
 
-    fprintf(stderr, "file: filename %s\n", h->file->filename);
+    fprintf(stderr, "file: filename %s\n", h->file->filename.c_str());
     fprintf(stderr, "file: ref_count %d\n", atomic_get_uint32_t(&h->file->ref_count));
     fprintf(stderr, "file: fflags %x\n", h->file->fflags);
     fprintf(stderr, "file: blocksize %d\n", h->file->blocksize);
@@ -7945,12 +7998,14 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
            h->file->config->num_wal_shards);
     fprintf(stderr, "file: config: num_bcache_shards %d\n",
            h->file->config->num_bcache_shards);
-    fprintf(stderr, "file: old_filename %s\n", h->file->old_filename
-                                               ? h->file->old_filename
-                                               : "nil");
-    fprintf(stderr, "file: new_filename %s\n", h->file->new_filename
-                                               ? h->file->new_filename
-                                               : "nil");
+    fprintf(stderr,
+            "file: old_filename %s\n",
+            h->file->old_filename.empty() ? "nil"
+                                          : h->file->old_filename.c_str());
+    fprintf(stderr,
+            "file: new_filename %s\n",
+            h->file->new_filename.empty() ? "nil"
+                                          : h->file->new_filename.c_str());
     fprintf(stderr, "file: fnamedic_item: bcache %p\n",
             (void *)h->file->bcache);
     fprintf(stderr, "file: global_txn: handle %p\n",
@@ -7965,8 +8020,9 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
             h->file->kv_header->id_counter);
 
     fprintf(stderr, "docio_handle: %p\n", (void*)h->dhandle);
-    fprintf(stderr, "dhandle: file: filename %s\n",
-            h->dhandle->file->filename);
+    fprintf(stderr,
+            "dhandle: file: filename %s\n",
+            h->dhandle->file->filename.c_str());
     fprintf(stderr, "dhandle: curblock %" _F64 "\n", h->dhandle->curblock);
     fprintf(stderr, "dhandle: curpos %d\n", h->dhandle->curpos);
     fprintf(stderr, "dhandle: cur_bmp_revnum_hash %d\n", h->dhandle->cur_bmp_revnum_hash);
@@ -7980,7 +8036,7 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
     fprintf(stderr, "bhandle: nodesize %d\n", h->bhandle->nodesize);
     fprintf(stderr, "bhandle: nnodeperblock %d\n", h->bhandle->nnodeperblock);
     fprintf(stderr, "bhandle: nlivenodes %" _F64 "\n", h->bhandle->nlivenodes);
-    fprintf(stderr, "bhandle: file %s\n", h->bhandle->file->filename);
+    fprintf(stderr, "bhandle: file %s\n", h->bhandle->file->filename.c_str());
     fprintf(stderr, "bhandle: nsb %d\n", h->bhandle->nsb);
 
     fprintf(stderr, "multi_kv_instances: %d\n", h->config.multi_kv_instances);

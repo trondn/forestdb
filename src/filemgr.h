@@ -25,6 +25,7 @@
 #include <expected>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <type_traits>
 
 #include "libforestdb/fdb_errors.h"
@@ -743,7 +744,7 @@ struct filemgr {
      * @return The file, or the error.
      */
     static std::expected<filemgr*, fdb_status> open(
-            char* filename,
+            const char* filename,
             FileOps* ops,
             struct filemgr_config* config,
             err_log_callback* log_callback);
@@ -766,7 +767,7 @@ struct filemgr {
      *        initial call).
      * @return FDB_RESULT_SUCCESS on success.
      */
-    static fdb_status destroy_file(char* filename,
+    static fdb_status destroy_file(const char* filename,
                                    struct filemgr_config* config,
                                    struct hash* destroy_set);
 
@@ -792,10 +793,9 @@ struct filemgr {
     // The data members are public, as the other modules use them directly.
     // They must all have the same access control, so the class stays
     // standard layout (which _get_entry() relies on).
-    char* filename = nullptr; // Current file name.
+    std::string filename; // Current file name.
     atomic_uint32_t ref_count{0};
     uint8_t fflags = 0;
-    uint16_t filename_len = 0;
     uint32_t blocksize = 0;
     int fd = -1;
     atomic_uint64_t pos{0};
@@ -809,8 +809,10 @@ struct filemgr {
     atomic_uint8_t status{0};
     struct filemgr_config* config = nullptr;
 
-    char* old_filename = nullptr; // Old file name before compaction
-    char* new_filename = nullptr; // New file name after compaction
+    // Old file name before compaction (empty if none)
+    std::string old_filename;
+    // New file name after compaction (empty if none)
+    std::string new_filename;
 
     std::atomic<struct fnamedic_item*> bcache{nullptr};
     fdb_txn global_txn{};
@@ -925,7 +927,7 @@ static_assert(std::is_standard_layout_v<filemgr>,
  * @param file2 Second file name.
  * @return 0 if both files are in the same directory, non-zero otherwise.
  */
-int compare_directory_paths(char* file1, char* file2);
+int compare_directory_paths(const char* file1, const char* file2);
 
 /**
  * Return name of the latency stat given its type.

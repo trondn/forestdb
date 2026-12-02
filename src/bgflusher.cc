@@ -107,18 +107,22 @@ static void * bgflusher_thread(void *voidargs)
             } else {
                 elem->background_flush_in_progress = true;
                 log_callback = elem->log_callback;
-                auto opened = filemgr::open(
-                        file->filename, file->ops, file->config, log_callback);
+                auto opened = filemgr::open(file->filename.c_str(),
+                                            file->ops,
+                                            file->config,
+                                            log_callback);
                 fs = opened ? FDB_RESULT_SUCCESS : opened.error();
                 mutex_unlock(&bgf_lock);
                 if (fs == FDB_RESULT_SUCCESS) {
                     num_blocks += file->flush_immutable(log_callback);
-                    file->close(0, file->filename, log_callback);
+                    file->close(0, file->filename.c_str(), log_callback);
 
                 } else {
-                    fdb_log(log_callback, fs,
-                            "Failed to open the file '%s' for background flushing\n.",
-                            file->filename);
+                    fdb_log(log_callback,
+                            fs,
+                            "Failed to open the file '%s' for background "
+                            "flushing\n.",
+                            file->filename.c_str());
                 }
                 mutex_lock(&bgf_lock);
                 elem->background_flush_in_progress = false;
@@ -239,7 +243,7 @@ fdb_status bgflusher_register_file(struct filemgr *file,
         return fs;
     }
 
-    strcpy(query.filename, file->filename);
+    strcpy(query.filename, file->filename.c_str());
     // first search the existing file
     mutex_lock(&bgf_lock);
     a = avl_search(&openfiles, &query.avl, _bgflusher_cmp);
@@ -248,7 +252,7 @@ fdb_status bgflusher_register_file(struct filemgr *file,
         // create elem and insert into tree
         elem = (struct openfiles_elem *)calloc(1, sizeof(struct openfiles_elem));
         elem->file = file;
-        strcpy(elem->filename, file->filename);
+        strcpy(elem->filename, file->filename.c_str());
         elem->config = *config;
         elem->register_count = 1;
         elem->background_flush_in_progress = false;
@@ -273,13 +277,13 @@ void bgflusher_switch_file(struct filemgr *old_file, struct filemgr *new_file,
     struct avl_node *a = NULL;
     struct openfiles_elem query, *elem;
 
-    strcpy(query.filename, old_file->filename);
+    strcpy(query.filename, old_file->filename.c_str());
     mutex_lock(&bgf_lock);
     a = avl_search(&openfiles, &query.avl, _bgflusher_cmp);
     if (a) {
         elem = _get_entry(a, struct openfiles_elem, avl);
         avl_remove(&openfiles, a);
-        strcpy(elem->filename, new_file->filename);
+        strcpy(elem->filename, new_file->filename.c_str());
         elem->file = new_file;
         elem->register_count = 1;
         elem->background_flush_in_progress = false;
@@ -295,7 +299,7 @@ void bgflusher_deregister_file(struct filemgr *file)
     struct avl_node *a = NULL;
     struct openfiles_elem query, *elem;
 
-    strcpy(query.filename, file->filename);
+    strcpy(query.filename, file->filename.c_str());
     mutex_lock(&bgf_lock);
     a = avl_search(&openfiles, &query.avl, _bgflusher_cmp);
     if (a) {

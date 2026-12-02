@@ -198,8 +198,7 @@ bool compactor_is_file_removed(const char *filename)
 }
 
 // return the location of '.'
-INLINE int _compactor_prefix_len(char *filename)
-{
+INLINE int _compactor_prefix_len(const char* filename) {
     int i;
     int file_len = strlen(filename);
     int prefix_len = 0;
@@ -214,8 +213,7 @@ INLINE int _compactor_prefix_len(char *filename)
 }
 
 // return the the location of '/' or '\'
-INLINE int _compactor_dir_len(char *filename)
-{
+INLINE int _compactor_dir_len(const char* filename) {
     int i;
     int file_len = strlen(filename);
     int dir_len = 0;
@@ -230,8 +228,7 @@ INLINE int _compactor_dir_len(char *filename)
 }
 
 // copy from 'foo/bar.baz' to 'bar.baz'
-static void _strcpy_fname(char *dst, char *src)
-{
+static void _strcpy_fname(char* dst, const char* src) {
     int dir_len = _compactor_dir_len(src);
     strcpy(dst, src + dir_len);
 }
@@ -267,8 +264,8 @@ static void _compactor_get_vfilename(char *filename, char *vfilename)
     }
 }
 
-static void _compactor_convert_dbfile_to_metafile(char *dbfile, char *metafile)
-{
+static void _compactor_convert_dbfile_to_metafile(const char* dbfile,
+                                                  char* metafile) {
     int prefix_len = _compactor_prefix_len(dbfile);
 
     if (prefix_len > 0) {
@@ -278,7 +275,7 @@ static void _compactor_convert_dbfile_to_metafile(char *dbfile, char *metafile)
     }
 }
 
-static bool _allDigit(char *str) {
+static bool _allDigit(const char* str) {
     int numchar = strlen(str);
     for(int i = 0; i < numchar; ++i) {
         if (str[i] < '0' || str[i] > '9') {
@@ -288,8 +285,7 @@ static bool _allDigit(char *str) {
     return true;
 }
 
-void compactor_get_next_filename(char *file, char *nextfile)
-{
+void compactor_get_next_filename(const char* file, char* nextfile) {
     int compaction_no = 0;
     int prefix_len = _compactor_prefix_len(file);
     char str_no[24];
@@ -316,7 +312,7 @@ bool compactor_switch_compaction_flag(struct filemgr *file, bool flag)
     struct avl_node *a = NULL;
     struct openfiles_elem query, *elem;
 
-    strcpy(query.filename, file->filename);
+    strcpy(query.filename, file->filename.c_str());
     mutex_lock(&cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
@@ -432,7 +428,7 @@ void * compactor_thread(void *voidargs)
 #if defined(WIN32) || defined(_WIN32)
                 // For Windows, we need to manually remove the file.
                 error.clear();
-                if (remove(elem->file->filename) != 0) {
+                if (remove(elem->file->filename.c_str()) != 0) {
                     error = std::error_code(errno, std::generic_category());
                 }
 #endif
@@ -446,7 +442,7 @@ void * compactor_thread(void *voidargs)
                             "Error status code: %d, Error in REMOVE on a "
                             "database file '%s', errno = %d: '%s'\n",
                             to_fdb_status(error, FDB_RESULT_FILE_REMOVE_FAIL),
-                            elem->file->filename,
+                            elem->file->filename.c_str(),
                             error.value(),
                             error.message().c_str());
                 }
@@ -561,7 +557,7 @@ void compactor_shutdown()
             // first, as deleting the filemgr doesn't close it (and Windows
             // can't remove a file which is open).
             elem->file->ops->close(elem->file->fd);
-            remove(elem->file->filename);
+            remove(elem->file->filename.c_str());
             delete elem->file;
         }
 
@@ -599,7 +595,7 @@ fdb_status compactor_register_file(struct filemgr *file,
         return fs;
     }
 
-    strcpy(query.filename, file->filename);
+    strcpy(query.filename, file->filename.c_str());
     // first search the existing file
     mutex_lock(&cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
@@ -610,7 +606,7 @@ fdb_status compactor_register_file(struct filemgr *file,
         struct compactor_meta meta;
 
         elem = (struct openfiles_elem *)calloc(1, sizeof(struct openfiles_elem));
-        strcpy(elem->filename, file->filename);
+        strcpy(elem->filename, file->filename.c_str());
         elem->file = file;
         elem->config = *config;
         elem->config.cleanup_cache_onclose = false; // prevent MB-16422
@@ -629,8 +625,8 @@ fdb_status compactor_register_file(struct filemgr *file,
                                  // counter below.
 
         // store in metafile
-        _compactor_convert_dbfile_to_metafile(file->filename, path);
-        _strcpy_fname(meta.filename, file->filename);
+        _compactor_convert_dbfile_to_metafile(file->filename.c_str(), path);
+        _strcpy_fname(meta.filename, file->filename.c_str());
         fs = _compactor_store_metafile(path, &meta, log_callback);
     } else {
         // already exists
@@ -649,7 +645,7 @@ void compactor_deregister_file(struct filemgr *file)
     struct avl_node *a = NULL;
     struct openfiles_elem query, *elem;
 
-    strcpy(query.filename, file->filename);
+    strcpy(query.filename, file->filename.c_str());
     mutex_lock(&cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
@@ -681,7 +677,7 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
     struct avl_node *a = NULL;
     struct openfiles_elem query, *elem;
 
-    strcpy(query.filename, file->filename);
+    strcpy(query.filename, file->filename.c_str());
     // first search the existing file
     mutex_lock(&cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
@@ -689,7 +685,7 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
         // doesn't exist
         // create a fake & temporary element for the file to be removed.
         elem = (struct openfiles_elem *)calloc(1, sizeof(struct openfiles_elem));
-        strcpy(elem->filename, file->filename);
+        strcpy(elem->filename, file->filename.c_str());
 
         // set flag
         file->fflags |= FILEMGR_REMOVAL_IN_PROG;
@@ -742,7 +738,7 @@ void compactor_change_threshold(struct filemgr *file, size_t new_threshold)
     struct avl_node *a = NULL;
     struct openfiles_elem query, *elem;
 
-    strcpy(query.filename, file->filename);
+    strcpy(query.filename, file->filename.c_str());
     mutex_lock(&cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
@@ -759,7 +755,7 @@ fdb_status compactor_set_compaction_interval(struct filemgr *file,
     struct openfiles_elem query, *elem;
     fdb_status result = FDB_RESULT_SUCCESS;
 
-    strcpy(query.filename, file->filename);
+    strcpy(query.filename, file->filename.c_str());
     mutex_lock(&cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
@@ -909,7 +905,7 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
     struct openfiles_elem query, *elem;
     struct compactor_meta meta;
 
-    strcpy(query.filename, old_file->filename);
+    strcpy(query.filename, old_file->filename.c_str());
     mutex_lock(&cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
@@ -918,7 +914,7 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
 
         elem = _get_entry(a, struct openfiles_elem, avl);
         avl_remove(&openfiles, a);
-        strcpy(elem->filename, new_file->filename);
+        strcpy(elem->filename, new_file->filename.c_str());
         elem->file = new_file;
         elem->register_count = 1;
         elem->daemon_compact_in_progress = false;
@@ -934,8 +930,9 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
                                  // the same file.
 
         if (comp_mode == FDB_COMPACTION_AUTO) {
-            _compactor_convert_dbfile_to_metafile(new_file->filename, metafile);
-            _strcpy_fname(meta.filename, new_file->filename);
+            _compactor_convert_dbfile_to_metafile(new_file->filename.c_str(),
+                                                  metafile);
+            _strcpy_fname(meta.filename, new_file->filename.c_str());
             _compactor_store_metafile(metafile, &meta, log_callback);
         }
     } else {
