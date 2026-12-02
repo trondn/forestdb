@@ -441,7 +441,6 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
     filemgr_header_len_t len;
     uint8_t *buf;
     uint32_t crc, crc_file;
-    bool check_crc32_open_rule = false;
     fdb_status status = FDB_RESULT_SUCCESS;
     bid_t hdr_bid, hdr_bid_local;
     size_t min_filesize = 0;
@@ -449,11 +448,6 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
 
     // get temp buffer
     buf = (uint8_t *) _filemgr_get_temp_buf();
-
-    // If a header is found crc_mode can change to reflect the file
-    if (file->crc_mode == CRC32) {
-        check_crc32_open_rule = true;
-    }
 
     hdr_bid = atomic_get_uint64_t(&file->pos) / file->blocksize - 1;
     hdr_bid_local = hdr_bid;
@@ -527,64 +521,57 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                                              crc_file,
                                              &file->crc_mode)) {
                         // crc mode is detected and known.
-                        // check the rules of opening legacy CRC
-                        if (check_crc32_open_rule && file->crc_mode != CRC32) {
-                            const char *msg = "Open of CRC32C file"
-                                              " with forced CRC32\n";
-                            status = FDB_RESULT_INVALID_ARGS;
-                            DBG(msg);
-                            fdb_log(log_callback, status, msg);
-                            break;
-                        } else {
-                            status = FDB_RESULT_SUCCESS;
+                        status = FDB_RESULT_SUCCESS;
 
-                            file->header.data = (void *)malloc(file->blocksize);
+                        file->header.data = (void*)malloc(file->blocksize);
 
-                            memcpy(file->header.data, buf, len);
-                            memcpy(&file->header.revnum, buf + len,
-                                   sizeof(filemgr_header_revnum_t));
-                            memcpy((void *) &file->header.seqnum,
-                                    buf + len + sizeof(filemgr_header_revnum_t),
-                                    sizeof(fdb_seqnum_t));
+                        memcpy(file->header.data, buf, len);
+                        memcpy(&file->header.revnum,
+                               buf + len,
+                               sizeof(filemgr_header_revnum_t));
+                        memcpy((void*)&file->header.seqnum,
+                               buf + len + sizeof(filemgr_header_revnum_t),
+                               sizeof(fdb_seqnum_t));
 
-                            if (ver_superblock_support(magic)) {
-                                // last_writable_bmp_revnum should be same with
-                                // the current bmp_revnum (since it indicates the
-                                // 'bmp_revnum' of 'sb->cur_alloc_bid').
-                                atomic_store_uint64_t(
-                                        &file->last_writable_bmp_revnum,
-                                        file->get_sb_bmp_revnum());
-                            }
-
-                            file->header.revnum =
-                                _endian_decode(file->header.revnum);
-                            file->header.seqnum =
-                                _endian_decode(file->header.seqnum.load());
-                            file->header.size = len;
-                            atomic_store_uint64_t(&file->header.bid, hdr_bid_local);
-                            memset(&file->header.stat, 0x0, sizeof(file->header.stat));
-
-                            // release temp buffer
-                            _filemgr_release_temp_buf(buf);
+                        if (ver_superblock_support(magic)) {
+                            // last_writable_bmp_revnum should be same with
+                            // the current bmp_revnum (since it indicates the
+                            // 'bmp_revnum' of 'sb->cur_alloc_bid').
+                            atomic_store_uint64_t(
+                                    &file->last_writable_bmp_revnum,
+                                    file->get_sb_bmp_revnum());
                         }
+
+                        file->header.revnum =
+                                _endian_decode(file->header.revnum);
+                        file->header.seqnum =
+                                _endian_decode(file->header.seqnum.load());
+                        file->header.size = len;
+                        atomic_store_uint64_t(&file->header.bid, hdr_bid_local);
+                        memset(&file->header.stat,
+                               0x0,
+                               sizeof(file->header.stat));
+
+                        // release temp buffer
+                        _filemgr_release_temp_buf(buf);
 
                         file->version = magic;
                         return status;
                     } else {
                         status = FDB_RESULT_CHECKSUM_ERROR;
-                        uint32_t crc32 = 0, crc32c = 0;
-                        crc32 = get_checksum(reinterpret_cast<const uint8_t*>(buf),
-                                             len - sizeof(crc),
-                                             CRC32);
-#ifdef _CRC32C
-                        crc32c = get_checksum(reinterpret_cast<const uint8_t*>(buf),
-                                              len - sizeof(crc),
-                                              CRC32C);
-#endif
-                        const char *msg = "Crash Detected: CRC on disk %u != (%u | %u) "
-                            "in a database file '%s'\n";
-                        DBG(msg, crc_file, crc32, crc32c, file->filename);
-                        fdb_log(log_callback, status, msg, crc_file, crc32, crc32c,
+                        uint32_t crc32 = get_checksum(
+                                reinterpret_cast<const uint8_t*>(buf),
+                                len - sizeof(crc),
+                                CRC32);
+                        const char* msg =
+                                "Crash Detected: CRC on disk %u != %u "
+                                "in a database file '%s'\n";
+                        DBG(msg, crc_file, crc32, file->filename);
+                        fdb_log(log_callback,
+                                status,
+                                msg,
+                                crc_file,
+                                crc32,
                                 file->filename);
                     }
                 } else {

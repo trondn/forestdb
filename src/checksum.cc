@@ -18,30 +18,15 @@
 /*
  * Checksum abstraction functions.
  *
- * ForestDB evolved to support a software CRC and platform's CRC32-C.
- * This module provides an API for checking and creating checksums
- * utilising the correct method based upon the callers crc_mode.
+ * ForestDB writes and verifies all checksums with the bundled software
+ * CRC32 (utils/crc32.cc). This module provides an API for checking and
+ * creating checksums based upon the callers crc_mode.
  */
 
-
-#include <stdlib.h>
-#include <assert.h>
-#ifdef _CRC32C
-// Linking with platform for crc32c
-# include <platform/crc32c.h>
-#else
-#include <stdint.h>
-// Define a crc32c which does nothing but assert.
-static uint32_t crc32c(const uint8_t* buf,
-                size_t buf_len,
-                uint32_t pre) {
-    // Non couchbase builds are configured to never turn on crc32c.
-    assert(false);
-    return 0;
-}
-#endif
-# include "checksum.h"
+#include "checksum.h"
 #include "crc32.h"
+
+#include <cassert>
 
 /*
  * Get a checksum of buf for buf_len bytes.
@@ -52,12 +37,8 @@ uint32_t get_checksum(const uint8_t* buf,
                       size_t buf_len,
                       uint32_t pre,
                       crc_mode_e mode) {
-    if (mode == CRC32C) {
-        return crc32c(buf, buf_len, pre);
-    } else {
-        assert(mode == CRC32);
-        return crc32_8((void *)buf, buf_len, pre);
-    }
+    assert(mode == CRC32);
+    return crc32_8((void*)buf, buf_len, pre);
 }
 
 /*
@@ -80,31 +61,18 @@ uint32_t get_checksum(const uint8_t* buf,
  *
  * mode = UNKNOWN is an acceptable input. All modes are tried before failing.
  *
- *
  * Returns true success (checksums match), false for failure.
  */
 bool perform_integrity_check(const uint8_t* buf,
-                            size_t buf_len,
-                            uint32_t checksum,
-                            crc_mode_e mode) {
-    bool success = false;
-#ifdef _CRC32C
-    if (mode == CRC_UNKNOWN || mode == CRC32C) {
-        success = checksum == crc32c(buf, buf_len, 0);
-        if (!success && mode == CRC_UNKNOWN) {
-            success = checksum == crc32_8((void *)buf, buf_len, 0);
-        }
-    } else
-#endif
-    {
-        success = checksum == crc32_8((void *)buf, buf_len, 0);
-    }
-    return success;
+                             size_t buf_len,
+                             uint32_t checksum,
+                             crc_mode_e) {
+    return checksum == crc32_8((void*)buf, buf_len, 0);
 }
 
 /*
  * Detect the CRC mode by performing an integrity check against the
- * two CRC functions ForestDB files could be written with.
+ * CRC function ForestDB files are written with.
  *
  * Returns true if a match is found and sets mode to the correct mode.
  * Returns false if no match and sets mode to CRC_UNKNOWN.
@@ -114,12 +82,6 @@ bool detect_and_check_crc(const uint8_t* buf,
                           uint32_t checksum,
                           crc_mode_e* mode) {
     *mode = CRC_UNKNOWN;
-#ifdef _CRC32C
-    if (perform_integrity_check(buf, buf_len, checksum, CRC32C)) {
-        *mode = CRC32C;
-        return true;
-    } else
-#endif
     if (perform_integrity_check(buf, buf_len, checksum, CRC32)) {
         *mode = CRC32;
         return true;
