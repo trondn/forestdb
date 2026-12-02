@@ -293,7 +293,7 @@ void reuse_with_snapshot_test() {
     // check key does not exist in main kv
     status = fdb_get_kv(db, keybuf, strlen(keybuf),
                         &rvalue, &rvalue_len);
-    TEST_CHK(status == FDB_RESULT_KEY_NOT_FOUND);
+    TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
 
     // check still exists in snapshot data
     status = fdb_get_kv(snap_db, keybuf, strlen(keybuf),
@@ -379,7 +379,7 @@ void verify_minimum_num_keeping_headers_param_test() {
 
     // attempt to open new snapshot on 9th commit
     status = fdb_snapshot_open(db, &snap_db, 9);
-    TEST_CHK(status == FDB_RESULT_NO_DB_INSTANCE);
+    TEST_CHK_EQ(FDB_RESULT_NO_DB_INSTANCE, status);
 
     // open new snapshot on 10th commit
     status = fdb_snapshot_open(db, &snap_db, 10);
@@ -461,7 +461,7 @@ void verify_high_num_keeping_headers_param_test() {
 
     // -101 commit fail
     status = fdb_snapshot_open(db, &snap_db, low_seq);
-    TEST_CHK(status == FDB_RESULT_NO_DB_INSTANCE);
+    TEST_CHK_EQ(FDB_RESULT_NO_DB_INSTANCE, status);
 
     // -100 commit pass
     low_seq++;
@@ -579,7 +579,7 @@ void snapshot_before_block_reuse_test(bool inmem) {
         status = fdb_kvs_close(snap_db);
         TEST_STATUS(status);
     }
-    TEST_CHK(status == FDB_RESULT_NO_DB_INSTANCE);
+    TEST_CHK_EQ(FDB_RESULT_NO_DB_INSTANCE, status);
 
     status = fdb_free_block(rvalue);
     TEST_STATUS(status);
@@ -665,7 +665,7 @@ void snapshot_after_block_reuse_test() {
 
     // open snapshot using seqno already reclaimed
     status = fdb_snapshot_open(db, &snap_db, low_seq-1);
-    TEST_CHK(status == FDB_RESULT_NO_DB_INSTANCE);
+    TEST_CHK_EQ(FDB_RESULT_NO_DB_INSTANCE, status);
 
     status = fdb_kvs_close(db);
     TEST_STATUS(status);
@@ -765,7 +765,7 @@ void snapshot_inmem_before_block_reuse_test() {
         status = fdb_kvs_close(snap_db);
         TEST_STATUS(status);
     }
-    TEST_CHK(status == FDB_RESULT_NO_DB_INSTANCE);
+    TEST_CHK_EQ(FDB_RESULT_NO_DB_INSTANCE, status);
 
     status = fdb_free_block(rvalue);
     TEST_STATUS(status);
@@ -1424,7 +1424,7 @@ void enter_reuse_via_separate_kvs_test() {
     i = 0;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
         rdoc = NULL;
         i++;
@@ -1561,10 +1561,10 @@ void superblock_recovery_test() {
 
     // compact upto marker
     status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(num_markers == fconfig.num_keeping_headers);
     status = fdb_compact_upto(dbfile, NULL, markers[4].marker);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // open snapshot on marker
     seqno = markers[4].kvs_markers->seqnum;
@@ -1572,7 +1572,7 @@ void superblock_recovery_test() {
     TEST_STATUS(status);
 
     status = fdb_free_snap_markers(markers, num_markers);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // get known key
     sprintf(keybuf, "key0");

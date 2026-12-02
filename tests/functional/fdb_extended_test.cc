@@ -115,9 +115,9 @@ static void loadDocsWithRandomKeys(fdb_file_handle *dbfile,
                                 (void*)keybuf, KSIZE,
                                 (void*)metabuf, MSIZE,
                                 (void*)bodybuf, VSIZE);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_set(db, docs->at(i));
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // commit
@@ -140,9 +140,9 @@ static void updateDocsWithRandomKeys(fdb_file_handle *dbfile,
         status = fdb_doc_update(&((*docs)[i]),
                                 (void*)metabuf, MSIZE,
                                 (void*)bodybuf, VSIZE);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_set(db, docs->at(i));
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // commit
@@ -163,12 +163,12 @@ static void *_reader_thread(void *voidargs)
 
     fconfig.flags = FDB_OPEN_FLAG_RDONLY;
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "reader_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     int num_docs = args->ndocs / 5;
     for (int j = 0; j < num_docs; ++j) {
@@ -176,7 +176,7 @@ static void *_reader_thread(void *voidargs)
         fdb_doc_create(&rdoc, args->docs->at(i)->key,
                        args->docs->at(i)->keylen, NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (args->check_body) {
             TEST_CHK(!memcmp(rdoc->body, args->docs->at(i)->body, rdoc->bodylen));
         }
@@ -204,12 +204,12 @@ static void *_rollback_reader_thread(void *voidargs)
 
     fconfig.flags = FDB_OPEN_FLAG_RDONLY;
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "reader_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     int num_docs = args->ndocs / 5;
     for (int j = 0; j < num_docs; ++j) {
@@ -218,7 +218,7 @@ static void *_rollback_reader_thread(void *voidargs)
                        args->docs->at(i)->keylen, NULL, 0, NULL, 0);
         mutex_lock(&rollback_mutex);
         status = fdb_get(db, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i < 50000) {
             TEST_CHK(rdoc->seqnum == args->docs->at(i)->seqnum);
             TEST_CHK(!memcmp(rdoc->body, args->docs->at(i)->body, rdoc->bodylen));
@@ -257,12 +257,12 @@ static void *_snapshot_reader_thread(void *voidargs)
 
     fconfig.flags = FDB_OPEN_FLAG_RDONLY;
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "snapshot_reader_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_snapshot_open(db, &snap_db, args->ndocs);
     TEST_CHK(status == FDB_RESULT_SUCCESS || status == FDB_RESULT_NO_DB_INSTANCE);
@@ -279,7 +279,7 @@ static void *_snapshot_reader_thread(void *voidargs)
         fdb_doc_create(&rdoc, args->docs->at(i)->key,
                        args->docs->at(i)->keylen, NULL, 0, NULL, 0);
         status = fdb_get(snap_db, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CHK(!memcmp(rdoc->body, args->docs->at(i)->body, rdoc->bodylen));
         fdb_doc_free(rdoc);
         rdoc = NULL;
@@ -292,7 +292,7 @@ static void *_snapshot_reader_thread(void *voidargs)
     // repeat until fail
     do {
         status = fdb_iterator_get(iterator, &rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         TEST_CHK(!memcmp(rdoc->key, args->docs->at(i-1)->key, rdoc->keylen));
         TEST_CHK(!memcmp(rdoc->meta, args->docs->at(i-1)->meta, rdoc->metalen));
@@ -327,12 +327,12 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
 
     fconfig.flags = FDB_OPEN_FLAG_RDONLY;
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "rollback_reader_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     while (1) {
         mutex_lock(&rollback_mutex);
@@ -345,9 +345,9 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
     }
 
     status = fdb_snapshot_open(db, &snap_db, 200000);
-    TEST_CHK(status == FDB_RESULT_NO_DB_INSTANCE);
+    TEST_CHK_EQ(FDB_RESULT_NO_DB_INSTANCE, status);
     status = fdb_snapshot_open(db, &snap_db, 150000);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     int num_docs = args->ndocs / 5;
     for (int j = 0; j < num_docs; ++j) {
@@ -355,7 +355,7 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
         fdb_doc_create(&rdoc, args->docs->at(i)->key,
                        args->docs->at(i)->keylen, NULL, 0, NULL, 0);
         status = fdb_get(snap_db, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i < 50000) {
             TEST_CHK(rdoc->seqnum == args->docs->at(i)->seqnum);
             TEST_CHK(!memcmp(rdoc->body, args->docs->at(i)->body, rdoc->bodylen));
@@ -373,7 +373,7 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
     // repeat until fail
     do {
         status = fdb_iterator_get(iterator, &rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         TEST_CHK(!memcmp(rdoc->key, args->docs->at(i-1)->key, rdoc->keylen));
         TEST_CHK(!memcmp(rdoc->meta, args->docs->at(i-1)->meta, rdoc->metalen));
@@ -407,12 +407,12 @@ static void *_writer_thread(void *voidargs)
 
     fconfig.flags = 0;
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "writer_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     int count = 0;
     int trans_begin = 0;
@@ -422,7 +422,7 @@ static void *_writer_thread(void *voidargs)
     for (int j = 0; j < num_docs; ++j) {
         if (!trans_begin && args->wtype == TRANSACTIONAL_WRITER) {
             status = fdb_begin_transaction(dbfile, FDB_ISOLATION_READ_COMMITTED);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             trans_begin = 1;
         }
 
@@ -432,9 +432,9 @@ static void *_writer_thread(void *voidargs)
                                 args->docs->at(i)->keylen,
                                 args->docs->at(i)->meta,
                                 args->docs->at(i)->metalen, bodybuf, VSIZE);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         status = fdb_set(db, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
         rdoc = NULL;
 
@@ -442,11 +442,11 @@ static void *_writer_thread(void *voidargs)
         if (count % args->batch_size == 0) {
             if (args->wtype == REGULAR_WRITER) {
                 status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             } else { // Transactional writer
                 if (trans_begin) {
                     status = fdb_end_transaction(dbfile, FDB_COMMIT_NORMAL);
-                    TEST_CHK(status == FDB_RESULT_SUCCESS);
+                    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                     trans_begin = 0;
                 }
             }
@@ -455,7 +455,7 @@ static void *_writer_thread(void *voidargs)
             count % args->compact_period == 0) {
             sprintf(temp, "./test.fdb.%d", file_name_rev++);
             status = fdb_compact(dbfile, temp);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
     }
 
@@ -479,12 +479,12 @@ static void *_compactor_thread(void *voidargs)
 
     fconfig.flags = 0;
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compactor_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     int file_name_rev = 1;
     char temp[1024];
@@ -517,13 +517,13 @@ static void test_multi_readers(multi_reader_type reader_type,
     fdb_config fconfig = getDefaultConfig();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "multi_reader_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Create a vector of docs on the heap
     std::vector<fdb_doc *> docs(num_docs, nullptr);
@@ -596,13 +596,13 @@ static void test_writer_multi_readers(writer_type wtype,
     }
 
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "writer_multi_reader_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Create a vector of docs on the heap
     std::vector<fdb_doc *> docs(num_docs, nullptr);
@@ -685,12 +685,12 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
     fdb_config fconfig = getDefaultConfig();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "writer_multi_reader_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Create a vector of docs on the heap
     std::vector<fdb_doc *> docs(num_docs, nullptr);
@@ -733,14 +733,14 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
     // rollback to a seq num 150000
     mutex_lock(&rollback_mutex);
     status = fdb_rollback(&db, 150000);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     rollback_done = true;
     mutex_unlock(&rollback_mutex);
 
     status = fdb_kvs_close(db);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_close(dbfile);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // wait for thread termination
     for (size_t i = 0; i < n_readers; ++i){
@@ -775,13 +775,13 @@ static void test_rollback_compaction(const char *test_name) {
     fdb_config fconfig = getDefaultConfig();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     status = fdb_open(&dbfile, test_filename, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "rollback_compactor_thread");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Create a vector of docs on the heap
     std::vector<fdb_doc *> docs(num_docs, nullptr);
@@ -817,9 +817,9 @@ static void test_rollback_compaction(const char *test_name) {
     }
 
     status = fdb_kvs_close(db);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_close(dbfile);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // wait for compactor termination
     thread_join(tid, &thread_ret);

@@ -87,12 +87,12 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     config.buffercache_size = 0;
 
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     if (opt & MULTI_KV_VAR_CMP) {
         kvs_config.custom_cmp = _multi_kv_test_keycmp;
     }
     s = fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
@@ -102,7 +102,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, key, strlen(key)+1, meta,
                            strlen(meta)+1, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
@@ -113,14 +113,14 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         sprintf(meta, metastr, i);
         sprintf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
 
         // metaonly by key
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get_metaonly(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->meta, meta, doc->metalen);
         fdb_doc_free(doc);
@@ -129,7 +129,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
         doc->seqnum = i+1;
         s = fdb_get_byseq(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
@@ -138,21 +138,21 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
         doc->seqnum = i+1;
         s = fdb_get_metaonly_byseq(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->meta, meta, doc->metalen);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // info check
     s = fdb_get_file_info(dbfile, &file_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(file_info.doc_count == (uint64_t)n);
     TEST_CHK(file_info.num_kv_stores == 1);
     s = fdb_get_kvs_info(db, &kvs_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(kvs_info.doc_count == (uint64_t)n);
 
     kvs_config.create_if_missing = false;
@@ -161,7 +161,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     kvs_config.create_if_missing = true;
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert using 'kv1' instance
     for (i=0;i<n;++i){
@@ -171,7 +171,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, key, strlen(key)+1, meta,
                            strlen(meta)+1, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
@@ -182,14 +182,14 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         sprintf(meta, metastr_kv, i);
         sprintf(value, valuestr_kv, i);
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
 
         // metaonly by key
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get_metaonly(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->meta, meta, doc->metalen);
         fdb_doc_free(doc);
@@ -198,7 +198,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
         doc->seqnum = i+1;
         s = fdb_get_byseq(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
@@ -207,13 +207,13 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
         doc->seqnum = i+1;
         s = fdb_get_metaonly_byseq(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->meta, meta, doc->metalen);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve from hb+trie
     for (i=0;i<n;++i){
@@ -223,14 +223,14 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         sprintf(meta, metastr, i);
         sprintf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
 
         // metaonly by key
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get_metaonly(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->meta, meta, doc->metalen);
         fdb_doc_free(doc);
@@ -239,7 +239,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
         doc->seqnum = i+1;
         s = fdb_get_byseq(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
@@ -248,13 +248,13 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
         doc->seqnum = i+1;
         s = fdb_get_metaonly_byseq(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->meta, meta, doc->metalen);
 
         // by offset
         s = fdb_get_byoffset(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
@@ -264,14 +264,14 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         sprintf(meta, metastr_kv, i);
         sprintf(value, valuestr_kv, i);
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
 
         // metaonly by key
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get_metaonly(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->meta, meta, doc->metalen);
         fdb_doc_free(doc);
@@ -280,7 +280,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
         doc->seqnum = i+1;
         s = fdb_get_byseq(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
@@ -289,13 +289,13 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
         doc->seqnum = i+1;
         s = fdb_get_metaonly_byseq(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->meta, meta, doc->metalen);
 
         // by offset
         s = fdb_get_byoffset(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
@@ -303,99 +303,99 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     // info check
     s = fdb_get_file_info(dbfile, &file_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(file_info.doc_count == (uint64_t)n*2);
     TEST_CHK(file_info.num_kv_stores == 2);
     s = fdb_get_kvs_info(db, &kvs_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(kvs_info.doc_count == (uint64_t)n);
     s = fdb_get_kvs_info(kv1, &kvs_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(kvs_info.doc_count == (uint64_t)n);
 
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                                 2, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&dbfile, "./multi_kv_test", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check after reopen
     for (i=0;i<n;++i){
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         s = fdb_free_block(value_out);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
         sprintf(value, valuestr_kv, i);
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         s = fdb_free_block(value_out);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     // info check after reopen
     s = fdb_get_file_info(dbfile, &file_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(file_info.doc_count == (uint64_t)n*2);
     s = fdb_get_kvs_info(db, &kvs_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(kvs_info.doc_count == (uint64_t)n);
     s = fdb_get_kvs_info(kv1, &kvs_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(kvs_info.doc_count == (uint64_t)n);
 
     s = fdb_compact(dbfile, "./multi_kv_test2");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     // retrieve check after compaction
     for (i=0;i<n;++i){
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
 
         sprintf(value, valuestr_kv, i);
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
     }
     // info check after compaction
     s = fdb_get_file_info(dbfile, &file_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(file_info.doc_count == (uint64_t)n*2);
     s = fdb_get_kvs_info(db, &kvs_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(kvs_info.doc_count == (uint64_t)n);
     s = fdb_get_kvs_info(kv1, &kvs_info);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(kvs_info.doc_count == (uint64_t)n);
 
     // reopen using "default" KVS name
     fdb_kvs_close(db);
     s = fdb_kvs_open(dbfile, &db, "default", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     for (i=0;i<n;++i){
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
     }
@@ -406,51 +406,51 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     // Close "kv1" handle
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     // re-open with a new file handle
     fdb_file_handle *fhandle;
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&fhandle, "./multi_kv_test2", &config,
                                 2, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&fhandle, "./multi_kv_test2", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_open(fhandle, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     // Try to remove "kv1" again, but should fail
     s = fdb_kvs_remove(dbfile, "kv1");
-    TEST_CHK(s == FDB_RESULT_KV_STORE_BUSY);
+    TEST_CHK_EQ(FDB_RESULT_KV_STORE_BUSY, s);
 
     // closing super handles also closes all other sub-handles;
     s = fdb_close(fhandle);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // re-open
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test2", &config,
                                 2, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&dbfile, "./multi_kv_test2", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     // remove "kv1" instance
     s = fdb_kvs_remove(dbfile, "kv1");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &db, "default", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     for (i=0;i<n;++i){
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
 
@@ -458,32 +458,32 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         TEST_CHK(s != FDB_RESULT_SUCCESS);
     }
     s = fdb_kvs_close(db);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // remove "default" instance
     s = fdb_kvs_remove(dbfile, "default");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &db, "default", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     for (i=0;i<n;++i){
         sprintf(key, keystr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK(s != FDB_RESULT_SUCCESS);
     }
     s = fdb_kvs_close(db);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // remove the empty "kv1" instance
     s = fdb_kvs_remove(dbfile, "kv1");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances basic test "
@@ -521,28 +521,28 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     config.buffercache_size = 0;
 
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     if (opt & MULTI_KV_VAR_CMP) {
         kvs_config.custom_cmp = _multi_kv_test_keycmp;
     }
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0;i<n;i+=2) {
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "default");
         s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(value, valuestr, i, "kv1");
         s = fdb_set_kv(kv1, key, strlen(key)+1, value, strlen(value)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(value, valuestr, i, "kv2");
         s = fdb_set_kv(kv2, key, strlen(key)+1, value, strlen(value)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
@@ -550,23 +550,23 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "default");
         s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(value, valuestr, i, "kv1");
         s = fdb_set_kv(kv1, key, strlen(key)+1, value, strlen(value)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(value, valuestr, i, "kv2");
         s = fdb_set_kv(kv2, key, strlen(key)+1, value, strlen(value)+1);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // iterate on default KV instance
     i = 0;
     s = fdb_iterator_init(db, &it, NULL, 0, NULL, 0, FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "default");
         TEST_CMP(doc->key, key, doc->keylen);
@@ -583,10 +583,10 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     // iterate in kv1 instance
     i = 0;
     s = fdb_iterator_init(kv1, &it, NULL, 0, NULL, 0, FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "kv1");
         TEST_CMP(doc->key, key, doc->keylen);
@@ -599,10 +599,10 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     } while (fdb_iterator_next(it) == FDB_RESULT_SUCCESS);
     TEST_CHK(i == n);
     // reverse iterate in kv1 instance
-    TEST_CHK(fdb_iterator_prev(it) == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_iterator_prev(it));
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         i--;
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "kv1");
@@ -619,10 +619,10 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     // iterate in kv2 instance
     i = 0;
     s = fdb_iterator_init(kv2, &it, NULL, 0, NULL, 0, FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "kv2");
         TEST_CMP(doc->key, key, doc->keylen);
@@ -641,10 +641,10 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     sprintf(key2, keystr, 59);
     s = fdb_iterator_init(kv1, &it, key, strlen(key)+1, key2, strlen(key2)+1,
                           FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "kv1");
         TEST_CMP(doc->key, key, doc->keylen);
@@ -657,13 +657,13 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     fdb_iterator_close(it);
 
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances iterator test "
@@ -703,16 +703,16 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     config.buffercache_size = 0;
 
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     if (opt & MULTI_KV_VAR_CMP) {
         kvs_config.custom_cmp = _multi_kv_test_keycmp;
     }
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents first time
     for (i=0;i<n;++i){
@@ -720,21 +720,21 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // re-write documents
     for (i=0;i<n;++i){
@@ -742,21 +742,21 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default_second");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1_second");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2_second");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write third time (even number docs only)
     for (i=0;i<n;i+=2){
@@ -764,35 +764,35 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default_third");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1_third");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2_third");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // pre-allocate memory and re-use it for the iterator return document
     s = fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     doc->key = &keyBuf[0];
     doc->body = &valueBuf[0];
 
     // iterate in default KV instance
     i = 1;
     s = fdb_iterator_sequence_init(db, &it, 0, 0, FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     while (fdb_iterator_next(it) == FDB_RESULT_SUCCESS) {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         i++;
     }
     TEST_CHK(i == n);
@@ -801,10 +801,10 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     // iterate in KV1
     i = 0;
     s = fdb_iterator_sequence_init(kv1, &it, 0, 0, FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i < 50) {
             r = i*2 + 1;
             seqnum = 100 + (i+1)*2;
@@ -822,10 +822,10 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     } while (fdb_iterator_next(it) == FDB_RESULT_SUCCESS);
     TEST_CHK(i == n);
     // reverse iterate in KV1
-    TEST_CHK(fdb_iterator_prev(it) == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_iterator_prev(it));
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         i--;
         if (i < 50) {
             r = i*2 + 1;
@@ -847,10 +847,10 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     // iterate in KV2
     i = 0;
     s = fdb_iterator_sequence_init(kv2, &it, 0, 0, FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i < 50) {
             r = i*2 + 1;
             seqnum = 100 + (i+1)*2;
@@ -870,10 +870,10 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     // partial iterate in KV1
     i = 0;
     s = fdb_iterator_sequence_init(kv1, &it, 150, 220, FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         //printf("%d %s %s %d\n", i, (char*)doc->key, (char*)doc->body, (int)doc->seqnum);
         if (i<26) {
             r = 49 + i*2;
@@ -891,19 +891,19 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     fdb_iterator_close(it);
 
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // free up the pre-allocated buffer for iterator return document
     doc->key = NULL;
     doc->body = NULL;
     s = fdb_doc_free(doc);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances sequence iterator test "
@@ -946,16 +946,16 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     config.buffercache_size = 0;
 
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     if (opt & MULTI_KV_VAR_CMP) {
         kvs_config.custom_cmp = _multi_kv_test_keycmp;
     }
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents first time
     for (i=0;i<n;++i){
@@ -963,56 +963,56 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // begin a transaction
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&dbfile_txn1, "./multi_kv_test", &config,
                                 3, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&dbfile_txn1, "./multi_kv_test", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_open(dbfile_txn1, &txn1, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile_txn1, &txn1_kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile_txn1, &txn1_kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_begin_transaction(dbfile_txn1, FDB_ISOLATION_READ_COMMITTED);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0;i<n;++i){
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1_kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1_kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
@@ -1022,20 +1022,20 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1_kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1_kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
@@ -1046,25 +1046,25 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     s = fdb_end_transaction(dbfile_txn1, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve after commit (through the transaction)
     for (i=0;i<n;++i){
@@ -1072,19 +1072,19 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1_kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1_kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
@@ -1095,51 +1095,51 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     // reopen
     s = fdb_kvs_close(txn1_kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(txn1_kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile_txn1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                                 3, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&dbfile, "./multi_kv_test", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve after reopen
     for (i=0;i<n;++i){
@@ -1147,19 +1147,19 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
@@ -1168,71 +1168,71 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&dbfile_txn1, "./multi_kv_test", &config,
                                 3, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&dbfile_txn1, "./multi_kv_test", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_open(dbfile_txn1, &txn1, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile_txn1, &txn1_kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile_txn1, &txn1_kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_begin_transaction(dbfile_txn1, FDB_ISOLATION_READ_COMMITTED);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0;i<n;++i){
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "default(txn_abort)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(txn_abort)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1_kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(txn_abort)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1_kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
     // abort the transaction
     s = fdb_abort_transaction(dbfile_txn1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // reopen
     s = fdb_kvs_close(txn1_kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(txn1_kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile_txn1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                                 3, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&dbfile, "./multi_kv_test", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve after reopen
     for (i=0;i<n;++i){
@@ -1240,19 +1240,19 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
@@ -1260,7 +1260,7 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     // get KVS names
     fdb_kvs_name_list kvs_name_list;
     s = fdb_get_kvs_name_list(dbfile, &kvs_name_list);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(kvs_name_list.num_kvs_names == 3);
     for (i=0; (size_t)i<kvs_name_list.num_kvs_names;++i){
         TEST_CHK(!strcmp(kvs_name_list.kvs_names[i], kvs_names[i]));
@@ -1268,14 +1268,14 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     fdb_free_kvs_name_list(&kvs_name_list);
 
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances transaction test "
@@ -1314,16 +1314,16 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
     config.buffercache_size = 0;
 
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     if (opt & MULTI_KV_VAR_CMP) {
         kvs_config.custom_cmp = _multi_kv_test_keycmp;
     }
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents first time
     for (i=0;i<n;++i){
@@ -1331,23 +1331,23 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_get_kvs_seqnum(kv1, &seq1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents second time
     for (i=0;i<n;++i){
@@ -1355,23 +1355,23 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_get_kvs_seqnum(kv2, &seq2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents third time
     for (i=0;i<n;++i){
@@ -1379,27 +1379,27 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // create snapshots
     s = fdb_snapshot_open(kv1, &snap1, seq1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_snapshot_open(kv2, &snap2, seq2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve
     for (i=0;i<n;++i){
@@ -1407,46 +1407,46 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "kv1(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(snap1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv2(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(snap2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     s = fdb_kvs_close(snap1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(snap2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         TEST_RESULT("multiple KV instances snapshot test "
@@ -1493,17 +1493,17 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                                 3, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&dbfile, "./multi_kv_test", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents first time
     for (i=0;i<n;++i){
@@ -1511,27 +1511,27 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%15 == 0) s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%27 == 0) s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_get_kvs_seqnum(kv1, &seq1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents second time
     for (i=0;i<n;++i){
@@ -1539,27 +1539,27 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%15 == 0) s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%27 == 0) s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_get_kvs_seqnum(db, &seq2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents third time
     for (i=0;i<n;++i){
@@ -1567,27 +1567,27 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%15 == 0) s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%27 == 0) s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_get_kvs_seqnum(kv2, &seq3);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // write documents third time
     for (i=0;i<n;++i){
@@ -1595,29 +1595,29 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%15 == 0) s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%27 == 0) s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // rollback kv1 using seq1
     s = fdb_rollback(&kv1, seq1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i){
@@ -1625,26 +1625,26 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     // rollback db using seq2
     s = fdb_rollback(&db, seq2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i){
@@ -1652,26 +1652,26 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     // rollback db using seq3
     s = fdb_rollback(&kv2, seq3);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i){
@@ -1679,40 +1679,40 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     // close & re-open
     s = fdb_kvs_close(kv1);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_close(kv2);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     if (opt & MULTI_KV_VAR_CMP) {
         s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                                 3, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     } else {
         s = fdb_open(&dbfile, "./multi_kv_test", &config);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
     fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
     fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
@@ -1723,19 +1723,19 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
         sprintf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         sprintf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
@@ -1783,9 +1783,9 @@ void multi_kv_custom_cmp_test()
     config.buffercache_size = 0;
 
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
@@ -1793,16 +1793,16 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // create 'kv1' using custom cmp function
     kvs_config.custom_cmp = _multi_kv_test_keycmp;
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert using 'kv1' instance
     for (i=0;i<n;++i) {
@@ -1810,11 +1810,11 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i) {
@@ -1822,21 +1822,21 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     // close & reopen handles
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     kvs_config.custom_cmp = NULL;
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
     TEST_CHK(s != FDB_RESULT_SUCCESS); // must fail
@@ -1854,13 +1854,13 @@ void multi_kv_custom_cmp_test()
         fdb_custom_cmp_variable functions[] = {_multi_kv_test_keycmp};
         s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                                 1, kvs_names, functions);
-        TEST_CHK(s == FDB_RESULT_SUCCESS); // must succeed this time
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s); // must succeed this time
     }
 
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i) {
@@ -1868,14 +1868,14 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
@@ -1883,7 +1883,7 @@ void multi_kv_custom_cmp_test()
     // create one more KV store
     kvs_config.custom_cmp = NULL;
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert using 'kv2' instance
     for (i=0;i<n;++i) {
@@ -1891,11 +1891,11 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i) {
@@ -1903,21 +1903,21 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
@@ -1928,26 +1928,26 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "default(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
 
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "kv1_custom_cmp(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
 
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "kv2(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     // WAL flush at once
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i) {
@@ -1955,28 +1955,28 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "default(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv1_custom_cmp(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv2(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     // do compaction
     s = fdb_compact(dbfile, "./multi_kv_test2");
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i) {
@@ -1984,38 +1984,38 @@ void multi_kv_custom_cmp_test()
         sprintf(value, valuestr, i, "default(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv1_custom_cmp(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv2(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     // pre-allocate memory and re-use it for the iterator return document
     s = fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     doc->key = &keyBuf[0];
     doc->body = &valueBuf[0];
 
     // create full iterator for 'kv1'
     i = 0;
     s = fdb_iterator_init(kv1, &it, NULL, 0, NULL, 0, FDB_ITR_NONE);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         sprintf(key, keystr, i);
         sprintf(value, valuestr, i, "kv1_custom_cmp(updated)");
         TEST_CMP(doc->key, key, doc->keylen);
@@ -2024,17 +2024,17 @@ void multi_kv_custom_cmp_test()
     } while (fdb_iterator_next(it) == FDB_RESULT_SUCCESS);
     TEST_CHK(i == n);
     s = fdb_iterator_close(it);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     // release the pre-allocated memory for the iterator return document
     doc->key = NULL;
     doc->body = NULL;
     s = fdb_doc_free(doc);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     TEST_RESULT("multiple KV instances custom comparison function test");
 }
@@ -2073,15 +2073,15 @@ void multi_kv_fdb_open_custom_cmp_test()
 
     s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                             3, kvs_names, functions);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     kvs_config.custom_cmp = _multi_kv_test_keycmp;
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
@@ -2089,7 +2089,7 @@ void multi_kv_fdb_open_custom_cmp_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
@@ -2099,7 +2099,7 @@ void multi_kv_fdb_open_custom_cmp_test()
         sprintf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
@@ -2109,13 +2109,13 @@ void multi_kv_fdb_open_custom_cmp_test()
         sprintf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
     TEST_CHK(s != FDB_RESULT_SUCCESS); // must fail
@@ -2127,13 +2127,13 @@ void multi_kv_fdb_open_custom_cmp_test()
     functions[2] = _multi_kv_test_keycmp;
     s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                             3, kvs_names, functions);
-    TEST_CHK(s == FDB_RESULT_SUCCESS); // must succeed
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s); // must succeed
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &kv2, "kv2", &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i) {
@@ -2141,29 +2141,29 @@ void multi_kv_fdb_open_custom_cmp_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
         sprintf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     TEST_RESULT("multiple KV instances fdb_open_custom_cmp test");
 }
@@ -2195,9 +2195,9 @@ void multi_kv_use_existing_mode_test()
     // create DB file under multi KV instance mode
     config.multi_kv_instances = true;
     s = fdb_open(&dbfile, "./multi_kv_test_multi", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
@@ -2205,21 +2205,21 @@ void multi_kv_use_existing_mode_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // open under single KV instance mode
     config.multi_kv_instances = false;
     s = fdb_open(&dbfile, "./multi_kv_test_multi", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS); // must succeed
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s); // must succeed
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i) {
@@ -2227,20 +2227,20 @@ void multi_kv_use_existing_mode_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // create DB file under single KV instance mode
     config.multi_kv_instances = false;
     s = fdb_open(&dbfile, "./multi_kv_test_single", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
@@ -2248,21 +2248,21 @@ void multi_kv_use_existing_mode_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
     }
 
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // open under multi KV instance mode
     config.multi_kv_instances = true;
     s = fdb_open(&dbfile, "./multi_kv_test_single", &config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS); // must succeed
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s); // must succeed
     s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // retrieve check
     for (i=0;i<n;++i) {
@@ -2270,16 +2270,16 @@ void multi_kv_use_existing_mode_test()
         sprintf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
     }
 
     s = fdb_close(dbfile);
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_shutdown();
-    TEST_CHK(s == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     TEST_RESULT("multiple KV instances use existing mode test");
 }
@@ -2293,11 +2293,11 @@ void *_opening_thread(void *args) {
 
     for (int i = 0; i < nhandles; ++i) {
         s = fdb_open(&dbfile[i], "multi_kv_test2", &fconfig);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     for (int i = 0; i < nhandles; ++i) {
         s = fdb_close(dbfile[i]);
-        TEST_CHK(s == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     thread_exit(0);
     return NULL;
@@ -2323,7 +2323,7 @@ void multi_kv_open_test()
 
     // open db
     status = fdb_open(&dbfile, "multi_kv_test2", &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     for (int i = 0; i < nthreads; ++i) {
         thread_create(&tid[i], _opening_thread, NULL);
@@ -2333,7 +2333,7 @@ void multi_kv_open_test()
         char kvname[8];
         sprintf(kvname, "kv_%d", i);
         status = fdb_kvs_open(dbfile, &db, kvname, &kvs_config);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     for (int i = 0; i < nthreads; ++i) {
@@ -2342,9 +2342,9 @@ void multi_kv_open_test()
     }
 
     status = fdb_close(dbfile);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     TEST_RESULT("multi KV creation with parallel open");
 }
@@ -2414,39 +2414,39 @@ void multi_kv_close_test()
     // remove db1
     fdb_kvs_close(db1);
     status = fdb_kvs_remove(dbfile1,"db1");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // commit
     status = fdb_commit(dbfile1, FDB_COMMIT_NORMAL);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // remove db5
     fdb_kvs_close(db5);
     status = fdb_kvs_remove(dbfile1, "db5");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // attempt to read from remaining open kvs
     for (i=0; i<n; i++){
         fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
         status = fdb_get(db2, rdoc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
     }
 
     // close db2
     status = fdb_kvs_close(db2);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // free resources
     for (i=0; i<n; i++){
        status = fdb_doc_free(doc[i]);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+       TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     status = fdb_close(dbfile1);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     TEST_RESULT("multi KV close");
 }

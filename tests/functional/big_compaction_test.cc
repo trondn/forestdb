@@ -83,14 +83,14 @@ static void *_compactor_thread(void *voidargs)
             fdb_snapshot_info_t *markers;
             sprintf(filename, "%s_%d.%d", TEST_FILENAME, i, revnum);
             status = fdb_open(&dbfile, filename, &args->config);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
             if (status == FDB_RESULT_NO_DB_INSTANCE) {
                 usleep(1000);
                 fdb_close(dbfile);
                 continue;
             }
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             sprintf(filename, "%s_%d.%d", TEST_FILENAME, i, revnum+1);
             fdb_compact_upto(dbfile, filename,
                              num_markers > 5 ? markers[5].marker
@@ -119,20 +119,20 @@ static void *_writer_thread(void *voidargs)
     fdb_kvs_config kvs_config = args->kvs_config;
 
     status = fdb_open(&dbfile, args->test_file_name, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     if (MULTI_KV) {
         char kv2[256];
         status = fdb_kvs_open(dbfile, &db, args->kv_store_name, &kvs_config);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         sprintf(kv2, "%s_back", args->kv_store_name);
         status = fdb_kvs_open(dbfile, &db2, kv2, &kvs_config);
     } else {
         status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
     }
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) args->test_file_name);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     memset(&doc, 0, sizeof(fdb_doc));
     doc.key = &bigKeyBuf[0];
@@ -153,11 +153,11 @@ static void *_writer_thread(void *voidargs)
         sprintf(bigBodyBuf, bodyfmt, j);
         doc.keylen = rand_keylen + 1;
         status = fdb_set(db, &doc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // insert into back index
         status = fdb_set(db2, &doc);
-        TEST_CHK(status == FDB_RESULT_SUCCESS);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         // Commit based on batch-size set..
         if (j && j % args->batch_size == 0) {
             if (MULTI_KV) {
@@ -165,15 +165,15 @@ static void *_writer_thread(void *voidargs)
                 sprintf(temp, "%s_meta", args->kv_store_name);
                 fdb_kvs_handle *db3;
                 status = fdb_kvs_open(dbfile, &db3, temp, &kvs_config);
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 sprintf(bigKeyBuf, "foo");
                 doc.keylen = 3;
                 status = fdb_set(db3, &doc);
-                TEST_CHK(status == FDB_RESULT_SUCCESS);
+                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 fdb_kvs_close(db3);
             }
             status = fdb_commit(dbfile, args->commit_opt);
-            TEST_CHK(status == FDB_RESULT_SUCCESS);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
     }
 
@@ -217,7 +217,7 @@ void multi_writers(const char *test_name) {
     fconfig.buffercache_size = BUFFERCACHE_SIZE;
     fconfig.durability_opt = FDB_DRB_ODIRECT;
     status = fdb_open(&dbfile, TEST_FILENAME, &fconfig);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     for (int i = num_writers - 1; i >= 0; --i) {
         // Writer Thread Config:
@@ -245,7 +245,7 @@ void multi_writers(const char *test_name) {
     thread_join(*compactor_tid, compactor_ret);
 
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     gettimeofday(&ts_cur, NULL);
     ts_gap = _utime_gap(ts_begin, ts_cur);
@@ -258,7 +258,7 @@ void multi_writers(const char *test_name) {
     gettimeofday(&ts_begin, NULL);
 
     status = fdb_compact(dbfile, TEST_FILENAME "2");
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     gettimeofday(&ts_cur, NULL);
     ts_gap = _utime_gap(ts_begin, ts_cur);
@@ -266,11 +266,11 @@ void multi_writers(const char *test_name) {
     printf("\nCompaction completed in %ld seconds\n", ts_gap.tv_sec);
 
     status = fdb_close(dbfile);
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // shutdown
     status = fdb_shutdown();
-    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     TEST_RESULT(test_name);
 }
