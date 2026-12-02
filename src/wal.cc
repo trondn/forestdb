@@ -188,14 +188,11 @@ fdb_status wal_init(struct filemgr *file, int nbucket)
     }
 
     num_shards = wal_get_num_shards(file);
-    file->wal->key_shards = (wal_shard *)
-        malloc(sizeof(struct wal_shard) * num_shards);
-
+    file->wal->key_shards = std::vector<wal_shard>(num_shards);
     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-        file->wal->seq_shards = (wal_shard *)
-            malloc(sizeof(struct wal_shard) * num_shards);
+        file->wal->seq_shards = std::vector<wal_shard>(num_shards);
     } else {
-        file->wal->seq_shards = NULL;
+        file->wal->seq_shards.clear();
     }
 
     for (int i = num_shards - 1; i >= 0; --i) {
@@ -225,10 +222,8 @@ fdb_status wal_destroy(struct filemgr *file)
         }
     }
     spin_destroy(&file->wal->lock);
-    free(file->wal->key_shards);
-    if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-        free(file->wal->seq_shards);
-    }
+    file->wal->key_shards = {};
+    file->wal->seq_shards = {};
     return FDB_RESULT_SUCCESS;
 }
 
@@ -1997,7 +1992,7 @@ fdb_status wal_itr_init(struct filemgr *file,
 
     // If key_cmp_info is non-null it implies key-range iteration
     if (by_key) {
-        wal_itr->map_shards = file->wal->key_shards;
+        wal_itr->map_shards = file->wal->key_shards.data();
         avl_init(&wal_itr->merge_tree, &shandle->cmp_info);
         wal_itr->by_key = true;
     } else {
@@ -2005,7 +2000,7 @@ fdb_status wal_itr_init(struct filemgr *file,
         if (file->config->seqtree_opt != FDB_SEQTREE_USE) {
             return FDB_RESULT_INVALID_CONFIG;
         }
-        wal_itr->map_shards = file->wal->seq_shards;
+        wal_itr->map_shards = file->wal->seq_shards.data();
         avl_init(&wal_itr->merge_tree, NULL);
         wal_itr->by_key = false;
     }
