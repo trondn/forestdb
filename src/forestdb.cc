@@ -2191,9 +2191,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         // 1. recovered the newly compacted file and deleted the old file or
         // 2. recovery failed and are going to stick to the old file or
         // In both cases, the old_filename and new_filename are not needed.
-        if (handle->file){
-            handle->file->old_filename =  NULL;
-            handle->file->new_filename =  NULL;
+        if (handle->file) {
+            handle->file->clear_file_linkage();
         }
     }
 

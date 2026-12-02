@@ -258,6 +258,12 @@ struct filemgr {
     bool update_file_linkage(const char* old_filename,
                              const char* new_filename);
 
+    /**
+     * Forget the names of the files this file was compacted from and to
+     * (old_filename and new_filename).
+     */
+    void clear_file_linkage();
+
     void set_compaction_state(struct filemgr* new_file, file_status_t status);
 
     void remove_pending(struct filemgr* new_file,
