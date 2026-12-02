@@ -84,9 +84,8 @@ struct kvs_opened_node *_fdb_kvs_createNLinkKVHandle(fdb_file_handle *fhandle,
     opened_node->handle = handle;
 
     handle->node = opened_node;
-    spin_lock(&fhandle->lock);
+    std::lock_guard<std::mutex> fhandle_guard(fhandle->mutex);
     list_push_back(fhandle->handles, &opened_node->le);
-    spin_unlock(&fhandle->lock);
     return opened_node;
 }
 
@@ -106,7 +105,7 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
         fhandle_node = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
         a = avl_next(a);
         file_handle = (fdb_file_handle *) fhandle_node->fhandle;
-        spin_lock(&file_handle->lock);
+        std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
         e = list_begin(file_handle->handles);
         while (e) {
             opened_node = _get_entry(e, struct kvs_opened_node, le);
@@ -114,12 +113,12 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
                 (kv_id == 0 && opened_node->handle->kvs == NULL)) // single KVS mode
             {
                 // there is an opened handle
-                spin_unlock(&file_handle->lock);
+                fhandle_guard.unlock();
                 return true;
             }
             e = list_next(e);
         }
-        spin_unlock(&file_handle->lock);
+        fhandle_guard.unlock();
     }
 
     return false;
@@ -133,7 +132,6 @@ void fdb_file_handle_init(fdb_file_handle *fhandle,
     root->fhandle = fhandle;
     fhandle->handles = (struct list*)calloc(1, sizeof(struct list));
     fhandle->cmp_func_list = NULL;
-    spin_init(&fhandle->lock);
 }
 
 void fdb_file_handle_close_all(fdb_file_handle *fhandle)
@@ -141,7 +139,7 @@ void fdb_file_handle_close_all(fdb_file_handle *fhandle)
     struct list_elem *e;
     struct kvs_opened_node *node;
 
-    spin_lock(&fhandle->lock);
+    std::lock_guard<std::mutex> fhandle_guard(fhandle->mutex);
     e = list_begin(fhandle->handles);
     while (e) {
         node = _get_entry(e, struct kvs_opened_node, le);
@@ -150,7 +148,6 @@ void fdb_file_handle_close_all(fdb_file_handle *fhandle)
         free(node->handle);
         free(node);
     }
-    spin_unlock(&fhandle->lock);
 }
 
 void fdb_file_handle_parse_cmp_func(fdb_file_handle *fhandle,
@@ -245,7 +242,7 @@ void fdb_cmp_func_list_from_filemgr(struct filemgr *file, struct list *cmp_func_
 
     struct cmp_func_node *node;
 
-    spin_lock(&file->kv_header->lock);
+    std::lock_guard<std::mutex> kv_header_guard(file->kv_header->mutex);
     // Default KV store cmp function
     if (file->kv_header->default_kvs_cmp) {
         node = (struct cmp_func_node*)calloc(1, sizeof(struct cmp_func_node));
@@ -266,7 +263,6 @@ void fdb_cmp_func_list_from_filemgr(struct filemgr *file, struct list *cmp_func_
         strcpy(node->kvs_name, kvs->kvs_name);
         list_push_back(cmp_func_list, &node->le);
     }
-    spin_unlock(&file->kv_header->lock);
 }
 
 void fdb_free_cmp_func_list(struct list *cmp_func_list)
@@ -310,7 +306,6 @@ void fdb_file_handle_free(fdb_file_handle *fhandle)
 {
     free(fhandle->handles);
     _free_cmp_func_list(fhandle);
-    spin_destroy(&fhandle->lock);
     delete fhandle;
 }
 
@@ -325,7 +320,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
     struct list_elem *e;
     struct avl_node *a;
 
-    spin_lock(&file->kv_header->lock);
+    std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
     ori_flag = file->kv_header->custom_cmp_enabled;
     ori_custom_cmp = file->kv_header->default_kvs_cmp;
 
@@ -368,7 +363,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             // but no custom cmp function is assigned
             file->kv_header->custom_cmp_enabled = ori_flag;
             file->kv_header->default_kvs_cmp = ori_custom_cmp;
-            spin_unlock(&file->kv_header->lock);
+            kv_header_guard.unlock();
             const char *kvs_name = _fdb_kvs_get_name(handle, handle->file);
             if (!kvs_name) {
                 kvs_name = DEFAULT_KVS_NAME;
@@ -384,7 +379,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             // but custom cmp function is assigned from user
             file->kv_header->custom_cmp_enabled = ori_flag;
             file->kv_header->default_kvs_cmp = ori_custom_cmp;
-            spin_unlock(&file->kv_header->lock);
+            kv_header_guard.unlock();
             const char *kvs_name = _fdb_kvs_get_name(handle, handle->file);
             if (!kvs_name) {
                 kvs_name = DEFAULT_KVS_NAME;
@@ -408,7 +403,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             // but no custom cmp function is assigned
             file->kv_header->custom_cmp_enabled = ori_flag;
             file->kv_header->default_kvs_cmp = ori_custom_cmp;
-            spin_unlock(&file->kv_header->lock);
+            kv_header_guard.unlock();
             const char *kvs_name = _fdb_kvs_get_name(handle, handle->file);
             if (!kvs_name) {
                 kvs_name = DEFAULT_KVS_NAME;
@@ -424,7 +419,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             // but custom cmp function is assigned from user
             file->kv_header->custom_cmp_enabled = ori_flag;
             file->kv_header->default_kvs_cmp = ori_custom_cmp;
-            spin_unlock(&file->kv_header->lock);
+            kv_header_guard.unlock();
             const char *kvs_name = _fdb_kvs_get_name(handle, handle->file);
             if (!kvs_name) {
                 kvs_name = DEFAULT_KVS_NAME;
@@ -436,7 +431,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
         }
     }
 
-    spin_unlock(&file->kv_header->lock);
+    kv_header_guard.unlock();
     return FDB_RESULT_SUCCESS;
 }
 
@@ -491,9 +486,10 @@ hbtrie_cmp_func *fdb_kvs_find_cmp_chunk(void *chunk, void *aux)
     // search by id
     if (kv_id > 0) {
         query.id = kv_id;
-        spin_lock(&file->kv_header->lock);
-        a = avl_search(file->kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
-        spin_unlock(&file->kv_header->lock);
+        {
+            std::lock_guard<std::mutex> kv_header_guard(file->kv_header->mutex);
+            a = avl_search(file->kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
+        }
 
         if (a) {
             node = _get_entry(a, struct kvs_node, avl_id);
@@ -512,9 +508,8 @@ void _fdb_kvs_init_root(fdb_kvs_handle *handle, struct filemgr *file) {
     // super handle's ID is always 0
     handle->kvs->id = 0;
     // force custom cmp function
-    spin_lock(&file->kv_header->lock);
+    std::lock_guard<std::mutex> kv_header_guard(file->kv_header->mutex);
     handle->kvs_config.custom_cmp = file->kv_header->default_kvs_cmp;
-    spin_unlock(&file->kv_header->lock);
 }
 
 void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
@@ -537,7 +532,8 @@ void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
         handle->kvs->root = root_handle;
 
         if (kvs_name) {
-            spin_lock(&file->kv_header->lock);
+            std::unique_lock<std::mutex> kv_header_guard(
+                    file->kv_header->mutex);
             query.kvs_name = (char*)kvs_name;
             a = avl_search(file->kv_header->idx_name, &query.avl_name,
                            _kvs_cmp_name);
@@ -545,14 +541,14 @@ void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
                 // KV instance name is not found
                 free(handle->kvs);
                 handle->kvs = NULL;
-                spin_unlock(&file->kv_header->lock);
+                kv_header_guard.unlock();
                 return;
             }
             kvs = _get_entry(a, struct kvs_node, avl_name);
             handle->kvs->id = kvs->id;
             // force custom cmp function
             handle->kvs_config.custom_cmp = kvs->custom_cmp;
-            spin_unlock(&file->kv_header->lock);
+            kv_header_guard.unlock();
         } else {
             // snapshot of the root handle
             handle->kvs->id = 0;
@@ -563,9 +559,8 @@ void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
         opened_node->handle = handle;
 
         handle->node = opened_node;
-        spin_lock(&root_handle->fhandle->lock);
+        std::lock_guard<std::mutex> fhandle_guard(root_handle->fhandle->mutex);
         list_push_back(root_handle->fhandle->handles, &opened_node->le);
-        spin_unlock(&root_handle->fhandle->lock);
     }
 }
 
@@ -595,7 +590,6 @@ void _fdb_kvs_header_create(struct kvs_header **kv_header_ptr)
     kv_header->num_kv_stores = 0;
     avl_init(kv_header->idx_name, NULL);
     avl_init(kv_header->idx_id, NULL);
-    spin_init(&kv_header->lock);
 }
 
 void fdb_kvs_header_create(struct filemgr *file)
@@ -614,14 +608,13 @@ void fdb_kvs_header_reset_all_stats(struct filemgr *file)
     struct kvs_node *node;
     struct kvs_header *kv_header = file->kv_header;
 
-    spin_lock(&kv_header->lock);
+    std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
     a = avl_first(kv_header->idx_id);
     while (a) {
         node = _get_entry(a, struct kvs_node, avl_id);
         a = avl_next(&node->avl_id);
         memset(&node->stat, 0x0, sizeof(node->stat));
     }
-    spin_unlock(&kv_header->lock);
 }
 
 void fdb_kvs_header_copy(fdb_kvs_handle *handle,
@@ -659,27 +652,31 @@ void fdb_kvs_header_copy(fdb_kvs_handle *handle,
         fdb_kvs_header_reset_all_stats(new_file);
     }
 
-    spin_lock(&handle->file->kv_header->lock);
-    spin_lock(&new_file->kv_header->lock);
-    // copy all in-memory custom cmp function pointers & seqnums
-    new_file->kv_header->default_kvs_cmp =
-        handle->file->kv_header->default_kvs_cmp;
-    new_file->kv_header->custom_cmp_enabled =
-        handle->file->kv_header->custom_cmp_enabled;
-    a = avl_first(handle->file->kv_header->idx_id);
-    while (a) {
-        node_old = _get_entry(a, struct kvs_node, avl_id);
-        aa = avl_search(new_file->kv_header->idx_id,
-                        &node_old->avl_id, _kvs_cmp_id);
-        assert(aa); // MUST exist
-        node_new = _get_entry(aa, struct kvs_node, avl_id);
-        node_new->custom_cmp = node_old->custom_cmp;
-        node_new->seqnum = node_old->seqnum;
-        node_new->op_stat = node_old->op_stat;
-        a = avl_next(a);
+    std::unique_lock<std::mutex> kv_header_guard(
+            handle->file->kv_header->mutex);
+    {
+        std::lock_guard<std::mutex> new_kv_header_guard(
+                new_file->kv_header->mutex);
+        // copy all in-memory custom cmp function pointers & seqnums
+        new_file->kv_header->default_kvs_cmp =
+                handle->file->kv_header->default_kvs_cmp;
+        new_file->kv_header->custom_cmp_enabled =
+                handle->file->kv_header->custom_cmp_enabled;
+        a = avl_first(handle->file->kv_header->idx_id);
+        while (a) {
+            node_old = _get_entry(a, struct kvs_node, avl_id);
+            aa = avl_search(new_file->kv_header->idx_id,
+                            &node_old->avl_id,
+                            _kvs_cmp_id);
+            assert(aa); // MUST exist
+            node_new = _get_entry(aa, struct kvs_node, avl_id);
+            node_new->custom_cmp = node_old->custom_cmp;
+            node_new->seqnum = node_old->seqnum;
+            node_new->op_stat = node_old->op_stat;
+            a = avl_next(a);
+        }
     }
-    spin_unlock(&new_file->kv_header->lock);
-    spin_unlock(&handle->file->kv_header->lock);
+    kv_header_guard.unlock();
 }
 
 // export KV header info to raw data
@@ -726,7 +723,7 @@ static void _fdb_kvs_header_export(struct kvs_header *kv_header,
         return ;
     }
 
-    spin_lock(&kv_header->lock);
+    std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
 
     // pre-scan to estimate the size of data
     size += sizeof(uint64_t);
@@ -823,7 +820,6 @@ static void _fdb_kvs_header_export(struct kvs_header *kv_header,
 
     *len = size;
 
-    spin_unlock(&kv_header->lock);
 }
 
 void _fdb_kvs_header_import(struct kvs_header *kv_header,
@@ -850,7 +846,7 @@ void _fdb_kvs_header_import(struct kvs_header *kv_header,
     offset += sizeof(_id_counter);
     id_counter = _endian_decode(_id_counter);
 
-    spin_lock(&kv_header->lock);
+    std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
     kv_header->id_counter = id_counter;
 
     // Version control
@@ -942,7 +938,6 @@ void _fdb_kvs_header_import(struct kvs_header *kv_header,
             ++kv_header->num_kv_stores;
         }
     }
-    spin_unlock(&kv_header->lock);
 }
 
 fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
@@ -1275,12 +1270,11 @@ void fdb_kvs_set_seqnum(struct filemgr *file,
         return;
     }
 
-    spin_lock(&kv_header->lock);
+    std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
     query.id = id;
     a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
     node = _get_entry(a, struct kvs_node, avl_id);
     node->seqnum = seqnum;
-    spin_unlock(&kv_header->lock);
 }
 
 void _fdb_kvs_header_free(struct kvs_header *kv_header)
@@ -1358,14 +1352,14 @@ fdb_kvs_create_start:
     }
 
     kv_header = file->kv_header;
-    spin_lock(&kv_header->lock);
+    std::unique_lock<std::mutex> kv_header_guard(kv_header->mutex);
 
     // find existing KV instance
     // search by name
     query.kvs_name = (char*)kvs_name;
     a = avl_search(kv_header->idx_name, &query.avl_name, _kvs_cmp_name);
     if (a) { // KV name already exists
-        spin_unlock(&kv_header->lock);
+        kv_header_guard.unlock();
         file->unlock_writer();
         return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_KV_INSTANCE_NAME,
                        "Failed to create KV Store '%s' as it already exists.",
@@ -1402,7 +1396,7 @@ fdb_kvs_create_start:
     avl_insert(kv_header->idx_name, &node->avl_name, _kvs_cmp_name);
     avl_insert(kv_header->idx_id, &node->avl_id, _kvs_cmp_id);
     ++kv_header->num_kv_stores;
-    spin_unlock(&kv_header->lock);
+    kv_header_guard.unlock();
 
     // if compaction is in-progress,
     // create a same kvs_node for the new file
@@ -1421,13 +1415,13 @@ fdb_kvs_create_start:
             strcpy(node_new->kvs_name, kvs_name);
 
             // insert into new file's kv_header
-            spin_lock(&kv_header_new->lock);
+            std::lock_guard<std::mutex> kv_header_new_guard(
+                    kv_header_new->mutex);
             if (node->custom_cmp) {
                 kv_header_new->custom_cmp_enabled = 1;
             }
             avl_insert(kv_header_new->idx_name, &node_new->avl_name, _kvs_cmp_name);
             avl_insert(kv_header_new->idx_id, &node_new->avl_id, _kvs_cmp_id);
-            spin_unlock(&kv_header_new->lock);
         } else {
             // new_file should have been found if compaction is in progress
             fdb_assert(new_file, new_file, NULL);
@@ -1483,14 +1477,14 @@ char* _fdb_kvs_get_name(fdb_kvs_handle *handle, struct filemgr *file)
     if (query.id == 0) { // default KV instance
         return NULL;
     }
-    spin_lock(&file->kv_header->lock);
+    std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
     a = avl_search(file->kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
     if (a) {
         node = _get_entry(a, struct kvs_node, avl_id);
-        spin_unlock(&file->kv_header->lock);
+        kv_header_guard.unlock();
         return node->kvs_name;
     }
-    spin_unlock(&file->kv_header->lock);
+    kv_header_guard.unlock();
     return NULL;
 }
 
@@ -1514,15 +1508,15 @@ const char* _fdb_kvs_extract_name_off(fdb_kvs_handle *handle, void *keybuf,
     if (query.id == 0) { // default KV instance in multi kvs mode
         return default_kvs_name;
     }
-    spin_lock(&file->kv_header->lock);
+    std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
     a = avl_search(file->kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
     if (a) {
         node = _get_entry(a, struct kvs_node, avl_id);
         const char *kvs_name = node->kvs_name;
-        spin_unlock(&file->kv_header->lock);
+        kv_header_guard.unlock();
         return kvs_name;
     }
-    spin_unlock(&file->kv_header->lock);
+    kv_header_guard.unlock();
     return NULL;
 }
 
@@ -1545,17 +1539,19 @@ fdb_status _fdb_kvs_clone_snapshot(fdb_kvs_handle *handle_in,
         opened_node->handle = handle_out;
         handle_out->node = opened_node;
 
-        spin_lock(&root_handle->fhandle->lock);
+        std::lock_guard<std::mutex> fhandle_guard(root_handle->fhandle->mutex);
         list_push_back(root_handle->fhandle->handles, &opened_node->le);
-        spin_unlock(&root_handle->fhandle->lock);
     }
 
     fs = _fdb_clone_snapshot(handle_in, handle_out);
     if (fs != FDB_RESULT_SUCCESS) {
         if (handle_out->node) {
-            spin_lock(&root_handle->fhandle->lock);
-            list_remove(root_handle->fhandle->handles, &handle_out->node->le);
-            spin_unlock(&root_handle->fhandle->lock);
+            {
+                std::lock_guard<std::mutex> fhandle_guard(
+                        root_handle->fhandle->mutex);
+                list_remove(root_handle->fhandle->handles,
+                            &handle_out->node->le);
+            }
             free(handle_out->node);
         }
         free(handle_out->kvs);
@@ -1613,9 +1609,11 @@ fdb_status _fdb_kvs_open(fdb_kvs_handle *root_handle,
     fs = _fdb_open(handle, filename, FDB_AFILENAME, config);
     if (fs != FDB_RESULT_SUCCESS) {
         if (handle->node) {
-            spin_lock(&root_handle->fhandle->lock);
-            list_remove(root_handle->fhandle->handles, &handle->node->le);
-            spin_unlock(&root_handle->fhandle->lock);
+            {
+                std::lock_guard<std::mutex> fhandle_guard(
+                        root_handle->fhandle->mutex);
+                list_remove(root_handle->fhandle->handles, &handle->node->le);
+            }
             free(handle->node);
         } // 'handle->node == NULL' happens only during rollback
         free(handle->kvs);
@@ -1673,7 +1671,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
 
     if (kvs_name == NULL || !strcmp(kvs_name, default_kvs_name)) {
         // return the default KV store handle
-        spin_lock(&fhandle->lock);
+        std::unique_lock<std::mutex> fhandle_guard(fhandle->mutex);
         if (!(fhandle->flags & FHANDLE_ROOT_OPENED)) {
             // the root handle is not opened yet
             // sync up the root handle
@@ -1685,7 +1683,8 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
                 // search fhandle's custom cmp func list first
                 default_kvs_cmp = fdb_kvs_find_cmp_name(root_handle, (char *)kvs_name);
 
-                spin_lock(&root_handle->file->kv_header->lock);
+                std::lock_guard<std::mutex> kv_header_guard(
+                        root_handle->file->kv_header->mutex);
                 root_handle->file->kv_header->default_kvs_cmp = default_kvs_cmp;
 
                 if (root_handle->file->kv_header->default_kvs_cmp == NULL &&
@@ -1701,7 +1700,6 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
                     root_handle->file->kv_header->custom_cmp_enabled = 1;
                     fhandle->flags |= FHANDLE_ROOT_CUSTOM_CMP;
                 }
-                spin_unlock(&root_handle->file->kv_header->lock);
             }
 
             fhandle->flags |= FHANDLE_ROOT_INITIALIZED;
@@ -1709,7 +1707,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         }
         // the root handle is already synced
         // open new default KV store handle
-        spin_unlock(&fhandle->lock);
+        fhandle_guard.unlock();
         handle = (fdb_kvs_handle*)calloc(1, sizeof(fdb_kvs_handle));
         handle->kvs_config = config_local;
         atomic_init_uint8_t(&handle->handle_busy, 0);
@@ -1789,9 +1787,11 @@ fdb_status _fdb_kvs_close(fdb_kvs_handle *handle)
     fdb_status fs;
 
     if (handle->node) {
-        spin_lock(&root_handle->fhandle->lock);
-        list_remove(root_handle->fhandle->handles, &handle->node->le);
-        spin_unlock(&root_handle->fhandle->lock);
+        {
+            std::lock_guard<std::mutex> fhandle_guard(
+                    root_handle->fhandle->mutex);
+            list_remove(root_handle->fhandle->handles, &handle->node->le);
+        }
         free(handle->node);
     } // 'handle->node == NULL' happens only during rollback
 
@@ -1806,21 +1806,21 @@ fdb_status fdb_kvs_close_all(fdb_kvs_handle *root_handle)
     struct list_elem *e;
     struct kvs_opened_node *node;
 
-    spin_lock(&root_handle->fhandle->lock);
+    std::unique_lock<std::mutex> fhandle_guard(root_handle->fhandle->mutex);
     e = list_begin(root_handle->fhandle->handles);
     while (e) {
         node = _get_entry(e, struct kvs_opened_node, le);
         e = list_remove(root_handle->fhandle->handles, &node->le);
         fs = _fdb_close(node->handle);
         if (fs != FDB_RESULT_SUCCESS) {
-            spin_unlock(&root_handle->fhandle->lock);
+            fhandle_guard.unlock();
             return fs;
         }
         fdb_kvs_info_free(node->handle);
         free(node->handle);
         free(node);
     }
-    spin_unlock(&root_handle->fhandle->lock);
+    fhandle_guard.unlock();
 
     return FDB_RESULT_SUCCESS;
 }
@@ -1868,7 +1868,7 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
 
         fdb_assert(handle->fhandle->root != handle, handle, NULL);
         // the default KV store but not the root handle .. normally close
-        spin_lock(&handle->fhandle->lock);
+        std::unique_lock<std::mutex> fhandle_guard(handle->fhandle->mutex);
         fs = _fdb_close(handle);
         if (fs == FDB_RESULT_SUCCESS) {
             // remove from 'handles' list in the root node
@@ -1876,11 +1876,11 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
                 fdb_kvs_info_free(handle);
             }
             list_remove(handle->fhandle->handles, &handle->node->le);
-            spin_unlock(&handle->fhandle->lock);
+            fhandle_guard.unlock();
             free(handle->node);
             free(handle);
         } else {
-            spin_unlock(&handle->fhandle->lock);
+            fhandle_guard.unlock();
         }
         return fs;
     }
@@ -1979,11 +1979,11 @@ fdb_kvs_remove_start:
         file->set_seqnum(0);
     } else {
         kv_header = file->kv_header;
-        spin_lock(&kv_header->lock);
+        std::unique_lock<std::mutex> kv_header_guard(kv_header->mutex);
         query.kvs_name = (char*)kvs_name;
         a = avl_search(kv_header->idx_name, &query.avl_name, _kvs_cmp_name);
         if (a == NULL) { // KV name doesn't exist
-            spin_unlock(&kv_header->lock);
+            kv_header_guard.unlock();
             file->unlock_writer();
             return FDB_RESULT_KV_STORE_NOT_FOUND;
         }
@@ -1991,18 +1991,17 @@ fdb_kvs_remove_start:
         kv_id = node->id;
 
         if (!rollback_recreate) {
-            spin_unlock(&kv_header->lock);
+            kv_header_guard.unlock();
             if (_fdb_kvs_any_handle_opened(fhandle, kv_id)) {
                 // there is an opened handle
                 file->unlock_writer();
                 return FDB_RESULT_KV_STORE_BUSY;
             }
-            spin_lock(&kv_header->lock);
-
+            kv_header_guard.lock();
             avl_remove(kv_header->idx_name, &node->avl_name);
             avl_remove(kv_header->idx_id, &node->avl_id);
             --kv_header->num_kv_stores;
-            spin_unlock(&kv_header->lock);
+            kv_header_guard.unlock();
 
             kv_id = node->id;
 
@@ -2016,7 +2015,7 @@ fdb_kvs_remove_start:
             node->stat.datasize = 0;
             node->stat.deltasize = 0;
             node->seqnum = 0;
-            spin_unlock(&kv_header->lock);
+            kv_header_guard.unlock();
         }
     }
 
@@ -2094,13 +2093,13 @@ bool _fdb_kvs_is_busy(fdb_file_handle *fhandle)
         fhandle_node = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
         a = avl_next(a);
         file_handle = (fdb_file_handle *) fhandle_node->fhandle;
-        spin_lock(&file_handle->lock);
+        std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
         if (list_begin(file_handle->handles) != NULL) {
             ret = true;
-            spin_unlock(&file_handle->lock);
+            fhandle_guard.unlock();
             break;
         }
-        spin_unlock(&file_handle->lock);
+        fhandle_guard.unlock();
     }
 
     return ret;
@@ -2388,7 +2387,7 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
     } else {
         kv_header = file->kv_header;
         kv_id = handle->kvs->id;
-        spin_lock(&kv_header->lock);
+        std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
 
         query.id = handle->kvs->id;
         a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
@@ -2398,7 +2397,6 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
         } else { // root handle
             info->name = default_kvs_name;
         }
-        spin_unlock(&kv_header->lock);
     }
 
     if (handle->shandle) {
@@ -2527,7 +2525,7 @@ fdb_status fdb_get_kvs_name_list(fdb_file_handle *fhandle,
     root_handle = fhandle->root;
     kv_header = root_handle->file->kv_header;
 
-    spin_lock(&kv_header->lock);
+    std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
     // sum all lengths of KVS names first
     // (to calculate the size of memory segment to be allocated)
     num = 1;
@@ -2568,8 +2566,6 @@ fdb_status fdb_get_kvs_name_list(fdb_file_handle *fhandle,
         num++;
         offset += strlen(node->kvs_name) + 1;
     }
-
-    spin_unlock(&kv_header->lock);
 
     return FDB_RESULT_SUCCESS;
 }
@@ -2617,7 +2613,7 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
         a = avl_next(a);
 
         fhandle = (fdb_file_handle*)fhandle_node->fhandle;
-        spin_lock(&fhandle->lock);
+        std::unique_lock<std::mutex> fhandle_guard(fhandle->mutex);
         // check all opened KVS handles belonging to the file handle
         e = list_begin(fhandle->handles);
         while (e) {
@@ -2638,7 +2634,7 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
                 ret.bid = item->handle->last_hdr_bid;
             }
         }
-        spin_unlock(&fhandle->lock);
+        fhandle_guard.unlock();
     }
 
     fhandle_idx_guard.unlock();
