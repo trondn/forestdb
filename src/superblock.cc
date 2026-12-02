@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <array>
 #include <thread>
 
 #include "libforestdb/forestdb.h"
@@ -60,7 +61,13 @@
  *    ...
  * 7: 00000001
  */
-static uint8_t bmp_basic_mask[8];
+static constexpr std::array<uint8_t, 8> bmp_basic_mask = [] {
+    std::array<uint8_t, 8> mask{};
+    for (size_t pos = 0; pos < 8; ++pos) {
+        mask[pos] = 0x1 << (7 - pos);
+    }
+    return mask;
+}();
 /*
  * << 2d mask >>
  * bmp_2d_mask[pos][len]
@@ -79,8 +86,17 @@ static uint8_t bmp_basic_mask[8];
  * 6,2: 00000011
  * 7,1: 00000001
  */
-static uint8_t bmp_2d_mask[8][9];
-
+static constexpr std::array<std::array<uint8_t, 9>, 8> bmp_2d_mask = [] {
+    std::array<std::array<uint8_t, 9>, 8> mask{};
+    for (size_t pos = 0; pos < 8; ++pos) {
+        for (size_t len = 1; pos + len <= 8; ++len) {
+            for (size_t bit = 0; bit < len; ++bit) {
+                mask[pos][len] |= bmp_basic_mask[pos + bit];
+            }
+        }
+    }
+    return mask;
+}();
 
 // x % 8
 #define mod8(x) ((x) & 0x7)
@@ -839,25 +855,6 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
     // re-store into stale tree using next header's revnum
     filemgr_header_revnum_t revnum = handle->cur_header_revnum;
     fdb_gather_stale_blocks(handle, revnum+1, BLK_NOT_FOUND, BLK_NOT_FOUND, 0, NULL, false);
-}
-
-void sb_bmp_mask_init()
-{
-    // preset masks to speed up bitmap set/clear operations
-    size_t i, pos, len;
-    for (i=0; i<8; ++i) {
-        bmp_basic_mask[i] = 0x1 << (7-i);
-    }
-    for (pos=0; pos<8; ++pos) {
-        for (len=0; len<9; ++len) {
-            bmp_2d_mask[pos][len] = 0x0;
-            if (len != 0 && pos+len <= 8) {
-                for (i=0; i<len; ++i) {
-                    bmp_2d_mask[pos][len] |= bmp_basic_mask[pos+i];
-                }
-            }
-        }
-    }
 }
 
 INLINE void _sb_bmp_update(uint8_t *bmp, bid_t bid, uint64_t len, int mode)

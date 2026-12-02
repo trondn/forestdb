@@ -20,6 +20,8 @@
 #include <string.h>
 #include <stdint.h>
 #include <time.h>
+
+#include <filesystem>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -1445,6 +1447,41 @@ void db_destroy_test()
 }
 
 // Test for MB-16348
+/**
+ * fdb_destroy() must work when it is the call which initializes ForestDB
+ * (i.e., before fdb_init() or after fdb_shutdown()), also for a file which
+ * has no commit header yet. It used to fail with
+ * FDB_RESULT_NO_DB_HEADERS, as the superblock operations were only
+ * installed by fdb_init().
+ */
+void db_destroy_before_init_test() {
+    TEST_INIT();
+
+    fdb_status status;
+    fdb_file_handle* dbfile;
+    fdb_config fconfig = fdb_get_default_config();
+
+    remove_files_with_prefix("dummy");
+
+    // create a file without committing anything
+    status = fdb_open(&dbfile, "./dummy1", &fconfig);
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    status = fdb_close(dbfile);
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    status = fdb_shutdown();
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+
+    // ForestDB isn't initialized: fdb_destroy() initializes it
+    status = fdb_destroy("./dummy1", &fconfig);
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+    TEST_CHK(!std::filesystem::exists("./dummy1"));
+
+    status = fdb_shutdown();
+    TEST_CHK(status == FDB_RESULT_SUCCESS);
+
+    TEST_RESULT("db destroy before init test");
+}
+
 void db_destroy_test_full_path()
 {
     TEST_INIT();
@@ -5345,6 +5382,7 @@ int main(){
     db_close_and_remove();
     db_drop_test();
     db_destroy_test();
+    db_destroy_before_init_test();
 #if !defined(WIN32) && !defined(_WIN32)
 #ifndef _MSC_VER
     db_destroy_test_full_path(); // only for non-windows

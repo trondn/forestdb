@@ -47,6 +47,8 @@
 #define FILEMGR_CANCEL_COMPACTION 0x40 // Cancel the compaction
 #define FILEMGR_SUCCESSFULLY_COMPACTED 0x80 // Compaction is done
 
+struct sb_ops;
+
 struct filemgr_config {
 
     filemgr_config& operator=(const filemgr_config& config) {
@@ -58,6 +60,7 @@ struct filemgr_config {
         options = config.options;
         num_wal_shards = config.num_wal_shards;
         num_bcache_shards = config.num_bcache_shards;
+        sb_ops = config.sb_ops;
         atomic_store_uint64_t(&block_reusing_threshold,
                               atomic_get_uint64_t(&config.block_reusing_threshold,
                                                   std::memory_order_relaxed),
@@ -83,6 +86,12 @@ struct filemgr_config {
     // Number of the last commit headders whose stale blocks should
     // be kept for snapshot readers.
     atomic_uint64_t num_keeping_headers;
+    /**
+     * The superblock operations, installed by the call to filemgr::init()
+     * which initializes the file manager (nullptr: files have no
+     * superblock).
+     */
+    const struct sb_ops* sb_ops = nullptr;
 };
 
 #ifndef _LATENCY_STATS
@@ -694,14 +703,6 @@ struct filemgr {
     static void set_file_removal_callbacks(
             register_file_removal_func regis_func,
             check_file_removal_func check_func);
-
-    /**
-     * Assign superblock operations.
-     *
-     * @param ops Set of superblock operations to be assigned.
-     * @return void.
-     */
-    static void set_sb_operation(struct sb_ops ops);
 
     /**
      * Get the number of bytes used in the block cache.

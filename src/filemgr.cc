@@ -217,8 +217,12 @@ void filemgr::init(struct filemgr_config* config) {
     if (!filemgr_initialized) {
         std::lock_guard<std::mutex> guard(initial_lock);
         if (!filemgr_initialized) {
-            memset(&sb_ops, 0x0, sizeof(sb_ops));
             global_config = *config;
+            if (config->sb_ops) {
+                sb_ops = *config->sb_ops;
+            } else {
+                sb_ops = {};
+            }
 
             if (global_config.ncacheblock > 0)
                 bcache_init(global_config.ncacheblock, global_config.blocksize);
@@ -235,10 +239,6 @@ void filemgr::set_file_removal_callbacks(register_file_removal_func regis_func,
                                          check_file_removal_func check_func) {
     register_file_removal = regis_func;
     is_file_removed = check_func;
-}
-
-void filemgr::set_sb_operation(struct sb_ops ops) {
-    sb_ops = ops;
 }
 
 namespace {
