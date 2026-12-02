@@ -30,10 +30,8 @@
 #ifndef __DEBUG_HBTRIE
     #undef DBG
     #undef DBGCMD
-    #undef DBGSW
     #define DBG(...)
     #define DBGCMD(...)
-    #define DBGSW(n, ...)
 #endif
 #endif
 
@@ -1039,32 +1037,6 @@ hbtrie_result hbtrie_next(struct hbtrie_iterator *it,
     if (e) item = _get_entry(e, struct btreeit_item, le);
 
     hr = _hbtrie_next(it, item, key_buf, keylen, value_buf, 0x0);
-    HBTRIE_ITR_SET_FWD(it);
-    if (hr == HBTRIE_RESULT_SUCCESS) {
-        HBTRIE_ITR_CLR_FAILED(it);
-        HBTRIE_ITR_SET_MOVED(it);
-    } else {
-        HBTRIE_ITR_SET_FAILED(it);
-    }
-    return hr;
-}
-
-hbtrie_result hbtrie_next_partial(struct hbtrie_iterator *it,
-                                  void *key_buf,
-                                  size_t *keylen,
-                                  void *value_buf)
-{
-    hbtrie_result hr;
-
-    if (HBTRIE_ITR_IS_FWD(it) && HBTRIE_ITR_IS_FAILED(it)) {
-        return HBTRIE_RESULT_FAIL;
-    }
-
-    struct list_elem *e = list_begin(&it->btreeit_list);
-    struct btreeit_item *item = NULL;
-    if (e) item = _get_entry(e, struct btreeit_item, le);
-
-    hr = _hbtrie_next(it, item, key_buf, keylen, value_buf, HBTRIE_PARTIAL_MATCH);
     HBTRIE_ITR_SET_FWD(it);
     if (hr == HBTRIE_RESULT_SUCCESS) {
         HBTRIE_ITR_CLR_FAILED(it);

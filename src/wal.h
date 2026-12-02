@@ -164,8 +164,6 @@ typedef fdb_status wal_flush_seq_purge_func(void *dbhandle,
 typedef void wal_flush_kvs_delta_stats_func(struct filemgr *file,
                                             avl_tree *kvs_delta_stats);
 
-typedef fdb_status wal_snapshot_func(void *shandle, fdb_doc *doc,
-                                     uint64_t offset);
 typedef fdb_status wal_get_old_offset_func(void *dbhandle,
                                            struct wal_item *item,
                                            uint64_t *old_offset);
@@ -398,20 +396,6 @@ fdb_status wal_itr_init(struct filemgr *file,
                         bool by_key,
                         struct wal_iterator **wal_iterator);
 /**
- * Initialize the boundaries of the iteration by setting first element
- * @param - wal_itr - the WAL iterator whose bounds need to be set
- * @param - first_elem - could be key or seqnum, NULL means first in snapshot
- */
-fdb_status wal_itr_set_first(struct wal_iterator *wal_itr,
-                             struct wal_item *first_elem);
-/**
- * Initialize the boundaries of the iteration by setting last element
- * @param - wal_itr - the WAL iterator whose bounds need to be set
- * @param - last_elem - could be key or seqnum, NULL means last in snapshot
- */
-fdb_status wal_itr_set_last(struct wal_iterator *wal_itr,
-                            struct wal_item *last_elem);
-/**
  * Position the sharded WAL iterator to a key/seqnum greater than the query
  * if the queried key/seqnum does not exist.
  * @param wal_itr - the wal iterator snapshot whose cursor needs to be set.
@@ -491,13 +475,5 @@ void wal_add_transaction(struct filemgr *file, fdb_txn *txn);
 void wal_remove_transaction(struct filemgr *file, fdb_txn *txn);
 fdb_txn * wal_earliest_txn(struct filemgr *file, fdb_txn *cur_txn);
 bool wal_txn_exists(struct filemgr *file);
-
-/**
- * Get the memory overhead of the WAL index for a given file manager
- * @param file the instance of a file manager whose WAL index memory overhead
- *        should be returned
- * @return the memory overhead of a given file manager's WAL index
- */
-size_t wal_get_mem_overhead(struct filemgr *file);
 
 #endif

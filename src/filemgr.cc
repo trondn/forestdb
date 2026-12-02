@@ -42,10 +42,8 @@
 #ifndef __DEBUG_FILEMGR
     #undef DBG
     #undef DBGCMD
-    #undef DBGSW
     #define DBG(...)
     #define DBGCMD(...)
-    #define DBGSW(n, ...)
 #endif
 #endif
 

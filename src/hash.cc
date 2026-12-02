@@ -42,13 +42,6 @@ void hash_insert(struct hash *hash, struct hash_elem *e)
     _hash_insert(hash, e, hash->hash_func(hash, e));
 }
 
-void hash_insert_by_hash_val(struct hash *hash, struct hash_elem *e,
-                             uint32_t hash_val)
-{
-    int bucket = hash_val % ((uint64_t)hash->nbuckets);
-    _hash_insert(hash, e, bucket);
-}
-
 static struct hash_elem * _hash_find(struct hash *ht, struct hash_elem *e,
                                      int bucket)
 {
@@ -67,13 +60,6 @@ static struct hash_elem * _hash_find(struct hash *ht, struct hash_elem *e,
 struct hash_elem * hash_find(struct hash *ht, struct hash_elem *e)
 {
     return _hash_find(ht, e, ht->hash_func(ht, e));
-}
-
-struct hash_elem * hash_find_by_hash_val(struct hash *ht, struct hash_elem *e,
-                                         uint32_t hash_val)
-{
-    int bucket = hash_val % ((uint64_t)ht->nbuckets);
-    return _hash_find(ht, e, bucket);
 }
 
 void *hash_scan(struct hash *hash, hash_check_func *check_func, void *ctx)

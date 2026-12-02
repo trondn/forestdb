@@ -927,11 +927,6 @@ void sb_bmp_set(uint8_t *bmp, bid_t bid, uint64_t len)
     _sb_bmp_update(bmp, bid, len, 1);
 }
 
-void sb_bmp_clear(uint8_t *bmp, bid_t bid, uint64_t len)
-{
-    _sb_bmp_update(bmp, bid, len, 0);
-}
-
 bool sb_switch_reserved_blocks(struct filemgr *file)
 {
     size_t i;
@@ -1714,15 +1709,6 @@ filemgr_header_revnum_t sb_get_min_live_revnum(struct filemgr *file)
 {
     if (file->sb) {
         return file->sb->min_live_hdr_revnum;
-    } else {
-        return 0;
-    }
-}
-
-uint64_t sb_get_num_free_blocks(struct filemgr *file)
-{
-    if (file->sb) {
-        return file->sb->num_free_blocks;
     } else {
         return 0;
     }

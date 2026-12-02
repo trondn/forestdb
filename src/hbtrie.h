@@ -108,11 +108,6 @@ struct hbtrie_iterator {
     ((iterator)->flags |= HBTRIE_ITERATOR_MOVED)
 
 int _hbtrie_reform_key(struct hbtrie *trie, void *rawkey, int rawkeylen, void *outkey);
-void hbtrie_get_chunk(struct hbtrie *trie,
-                      void *key,
-                      int keylen,
-                      int chunkno,
-                      void *out);
 
 void hbtrie_init(struct hbtrie *trie,
                  int chunksize,
@@ -145,10 +140,6 @@ hbtrie_result hbtrie_next(struct hbtrie_iterator *it,
                           void *key_buf,
                           size_t *keylen,
                           void *value_buf);
-hbtrie_result hbtrie_next_partial(struct hbtrie_iterator *it,
-                                  void *key_buf,
-                                  size_t *keylen,
-                                  void *value_buf);
 hbtrie_result hbtrie_next_value_only(struct hbtrie_iterator *it,
                                  void *value_buf);
 

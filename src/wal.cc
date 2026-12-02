@@ -32,10 +32,8 @@
 #ifndef __DEBUG_WAL
     #undef DBG
     #undef DBGCMD
-    #undef DBGSW
     #define DBG(...)
     #define DBGCMD(...)
-    #define DBGSW(n, ...)
 #else
 # include "debug.h"
 #endif
@@ -2594,22 +2592,6 @@ struct wal_item* wal_itr_prev(struct wal_iterator *wal_itr)
     return result;
 }
 
-/**TODO:
- * Sequence iteration currently can be O(n2) if there are huge number of updates
- * Need to address this complexity with following functions
- */
-fdb_status wal_itr_set_first(struct wal_iterator *wal_itr,
-        struct wal_item *elem)
-{
-    return FDB_RESULT_SUCCESS;
-}
-
-fdb_status wal_itr_set_last(struct wal_iterator *wal_itr,
-        struct wal_item *elem)
-{
-    return FDB_RESULT_SUCCESS;
-}
-
 struct wal_item *_wal_itr_first_bykey(struct wal_iterator *wal_itr)
 {
     struct wal_item_header dummy_key;
@@ -2991,11 +2973,6 @@ size_t wal_get_num_deletes(struct filemgr *file) {
 size_t wal_get_datasize(struct filemgr *file)
 {
     return atomic_get_uint64_t(&file->wal->datasize, std::memory_order_relaxed);
-}
-
-size_t wal_get_mem_overhead(struct filemgr *file)
-{
-    return atomic_get_uint64_t(&file->wal->mem_overhead, std::memory_order_relaxed);
 }
 
 void wal_set_dirty_status(struct filemgr *file,
