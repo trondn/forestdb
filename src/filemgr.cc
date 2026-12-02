@@ -581,9 +581,8 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
 
 size_t filemgr::get_ref_count() {
     size_t ret = 0;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     ret = atomic_get_uint32_t(&ref_count);
-    file_lock.unlock();
     return ret;
 }
 
@@ -912,7 +911,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
     uint64_t ret;
 
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
 
     if (header.data == NULL) {
         header.data = (void*)malloc(blocksize);
@@ -924,16 +923,13 @@ uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
     }
     ret = header.revnum;
 
-    file_lock.unlock();
-
     return ret;
 }
 
 filemgr_header_revnum_t filemgr::get_header_revnum() {
     filemgr_header_revnum_t ret;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     ret = header.revnum;
-    file_lock.unlock();
     return ret;
 }
 
@@ -949,7 +945,7 @@ void filemgr::set_seqnum(fdb_seqnum_t seqnum) {
 
 filemgr_header_info filemgr::get_header(void* buf) {
     filemgr_header_info info;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
 
     if (header.size > 0) {
         memcpy(buf, header.data, header.size);
@@ -959,8 +955,6 @@ filemgr_header_info filemgr::get_header(void* buf) {
     info.seqnum = header.seqnum;
     info.revnum = header.revnum;
     info.version = version;
-
-    file_lock.unlock();
 
     return info;
 }
@@ -1532,13 +1526,12 @@ static
 void *_filemgr_is_closed(struct hash_elem *h, void *ctx) {
     struct filemgr *file = _get_entry(h, struct filemgr, e);
     void *ret;
-    file->file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file->file_lock);
     if (atomic_get_uint32_t(&file->ref_count) != 0) {
         ret = (void *)file;
     } else {
         ret = NULL;
     }
-    file->file_lock.unlock();
     return ret;
 }
 
@@ -1590,7 +1583,7 @@ static void _filemgr_write_zero_byte(struct filemgr* file,
 }
 
 bid_t filemgr::alloc(err_log_callback* log_callback) {
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     bid_t bid = BLK_NOT_FOUND;
 
     // block reusing is not allowed for being compacted file
@@ -1607,7 +1600,6 @@ bid_t filemgr::alloc(err_log_callback* log_callback) {
         // if block cache is turned off, write the allocated block before use
         _filemgr_write_zero_byte(this, (bid + 1) * blocksize - 1, log_callback);
     }
-    file_lock.unlock();
 
     return bid;
 }
@@ -1618,7 +1610,7 @@ void filemgr::alloc_multiple(int nblock,
                              bid_t* begin,
                              bid_t* end,
                              err_log_callback* log_callback) {
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     *begin = atomic_get_uint64_t(&pos) / blocksize;
     *end = *begin + nblock - 1;
     atomic_add_uint64_t(&pos, blocksize * nblock);
@@ -1628,7 +1620,6 @@ void filemgr::alloc_multiple(int nblock,
         _filemgr_write_zero_byte(
                 this, atomic_get_uint64_t(&pos) - 1, log_callback);
     }
-    file_lock.unlock();
 }
 
 // atomically allocate NBLOCK blocks only when current file position is same to nextbid
@@ -1638,7 +1629,7 @@ bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
                                    bid_t* end,
                                    err_log_callback* log_callback) {
     bid_t bid;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     bid = atomic_get_uint64_t(&pos) / blocksize;
     if (bid == nextbid) {
         *begin = atomic_get_uint64_t(&pos) / blocksize;
@@ -1654,7 +1645,6 @@ bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
         *begin = BLK_NOT_FOUND;
         *end = BLK_NOT_FOUND;
     }
-    file_lock.unlock();
     return bid;
 }
 
@@ -2241,9 +2231,8 @@ fdb_status filemgr::sync(bool sync_option, err_log_callback* log_callback) {
 }
 
 void filemgr::update_file_status(file_status_t status) {
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     atomic_store_uint8_t(&this->status, status);
-    file_lock.unlock();
 }
 
 static void assign_old_filename(struct filemgr *file, const char *old_filename)
@@ -2271,7 +2260,7 @@ static void assign_new_filename(struct filemgr *file, const char *new_filename)
 bool filemgr::update_file_linkage(const char* old_filename,
                                   const char* new_filename) {
     bool ret = true;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     if (old_filename) {
         if (!this->old_filename) {
             assign_old_filename(this, old_filename);
@@ -2285,28 +2274,27 @@ bool filemgr::update_file_linkage(const char* old_filename,
     if (new_filename) {
         assign_new_filename(this, new_filename);
     }
-    file_lock.unlock();
     return ret;
 }
 
 void filemgr::set_compaction_state(struct filemgr* new_file,
                                    file_status_t status) {
-    file_lock.lock();
-    assign_new_filename(this, new_file ? new_file->filename : NULL);
-    atomic_store_uint8_t(&this->status, status);
-    file_lock.unlock();
+    {
+        std::lock_guard<std::mutex> file_guard(file_lock);
+        assign_new_filename(this, new_file ? new_file->filename : NULL);
+        atomic_store_uint8_t(&this->status, status);
+    }
 
     if (new_file) {
-        new_file->file_lock.lock();
+        std::lock_guard<std::mutex> file_guard(new_file->file_lock);
         assign_old_filename(new_file, filename);
-        new_file->file_lock.unlock();
     }
 }
 
 bool filemgr::set_kv_header(struct kvs_header* kv_header,
                             void (*free_kv_header)(struct filemgr* file)) {
     bool ret;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
 
     if (!this->kv_header) {
         this->kv_header = kv_header;
@@ -2316,16 +2304,13 @@ bool filemgr::set_kv_header(struct kvs_header* kv_header,
         ret = false;
     }
 
-    file_lock.unlock();
-
     return ret;
 }
 
 struct kvs_header* filemgr::get_kv_header() {
     struct kvs_header *kv_header = NULL;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     kv_header = this->kv_header;
-    file_lock.unlock();
     return kv_header;
 }
 
@@ -2463,9 +2448,8 @@ void filemgr::remove_pending(struct filemgr* new_file,
         file_lock.unlock();
 
         // Update new_file's old_filename
-        new_file->file_lock.lock();
+        std::lock_guard<std::mutex> file_guard(new_file->file_lock);
         assign_old_filename(new_file, filename);
-        new_file->file_lock.unlock();
     } else {
         // immediatly remove
         // LCOV_EXCL_START
@@ -2494,10 +2478,9 @@ struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
         return NULL;
     }
 
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     new_file->header.op_stat = header.op_stat;
     ret = &new_file->header.op_stat;
-    file_lock.unlock();
     return ret;
 }
 
@@ -2664,67 +2647,59 @@ fdb_status filemgr::destroy_file(char* filename,
 
 bool filemgr::is_rollback_on() {
     bool rv;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     rv = (fflags & FILEMGR_ROLLBACK_IN_PROG);
-    file_lock.unlock();
     return rv;
 }
 
 void filemgr::set_rollback(uint8_t new_val) {
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     if (new_val) {
         fflags |= FILEMGR_ROLLBACK_IN_PROG;
     } else {
         fflags &= ~FILEMGR_ROLLBACK_IN_PROG;
     }
-    file_lock.unlock();
 }
 
 void filemgr::set_cancel_compaction(bool cancel) {
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     if (cancel) {
         fflags |= FILEMGR_CANCEL_COMPACTION;
     } else {
         fflags &= ~FILEMGR_CANCEL_COMPACTION;
     }
-    file_lock.unlock();
 }
 
 bool filemgr::is_compaction_cancellation_requested() {
     bool rv;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     rv = (fflags & FILEMGR_CANCEL_COMPACTION);
-    file_lock.unlock();
     return rv;
 }
 
 void filemgr::set_successfully_compacted() {
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     fflags |= FILEMGR_SUCCESSFULLY_COMPACTED;
-    file_lock.unlock();
 }
 
 bool filemgr::is_successfully_compacted() {
     bool rv;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     rv = (fflags & FILEMGR_SUCCESSFULLY_COMPACTED);
-    file_lock.unlock();
     return rv;
 }
 
 void filemgr::set_in_place_compaction(bool in_place_compaction) {
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     this->in_place_compaction = in_place_compaction;
-    file_lock.unlock();
 }
 
 bool filemgr::is_in_place_compaction_set()
 
 {
     bool ret = false;
-    file_lock.lock();
+    std::lock_guard<std::mutex> file_guard(file_lock);
     ret = in_place_compaction;
-    file_lock.unlock();
     return ret;
 }
 

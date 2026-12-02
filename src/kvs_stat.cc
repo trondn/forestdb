@@ -40,9 +40,8 @@ void kvs_stat_set(struct filemgr* file,
                   fdb_kvs_id_t kv_id,
                   struct kvs_stat stat) {
     if (kv_id == 0) {
-        file->file_lock.lock();
+        std::lock_guard<std::mutex> file_guard(file->file_lock);
         file->header.stat = stat;
-        file->file_lock.unlock();
     } else {
         struct avl_node* a;
         struct kvs_node query, *node;
@@ -132,9 +131,8 @@ int kvs_stat_get(struct filemgr* file,
     int ret = 0;
 
     if (kv_id == 0) {
-        file->file_lock.lock();
+        std::lock_guard<std::mutex> file_guard(file->file_lock);
         *stat = file->header.stat;
-        file->file_lock.unlock();
     } else {
         struct kvs_header* kv_header = file->kv_header;
 
@@ -152,23 +150,24 @@ uint64_t kvs_stat_get_sum(struct filemgr* file, kvs_stat_attr_t attr) {
     struct kvs_header* kv_header = file->kv_header;
 
     uint64_t ret = 0;
-    file->file_lock.lock();
-    if (attr == KVS_STAT_DATASIZE) {
-        ret += file->header.stat.datasize;
-    } else if (attr == KVS_STAT_NDOCS) {
-        ret += file->header.stat.ndocs;
-    } else if (attr == KVS_STAT_NDELETES) {
-        ret += file->header.stat.ndeletes;
-    } else if (attr == KVS_STAT_NLIVENODES) {
-        ret += file->header.stat.nlivenodes;
-    } else if (attr == KVS_STAT_WAL_NDELETES) {
-        ret += file->header.stat.wal_ndeletes;
-    } else if (attr == KVS_STAT_WAL_NDOCS) {
-        ret += file->header.stat.wal_ndocs;
-    } else if (attr == KVS_STAT_DELTASIZE) {
-        ret += file->header.stat.deltasize;
+    {
+        std::lock_guard<std::mutex> file_guard(file->file_lock);
+        if (attr == KVS_STAT_DATASIZE) {
+            ret += file->header.stat.datasize;
+        } else if (attr == KVS_STAT_NDOCS) {
+            ret += file->header.stat.ndocs;
+        } else if (attr == KVS_STAT_NDELETES) {
+            ret += file->header.stat.ndeletes;
+        } else if (attr == KVS_STAT_NLIVENODES) {
+            ret += file->header.stat.nlivenodes;
+        } else if (attr == KVS_STAT_WAL_NDELETES) {
+            ret += file->header.stat.wal_ndeletes;
+        } else if (attr == KVS_STAT_WAL_NDOCS) {
+            ret += file->header.stat.wal_ndocs;
+        } else if (attr == KVS_STAT_DELTASIZE) {
+            ret += file->header.stat.deltasize;
+        }
     }
-    file->file_lock.unlock();
 
     if (kv_header) {
         spin_lock(&kv_header->lock);
@@ -223,9 +222,8 @@ int kvs_ops_stat_get(struct filemgr* file,
     int ret = 0;
 
     if (kv_id == 0) {
-        file->file_lock.lock();
+        std::lock_guard<std::mutex> file_guard(file->file_lock);
         *stat = file->header.op_stat;
-        file->file_lock.unlock();
     } else {
         struct kvs_header* kv_header = file->kv_header;
 
