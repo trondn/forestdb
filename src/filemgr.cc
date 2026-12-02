@@ -581,9 +581,9 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
 
 size_t filemgr::get_ref_count() {
     size_t ret = 0;
-    spin_lock(&lock);
+    file_lock.lock();
     ret = atomic_get_uint32_t(&ref_count);
-    spin_unlock(&lock);
+    file_lock.unlock();
     return ret;
 }
 
@@ -706,7 +706,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
             return file;
         }
 
-        spin_lock(&file->lock);
+        file->file_lock.lock();
 
         if (atomic_get_uint8_t(&file->status) == FILE_CLOSED) { // if file was closed before
             file_flag = O_RDWR;
@@ -730,7 +730,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                     // Then, retry it with a create option below IFF it is not
                     // a read-only open attempt
                     struct hash_elem *ret;
-                    spin_unlock(&file->lock);
+                    file->file_lock.unlock();
                     ret = hash_remove(&hash, &file->e);
                     fdb_assert(ret, 0, 0);
                     delete file;
@@ -748,7 +748,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                                    filename,
                                    opened.error());
                     atomic_decr_uint32_t(&file->ref_count);
-                    spin_unlock(&file->lock);
+                    file->file_lock.unlock();
                     return std::unexpected(open_status);
                 }
             } else { // Reopening the closed file is succeed.
@@ -759,7 +759,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                     file->fflags &= ~FILEMGR_SYNC;
                 }
 
-                spin_unlock(&file->lock);
+                file->file_lock.unlock();
 
                 return file;
             }
@@ -771,7 +771,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                 file->fflags &= ~FILEMGR_SYNC;
             }
 
-            spin_unlock(&file->lock);
+            file->file_lock.unlock();
             return file;
         }
     }
@@ -912,7 +912,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
     uint64_t ret;
 
-    spin_lock(&lock);
+    file_lock.lock();
 
     if (header.data == NULL) {
         header.data = (void*)malloc(blocksize);
@@ -924,16 +924,16 @@ uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
     }
     ret = header.revnum;
 
-    spin_unlock(&lock);
+    file_lock.unlock();
 
     return ret;
 }
 
 filemgr_header_revnum_t filemgr::get_header_revnum() {
     filemgr_header_revnum_t ret;
-    spin_lock(&lock);
+    file_lock.lock();
     ret = header.revnum;
-    spin_unlock(&lock);
+    file_lock.unlock();
     return ret;
 }
 
@@ -949,7 +949,7 @@ void filemgr::set_seqnum(fdb_seqnum_t seqnum) {
 
 filemgr_header_info filemgr::get_header(void* buf) {
     filemgr_header_info info;
-    spin_lock(&lock);
+    file_lock.lock();
 
     if (header.size > 0) {
         memcpy(buf, header.data, header.size);
@@ -960,7 +960,7 @@ filemgr_header_info filemgr::get_header(void* buf) {
     info.revnum = header.revnum;
     info.version = version;
 
-    spin_unlock(&lock);
+    file_lock.unlock();
 
     return info;
 }
@@ -1284,18 +1284,18 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
     std::unique_lock<std::mutex> open_guard(filemgr_openlock);
 
     // remove filemgr structure if no thread refers to the file
-    spin_lock(&lock);
+    file_lock.lock();
     if (atomic_get_uint32_t(&ref_count) == 0) {
         if (global_config.ncacheblock > 0 &&
             atomic_get_uint8_t(&status) != FILE_REMOVED_PENDING) {
-            spin_unlock(&lock);
+            file_lock.unlock();
             // discard all dirty blocks belonged to this file
             bcache_remove_dirty_blocks(this);
         } else {
             // If the file is in pending removal (i.e., FILE_REMOVED_PENDING),
             // then its dirty block entries will be cleaned up in either
             // the destructor or register_file_removal() below.
-            spin_unlock(&lock);
+            file_lock.unlock();
         }
 
         if (wal_is_initialized(this)) {
@@ -1305,7 +1305,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
         dump_latency_stat(log_callback);
 #endif // _LATENCY_STATS_DUMP_TO_FILE
 
-        spin_lock(&lock);
+        file_lock.lock();
 
         if (atomic_get_uint8_t(&status) == FILE_REMOVED_PENDING) {
             bool foreground_deletion = false;
@@ -1334,7 +1334,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             }
 
             // we can release lock becuase no one will open this file
-            spin_unlock(&lock);
+            file_lock.unlock();
             struct hash_elem* ret = hash_remove(&hash, &e);
             fdb_assert(ret, 0, 0);
 
@@ -1380,7 +1380,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                         }
                     }
                 }
-                spin_unlock(&lock);
+                file_lock.unlock();
                 // Clean up global hash table, WAL index, and buffer cache.
                 struct hash_elem* ret = hash_remove(&hash, &e);
                 fdb_assert(ret, this, 0);
@@ -1395,7 +1395,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
         }
     }
 
-    spin_unlock(&lock);
+    file_lock.unlock();
     return rv;
 }
 
@@ -1413,7 +1413,6 @@ void filemgr::remove_all_buffer_blocks() {
 void _free_fhandle_idx(struct avl_tree *idx);
 
 filemgr::filemgr() {
-    spin_init(&lock);
     spin_init(&fhandle_idx_lock);
     dirty_update_init();
 
@@ -1474,8 +1473,6 @@ filemgr::~filemgr() {
     free(new_filename);
 
     // destroy locks
-    spin_destroy(&lock);
-
     mutex_destroy(&writer_lock.mutex);
 
     // free superblock
@@ -1535,13 +1532,13 @@ static
 void *_filemgr_is_closed(struct hash_elem *h, void *ctx) {
     struct filemgr *file = _get_entry(h, struct filemgr, e);
     void *ret;
-    spin_lock(&file->lock);
+    file->file_lock.lock();
     if (atomic_get_uint32_t(&file->ref_count) != 0) {
         ret = (void *)file;
     } else {
         ret = NULL;
     }
-    spin_unlock(&file->lock);
+    file->file_lock.unlock();
     return ret;
 }
 
@@ -1593,7 +1590,7 @@ static void _filemgr_write_zero_byte(struct filemgr* file,
 }
 
 bid_t filemgr::alloc(err_log_callback* log_callback) {
-    spin_lock(&lock);
+    file_lock.lock();
     bid_t bid = BLK_NOT_FOUND;
 
     // block reusing is not allowed for being compacted file
@@ -1610,7 +1607,7 @@ bid_t filemgr::alloc(err_log_callback* log_callback) {
         // if block cache is turned off, write the allocated block before use
         _filemgr_write_zero_byte(this, (bid + 1) * blocksize - 1, log_callback);
     }
-    spin_unlock(&lock);
+    file_lock.unlock();
 
     return bid;
 }
@@ -1621,7 +1618,7 @@ void filemgr::alloc_multiple(int nblock,
                              bid_t* begin,
                              bid_t* end,
                              err_log_callback* log_callback) {
-    spin_lock(&lock);
+    file_lock.lock();
     *begin = atomic_get_uint64_t(&pos) / blocksize;
     *end = *begin + nblock - 1;
     atomic_add_uint64_t(&pos, blocksize * nblock);
@@ -1631,7 +1628,7 @@ void filemgr::alloc_multiple(int nblock,
         _filemgr_write_zero_byte(
                 this, atomic_get_uint64_t(&pos) - 1, log_callback);
     }
-    spin_unlock(&lock);
+    file_lock.unlock();
 }
 
 // atomically allocate NBLOCK blocks only when current file position is same to nextbid
@@ -1641,7 +1638,7 @@ bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
                                    bid_t* end,
                                    err_log_callback* log_callback) {
     bid_t bid;
-    spin_lock(&lock);
+    file_lock.lock();
     bid = atomic_get_uint64_t(&pos) / blocksize;
     if (bid == nextbid) {
         *begin = atomic_get_uint64_t(&pos) / blocksize;
@@ -1657,7 +1654,7 @@ bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
         *begin = BLK_NOT_FOUND;
         *end = BLK_NOT_FOUND;
     }
-    spin_unlock(&lock);
+    file_lock.unlock();
     return bid;
 }
 
@@ -2067,7 +2064,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
         }
     }
 
-    spin_lock(&lock);
+    file_lock.lock();
 
     uint16_t header_len = header.size;
     struct kvs_header* kv_header = this->kv_header;
@@ -2176,7 +2173,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
         auto written = write_blocks(buf, 1, bid);
         if (!written) {
             _log_errno_str(log_callback, written.error(), "WRITE", filename);
-            spin_unlock(&lock);
+            file_lock.unlock();
             clear_io_inprog();
             return written.error().status;
         }
@@ -2218,7 +2215,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
     } else {
         atomic_store_uint64_t(&last_commit, atomic_get_uint64_t(&pos));
     }
-    spin_unlock(&lock);
+    file_lock.unlock();
 
     if (sync) {
         result = _filemgr_fsync(this, log_callback);
@@ -2244,9 +2241,9 @@ fdb_status filemgr::sync(bool sync_option, err_log_callback* log_callback) {
 }
 
 void filemgr::update_file_status(file_status_t status) {
-    spin_lock(&lock);
+    file_lock.lock();
     atomic_store_uint8_t(&this->status, status);
-    spin_unlock(&lock);
+    file_lock.unlock();
 }
 
 static void assign_old_filename(struct filemgr *file, const char *old_filename)
@@ -2274,7 +2271,7 @@ static void assign_new_filename(struct filemgr *file, const char *new_filename)
 bool filemgr::update_file_linkage(const char* old_filename,
                                   const char* new_filename) {
     bool ret = true;
-    spin_lock(&lock);
+    file_lock.lock();
     if (old_filename) {
         if (!this->old_filename) {
             assign_old_filename(this, old_filename);
@@ -2288,28 +2285,28 @@ bool filemgr::update_file_linkage(const char* old_filename,
     if (new_filename) {
         assign_new_filename(this, new_filename);
     }
-    spin_unlock(&lock);
+    file_lock.unlock();
     return ret;
 }
 
 void filemgr::set_compaction_state(struct filemgr* new_file,
                                    file_status_t status) {
-    spin_lock(&lock);
+    file_lock.lock();
     assign_new_filename(this, new_file ? new_file->filename : NULL);
     atomic_store_uint8_t(&this->status, status);
-    spin_unlock(&lock);
+    file_lock.unlock();
 
     if (new_file) {
-        spin_lock(&new_file->lock);
+        new_file->file_lock.lock();
         assign_old_filename(new_file, filename);
-        spin_unlock(&new_file->lock);
+        new_file->file_lock.unlock();
     }
 }
 
 bool filemgr::set_kv_header(struct kvs_header* kv_header,
                             void (*free_kv_header)(struct filemgr* file)) {
     bool ret;
-    spin_lock(&lock);
+    file_lock.lock();
 
     if (!this->kv_header) {
         this->kv_header = kv_header;
@@ -2319,16 +2316,16 @@ bool filemgr::set_kv_header(struct kvs_header* kv_header,
         ret = false;
     }
 
-    spin_unlock(&lock);
+    file_lock.unlock();
 
     return ret;
 }
 
 struct kvs_header* filemgr::get_kv_header() {
     struct kvs_header *kv_header = NULL;
-    spin_lock(&lock);
+    file_lock.lock();
     kv_header = this->kv_header;
-    spin_unlock(&lock);
+    file_lock.unlock();
     return kv_header;
 }
 
@@ -2338,17 +2335,17 @@ static
 void *_filemgr_check_stale_link(struct hash_elem *h, void *ctx) {
     struct filemgr *cur_file = (struct filemgr *)ctx;
     struct filemgr *file = _get_entry(h, struct filemgr, e);
-    spin_lock(&file->lock);
+    file->file_lock.lock();
     if (atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING &&
         !strcmp(file->new_filename, cur_file->filename)) {
         // Incrementing reference counter below is the same as filemgr::open()
         // We need to do this to ensure that the pointer returned does not
         // get freed outside the filemgr::open() lock
         atomic_incr_uint32_t(&file->ref_count);
-        spin_unlock(&file->lock);
+        file->file_lock.unlock();
         return (void *)file;
     }
-    spin_unlock(&file->lock);
+    file->file_lock.unlock();
     return (void *)NULL;
 }
 
@@ -2372,13 +2369,13 @@ char* filemgr::redirect_old_file(
     // and close()), and keep it so the file found below can't be removed
     // from the hash and freed while we use it.
     std::lock_guard<std::mutex> open_guard(filemgr_openlock);
-    spin_lock(&lock);
+    file_lock.lock();
 
     struct filemgr* new_file_of_very_old_file =
             get_instance_UNLOCKED(new_filename);
 
     if (header.size == 0 || !new_file_of_very_old_file) {
-        spin_unlock(&lock);
+        file_lock.unlock();
         return NULL;
     }
 
@@ -2404,7 +2401,7 @@ char* filemgr::redirect_old_file(
     header.size = new_header_len;
     ++(header.revnum);
 
-    spin_unlock(&lock);
+    file_lock.unlock();
     return past_filename;
 }
 
@@ -2444,7 +2441,7 @@ void filemgr::remove_pending(struct filemgr* new_file,
     }
 
     int diff_dir = compare_directory_paths(filename, new_file->filename);
-    spin_lock(&lock);
+    file_lock.lock();
     if (atomic_get_uint32_t(&ref_count) > 0) {
         // delay removing
         assign_new_filename(this, new_file->filename);
@@ -2463,16 +2460,16 @@ void filemgr::remove_pending(struct filemgr* new_file,
         }
 #endif
 
-        spin_unlock(&lock);
+        file_lock.unlock();
 
         // Update new_file's old_filename
-        spin_lock(&new_file->lock);
+        new_file->file_lock.lock();
         assign_old_filename(new_file, filename);
-        spin_unlock(&new_file->lock);
+        new_file->file_lock.unlock();
     } else {
         // immediatly remove
         // LCOV_EXCL_START
-        spin_unlock(&lock);
+        file_lock.unlock();
 
         struct filemgr* new_file_of_old_file =
                 filemgr::get_instance(new_filename);
@@ -2497,10 +2494,10 @@ struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
         return NULL;
     }
 
-    spin_lock(&lock);
+    file_lock.lock();
     new_file->header.op_stat = header.op_stat;
     ret = &new_file->header.op_stat;
-    spin_unlock(&lock);
+    file_lock.unlock();
     return ret;
 }
 
@@ -2539,16 +2536,16 @@ fdb_status filemgr::destroy_file(char* filename,
         // already opened (return existing structure)
         file = _get_entry(e, struct filemgr, e);
 
-        spin_lock(&file->lock);
+        file->file_lock.lock();
         if (atomic_get_uint32_t(&file->ref_count)) {
-            spin_unlock(&file->lock);
+            file->file_lock.unlock();
             status = FDB_RESULT_FILE_IS_BUSY;
             if (!destroy_file_set) { // top level or non-recursive call
                 hash_free(destroy_set);
             }
             return status;
         }
-        spin_unlock(&file->lock);
+        file->file_lock.unlock();
         if (file->old_filename) {
             status = filemgr::destroy_file(
                     file->old_filename, config, destroy_set);
@@ -2667,67 +2664,67 @@ fdb_status filemgr::destroy_file(char* filename,
 
 bool filemgr::is_rollback_on() {
     bool rv;
-    spin_lock(&lock);
+    file_lock.lock();
     rv = (fflags & FILEMGR_ROLLBACK_IN_PROG);
-    spin_unlock(&lock);
+    file_lock.unlock();
     return rv;
 }
 
 void filemgr::set_rollback(uint8_t new_val) {
-    spin_lock(&lock);
+    file_lock.lock();
     if (new_val) {
         fflags |= FILEMGR_ROLLBACK_IN_PROG;
     } else {
         fflags &= ~FILEMGR_ROLLBACK_IN_PROG;
     }
-    spin_unlock(&lock);
+    file_lock.unlock();
 }
 
 void filemgr::set_cancel_compaction(bool cancel) {
-    spin_lock(&lock);
+    file_lock.lock();
     if (cancel) {
         fflags |= FILEMGR_CANCEL_COMPACTION;
     } else {
         fflags &= ~FILEMGR_CANCEL_COMPACTION;
     }
-    spin_unlock(&lock);
+    file_lock.unlock();
 }
 
 bool filemgr::is_compaction_cancellation_requested() {
     bool rv;
-    spin_lock(&lock);
+    file_lock.lock();
     rv = (fflags & FILEMGR_CANCEL_COMPACTION);
-    spin_unlock(&lock);
+    file_lock.unlock();
     return rv;
 }
 
 void filemgr::set_successfully_compacted() {
-    spin_lock(&lock);
+    file_lock.lock();
     fflags |= FILEMGR_SUCCESSFULLY_COMPACTED;
-    spin_unlock(&lock);
+    file_lock.unlock();
 }
 
 bool filemgr::is_successfully_compacted() {
     bool rv;
-    spin_lock(&lock);
+    file_lock.lock();
     rv = (fflags & FILEMGR_SUCCESSFULLY_COMPACTED);
-    spin_unlock(&lock);
+    file_lock.unlock();
     return rv;
 }
 
 void filemgr::set_in_place_compaction(bool in_place_compaction) {
-    spin_lock(&lock);
+    file_lock.lock();
     this->in_place_compaction = in_place_compaction;
-    spin_unlock(&lock);
+    file_lock.unlock();
 }
 
 bool filemgr::is_in_place_compaction_set()
 
 {
     bool ret = false;
-    spin_lock(&lock);
+    file_lock.lock();
     ret = in_place_compaction;
-    spin_unlock(&lock);
+    file_lock.unlock();
     return ret;
 }
 
