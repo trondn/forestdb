@@ -20,6 +20,8 @@
 #include <stdint.h>
 
 #include <mutex>
+#include <type_traits>
+#include <vector>
 
 #if !defined(WIN32) && !defined(_WIN32)
 #include <sys/time.h>
@@ -95,7 +97,7 @@ struct fnamedic_item {
     struct filemgr *curfile;
 
     // Shards of the block cache for a file.
-    struct bcache_shard *shards;
+    std::vector<bcache_shard> shards;
 
     // list elem for FILE_ZOMBIE
     struct list_elem le;
@@ -109,6 +111,9 @@ struct fnamedic_item {
     atomic_uint64_t access_timestamp;
     size_t num_shards;
 };
+
+static_assert(std::is_standard_layout_v<fnamedic_item>,
+              "_get_entry() requires fnamedic_item to be standard layout");
 
 #define BCACHE_DIRTY (0x1)
 #define BCACHE_IMMUTABLE (0x2)
@@ -733,7 +738,7 @@ static struct fnamedic_item * _fname_create(struct filemgr *file) {
     struct fnamedic_item *fname_new;
     // Before we create a new filename entry, garbage collect zombies
     _garbage_collect_zombie_fnames();
-    fname_new = (struct fnamedic_item *)malloc(sizeof(struct fnamedic_item));
+    fname_new = new fnamedic_item{};
 
     fname_new->filename_len = strlen(file->filename.c_str());
     fname_new->filename = (char *)malloc(fname_new->filename_len + 1);
@@ -760,8 +765,7 @@ static struct fnamedic_item * _fname_create(struct filemgr *file) {
     // For random eviction among shards
     randomize();
 
-    fname_new->shards = (bcache_shard *)
-        malloc(sizeof(struct bcache_shard) * fname_new->num_shards);
+    fname_new->shards = std::vector<bcache_shard>(fname_new->num_shards);
     size_t i = 0;
     for (; i < fname_new->num_shards; ++i) {
         // initialize tree
@@ -859,9 +863,8 @@ static void _fname_free(struct fnamedic_item *fname)
         spin_destroy(&fname->shards[i].lock);
     }
 
-    free(fname->shards);
     free(fname->filename);
-    free(fname);
+    delete fname;
 }
 
 INLINE void _bcache_set_score(struct bcache_item *item)
@@ -1451,10 +1454,8 @@ INLINE void _bcache_free_fnamedic(struct hash_elem *h)
         spin_destroy(&item->shards[i].lock);
     }
 
-    free(item->shards);
     free(item->filename);
-
-    free(item);
+    delete item;
 }
 // LCOV_EXCL_STOP
 
