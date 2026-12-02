@@ -804,7 +804,8 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     atomic_init_uint32_t(&file->ref_count, 1);
 
-    file->wal = (struct wal *)calloc(1, sizeof(struct wal));
+    // (::wal names the type: 'wal' alone is the filemgr member here)
+    file->wal = new ::wal{};
     file->wal->flag = 0;
 
     file->ops = ops;
@@ -1461,7 +1462,7 @@ filemgr::~filemgr() {
             wal_shutdown(this, NULL);
             wal_destroy(this);
         }
-        free(wal);
+        delete wal;
     }
 
 #ifdef _LATENCY_STATS

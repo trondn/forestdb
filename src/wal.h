@@ -19,6 +19,9 @@
 #define _JSAHN_WAL_H
 
 #include <stdint.h>
+
+#include <vector>
+
 #include "internal_types.h"
 #include "hash.h"
 #include "list.h"
@@ -185,7 +188,7 @@ enum {
 };
 
 struct wal_shard {
-    struct avl_tree _map;
+    struct avl_tree _map{};
     spin_t lock;
 };
 
@@ -199,9 +202,10 @@ struct wal {
     struct list txn_list; // list of active transactions
     wal_dirty_t wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard
-    struct wal_shard *key_shards;
-    // indexes 'wal_item's seq num in WAL shard
-    struct wal_shard *seq_shards;
+    std::vector<wal_shard> key_shards;
+    // indexes 'wal_item's seq num in WAL shard (empty if the sequence tree
+    // isn't used)
+    std::vector<wal_shard> seq_shards;
     size_t num_shards;
     // Global shared WAL Snapshot Data
     struct avl_tree wal_snapshot_tree;
