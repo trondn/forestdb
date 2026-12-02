@@ -74,7 +74,8 @@ static int bcache_blocksize;
 static size_t bcache_flush_unit;
 
 struct bcache_shard {
-    spin_t lock;
+    // protects the shard's lists, trees and hash table
+    std::mutex mutex;
     // list for clean blocks
     struct list cleanlist;
     // tree for normal dirty blocks
@@ -199,14 +200,14 @@ INLINE int _bcache_cmp(struct hash_elem *a, struct hash_elem *b)
 static void _acquire_all_shard_locks(struct fnamedic_item *fname) {
     size_t i = 0;
     for (; i < fname->num_shards; ++i) {
-        spin_lock(&fname->shards[i].lock);
+        fname->shards[i].mutex.lock();
     }
 }
 
 static void _release_all_shard_locks(struct fnamedic_item *fname) {
     size_t i = 0;
     for (; i < fname->num_shards; ++i) {
-        spin_unlock(&fname->shards[i].lock);
+        fname->shards[i].mutex.unlock();
     }
 }
 
@@ -406,8 +407,11 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
     while (1) {
         if (!(node = avl_first(&dirty_blocks))) {
             for (i = 0; i < fname_item->num_shards; ++i) {
+                // (all the shard locks are already held if sync && o_direct)
+                std::unique_lock<std::mutex> scan_guard(
+                        fname_item->shards[i].mutex, std::defer_lock);
                 if (!(sync && o_direct)) {
-                    spin_lock(&fname_item->shards[i].lock);
+                    scan_guard.lock();
                 }
                 if (!data_block_completed) {
                     node = avl_first(&fname_item->shards[i].tree);
@@ -429,7 +433,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
                     }
                 }
                 if (!(sync && o_direct)) {
-                    spin_unlock(&fname_item->shards[i].lock);
+                    scan_guard.unlock();
                 }
             }
             if (!(node = avl_first(&dirty_blocks))) {
@@ -451,8 +455,11 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
         dbid = _get_entry(node, struct dirty_bid, avl);
 
         size_t shard_num = dbid->bid % fname_item->num_shards;
+        // (all the shard locks are already held if sync && o_direct)
+        std::unique_lock<std::mutex> shard_guard(
+                fname_item->shards[shard_num].mutex, std::defer_lock);
         if (!(sync && o_direct)) {
-            spin_lock(&fname_item->shards[shard_num].lock);
+            shard_guard.lock();
         }
         if (!data_block_completed) {
             cur_tree = &fname_item->shards[shard_num].tree;
@@ -475,7 +482,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
             // The original first item in the shard dirty block list was removed.
             // Grab the next one from the cross-shard dirty block list.
             if (!(sync && o_direct)) {
-                spin_unlock(&fname_item->shards[shard_num].lock);
+                shard_guard.unlock();
             }
             if (immutables_only &&
                 !atomic_get_uint64_t(&fname_item->nimmutable)) {
@@ -492,7 +499,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
                 consecutive_blocks = false;
             } else {
                 if (!(sync && o_direct)) {
-                    spin_unlock(&fname_item->shards[shard_num].lock);
+                    shard_guard.unlock();
                 }
                 break;
             }
@@ -525,7 +532,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
         if (dirty_block->item->flag & BCACHE_IMMUTABLE) {
             atomic_decr_uint64_t(&fname_item->nimmutable);
             if (!(sync && o_direct)) {
-                spin_unlock(&fname_item->shards[shard_num].lock);
+                shard_guard.unlock();
             }
         }
 
@@ -563,7 +570,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
                 if (!written) {
                     if (!(dirty_block->item->flag & BCACHE_IMMUTABLE) &&
                         !(sync && o_direct)) {
-                        spin_unlock(&fname_item->shards[shard_num].lock);
+                        shard_guard.unlock();
                     }
                     status = written.error().status;
                     break;
@@ -573,7 +580,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
 
         if (!(sync && o_direct)) {
             if (dirty_block->item->flag & BCACHE_IMMUTABLE) {
-                spin_lock(&fname_item->shards[shard_num].lock);
+                shard_guard.lock();
             }
         }
 
@@ -593,7 +600,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
         mempool_free(dirty_block);
 
         if (!(sync && o_direct)) {
-            spin_unlock(&fname_item->shards[shard_num].lock);
+            shard_guard.unlock();
         }
 
         count++;
@@ -671,18 +678,20 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
         size_t i = random(num_shards);
         bool found_victim_shard = false;
         bcache_shard *bshard = NULL;
+        // the lock of the victim shard is held after the loop below
+        std::unique_lock<std::mutex> shard_guard;
 
         for (size_t to_visit = num_shards; to_visit; --to_visit) {
             i = (i + 1) % num_shards; // Round robin over empty shards..
             bshard = &victim->shards[i];
-            spin_lock(&bshard->lock);
+            shard_guard = std::unique_lock<std::mutex>(bshard->mutex);
             if (_shard_empty(bshard)) {
-                spin_unlock(&bshard->lock);
+                shard_guard.unlock();
                 continue;
             }
             e = list_pop_back(&bshard->cleanlist);
             if(!e) {
-                spin_unlock(&bshard->lock);
+                shard_guard.unlock();
                 // When the victim shard has no clean block, evict some dirty blocks
                 // from shards.
                 if (_flush_dirty_blocks(victim, true, false, false)
@@ -702,7 +711,7 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
                 // give second chance to the item
                 item->score--;
                 list_push_front(&bshard->cleanlist, &item->list_elem);
-                spin_unlock(&bshard->lock);
+                shard_guard.unlock();
             }
         }
         if (!found_victim_shard) {
@@ -721,7 +730,7 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
         _bcache_release_freeblock(item);
         n_evict++;
 
-        spin_unlock(&bshard->lock);
+        shard_guard.unlock();
 
         if (atomic_get_uint64_t(&victim->nitems) == 0) {
             break;
@@ -776,7 +785,6 @@ static struct fnamedic_item * _fname_create(struct filemgr *file) {
         // initialize hash table
         hash_init(&fname_new->shards[i].hashtable, BCACHE_NBUCKET,
                   _bcache_hash, _bcache_cmp);
-        spin_init(&fname_new->shards[i].lock);
     }
 
     // insert into fname dictionary
@@ -860,7 +868,6 @@ static void _fname_free(struct fnamedic_item *fname)
     size_t i = 0;
     for (; i < fname->num_shards; ++i) {
         hash_free(&fname->shards[i].hashtable);
-        spin_destroy(&fname->shards[i].lock);
     }
 
     free(fname->filename);
@@ -907,7 +914,7 @@ int bcache_read(struct filemgr *file, bid_t bid, void *buf)
                               std::memory_order_relaxed);
 
         size_t shard_num = bid % fname->num_shards;
-        spin_lock(&fname->shards[shard_num].lock);
+        std::lock_guard<std::mutex> shard_guard(fname->shards[shard_num].mutex);
 
         // search shard hash table
         h = hash_find(&fname->shards[shard_num].hashtable, &query.hash_elem);
@@ -915,7 +922,6 @@ int bcache_read(struct filemgr *file, bid_t bid, void *buf)
             // cache hit
             item = _get_entry(h, struct bcache_item, hash_elem);
             if (item->flag & BCACHE_FREE) {
-                spin_unlock(&fname->shards[shard_num].lock);
                 DBG("Warning: failed to read the buffer cache entry for a file "
                     "'%s' "
                     "because the entry belongs to the free list!\n",
@@ -935,13 +941,9 @@ int bcache_read(struct filemgr *file, bid_t bid, void *buf)
             memcpy(buf, item->addr, bcache_blocksize);
             _bcache_set_score(item);
 
-            spin_unlock(&fname->shards[shard_num].lock);
-
             return bcache_blocksize;
-        } else {
-            // cache miss
-            spin_unlock(&fname->shards[shard_num].lock);
         }
+        // else: cache miss
     }
 
     // does not exist .. cache miss
@@ -973,7 +975,8 @@ bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
                               std::memory_order_relaxed);
 
         size_t shard_num = bid % fname->num_shards;
-        spin_lock(&fname->shards[shard_num].lock);
+        std::unique_lock<std::mutex> shard_guard(
+                fname->shards[shard_num].mutex);
 
         // search BHASH
         h = hash_find(&fname->shards[shard_num].hashtable, &query.hash_elem);
@@ -981,7 +984,7 @@ bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
             // cache hit
             item = _get_entry(h, struct bcache_item, hash_elem);
             if (item->flag & BCACHE_FREE) {
-                spin_unlock(&fname->shards[shard_num].lock);
+                shard_guard.unlock();
                 DBG("Warning: failed to invalidate the buffer cache entry for "
                     "a file '%s' "
                     "because the entry belongs to the free list!\n",
@@ -996,7 +999,7 @@ bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
                 hash_remove(&fname->shards[shard_num].hashtable, &item->hash_elem);
                 // remove from clean list
                 list_remove(&fname->shards[shard_num].cleanlist, &item->list_elem);
-                spin_unlock(&fname->shards[shard_num].lock);
+                shard_guard.unlock();
 
                 // add to freelist
                 _bcache_release_freeblock(item);
@@ -1004,11 +1007,11 @@ bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
             } else {
                 item->flag |= BCACHE_IMMUTABLE; // (stale index node block)
                 atomic_incr_uint64_t(&fname->nimmutable);
-                spin_unlock(&fname->shards[shard_num].lock);
+                shard_guard.unlock();
             }
         } else {
             // cache miss
-            spin_unlock(&fname->shards[shard_num].lock);
+            shard_guard.unlock();
         }
     }
     return ret;
@@ -1046,7 +1049,8 @@ int bcache_write(struct filemgr *file,
     // set query
     query.bid = bid;
 
-    spin_lock(&fname_new->shards[shard_num].lock);
+    std::unique_lock<std::mutex> shard_guard(
+            fname_new->shards[shard_num].mutex);
 
     // search hash table
     h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
@@ -1055,11 +1059,11 @@ int bcache_write(struct filemgr *file,
         // get a free block
         while ((item = _bcache_alloc_freeblock()) == NULL) {
             // no free block .. perform eviction
-            spin_unlock(&fname_new->shards[shard_num].lock);
+            shard_guard.unlock();
 
             _bcache_evict(fname_new);
 
-            spin_lock(&fname_new->shards[shard_num].lock);
+            shard_guard.lock();
         }
 
         // re-search hash table
@@ -1130,7 +1134,7 @@ int bcache_write(struct filemgr *file,
     memcpy(item->addr, buf, bcache_blocksize);
     _bcache_set_score(item);
 
-    spin_unlock(&fname_new->shards[shard_num].lock);
+    shard_guard.unlock();
 
     return bcache_blocksize;
 }
@@ -1168,13 +1172,12 @@ int bcache_write_partial(struct filemgr *file,
     // set query
     query.bid = bid;
 
-    spin_lock(&fname_new->shards[shard_num].lock);
+    std::lock_guard<std::mutex> shard_guard(fname_new->shards[shard_num].mutex);
 
     // search hash table
     h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
     if (h == NULL) {
         // cache miss .. partial write fail .. return 0
-        spin_unlock(&fname_new->shards[shard_num].lock);
         return 0;
 
     } else {
@@ -1183,7 +1186,6 @@ int bcache_write_partial(struct filemgr *file,
     }
 
     if (item->flag & BCACHE_FREE) {
-        spin_unlock(&fname_new->shards[shard_num].lock);
         DBG("Warning: failed to write on the buffer cache entry for a file "
             "'%s' "
             "because the entry belongs to the free list!\n",
@@ -1229,8 +1231,6 @@ int bcache_write_partial(struct filemgr *file,
 
     memcpy((uint8_t *)(item->addr) + offset, buf, len);
     _bcache_set_score(item);
-
-    spin_unlock(&fname_new->shards[shard_num].lock);
 
     return len;
 }
@@ -1284,7 +1284,8 @@ void bcache_remove_clean_blocks(struct filemgr *file)
         // remove all clean blocks from each shard in a file.
         size_t i = 0;
         for (; i < fname_item->num_shards; ++i) {
-            spin_lock(&fname_item->shards[i].lock);
+            std::lock_guard<std::mutex> shard_guard(
+                    fname_item->shards[i].mutex);
             e = list_begin(&fname_item->shards[i].cleanlist);
             while(e){
                 item = _get_entry(e, struct bcache_item, list_elem);
@@ -1295,7 +1296,6 @@ void bcache_remove_clean_blocks(struct filemgr *file)
                 // insert into free list
                 _bcache_release_freeblock(item);
             }
-            spin_unlock(&fname_item->shards[i].lock);
         }
     }
 }
@@ -1451,7 +1451,6 @@ INLINE void _bcache_free_fnamedic(struct hash_elem *h)
 
     for (; i < item->num_shards; ++i) {
         hash_free_active(&item->shards[i].hashtable, _bcache_free_bcache_item);
-        spin_destroy(&item->shards[i].lock);
     }
 
     free(item->filename);
