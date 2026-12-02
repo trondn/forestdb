@@ -1180,6 +1180,7 @@ int bcache_write_partial(struct filemgr *file,
     }
 
     if (item->flag & BCACHE_FREE) {
+        spin_unlock(&fname_new->shards[shard_num].lock);
         DBG("Warning: failed to write on the buffer cache entry for a file "
             "'%s' "
             "because the entry belongs to the free list!\n",
