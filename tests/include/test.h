@@ -110,6 +110,33 @@ bool check_eq(const E& expected,
     return false;
 }
 
+/**
+ * Check that two values differ, and print both expressions and the value
+ * to stderr if they don't.
+ *
+ * @return true if the values differ.
+ */
+template <typename U, typename A>
+bool check_ne(const U& unexpected,
+              const A& actual,
+              const char* unexpected_expr,
+              const char* actual_expr,
+              const char* file,
+              int line) {
+    if (!values_equal(unexpected, actual)) {
+        return true;
+    }
+    fprintf(stderr,
+            "Test failed: %s:%d: %s != %s\n"
+            "  both are: %s\n",
+            file,
+            line,
+            unexpected_expr,
+            actual_expr,
+            format_value(actual).c_str());
+    return false;
+}
+
 } // namespace test_detail
 
 #define _TEST_GLOBAL
@@ -141,6 +168,23 @@ bool check_eq(const E& expected,
             __test_pass = 0;                    \
             assert(false);                      \
         }                                       \
+    }
+/**
+ * Check that 'actual' differs from 'unexpected' (e.g. that an operation
+ * failed: TEST_CHK_NE(FDB_RESULT_SUCCESS, status)). Prints the value on
+ * failure, and evaluates each argument once.
+ */
+#define TEST_CHK_NE(unexpected, actual)          \
+    {                                            \
+        if (!test_detail::check_ne((unexpected), \
+                                   (actual),     \
+                                   #unexpected,  \
+                                   #actual,      \
+                                   __FILE__,     \
+                                   __LINE__)) {  \
+            __test_pass = 0;                     \
+            assert(false);                       \
+        }                                        \
     }
 #define TEST_CMP(str1, str2, len) {if (memcmp(str1, str2, len)) {fprintf(stderr, "Test expected %s but got %s failed: %s %d\n", (char*)str2,(char*) str1, __FILE__, __LINE__); __test_pass=0; assert(false);}}
 #define TEST_STATUS(status) {fdb_status s = (status); if (s != FDB_RESULT_SUCCESS) {fprintf(stderr, "Test failed with fdb_status %d (%s) at %s %d\n", s, fdb_error_msg(s), __FILE__, __LINE__); __test_pass=0; assert(false);}}
