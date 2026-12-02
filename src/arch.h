@@ -153,7 +153,6 @@ typedef SSIZE_T ssize_t;
 #define spin_lock(arg) os_unfair_lock_lock(arg)
 #define spin_trylock(arg) os_unfair_lock_trylock(arg)
 #define spin_unlock(arg) os_unfair_lock_unlock(arg)
-#define SPIN_INITIALIZER OS_UNFAIR_LOCK_INIT
 #define spin_init(arg) *(arg) = OS_UNFAIR_LOCK_INIT
 #define spin_destroy(arg)
 #else // Linux
@@ -163,13 +162,6 @@ typedef SSIZE_T ssize_t;
 #define spin_trylock(arg) (pthread_spin_trylock(arg) == 0)
 #define spin_unlock(arg) pthread_spin_unlock(arg)
 #define spin_destroy(arg) pthread_spin_destroy(arg)
-#if defined(__x86_64__)
-#define SPIN_INITIALIZER (spin_t)(1)
-#elif defined(__aarch64__)
-#define SPIN_INITIALIZER (spin_t)(0)
-#else
-#error Unsupported architecture for SPIN_INITIALIZER
-#endif
 #endif
 #endif
 

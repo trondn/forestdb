@@ -24,6 +24,7 @@
 #include <sys/time.h>
 #endif
 
+#include <mutex>
 #include <vector>
 
 #ifdef __APPLE__
@@ -67,14 +68,34 @@
 
 
 static atomic_uint8_t fdb_initialized(0);
+/**
+ * Serializes the initialization and the shutdown of ForestDB, and protects
+ * fdb_open_inprog.
+ */
+static std::mutex initial_lock;
 // Number of fdb_open() calls in progress, protected by initial_lock
 static uint32_t fdb_open_inprog = 0;
-#ifdef SPIN_INITIALIZER
-static spin_t initial_lock = SPIN_INITIALIZER;
-#else
-static volatile unsigned int initial_lock_status = 0;
-static spin_t initial_lock;
-#endif
+
+namespace {
+/**
+ * Counts an fdb_open() call as in progress (see fdb_open_inprog) for as
+ * long as the object lives, so fdb_shutdown() doesn't shut ForestDB down
+ * underneath it.
+ */
+class OpenInProgress {
+public:
+    OpenInProgress() {
+        std::lock_guard<std::mutex> guard(initial_lock);
+        ++fdb_open_inprog;
+    }
+    ~OpenInProgress() {
+        std::lock_guard<std::mutex> guard(initial_lock);
+        --fdb_open_inprog;
+    }
+    OpenInProgress(const OpenInProgress&) = delete;
+    OpenInProgress& operator=(const OpenInProgress&) = delete;
+};
+} // namespace
 
 INLINE int _cmp_uint64_t_endian_safe(void *key1, void *key2, void *aux)
 {
@@ -656,28 +677,6 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
     return FDB_RESULT_SUCCESS;
 }
 
-#ifndef SPIN_INITIALIZER
-INLINE void init_initial_lock_status() {
-    // Note that only Windows passes through this routine. The lock is
-    // initialized only once and never destroyed (like on the other
-    // platforms where it is statically initialized), as other threads
-    // may still use it while (or after) ForestDB is shut down.
-    if (!fdb_initialized) {
-        if (InterlockedCompareExchange(&initial_lock_status, 1, 0) == 0) {
-            // atomically initialize spin lock only once
-            spin_init(&initial_lock);
-            initial_lock_status = 2;
-        } else {
-            // the others .. wait until initializing 'initial_lock' is done
-            // TODO: Need to devise a better way of synchronization on Windows
-            while (initial_lock_status != 2) {
-                Sleep(1);
-            }
-        }
-    }
-}
-#endif
-
 LIBFDB_API
 fdb_status fdb_init(fdb_config *config)
 {
@@ -698,14 +697,7 @@ fdb_status fdb_init(fdb_config *config)
 
     // global initialization
     // initialized only once at first time
-    if (!fdb_initialized) {
-
-#ifndef SPIN_INITIALIZER
-        init_initial_lock_status();
-#endif
-
-    }
-    spin_lock(&initial_lock);
+    std::lock_guard<std::mutex> guard(initial_lock);
     if (!fdb_initialized) {
         double ram_size = (double) get_memory_size();
 
@@ -726,7 +718,6 @@ fdb_status fdb_init(fdb_config *config)
 #endif /* __linux__ */
 
         if (ram_size * BCACHE_MEMORY_THRESHOLD < (double) _config.buffercache_size) {
-            spin_unlock(&initial_lock);
             return FDB_RESULT_TOO_BIG_BUFFER_CACHE;
         }
         // initialize file manager and block cache
@@ -761,7 +752,6 @@ fdb_status fdb_init(fdb_config *config)
 
         fdb_initialized = 1;
     }
-    spin_unlock(&initial_lock);
 
     return FDB_RESULT_SUCCESS;
 }
@@ -808,13 +798,7 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
-#ifndef SPIN_INITIALIZER
-    init_initial_lock_status();
-#endif
-
-    spin_lock(&initial_lock);
-    fdb_open_inprog++;
-    spin_unlock(&initial_lock);
+    OpenInProgress open_in_progress;
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
     handle->shandle = NULL;
@@ -824,9 +808,6 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
     if (fs != FDB_RESULT_SUCCESS) {
         free(handle);
         free(fhandle);
-        spin_lock(&initial_lock);
-        fdb_open_inprog--;
-        spin_unlock(&initial_lock);
         return fs;
     }
     fdb_file_handle_init(fhandle, handle);
@@ -841,9 +822,6 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
         free(handle);
         fdb_file_handle_free(fhandle);
     }
-    spin_lock(&initial_lock);
-    fdb_open_inprog--;
-    spin_unlock(&initial_lock);
     return fs;
 }
 
@@ -886,13 +864,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
-#ifndef SPIN_INITIALIZER
-    init_initial_lock_status();
-#endif
-
-    spin_lock(&initial_lock);
-    fdb_open_inprog++;
-    spin_unlock(&initial_lock);
+    OpenInProgress open_in_progress;
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
     handle->shandle = NULL;
@@ -902,9 +874,6 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     if (fs != FDB_RESULT_SUCCESS) {
         free(handle);
         free(fhandle);
-        spin_lock(&initial_lock);
-        fdb_open_inprog--;
-        spin_unlock(&initial_lock);
         return fs;
     }
     fdb_file_handle_init(fhandle, handle);
@@ -922,9 +891,6 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
         free(handle);
         fdb_file_handle_free(fhandle);
     }
-    spin_lock(&initial_lock);
-    fdb_open_inprog--;
-    spin_unlock(&initial_lock);
     return fs;
 }
 
@@ -7783,26 +7749,23 @@ fdb_status fdb_shutdown()
 {
     fdb_status ret = FDB_RESULT_SUCCESS;
     if (fdb_initialized) {
+        {
+            std::lock_guard<std::mutex> guard(initial_lock);
 
-        spin_lock(&initial_lock);
-
-        if (!fdb_initialized) {
-            // ForestDB is already shut down
-            spin_unlock(&initial_lock);
-            return ret;
-        }
-        if (fdb_open_inprog) {
-            spin_unlock(&initial_lock);
-            return FDB_RESULT_FILE_IS_BUSY;
-        }
-        compactor_shutdown();
-        bgflusher_shutdown();
-        ret = filemgr::shutdown();
-        if (ret == FDB_RESULT_SUCCESS) {
-            fdb_initialized = 0;
-            spin_unlock(&initial_lock);
-        } else { // some file may be still open...
-            spin_unlock(&initial_lock);
+            if (!fdb_initialized) {
+                // ForestDB is already shut down
+                return ret;
+            }
+            if (fdb_open_inprog) {
+                return FDB_RESULT_FILE_IS_BUSY;
+            }
+            compactor_shutdown();
+            bgflusher_shutdown();
+            ret = filemgr::shutdown();
+            if (ret == FDB_RESULT_SUCCESS) {
+                fdb_initialized = 0;
+            }
+            // else: some file may be still open...
         }
         _dbg_destroy_altstack();
     }
