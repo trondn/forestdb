@@ -27,6 +27,8 @@
 #include "atomic.h"
 #include "docio.h"
 
+#include <mutex>
+
 /**
  * Superblock config options that are passed to sb_init() API.
  */
@@ -157,9 +159,11 @@ struct superblock {
      */
     atomic_uint64_t bmp_wcount;
     /**
-     * Lock for bitmap modification.
+     * Lock for bitmap modification. A bitmap writer holds it between
+     * sb_bmp_change_begin() and sb_bmp_change_end(); readers only take it
+     * (briefly) to wait for a writer to finish.
      */
-    spin_t bmp_lock;
+    std::mutex bmp_lock;
     /**
      * Number of bits in the previous bitmap. Each bit represents a block.
      */
@@ -224,9 +228,10 @@ struct superblock {
      */
     uint64_t num_alloc;
     /**
-     * Lock for superblock initialization.
+     * Serializes the lazy loading of the bitmap (and the reserved bitmap)
+     * from the file in sb_bmp_fetch_doc().
      */
-    spin_t lock;
+    std::mutex bmp_load_lock;
 };
 
 struct sb_ops {
