@@ -684,15 +684,16 @@ struct filemgr {
     static void init(struct filemgr_config* config);
 
     /**
-     * Configure the lazy (background) deletion of compacted files.
+     * Set the callbacks used to remove compacted files in the background.
+     * Until they are set (or if they are set to nullptr), compacted files
+     * are removed in the foreground.
      *
-     * @param enable True to remove the files in the background.
      * @param regis_func Called to register a file for removal.
      * @param check_func Called to check if a file has been removed.
      */
-    static void set_lazy_file_deletion(bool enable,
-                                       register_file_removal_func regis_func,
-                                       check_file_removal_func check_func);
+    static void set_file_removal_callbacks(
+            register_file_removal_func regis_func,
+            check_file_removal_func check_func);
 
     /**
      * Assign superblock operations.
@@ -889,7 +890,7 @@ private:
 
     /**
      * Remove a file which is no longer referenced from the file hash, and
-     * delete the object (or hand it over to the lazy file deletion).
+     * delete the object (or hand it over for background removal).
      *
      * @param log_callback Pointer to the log callback function.
      */
