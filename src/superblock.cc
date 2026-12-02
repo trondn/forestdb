@@ -22,6 +22,7 @@
 
 #include <array>
 #include <thread>
+#include <vector>
 
 #include "libforestdb/forestdb.h"
 #include "superblock.h"
@@ -1623,7 +1624,6 @@ fdb_status sb_read_latest(struct filemgr *file,
     uint64_t max_revnum = 0;
     uint64_t revnum_limit = (uint64_t)0xffffffffffffffff;
     fdb_status fs;
-    struct superblock *sb_arr;
 
     if (file->sb) {
         // Superblock is already read previously.
@@ -1637,9 +1637,8 @@ fdb_status sb_read_latest(struct filemgr *file,
         sb_free(file);
     }
 
-    sb_arr = alca(struct superblock,
-                  sconfig.num_sb * sizeof(struct superblock));
-    memset(sb_arr, 0x0, sconfig.num_sb * sizeof(struct superblock));
+    // the candidates (value-initialized, i.e. zeroed)
+    std::vector<superblock> sb_arr(sconfig.num_sb);
 
     // read all superblocks
     for (i=0; i<sconfig.num_sb; ++i) {
@@ -1667,7 +1666,7 @@ fdb_status sb_read_latest(struct filemgr *file,
         return fs;
     }
 
-    file->sb = (struct superblock*)calloc(1, sizeof(struct superblock));
+    file->sb = new superblock{};
     _sb_copy(file->sb, &sb_arr[max_sb_no]);
 
     // set last commit position
@@ -1734,7 +1733,7 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
         return FDB_RESULT_SB_INIT_FAIL;
     }
 
-    file->sb = (struct superblock*)calloc(1, sizeof(struct superblock));
+    file->sb = new superblock{};
     file->sb->config = (struct sb_config*)calloc(1, sizeof(struct sb_config));
     file->version = ver_get_latest_magic();
     _sb_init(file->sb, sconfig);
@@ -1750,7 +1749,7 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
                     "Other writer interfered during sb_write (number: %" _F64 ")",
                     i);
             free(file->sb->config);
-            free(file->sb);
+            delete file->sb;
             // don't leave a dangling pointer: the caller deletes the file,
             // which frees file->sb again (through sb_free())
             file->sb = NULL;
@@ -1770,7 +1769,7 @@ fdb_status sb_free(struct filemgr *file)
 {
     if (file->sb) {
         _sb_free(file->sb);
-        free(file->sb);
+        delete file->sb;
         file->sb = NULL;
     }
 
