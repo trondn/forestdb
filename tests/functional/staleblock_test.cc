@@ -335,7 +335,7 @@ void verify_minimum_num_keeping_headers_param_test() {
     fconfig.num_keeping_headers = 0;
     status = fdb_open(&dbfile, (char *)"./staleblktest1", &fconfig);
     // should fail
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
 
     // open with single keeping header
     fconfig.num_keeping_headers = 1;

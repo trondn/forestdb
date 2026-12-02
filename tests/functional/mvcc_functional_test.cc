@@ -774,17 +774,17 @@ void snapshot_with_uncomitted_data_test()
     s = fdb_get_kvs_info(db0, &info);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_snapshot_open(db0, &snap, info.last_seqnum);
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
 
     s = fdb_get_kvs_info(db1, &info);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_snapshot_open(db1, &snap, info.last_seqnum);
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
 
     s = fdb_get_kvs_info(db2, &info);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_snapshot_open(db2, &snap, info.last_seqnum);
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
 
     s = fdb_commit(db_file, FDB_COMMIT_NORMAL);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -829,7 +829,7 @@ void snapshot_with_uncomitted_data_test()
 
     // latest (uncomitted) seqnum
     s = fdb_snapshot_open(db2, &snap, info.last_seqnum);
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
     // committed seqnum
     s = fdb_snapshot_open(db2, &snap, seqnum);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -842,7 +842,7 @@ void snapshot_with_uncomitted_data_test()
 
     // latest (uncomitted) seqnum
     s = fdb_snapshot_open(db0, &snap, info.last_seqnum);
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
     // committed seqnum
     s = fdb_snapshot_open(db0, &snap, seqnum);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1257,11 +1257,11 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     sprintf(key, keystr, idx);
     s = fdb_get_kv(snap, key, strlen(key)+1, &v_out, &vlen_out);
     // should not be able to retrieve
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
 
     s = fdb_get_kv(snap_clone, key, strlen(key)+1, &v_out, &vlen_out);
     // should not be able to retrieve in also clone
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
 
     // close snapshot and its clone
     s = fdb_kvs_close(snap);
@@ -1350,7 +1350,7 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
         // result should be same to clone
         if (s != FDB_RESULT_SUCCESS) {
             s = fdb_iterator_next(fit_clone);
-            TEST_CHK(s != FDB_RESULT_SUCCESS);
+            TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
         } else {
             s = fdb_iterator_next(fit_clone);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2323,7 +2323,7 @@ void snapshot_without_seqtree(bool multi_kv)
 
         // Verify that a sequence-based iteration is not allowed.
         status = fdb_iterator_sequence_init(snap_db, &iterator, 0, 0, FDB_ITR_NONE);
-        TEST_CHK(status != FDB_RESULT_SUCCESS);
+        TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
 
         status = fdb_kvs_close(snap_db);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2987,7 +2987,7 @@ void transaction_test()
         if (i<n/2) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         } else {
-            TEST_CHK(status != FDB_RESULT_SUCCESS);
+            TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
     }
@@ -3017,7 +3017,7 @@ void transaction_test()
         if (i<n/2) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         } else {
-            TEST_CHK(status != FDB_RESULT_SUCCESS);
+            TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
     }
@@ -3050,7 +3050,7 @@ void transaction_test()
         if (i<n/2) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         } else {
-            TEST_CHK(status != FDB_RESULT_SUCCESS);
+            TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
     }
@@ -5298,7 +5298,7 @@ void drop_kv_on_snap_iterator_test(){
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_kvs_close(snap_kv);
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
 
     // close kvs
     status = fdb_kvs_close(kv);
@@ -5306,7 +5306,7 @@ void drop_kv_on_snap_iterator_test(){
 
     // drop kvs
     status = fdb_kvs_remove(f1, "kv");
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
 
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);

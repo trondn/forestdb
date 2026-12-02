@@ -1034,17 +1034,17 @@ void seq_tree_exception_test()
     rdoc->seqnum = 1;
     status = fdb_get_byseq(db, rdoc);
     // must fail
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
 
     // search meta by seq
     status = fdb_get_metaonly_byseq(db, rdoc);
     // must fail
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
 
     // init iterator by seq
     status = fdb_iterator_sequence_init(db , &it, 0, 0, FDB_ITR_NONE);
     // must fail
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
 
     // close db file
     fdb_kvs_close(db);
@@ -2232,7 +2232,7 @@ void *multi_thread_fhandle_share(void *args)
             if (n % 100 == 0) {
                 status = fdb_commit(tdata->dbfile,
                                     FDB_COMMIT_MANUAL_WAL_FLUSH);
-                TEST_CHK(status != FDB_RESULT_HANDLE_BUSY);
+                TEST_CHK_NE(FDB_RESULT_HANDLE_BUSY, status);
             }
         }
         return NULL;
@@ -2243,11 +2243,11 @@ void *multi_thread_fhandle_share(void *args)
             size_t valuelen;
             sprintf(tmpbuf, "key%03d", i);
             status = fdb_get_kv(tdata->main, &tmpbuf, 7, &value, &valuelen);
-            TEST_CHK(status != FDB_RESULT_HANDLE_BUSY);
+            TEST_CHK_NE(FDB_RESULT_HANDLE_BUSY, status);
             status = fdb_get_kv(tdata->back, &tmpbuf, 7, &value, &valuelen);
-            TEST_CHK(status != FDB_RESULT_HANDLE_BUSY);
+            TEST_CHK_NE(FDB_RESULT_HANDLE_BUSY, status);
             status = fdb_get_kv(tdata->def, &tmpbuf, 7, &value, &valuelen);
-            TEST_CHK(status != FDB_RESULT_HANDLE_BUSY);
+            TEST_CHK_NE(FDB_RESULT_HANDLE_BUSY, status);
         }
     }
 
@@ -3833,7 +3833,7 @@ void last_wal_flush_header_test()
         if (i<2) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         } else {
-            TEST_CHK(status != FDB_RESULT_SUCCESS);
+            TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
         rdoc = NULL;
@@ -3904,7 +3904,7 @@ void last_wal_flush_header_test()
         if (i<6 || i>=8) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         } else {
-            TEST_CHK(status != FDB_RESULT_SUCCESS);
+            TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
         rdoc = NULL;
@@ -4199,7 +4199,7 @@ void open_multi_files_kvs_test()
         do {
             // verify keys
             status = fdb_iterator_get(iterator, &rdoc);
-            TEST_CHK(status != FDB_RESULT_SUCCESS);
+            TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
         } while(fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
         fdb_iterator_close(iterator);
     }
@@ -4838,7 +4838,7 @@ void kvs_deletion_without_commit()
     s = fdb_doc_create(&doc, keybuf, strlen(keybuf)+1, NULL, 0, NULL, 0);
     s = fdb_get(db[i], doc);
     // should fail
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
 
     s = fdb_close(dbfile);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -5007,7 +5007,7 @@ void corrupt_databuffer_test()
     // retrieve document for key10
     fdb_doc_create(&rdoc, doc2[0]->key, doc2[0]->keylen, NULL, 0, NULL, 0);
     status = fdb_get(db, rdoc);
-    TEST_CHK(status == FDB_RECOVERABLE_ERR);
+    TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
     // free result document
     fdb_doc_free(rdoc);
     rdoc = NULL;
@@ -5054,7 +5054,7 @@ void corrupt_databuffer_test()
     // retrieve document for key0
     fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, NULL, 0, NULL, 0);
     status = fdb_get(db, rdoc);
-    TEST_CHK(status == FDB_RECOVERABLE_ERR);
+    TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
     fdb_doc_free(rdoc);
     rdoc = NULL;
 
@@ -5101,7 +5101,7 @@ void corrupt_databuffer_test()
     // retrieve document for key15
     fdb_doc_create(&rdoc, doc2[5]->key, doc2[5]->keylen, NULL, 0, NULL, 0);
     status = fdb_get(db, rdoc);
-    TEST_CHK(status == FDB_RECOVERABLE_ERR);
+    TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
     // free result document
     fdb_doc_free(rdoc);
     rdoc = NULL;
@@ -5112,7 +5112,7 @@ void corrupt_databuffer_test()
     status = fdb_shutdown();
 
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
-    TEST_CHK(status == FDB_NONRECOVERABLE_ERR);
+    TEST_CHK_EQ(FDB_NONRECOVERABLE_ERR, status);
 
     TEST_RESULT("corrupt_databuffer_test");
 }
@@ -5269,7 +5269,7 @@ void corrupt_index_test()
 
     // reopen
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
-    TEST_CHK(status == FDB_RECOVERABLE_ERR);
+    TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
 
     // close the db and reopen
     status = fdb_close(dbfile);
@@ -5306,7 +5306,7 @@ void corrupt_index_test()
 
     // reopen
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
-    TEST_CHK(status == FDB_RECOVERABLE_ERR);
+    TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
 
     // close the db and reopen
     status = fdb_close(dbfile);
@@ -5344,14 +5344,14 @@ void corrupt_index_test()
 
     // reopen
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
-    TEST_CHK(status == FDB_RECOVERABLE_ERR);
+    TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
 
     // close the db and reopen
     status = fdb_close(dbfile);
     status = fdb_shutdown();
 
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
-    TEST_CHK(status == FDB_NONRECOVERABLE_ERR);
+    TEST_CHK_EQ(FDB_NONRECOVERABLE_ERR, status);
 
     TEST_RESULT("corrupt index test");
 }

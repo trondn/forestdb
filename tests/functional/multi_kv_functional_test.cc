@@ -157,7 +157,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     kvs_config.create_if_missing = false;
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    TEST_CHK(s != FDB_RESULT_SUCCESS); // must fail
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s); // must fail
 
     kvs_config.create_if_missing = true;
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
@@ -402,7 +402,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     s = fdb_kvs_remove(dbfile, "kv1");
     // must fail due to opened handle
-    TEST_CHK(s != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
 
     // Close "kv1" handle
     s = fdb_kvs_close(kv1);
@@ -455,7 +455,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
         fdb_free_block(value_out);
 
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s != FDB_RESULT_SUCCESS);
+        TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_close(db);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -470,7 +470,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     for (i=0;i<n;++i){
         sprintf(key, keystr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
-        TEST_CHK(s != FDB_RESULT_SUCCESS);
+        TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
     }
     s = fdb_kvs_close(db);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1839,14 +1839,14 @@ void multi_kv_custom_cmp_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     kvs_config.custom_cmp = NULL;
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
-    TEST_CHK(s != FDB_RESULT_SUCCESS); // must fail
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s); // must fail
 
     { // retry with wrong cmp function
         char *kvs_names[] = {NULL};
         fdb_custom_cmp_variable functions[] = {_multi_kv_test_keycmp};
         s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                                 1, kvs_names, functions);
-        TEST_CHK(s != FDB_RESULT_SUCCESS); // must fail
+        TEST_CHK_NE(FDB_RESULT_SUCCESS, s); // must fail
     }
 
     { // retry with correct function
@@ -2118,11 +2118,11 @@ void multi_kv_fdb_open_custom_cmp_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     s = fdb_open(&dbfile, "./multi_kv_test", &config);
-    TEST_CHK(s != FDB_RESULT_SUCCESS); // must fail
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s); // must fail
 
     s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,
                             3, kvs_names, functions);
-    TEST_CHK(s != FDB_RESULT_SUCCESS); // must fail
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, s); // must fail
 
     functions[2] = _multi_kv_test_keycmp;
     s = fdb_open_custom_cmp(&dbfile, "./multi_kv_test", &config,

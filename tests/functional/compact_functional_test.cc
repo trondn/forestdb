@@ -3222,7 +3222,7 @@ void compact_upto_overwrite_test(int opt)
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         } else {
             // seqnum < (n/2) must fail
-            TEST_CHK(s != FDB_RESULT_SUCCESS);
+            TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
             continue;
         }
 
@@ -3672,7 +3672,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 fdb_free_block(value);
             } else {
-                TEST_CHK(status != FDB_RESULT_SUCCESS);
+                TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
             }
         }
     }
