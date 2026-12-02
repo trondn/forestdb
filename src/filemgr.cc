@@ -2275,6 +2275,12 @@ bool filemgr::update_file_linkage(const char* old_filename,
     return ret;
 }
 
+void filemgr::clear_file_linkage() {
+    std::lock_guard<std::mutex> file_guard(file_lock);
+    assign_old_filename(this, nullptr);
+    assign_new_filename(this, nullptr);
+}
+
 void filemgr::set_compaction_state(struct filemgr* new_file,
                                    file_status_t status) {
     {
