@@ -564,7 +564,7 @@ void iterator_seek_test()
     // seek forward to 2nd key ..
     i=2;
     status = fdb_iterator_seek(iterator, doc[i]->key, strlen(keybuf), 0);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -576,7 +576,7 @@ void iterator_seek_test()
 
     // iterator should be able to proceed forward
     status = fdb_iterator_next(iterator);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -589,7 +589,7 @@ void iterator_seek_test()
 
     // seek forward to the last key.
     status = fdb_iterator_seek(iterator, doc[n-1]->key, strlen(keybuf), 0);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -602,7 +602,7 @@ void iterator_seek_test()
     // seek backward to start key ..
     i = 0;
     status = fdb_iterator_seek(iterator, doc[i]->key, strlen(keybuf), 0);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -753,7 +753,7 @@ void iterator_seek_test()
     rdoc = NULL;
     i=2;
     status = fdb_iterator_seek(iterator, doc[i]->key, strlen(keybuf), 0);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -2486,7 +2486,7 @@ void reverse_sequence_iterator_test()
 
     i = i - 2;
     status = fdb_iterator_prev(iterator);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -2499,7 +2499,7 @@ void reverse_sequence_iterator_test()
     count++;
 
     // change direction to forward again...
-    TEST_CHK(fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, fdb_iterator_next(iterator));
     i = i + 2;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
@@ -2521,7 +2521,7 @@ void reverse_sequence_iterator_test()
     i = n - 1;
     count = n;
     status = fdb_iterator_prev(iterator);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     do {
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2851,7 +2851,7 @@ void reverse_iterator_test()
     // Mid-way reverse direction, again test forward iterator...
     i++;
     status = fdb_iterator_next(iterator);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -2865,7 +2865,7 @@ void reverse_iterator_test()
     // Mid-way reverse direction, again test forward iterator...
     i++;
     status = fdb_iterator_next(iterator);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -2891,7 +2891,7 @@ void reverse_iterator_test()
     TEST_CHK(i == -1);
 
     // Reached end - now test forward iterator...
-    TEST_CHK(fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, fdb_iterator_next(iterator));
     i++;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
@@ -3095,7 +3095,7 @@ void iterator_seek_wal_only_test()
     // seek forward to 2nd key ..
     i=2;
     status = fdb_iterator_seek(iterator, doc[i]->key, strlen(keybuf), 0);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -3107,7 +3107,7 @@ void iterator_seek_wal_only_test()
 
     // iterator should be able to proceed forward
     status = fdb_iterator_next(iterator);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -3120,7 +3120,7 @@ void iterator_seek_wal_only_test()
 
     // seek forward to the last key.
     status = fdb_iterator_seek(iterator, doc[n-1]->key, strlen(keybuf), 0);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -3133,7 +3133,7 @@ void iterator_seek_wal_only_test()
     // seek backward to start key ..
     i = 0;
     status = fdb_iterator_seek(iterator, doc[i]->key, strlen(keybuf), 0);
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -3390,7 +3390,7 @@ void iterator_manual_wal_flush()
                                NULL, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_get(it, &rdoc);
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
     fdb_iterator_close(it);
 
     fdb_set_kv(db2, key1, sizeof(key1), NULL, 0);
@@ -3416,7 +3416,7 @@ void iterator_manual_wal_flush()
                                NULL, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_get(it, &rdoc);
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
     fdb_iterator_close(it);
 
     // start_key's skipped prefix is smaller than the common prefix
@@ -3424,7 +3424,7 @@ void iterator_manual_wal_flush()
                                start_key1, sizeof(start_key1), FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_seek(it, start_key1, sizeof(start_key1), FDB_ITR_SEEK_LOWER);
-    TEST_CHK(status != FDB_RESULT_SUCCESS);
+    TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
     fdb_iterator_close(it);
 
     // start_key's skipped prefix is gerater than the common prefix
@@ -3540,7 +3540,7 @@ void sequence_iterator_seek_test(bool multi_kv)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     i = 6;
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     do {
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3563,7 +3563,7 @@ void sequence_iterator_seek_test(bool multi_kv)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     i = 5;
-    TEST_CHK(status != FDB_RESULT_ITERATOR_FAIL);
+    TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
     do {
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
