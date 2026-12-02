@@ -725,9 +725,8 @@ fdb_status fdb_init(fdb_config *config)
         f_config.ncacheblock = _config.buffercache_size / _config.blocksize;
         f_config.seqtree_opt = _config.seqtree_opt;
         filemgr::init(&f_config);
-        filemgr::set_lazy_file_deletion(true,
-                                        compactor_register_file_removing,
-                                        compactor_is_file_removed);
+        filemgr::set_file_removal_callbacks(compactor_register_file_removing,
+                                            compactor_is_file_removed);
         if (ver_superblock_support(ver_get_latest_magic())) {
             struct sb_ops sb_ops = {sb_init, sb_get_default_config,
                                     sb_read_latest, sb_alloc_block,

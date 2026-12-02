@@ -68,9 +68,19 @@ static struct hash hash;
  */
 static std::mutex filemgr_openlock;
 
-static bool lazy_file_deletion_enabled = false;
+/**
+ * The callbacks for removing compacted files in the background (set by
+ * fdb_init()). If they aren't set, the files are removed in the foreground.
+ */
 static register_file_removal_func register_file_removal = NULL;
 static check_file_removal_func is_file_removed = NULL;
+
+/**
+ * Return true if compacted files are removed in the background.
+ */
+static bool background_file_removal() {
+    return register_file_removal != nullptr;
+}
 
 static struct sb_ops sb_ops;
 
@@ -278,10 +288,8 @@ void filemgr::init(struct filemgr_config* config) {
     }
 }
 
-void filemgr::set_lazy_file_deletion(bool enable,
-                                     register_file_removal_func regis_func,
-                                     check_file_removal_func check_func) {
-    lazy_file_deletion_enabled = enable;
+void filemgr::set_file_removal_callbacks(register_file_removal_func regis_func,
+                                         check_file_removal_func check_func) {
     register_file_removal = regis_func;
     is_file_removed = check_func;
 }
@@ -1361,7 +1369,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             struct filemgr* new_file = get_instance_UNLOCKED(new_filename);
 
             // immediately remove file if background remove function is not set
-            if (!lazy_file_deletion_enabled ||
+            if (!background_file_removal() ||
                 (new_file && new_file->in_place_compaction)) {
                 // TODO: to avoid the scenario below, we prevent background
                 //       deletion of in-place compacted files at this time.
@@ -1415,7 +1423,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                     // postponed. It will be renamed later by the handle referring
                     // to the old file.
                     if (!elem && old_file_refcount == 0 &&
-                        is_file_removed(orig_file_name)) {
+                        (!is_file_removed || is_file_removed(orig_file_name))) {
                         // If background file removal is not done yet, we postpone
                         // file renaming at this time.
                         if (rename(filename, orig_file_name) < 0) {
@@ -1592,7 +1600,7 @@ void filemgr::remove_file(err_log_callback* log_callback) {
 
     struct filemgr* new_file = filemgr::get_instance(new_filename);
 
-    if (!lazy_file_deletion_enabled ||
+    if (!background_file_removal() ||
         (new_file && new_file->in_place_compaction)) {
         delete this;
     } else {
@@ -2584,8 +2592,9 @@ void filemgr::remove_pending(struct filemgr* new_file,
         struct filemgr* new_file_of_old_file =
                 filemgr::get_instance(new_filename);
 
-        if (!lazy_file_deletion_enabled ||
-            (new_file_of_old_file && new_file_of_old_file->in_place_compaction)) {
+        if (!background_file_removal() ||
+            (new_file_of_old_file &&
+             new_file_of_old_file->in_place_compaction)) {
             if (!diff_dir) {
                 remove(filename);
             }
