@@ -344,6 +344,31 @@ static void _filemgr_shutdown_temp_buf()
     }
 }
 
+namespace {
+/**
+ * A block-sized buffer borrowed from the temp buffer pool, which is
+ * returned to the pool when the object goes out of scope.
+ */
+class TempBuffer {
+public:
+    TempBuffer() : buffer(static_cast<uint8_t*>(_filemgr_get_temp_buf())) {
+    }
+    ~TempBuffer() {
+        _filemgr_release_temp_buf(buffer);
+    }
+    TempBuffer(const TempBuffer&) = delete;
+    TempBuffer& operator=(const TempBuffer&) = delete;
+
+    /** The buffer (global_config.blocksize bytes). */
+    uint8_t* data() const {
+        return buffer;
+    }
+
+private:
+    uint8_t* buffer;
+};
+} // namespace
+
 /**
  * Read a block from the file. Reading less than a block is an error.
  *
@@ -414,7 +439,6 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_magic_t magic = ver_get_latest_magic();
     filemgr_header_len_t len;
-    uint8_t *buf;
     uint32_t crc, crc_file;
     fdb_status status = FDB_RESULT_SUCCESS;
     bid_t hdr_bid, hdr_bid_local;
@@ -422,7 +446,8 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
     size_t bad_header_count = 0;
 
     // get temp buffer
-    buf = (uint8_t *) _filemgr_get_temp_buf();
+    TempBuffer temp_buffer;
+    uint8_t* buf = temp_buffer.data();
 
     hdr_bid = atomic_get_uint64_t(&file->pos) / file->blocksize - 1;
     hdr_bid_local = hdr_bid;
@@ -527,9 +552,6 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                                0x0,
                                sizeof(file->header.stat));
 
-                        // release temp buffer
-                        _filemgr_release_temp_buf(buf);
-
                         file->version = magic;
                         return status;
                     } else {
@@ -586,9 +608,6 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
             }
         } while (hdr_bid_local != hdr_bid);
     }
-
-    // release temp buffer
-    _filemgr_release_temp_buf(buf);
 
     file->header.size = 0;
     file->header.revnum = 0;
@@ -990,7 +1009,6 @@ filemgr_header_info filemgr::get_header(void* buf) {
 
 std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
         bid_t bid, void* buf, err_log_callback* log_callback) {
-    uint8_t *_buf;
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_header_len_t hdr_len;
     uint64_t _deltasize, _bmp_revnum;
@@ -1004,7 +1022,8 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
         return info;
     }
 
-    _buf = (uint8_t *)_filemgr_get_temp_buf();
+    TempBuffer temp_buffer;
+    uint8_t* _buf = temp_buffer.data();
 
     status = read((bid_t)bid, _buf, log_callback, true);
 
@@ -1016,7 +1035,6 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
                 "a database file '%s'",
                 bid,
                 filename);
-        _filemgr_release_temp_buf(_buf);
         return std::unexpected(status);
     }
     memcpy(marker, _buf + blocksize - BLK_MARKER_SIZE, BLK_MARKER_SIZE);
@@ -1031,7 +1049,6 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
                 "a database file '%s' does NOT match BLK_MARKER_DBHEADER!",
                 bid, file->filename);
         */
-        _filemgr_release_temp_buf(_buf);
         return std::unexpected(FDB_RESULT_READ_FAIL);
     }
     memcpy(&magic,
@@ -1050,7 +1067,6 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
                 bid,
                 filename,
                 ver_get_latest_magic());
-        _filemgr_release_temp_buf(_buf);
         return std::unexpected(FDB_RESULT_FILE_CORRUPTION);
     }
     memcpy(&hdr_len,
@@ -1091,14 +1107,11 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
         info.sb_bmp_revnum = _endian_decode(_bmp_revnum);
     }
 
-    _filemgr_release_temp_buf(_buf);
-
     return info;
 }
 
 std::optional<filemgr_header_info> filemgr::fetch_prev_header(
         bid_t bid, void* buf, err_log_callback* log_callback) {
-    uint8_t *_buf;
     uint8_t marker[BLK_MARKER_SIZE];
     fdb_seqnum_t _seqnum;
     filemgr_header_revnum_t _revnum, cur_revnum, prev_revnum;
@@ -1112,7 +1125,8 @@ std::optional<filemgr_header_info> filemgr::fetch_prev_header(
         // No other header available
         return info;
     }
-    _buf = (uint8_t *)_filemgr_get_temp_buf();
+    TempBuffer temp_buffer;
+    uint8_t* _buf = temp_buffer.data();
 
     // Reverse scan the file for a previous DB header
     do {
@@ -1269,8 +1283,6 @@ std::optional<filemgr_header_info> filemgr::fetch_prev_header(
         info->version = magic;
         break;
     } while (false); // no repetition
-
-    _filemgr_release_temp_buf(_buf);
 
     // std::nullopt if no other header was found till the end of the file
     return info;
@@ -1734,13 +1746,13 @@ fdb_status filemgr::invalidate_dbheader(bid_t bid,
     uint8_t marker[BLK_MARKER_SIZE];
 
     // get temp buffer
-    uint8_t *buf = (uint8_t *) _filemgr_get_temp_buf();
+    TempBuffer temp_buffer;
+    uint8_t* buf = temp_buffer.data();
 
     // get the dbheader
     auto read = filemgr_read_block(this, buf, bid);
     if (!read) {
         _log_errno_str(log_callback, read.error(), "READ", filename);
-        _filemgr_release_temp_buf(buf);
         return FDB_RESULT_READ_FAIL;
     }
     // set the marker to an invalid value
@@ -1751,7 +1763,6 @@ fdb_status filemgr::invalidate_dbheader(bid_t bid,
 
     // write it back
     auto written = write_blocks(buf, 1, bid);
-    _filemgr_release_temp_buf(buf);
     if (!written) {
         _log_errno_str(log_callback, written.error(), "WRITE", filename);
         return written.error().status;
@@ -2025,7 +2036,8 @@ fdb_status filemgr::write_offset(bid_t bid,
                     return seek_status;
                 }
                 bid_t cur_file_last_bid = *cur_file_pos / blocksize;
-                void *_buf = _filemgr_get_temp_buf();
+                TempBuffer temp_buffer;
+                void* _buf = temp_buffer.data();
 
                 if (bid >= cur_file_last_bid) {
                     // this is the first time to write this block
@@ -2036,7 +2048,6 @@ fdb_status filemgr::write_offset(bid_t bid,
                         if (locked) {
                             plock_unlock(&plock, plock_entry);
                         }
-                        _filemgr_release_temp_buf(_buf);
                         _log_errno_str(
                                 log_callback, read.error(), "READ", filename);
                         return read.error().status;
@@ -2049,13 +2060,11 @@ fdb_status filemgr::write_offset(bid_t bid,
                     if (locked) {
                         plock_unlock(&plock, plock_entry);
                     }
-                    _filemgr_release_temp_buf(_buf);
                     _log_errno_str(
                             log_callback, (fdb_status)r, "WRITE", filename);
                     return r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
                 }
 
-                _filemgr_release_temp_buf(_buf);
             } // cache miss
         } // full block or partial block
 
@@ -2165,7 +2174,8 @@ fdb_status filemgr::commit_bid(bid_t bid,
     filemgr_magic_t magic = version;
 
     if (header.size > 0 && header.data) {
-        void *buf = _filemgr_get_temp_buf();
+        TempBuffer temp_buffer;
+        void* buf = temp_buffer.data();
         uint8_t marker[BLK_MARKER_SIZE];
 
         // [header data]:        'header_len' bytes   <---+
@@ -2266,7 +2276,6 @@ fdb_status filemgr::commit_bid(bid_t bid,
         auto written = write_blocks(buf, 1, bid);
         if (!written) {
             _log_errno_str(log_callback, written.error(), "WRITE", filename);
-            _filemgr_release_temp_buf(buf);
             spin_unlock(&lock);
             clear_io_inprog();
             return written.error().status;
@@ -2281,8 +2290,6 @@ fdb_status filemgr::commit_bid(bid_t bid,
         if (!block_reusing) {
             atomic_add_uint64_t(&pos, blocksize);
         }
-
-        _filemgr_release_temp_buf(buf);
     }
 
     if (sb_bmp_exists(sb) &&
