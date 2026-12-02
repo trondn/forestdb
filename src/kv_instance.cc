@@ -1140,9 +1140,13 @@ void fdb_kvs_header_read(struct kvs_header *kv_header,
     offset = docio_read_doc(dhandle, kv_info_offset, &doc, true);
 
     if (offset <= 0) {
-        fdb_log(dhandle->log_callback, (fdb_status) offset,
-                "Failed to read a KV header with the offset %" _F64 " from a "
-                "database file '%s'", kv_info_offset, dhandle->file->filename);
+        fdb_log(dhandle->log_callback,
+                (fdb_status)offset,
+                "Failed to read a KV header with the offset %" _F64
+                " from a "
+                "database file '%s'",
+                kv_info_offset,
+                dhandle->file->filename.c_str());
         return;
     }
 
@@ -1403,7 +1407,8 @@ fdb_kvs_create_start:
     // if compaction is in-progress,
     // create a same kvs_node for the new file
     if (file->get_file_status() == FILE_COMPACT_OLD) {
-        struct filemgr* new_file = filemgr::get_instance(file->new_filename);
+        struct filemgr* new_file =
+                filemgr::get_instance(file->new_filename.c_str());
 
         if (new_file) {
             struct kvs_node *node_new;
@@ -1710,7 +1715,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         atomic_init_uint8_t(&handle->handle_busy, 0);
 
         handle->fhandle = fhandle;
-        fs = _fdb_open(handle, file->filename, FDB_AFILENAME, &config);
+        fs = _fdb_open(handle, file->filename.c_str(), FDB_AFILENAME, &config);
         if (fs != FDB_RESULT_SUCCESS) {
             free(handle);
             *ptr_handle = NULL;
@@ -1751,8 +1756,13 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
     handle->fhandle = fhandle;
-    fs = _fdb_kvs_open(root_handle, &config, &config_local,
-                       latest_file, file->filename, kvs_name, handle);
+    fs = _fdb_kvs_open(root_handle,
+                       &config,
+                       &config_local,
+                       latest_file,
+                       file->filename.c_str(),
+                       kvs_name,
+                       handle);
     if (fs == FDB_RESULT_SUCCESS) {
         *ptr_handle = handle;
     } else {
@@ -2129,7 +2139,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                        FDB_RESULT_RONLY_VIOLATION,
                        "Warning: Rollback is not allowed on "
                        "the read-only DB file '%s'.",
-                       handle_in->file->filename);
+                       handle_in->file->filename.c_str());
     }
 
     handle_in->file->lock_writer();
@@ -2191,12 +2201,14 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                            &config,
                            &kvs_config,
                            handle_in->file,
-                           handle_in->file->filename,
+                           handle_in->file->filename.c_str(),
                            kvs_name,
                            handle);
     } else {
-        fs = _fdb_open(handle, handle_in->file->filename,
-                       FDB_AFILENAME, &config);
+        fs = _fdb_open(handle,
+                       handle_in->file->filename.c_str(),
+                       FDB_AFILENAME,
+                       &config);
     }
     handle_in->file->set_rollback(0); // allow mutations
 

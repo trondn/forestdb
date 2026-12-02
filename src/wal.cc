@@ -991,11 +991,14 @@ INLINE void _wal_free_item(struct wal_item *item, struct wal *_wal) {
     if (!atomic_decr_uint64_t(&shandle->wal_ndocs)) {
         spin_lock(&_wal->lock);
         DBG("%s Last item removed from snapshot %" _F64 "-%" _F64 " %" _F64
-                " kv id %" _F64 ". Destroy snapshot handle..\n",
-                shandle->snap_txn && shandle->snap_txn->handle ?
-                shandle->snap_txn->handle->file->filename : "",
-                shandle->snap_stop_idx, shandle->snap_tag_idx,
-                shandle->seqnum, shandle->id);
+            " kv id %" _F64 ". Destroy snapshot handle..\n",
+            shandle->snap_txn && shandle->snap_txn->handle
+                    ? shandle->snap_txn->handle->file->filename.c_str()
+                    : "",
+            shandle->snap_stop_idx,
+            shandle->snap_tag_idx,
+            shandle->seqnum,
+            shandle->id);
         avl_remove(&_wal->wal_snapshot_tree, &shandle->avl_id);
         for (struct list_elem *e = list_begin(&shandle->active_txn_list); e;) {
             struct list_elem *e_next = list_next(e);
@@ -1186,11 +1189,13 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
             if (func) {
                 status = func(txn->handle, item->offset);
                 if (status != FDB_RESULT_SUCCESS) {
-                    fdb_log(log_callback, status,
-                            "Error in appending a commit mark at offset %"
-                            _F64 " in "
-                            "a database file '%s'", item->offset,
-                            file->filename);
+                    fdb_log(log_callback,
+                            status,
+                            "Error in appending a commit mark at offset %" _F64
+                            " in "
+                            "a database file '%s'",
+                            item->offset,
+                            file->filename.c_str());
                     spin_unlock(&file->wal->key_shards[shard_num].lock);
                     atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
                                         std::memory_order_relaxed);
@@ -1254,13 +1259,17 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                     mem_overhead += sizeof(struct wal_item);
                     _wal_free_item(_item, file->wal);
                 } else {
-                    fdb_log(log_callback, status,
+                    fdb_log(log_callback,
+                            status,
                             "Wal commit called when wal_flush in progress."
                             "item seqnum %" _F64
                             " keylen %d flags %x action %d"
-                            "%s", _item->seqnum, item->header->keylen,
+                            "%s",
+                            _item->seqnum,
+                            item->header->keylen,
                             atomic_get_uint8_t(&_item->flag),
-                            _item->action, file->filename);
+                            _item->action,
+                            file->filename.c_str());
                 }
             }
         }
@@ -1477,9 +1486,12 @@ INLINE fdb_status _wal_do_flush(struct wal_item *item,
         fdb_status fs = flush_func(dbhandle, item, stale_seqnum_list, kvs_delta_stats);
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_kvs_handle *handle = (fdb_kvs_handle *) dbhandle;
-            fdb_log(&handle->log_callback, fs,
-                    "Failed to flush WAL item (key '%s') into a database file '%s'",
-                    (const char *) item->header->key, handle->file->filename);
+            fdb_log(&handle->log_callback,
+                    fs,
+                    "Failed to flush WAL item (key '%s') into a database file "
+                    "'%s'",
+                    (const char*)item->header->key,
+                    handle->file->filename.c_str());
             return fs;
         }
     }
@@ -2791,9 +2803,12 @@ static fdb_status _wal_close(struct filemgr *file,
         for (next_a = NULL; a; a = next_a) {
             shandle = _get_entry(a, struct snap_handle, avl_id);
             if (_wal_snap_is_immutable(shandle)) {
-                fdb_log(log_callback, FDB_RESULT_INVALID_ARGS,
+                fdb_log(log_callback,
+                        FDB_RESULT_INVALID_ARGS,
                         "WAL closed before snapshot close in kv id %" _F64
-                        " in file %s", shandle->id, file->filename);
+                        " in file %s",
+                        shandle->id,
+                        file->filename.c_str());
             }
             if (shandle->id != kv_id_req) {
                 break;
@@ -2816,10 +2831,13 @@ static fdb_status _wal_close(struct filemgr *file,
              a; a = next_a) {
             shandle = _get_entry(a, struct snap_handle, avl_id);
             if (_wal_snap_is_immutable(shandle)) {
-                fdb_log(log_callback, FDB_RESULT_INVALID_ARGS,
+                fdb_log(log_callback,
+                        FDB_RESULT_INVALID_ARGS,
                         "WAL closed before snapshot close in kv id %" _F64
-                        " with %" _F64 " docs in file %s", shandle->id,
-                        atomic_get_uint64_t(&shandle->wal_ndocs), file->filename);
+                        " with %" _F64 " docs in file %s",
+                        shandle->id,
+                        atomic_get_uint64_t(&shandle->wal_ndocs),
+                        file->filename.c_str());
             }
             next_a = avl_next(a);
             avl_remove(&file->wal->wal_snapshot_tree, a);

@@ -197,10 +197,9 @@ static void _log_errno_str(err_log_callback* log_callback,
 static uint32_t _file_hash(struct hash *hash, struct hash_elem *e)
 {
     struct filemgr *file = _get_entry(e, struct filemgr, e);
-    int len = strlen(file->filename);
-
-    return get_checksum(reinterpret_cast<const uint8_t*>(file->filename), len) &
-                        ((unsigned)(NBUCKET-1));
+    return get_checksum(reinterpret_cast<const uint8_t*>(file->filename.data()),
+                        file->filename.size()) &
+           ((unsigned)(NBUCKET - 1));
 }
 
 static int _file_cmp(struct hash_elem *a, struct hash_elem *b)
@@ -208,7 +207,7 @@ static int _file_cmp(struct hash_elem *a, struct hash_elem *b)
     struct filemgr *aa, *bb;
     aa = _get_entry(a, struct filemgr, e);
     bb = _get_entry(b, struct filemgr, e);
-    return strcmp(aa->filename, bb->filename);
+    return aa->filename.compare(bb->filename);
 }
 
 void filemgr::init(struct filemgr_config* config) {
@@ -429,9 +428,12 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
             atomic_store_uint64_t(&file->last_commit, atomic_get_uint64_t(&file->pos));
             const char *msg = "Crash Detected: %" _F64 " non-block aligned bytes discarded "
                 "from a database file '%s'\n";
-            DBG(msg, remain, file->filename);
-            fdb_log(log_callback, FDB_RESULT_READ_FAIL /* Need to add a better error code*/,
-                    msg, remain, file->filename);
+            DBG(msg, remain, file->filename.c_str());
+            fdb_log(log_callback,
+                    FDB_RESULT_READ_FAIL /* Need to add a better error code*/,
+                    msg,
+                    remain,
+                    file->filename.c_str());
         }
 
         size_t block_counter = 0;
@@ -441,14 +443,16 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                 status = FDB_RESULT_NO_DB_HEADERS;
                 const char *msg = "Unable to read block from file '%s' as EOF "
                                   "reached\n";
-                fdb_log(log_callback, status, msg, file->filename);
+                fdb_log(log_callback, status, msg, file->filename.c_str());
                 break;
             }
             auto read = filemgr_read_block(file, buf, hdr_bid_local);
             if (!read) {
                 status = read.error().status;
-                _log_errno_str(
-                        log_callback, read.error(), "READ", file->filename);
+                _log_errno_str(log_callback,
+                               read.error(),
+                               "READ",
+                               file->filename.c_str());
                 break;
             }
             ++block_counter;
@@ -521,27 +525,35 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                         const char* msg =
                                 "Crash Detected: CRC on disk %u != %u "
                                 "in a database file '%s'\n";
-                        DBG(msg, crc_file, crc32, file->filename);
+                        DBG(msg, crc_file, crc32, file->filename.c_str());
                         fdb_log(log_callback,
                                 status,
                                 msg,
                                 crc_file,
                                 crc32,
-                                file->filename);
+                                file->filename.c_str());
                     }
                 } else {
                     status = FDB_RESULT_FILE_CORRUPTION;
                     const char *msg = "Crash Detected: Wrong Magic %" _F64
                                       " in a database file '%s'\n";
-                    fdb_log(log_callback, status, msg, magic, file->filename);
+                    fdb_log(log_callback,
+                            status,
+                            msg,
+                            magic,
+                            file->filename.c_str());
                 }
             } else {
                 status = FDB_RESULT_NO_DB_HEADERS;
                 if (block_counter == 1) {
                     const char *msg = "Crash Detected: Last Block not DBHEADER %0.01x "
                                       "in a database file '%s'\n";
-                    DBG(msg, marker[0], file->filename);
-                    fdb_log(log_callback, status, msg, marker[0], file->filename);
+                    DBG(msg, marker[0], file->filename.c_str());
+                    fdb_log(log_callback,
+                            status,
+                            msg,
+                            marker[0],
+                            file->filename.c_str());
                 }
                 // if the header was invalidated due to corruption detection, handle that
                 if (marker[0] == BLK_MARKER_BAD){
@@ -596,7 +608,7 @@ uint64_t filemgr::get_bcache_used_space() {
     return bcache_free_space;
 }
 
-fdb_status filemgr_does_file_exist(char *filename) {
+fdb_status filemgr_does_file_exist(const char* filename) {
     FileOps* ops = get_filemgr_ops();
     auto fd = ops->open(filename, O_RDONLY, 0444);
     if (!fd) {
@@ -627,16 +639,12 @@ static fdb_status _filemgr_load_sb(struct filemgr *file,
 }
 
 /**
- * A filemgr used as the key to search a hash of files by name. It refers to
- * the name without owning it.
+ * A filemgr used as the key to search a hash of files by name.
  */
 class FileNameKey {
 public:
     explicit FileNameKey(const char* filename) {
-        key.filename = const_cast<char*>(filename);
-    }
-    ~FileNameKey() {
-        key.filename = nullptr;
+        key.filename = filename;
     }
     FileNameKey(const FileNameKey&) = delete;
     FileNameKey& operator=(const FileNameKey&) = delete;
@@ -652,7 +660,8 @@ private:
 
 static filemgr* get_instance_UNLOCKED(const char *filename)
 {
-    if (!filename) {
+    if (!filename || !*filename) {
+        // no file name (an empty std::string member)
         return NULL;
     }
 
@@ -679,7 +688,7 @@ bool filemgr::is_removal_pending(const char* filename) {
 }
 
 std::expected<filemgr*, fdb_status> filemgr::open(
-        char* filename,
+        const char* filename,
         FileOps* ops,
         struct filemgr_config* config,
         err_log_callback* log_callback) {
@@ -716,7 +725,8 @@ std::expected<filemgr*, fdb_status> filemgr::open(
             file->config->blocksize = global_config.blocksize;
             file->config->ncacheblock = global_config.ncacheblock;
             file_flag |= config->flag;
-            auto opened = file->ops->open(file->filename, file_flag, 0666);
+            auto opened =
+                    file->ops->open(file->filename.c_str(), file_flag, 0666);
             const fdb_status open_status =
                     opened ? FDB_RESULT_SUCCESS
                            : to_fdb_status(opened.error(),
@@ -790,9 +800,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     }
     fd = *opened;
     file = new filemgr();
-    file->filename_len = strlen(filename);
-    file->filename = (char*)malloc(file->filename_len + 1);
-    strcpy(file->filename, filename);
+    file->filename = filename;
 
     atomic_init_uint32_t(&file->ref_count, 1);
 
@@ -841,7 +849,8 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         // we can tolerate SB_READ_FAIL for old version file
         if (status != FDB_RESULT_SB_READ_FAIL &&
             status != FDB_RESULT_SUCCESS) {
-            _log_errno_str(log_callback, status, "READ", file->filename);
+            _log_errno_str(
+                    log_callback, status, "READ", file->filename.c_str());
             file->ops->close(file->fd);
             delete file;
             return std::unexpected(status);
@@ -986,7 +995,7 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
                 " in "
                 "a database file '%s'",
                 bid,
-                filename);
+                filename.c_str());
         return std::unexpected(status);
     }
     memcpy(marker, _buf + blocksize - BLK_MARKER_SIZE, BLK_MARKER_SIZE);
@@ -999,7 +1008,7 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
         fdb_log(log_callback, FDB_RESULT_FILE_CORRUPTION,
                 "A block marker of the database header block id %" _F64 " in "
                 "a database file '%s' does NOT match BLK_MARKER_DBHEADER!",
-                bid, file->filename);
+                bid, file->filename.c_str());
         */
         return std::unexpected(FDB_RESULT_READ_FAIL);
     }
@@ -1017,7 +1026,7 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
                 "does NOT match FILEMGR_MAGIC %" _F64 "!",
                 magic,
                 bid,
-                filename,
+                filename.c_str(),
                 ver_get_latest_magic());
         return std::unexpected(FDB_RESULT_FILE_CORRUPTION);
     }
@@ -1147,7 +1156,7 @@ std::optional<filemgr_header_info> filemgr::fetch_prev_header(
                     " in "
                     "a database file '%s'",
                     bid,
-                    filename);
+                    filename.c_str());
             break;
         }
 
@@ -1163,7 +1172,7 @@ std::optional<filemgr_header_info> filemgr::fetch_prev_header(
                         "a database file '%s' does NOT match "
                         "BLK_MARKER_DBHEADER!",
                         bid,
-                        filename);
+                        filename.c_str());
             }
             break;
         }
@@ -1183,7 +1192,7 @@ std::optional<filemgr_header_info> filemgr::fetch_prev_header(
                     "!",
                     magic,
                     bid,
-                    filename,
+                    filename.c_str(),
                     ver_get_latest_magic());
             break;
         }
@@ -1251,8 +1260,11 @@ static fdb_status _filemgr_close_fd(struct filemgr* file,
     if (!closed) {
         const fdb_status status =
                 to_fdb_status(closed.error(), FDB_RESULT_CLOSE_FAIL);
-        _log_errno_str(
-                log_callback, status, "CLOSE", file->filename, closed.error());
+        _log_errno_str(log_callback,
+                       status,
+                       "CLOSE",
+                       file->filename.c_str(),
+                       closed.error());
         return status;
     }
     return FDB_RESULT_SUCCESS;
@@ -1271,7 +1283,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
     fdb_log(log_callback,
             (fdb_status)rv,
             "Forestdb closed database file %s",
-            filename);
+            filename.c_str());
 
     // Grab the filemgr lock to avoid the race with filemgr::open() because
     // file->lock won't prevent the race condition.
@@ -1303,7 +1315,8 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
 
         if (atomic_get_uint8_t(&status) == FILE_REMOVED_PENDING) {
             bool foreground_deletion = false;
-            struct filemgr* new_file = get_instance_UNLOCKED(new_filename);
+            struct filemgr* new_file =
+                    get_instance_UNLOCKED(new_filename.c_str());
 
             // immediately remove file if background remove function is not set
             if (!background_file_removal() ||
@@ -1322,7 +1335,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                 rv = _filemgr_close_fd(this, log_callback);
 #if defined(WIN32) || defined(_WIN32)
                 // For Windows, we need to manually remove the file.
-                remove(filename);
+                remove(filename.c_str());
 #endif
                 foreground_deletion = true;
             }
@@ -1350,7 +1363,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
 
                     // get old file's ref count if exists
                     struct filemgr* old_file =
-                            get_instance_UNLOCKED(old_filename);
+                            get_instance_UNLOCKED(old_filename.c_str());
                     if (old_file) {
                         old_file_refcount =
                                 atomic_get_uint32_t(&old_file->ref_count);
@@ -1363,14 +1376,14 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                         (!is_file_removed || is_file_removed(orig_file_name))) {
                         // If background file removal is not done yet, we postpone
                         // file renaming at this time.
-                        if (rename(filename, orig_file_name) < 0) {
+                        if (rename(filename.c_str(), orig_file_name) < 0) {
                             // Note that the renaming failure is not a critical
                             // issue because the last compacted file will be automatically
                             // identified and opened in the next fdb_open call.
                             _log_errno_str(log_callback,
                                            FDB_RESULT_FILE_RENAME_FAIL,
                                            "CLOSE",
-                                           filename);
+                                           filename.c_str());
                         }
                     }
                 }
@@ -1457,13 +1470,8 @@ filemgr::~filemgr() {
     }
 #endif // _LATENCY_STATS
 
-    // free filename and header
-    free(filename);
+    // free header
     free(header.data);
-
-    // free old/new filename if any
-    free(old_filename);
-    free(new_filename);
 
     // destroy locks
     mutex_destroy(&writer_lock.mutex);
@@ -1509,7 +1517,7 @@ void filemgr::remove_file(err_log_callback* log_callback) {
         fdb_assert(ret, ret, NULL);
     }
 
-    struct filemgr* new_file = filemgr::get_instance(new_filename);
+    struct filemgr* new_file = filemgr::get_instance(new_filename.c_str());
 
     if (!background_file_removal() ||
         (new_file && new_file->in_place_compaction)) {
@@ -1575,7 +1583,7 @@ static void _filemgr_write_zero_byte(struct filemgr* file,
         _log_errno_str(log_callback,
                        to_fdb_status(written.error(), FDB_RESULT_WRITE_FAIL),
                        "WRITE",
-                       file->filename,
+                       file->filename.c_str(),
                        written.error());
     }
 }
@@ -1674,7 +1682,7 @@ fdb_status filemgr::invalidate_dbheader(bid_t bid,
     // get the dbheader
     auto read = filemgr_read_block(this, buf, bid);
     if (!read) {
-        _log_errno_str(log_callback, read.error(), "READ", filename);
+        _log_errno_str(log_callback, read.error(), "READ", filename.c_str());
         return FDB_RESULT_READ_FAIL;
     }
     // set the marker to an invalid value
@@ -1686,7 +1694,8 @@ fdb_status filemgr::invalidate_dbheader(bid_t bid,
     // write it back
     auto written = write_blocks(buf, 1, bid);
     if (!written) {
-        _log_errno_str(log_callback, written.error(), "WRITE", filename);
+        _log_errno_str(
+                log_callback, written.error(), "WRITE", filename.c_str());
         return written.error().status;
     }
     (void)ops->fsync(fd);
@@ -1719,7 +1728,8 @@ uint64_t filemgr::flush_immutable(err_log_callback* log_callback) {
         }
         fdb_status rv = bcache_flush_immutable(this);
         if (rv != FDB_RESULT_SUCCESS) {
-            _log_errno_str(log_callback, (fdb_status)rv, "WRITE", filename);
+            _log_errno_str(
+                    log_callback, (fdb_status)rv, "WRITE", filename.c_str());
         }
         return bcache_get_num_immutable(this);
     }
@@ -1744,7 +1754,7 @@ fdb_status filemgr::read(bid_t bid,
                 msg,
                 pos,
                 curr_pos,
-                filename);
+                filename.c_str());
         return FDB_RESULT_READ_FAIL;
     }
 
@@ -1763,19 +1773,24 @@ fdb_status filemgr::read(bid_t bid,
             if (!read_on_cache_miss) {
                 const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
                     "doesn't exist in the cache and read_on_cache_miss flag is turned on.\n";
-                fdb_log(log_callback, FDB_RESULT_READ_FAIL, msg, bid, filename);
+                fdb_log(log_callback,
+                        FDB_RESULT_READ_FAIL,
+                        msg,
+                        bid,
+                        filename.c_str());
                 return FDB_RESULT_READ_FAIL;
             }
 
             // if normal file, just read a block
             auto read = filemgr_read_block(this, buf, bid);
             if (!read) {
-                _log_errno_str(log_callback, read.error(), "READ", filename);
+                _log_errno_str(
+                        log_callback, read.error(), "READ", filename.c_str());
                 const char* msg = "Read error: BID %" _F64
                                   " in a database file '%s' "
                                   "is not read correctly.\n";
                 status = read.error().status;
-                fdb_log(log_callback, status, msg, bid, filename);
+                fdb_log(log_callback, status, msg, bid, filename.c_str());
                 if (!log_callback || !log_callback->callback) {
                     dbg_print_buf(buf, blocksize, true, 16);
                 }
@@ -1783,14 +1798,14 @@ fdb_status filemgr::read(bid_t bid,
             }
             status = _filemgr_crc32_check(this, buf);
             if (status != FDB_RESULT_SUCCESS) {
-                _log_errno_str(log_callback, status, "READ", filename);
+                _log_errno_str(log_callback, status, "READ", filename.c_str());
                 const char *msg = "Read error: checksum error on BID %" _F64 " in a database file '%s' "
                     ": marker %x\n";
                 fdb_log(log_callback,
                         status,
                         msg,
                         bid,
-                        filename,
+                        filename.c_str(),
                         *((uint8_t*)buf + blocksize - 1));
                 if (!log_callback || !log_callback->callback) {
                     dbg_print_buf(buf, blocksize, true, 16);
@@ -1799,11 +1814,12 @@ fdb_status filemgr::read(bid_t bid,
             }
             r = bcache_write(this, bid, buf, BCACHE_REQ_CLEAN, false);
             if (r != global_config.blocksize) {
-                _log_errno_str(log_callback, (fdb_status)r, "WRITE", filename);
+                _log_errno_str(
+                        log_callback, (fdb_status)r, "WRITE", filename.c_str());
                 const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
                     "is not written in cache correctly: only %d bytes written.\n";
                 status = r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
-                fdb_log(log_callback, status, msg, bid, filename, r);
+                fdb_log(log_callback, status, msg, bid, filename.c_str(), r);
                 if (!log_callback || !log_callback->callback) {
                     dbg_print_buf(buf, blocksize, true, 16);
                 }
@@ -1814,18 +1830,23 @@ fdb_status filemgr::read(bid_t bid,
         if (!read_on_cache_miss) {
             const char *msg = "Read error: BID %" _F64 " in a database file '%s':"
                 "block cache is not enabled.\n";
-            fdb_log(log_callback, FDB_RESULT_READ_FAIL, msg, bid, filename);
+            fdb_log(log_callback,
+                    FDB_RESULT_READ_FAIL,
+                    msg,
+                    bid,
+                    filename.c_str());
             return FDB_RESULT_READ_FAIL;
         }
 
         auto read = filemgr_read_block(this, buf, bid);
         if (!read) {
-            _log_errno_str(log_callback, read.error(), "READ", filename);
+            _log_errno_str(
+                    log_callback, read.error(), "READ", filename.c_str());
             const char* msg = "Read error: BID %" _F64
                               " in a database file '%s' "
                               "is not read correctly (block cache disabled).\n";
             status = read.error().status;
-            fdb_log(log_callback, status, msg, bid, filename);
+            fdb_log(log_callback, status, msg, bid, filename.c_str());
             if (!log_callback || !log_callback->callback) {
                 dbg_print_buf(buf, blocksize, true, 16);
             }
@@ -1834,14 +1855,14 @@ fdb_status filemgr::read(bid_t bid,
 
         status = _filemgr_crc32_check(this, buf);
         if (status != FDB_RESULT_SUCCESS) {
-            _log_errno_str(log_callback, status, "READ", filename);
+            _log_errno_str(log_callback, status, "READ", filename.c_str());
             const char *msg = "Read error: checksum error on BID %" _F64 " in a database file '%s' "
                 ": marker %x (block cache disabled)\n";
             fdb_log(log_callback,
                     status,
                     msg,
                     bid,
-                    filename,
+                    filename.c_str(),
                     *((uint8_t*)buf + blocksize - 1));
             if (!log_callback || !log_callback->callback) {
                 dbg_print_buf(buf, blocksize, true, 16);
@@ -1872,7 +1893,7 @@ fdb_status filemgr::write_offset(bid_t bid,
                 offset,
                 len,
                 blocksize,
-                filename);
+                filename.c_str());
         return FDB_RESULT_WRITE_FAIL;
     }
 
@@ -1882,7 +1903,11 @@ fdb_status filemgr::write_offset(bid_t bid,
             const char *msg = "Write error: trying to write at the offset %" _F64 " that is "
                               "not identified as a reusable block in "
                               "a database file '%s'\n";
-            fdb_log(log_callback, FDB_RESULT_WRITE_FAIL, msg, pos, filename);
+            fdb_log(log_callback,
+                    FDB_RESULT_WRITE_FAIL,
+                    msg,
+                    pos,
+                    filename.c_str());
             return FDB_RESULT_WRITE_FAIL;
         }
     } else if (pos < curr_commit_pos) {
@@ -1897,7 +1922,7 @@ fdb_status filemgr::write_offset(bid_t bid,
                     msg,
                     pos,
                     curr_commit_pos,
-                    filename);
+                    filename.c_str());
             return FDB_RESULT_WRITE_FAIL;
         }
     }
@@ -1909,7 +1934,8 @@ fdb_status filemgr::write_offset(bid_t bid,
             // write entire block .. we don't need to read previous block
             r = bcache_write(this, bid, buf, BCACHE_REQ_DIRTY, final_write);
             if (r != global_config.blocksize) {
-                _log_errno_str(log_callback, (fdb_status)r, "WRITE", filename);
+                _log_errno_str(
+                        log_callback, (fdb_status)r, "WRITE", filename.c_str());
                 return r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
             }
         } else {
@@ -1925,7 +1951,7 @@ fdb_status filemgr::write_offset(bid_t bid,
                     _log_errno_str(log_callback,
                                    seek_status,
                                    "EOF",
-                                   filename,
+                                   filename.c_str(),
                                    cur_file_pos.error());
                     return seek_status;
                 }
@@ -1939,8 +1965,10 @@ fdb_status filemgr::write_offset(bid_t bid,
                 } else {
                     auto read = filemgr_read_block(this, _buf, bid);
                     if (!read) {
-                        _log_errno_str(
-                                log_callback, read.error(), "READ", filename);
+                        _log_errno_str(log_callback,
+                                       read.error(),
+                                       "READ",
+                                       filename.c_str());
                         return read.error().status;
                     }
                 }
@@ -1948,8 +1976,10 @@ fdb_status filemgr::write_offset(bid_t bid,
                 r = bcache_write(
                         this, bid, _buf, BCACHE_REQ_DIRTY, final_write);
                 if (r != global_config.blocksize) {
-                    _log_errno_str(
-                            log_callback, (fdb_status)r, "WRITE", filename);
+                    _log_errno_str(log_callback,
+                                   (fdb_status)r,
+                                   "WRITE",
+                                   filename.c_str());
                     return r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
                 }
 
@@ -1978,13 +2008,15 @@ fdb_status filemgr::write_offset(bid_t bid,
             _log_errno_str(log_callback,
                            write_status,
                            "WRITE",
-                           filename,
+                           filename.c_str(),
                            written.error());
             return write_status;
         }
         if (*written != len) {
-            _log_errno_str(
-                    log_callback, FDB_RESULT_WRITE_FAIL, "WRITE", filename);
+            _log_errno_str(log_callback,
+                           FDB_RESULT_WRITE_FAIL,
+                           "WRITE",
+                           filename.c_str());
             return FDB_RESULT_WRITE_FAIL;
         }
     } // block cache check
@@ -2013,8 +2045,11 @@ static fdb_status _filemgr_fsync(struct filemgr* file,
     if (!synced) {
         const fdb_status status =
                 to_fdb_status(synced.error(), FDB_RESULT_FSYNC_FAIL);
-        _log_errno_str(
-                log_callback, status, "FSYNC", file->filename, synced.error());
+        _log_errno_str(log_callback,
+                       status,
+                       "FSYNC",
+                       file->filename.c_str(),
+                       synced.error());
         return status;
     }
     return FDB_RESULT_SUCCESS;
@@ -2046,7 +2081,10 @@ fdb_status filemgr::commit_bid(bid_t bid,
     if (global_config.ncacheblock > 0) {
         result = bcache_flush(this);
         if (result != FDB_RESULT_SUCCESS) {
-            _log_errno_str(log_callback, (fdb_status)result, "FLUSH", filename);
+            _log_errno_str(log_callback,
+                           (fdb_status)result,
+                           "FLUSH",
+                           filename.c_str());
             clear_io_inprog();
             return (fdb_status)result;
         }
@@ -2160,7 +2198,8 @@ fdb_status filemgr::commit_bid(bid_t bid,
 
         auto written = write_blocks(buf, 1, bid);
         if (!written) {
-            _log_errno_str(log_callback, written.error(), "WRITE", filename);
+            _log_errno_str(
+                    log_callback, written.error(), "WRITE", filename.c_str());
             file_lock.unlock();
             clear_io_inprog();
             return written.error().status;
@@ -2217,7 +2256,10 @@ fdb_status filemgr::sync(bool sync_option, err_log_callback* log_callback) {
     if (global_config.ncacheblock > 0) {
         result = bcache_flush(this);
         if (result != FDB_RESULT_SUCCESS) {
-            _log_errno_str(log_callback, (fdb_status)result, "FLUSH", filename);
+            _log_errno_str(log_callback,
+                           (fdb_status)result,
+                           "FLUSH",
+                           filename.c_str());
             return result;
         }
     }
@@ -2233,35 +2275,13 @@ void filemgr::update_file_status(file_status_t status) {
     atomic_store_uint8_t(&this->status, status);
 }
 
-static void assign_old_filename(struct filemgr *file, const char *old_filename)
-{
-    free(file->old_filename);
-    if (old_filename) {
-        file->old_filename = (char*)malloc(strlen(old_filename) + 1);
-        strcpy(file->old_filename, old_filename);
-    } else {
-        file->old_filename = NULL;
-    }
-}
-
-static void assign_new_filename(struct filemgr *file, const char *new_filename)
-{
-    free(file->new_filename);
-    if (new_filename) {
-        file->new_filename = (char*)malloc(strlen(new_filename) + 1);
-        strcpy(file->new_filename, new_filename);
-    } else {
-        file->new_filename = NULL;
-    }
-}
-
 bool filemgr::update_file_linkage(const char* old_filename,
                                   const char* new_filename) {
     bool ret = true;
     std::lock_guard<std::mutex> file_guard(file_lock);
     if (old_filename) {
-        if (!this->old_filename) {
-            assign_old_filename(this, old_filename);
+        if (this->old_filename.empty()) {
+            this->old_filename = old_filename;
         } else {
             ret = false;
             fdb_assert(atomic_get_uint32_t(&ref_count),
@@ -2270,28 +2290,32 @@ bool filemgr::update_file_linkage(const char* old_filename,
         }
     }
     if (new_filename) {
-        assign_new_filename(this, new_filename);
+        this->new_filename = new_filename;
     }
     return ret;
 }
 
 void filemgr::clear_file_linkage() {
     std::lock_guard<std::mutex> file_guard(file_lock);
-    assign_old_filename(this, nullptr);
-    assign_new_filename(this, nullptr);
+    old_filename.clear();
+    new_filename.clear();
 }
 
 void filemgr::set_compaction_state(struct filemgr* new_file,
                                    file_status_t status) {
     {
         std::lock_guard<std::mutex> file_guard(file_lock);
-        assign_new_filename(this, new_file ? new_file->filename : NULL);
+        if (new_file) {
+            new_filename = new_file->filename;
+        } else {
+            new_filename.clear();
+        }
         atomic_store_uint8_t(&this->status, status);
     }
 
     if (new_file) {
         std::lock_guard<std::mutex> file_guard(new_file->file_lock);
-        assign_old_filename(new_file, filename);
+        new_file->old_filename = filename;
     }
 }
 
@@ -2326,7 +2350,7 @@ void *_filemgr_check_stale_link(struct hash_elem *h, void *ctx) {
     struct filemgr *file = _get_entry(h, struct filemgr, e);
     file->file_lock.lock();
     if (atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING &&
-        !strcmp(file->new_filename, cur_file->filename)) {
+        !strcmp(file->new_filename.c_str(), cur_file->filename.c_str())) {
         // Incrementing reference counter below is the same as filemgr::open()
         // We need to do this to ensure that the pointer returned does not
         // get freed outside the filemgr::open() lock
@@ -2361,7 +2385,7 @@ char* filemgr::redirect_old_file(
     file_lock.lock();
 
     struct filemgr* new_file_of_very_old_file =
-            get_instance_UNLOCKED(new_filename);
+            get_instance_UNLOCKED(new_filename.c_str());
 
     if (header.size == 0 || !new_file_of_very_old_file) {
         file_lock.unlock();
@@ -2369,18 +2393,18 @@ char* filemgr::redirect_old_file(
     }
 
     old_header_len = header.size;
-    new_filename_len = strlen(new_file->filename);
+    new_filename_len = strlen(new_file->filename.c_str());
     // Find out the new DB header length with new_file's filename
-    new_header_len = old_header_len
-                     - strlen(new_file_of_very_old_file->filename)
-                     + new_filename_len;
+    new_header_len = old_header_len -
+                     strlen(new_file_of_very_old_file->filename.c_str()) +
+                     new_filename_len;
     // As we are going to change the new_filename field in the DB header of the
     // very_old_file, maybe reallocate DB header buf to accomodate bigger value
     if (new_header_len > old_header_len) {
         header.data = realloc(header.data, new_file->blocksize);
     }
     // Re-direct very_old_file to new_file
-    assign_new_filename(this, new_file->filename);
+    new_filename = new_file->filename;
     // Note that the old_filename of the new_file is not updated, this
     // is so that every file in the history is reachable from the current file.
 
@@ -2396,7 +2420,7 @@ char* filemgr::redirect_old_file(
 
 #include <algorithm>
 #include <string>
-int compare_directory_paths(char *file1, char *file2) {
+int compare_directory_paths(const char* file1, const char* file2) {
     std::string path1(file1);
     std::string path2(file2);
     std::string dir1;
@@ -2429,11 +2453,12 @@ void filemgr::remove_pending(struct filemgr* new_file,
         return;
     }
 
-    int diff_dir = compare_directory_paths(filename, new_file->filename);
+    int diff_dir = compare_directory_paths(filename.c_str(),
+                                           new_file->filename.c_str());
     file_lock.lock();
     if (atomic_get_uint32_t(&ref_count) > 0) {
         // delay removing
-        assign_new_filename(this, new_file->filename);
+        new_filename = new_file->filename;
         if (!diff_dir) {
             atomic_store_uint8_t(&status, FILE_REMOVED_PENDING);
         }
@@ -2444,8 +2469,9 @@ void filemgr::remove_pending(struct filemgr* new_file,
            do not remove the old_file
         */
         if (!diff_dir){
-            ret = unlink(filename);
-            _log_errno_str(log_callback, (fdb_status)ret, "UNLINK", filename);
+            ret = unlink(filename.c_str());
+            _log_errno_str(
+                    log_callback, (fdb_status)ret, "UNLINK", filename.c_str());
         }
 #endif
 
@@ -2453,20 +2479,20 @@ void filemgr::remove_pending(struct filemgr* new_file,
 
         // Update new_file's old_filename
         std::lock_guard<std::mutex> file_guard(new_file->file_lock);
-        assign_old_filename(new_file, filename);
+        new_file->old_filename = filename;
     } else {
         // immediatly remove
         // LCOV_EXCL_START
         file_lock.unlock();
 
         struct filemgr* new_file_of_old_file =
-                filemgr::get_instance(new_filename);
+                filemgr::get_instance(new_filename.c_str());
 
         if (!background_file_removal() ||
             (new_file_of_old_file &&
              new_file_of_old_file->in_place_compaction)) {
             if (!diff_dir) {
-                remove(filename);
+                remove(filename.c_str());
             }
         }
         remove_file(log_callback);
@@ -2489,7 +2515,7 @@ struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
 }
 
 // Note: the open lock (see lock_open()) must be held when calling this.
-fdb_status filemgr::destroy_file(char* filename,
+fdb_status filemgr::destroy_file(const char* filename,
                                  struct filemgr_config* config,
                                  struct hash* destroy_file_set) {
     struct filemgr *file = NULL;
@@ -2533,9 +2559,9 @@ fdb_status filemgr::destroy_file(char* filename,
             return status;
         }
         file->file_lock.unlock();
-        if (file->old_filename) {
+        if (!file->old_filename.empty()) {
             status = filemgr::destroy_file(
-                    file->old_filename, config, destroy_set);
+                    file->old_filename.c_str(), config, destroy_set);
             if (status != FDB_RESULT_SUCCESS) {
                 if (!destroy_file_set) { // top level or non-recursive call
                     hash_free(destroy_set);
@@ -2556,11 +2582,9 @@ fdb_status filemgr::destroy_file(char* filename,
     } else { // file not in memory, read on-disk to destroy older versions..
         struct filemgr on_disk;
         file = &on_disk;
-        file->filename_len = strlen(filename);
-        file->filename = (char*)malloc(file->filename_len + 1);
-        strcpy(file->filename, filename);
+        file->filename = filename;
         file->ops = get_filemgr_ops();
-        auto opened = file->ops->open(file->filename, O_RDWR, 0666);
+        auto opened = file->ops->open(file->filename.c_str(), O_RDWR, 0666);
         file->fd = opened.value_or(-1);
         file->blocksize = global_config.blocksize;
         file->config = new filemgr_config();
@@ -3524,17 +3548,14 @@ void filemgr::get_latency_stat(fdb_latency_stat_type type,
 }
 
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
-static const int _MAX_STATSFILE_LEN = FDB_MAX_FILENAME_LEN + 4;
 void filemgr::dump_latency_stat(err_log_callback* log_callback) {
     FILE *lat_file;
-    char latency_file_path[_MAX_STATSFILE_LEN];
-    strncpy(latency_file_path, filename, _MAX_STATSFILE_LEN);
-    strncat(latency_file_path, ".lat", _MAX_STATSFILE_LEN);
-    lat_file = fopen(latency_file_path, "a");
+    const std::string latency_file_path = filename + ".lat";
+    lat_file = fopen(latency_file_path.c_str(), "a");
     if (!lat_file) {
         fdb_status status = FDB_RESULT_OPEN_FAIL;
         const char *msg = "Warning: Unable to open latency stats file '%s'\n";
-        fdb_log(log_callback, status, msg, latency_file_path);
+        fdb_log(log_callback, status, msg, latency_file_path.c_str());
         return;
     }
     fprintf(lat_file, "latency(us)\t\tmin\t\tavg\t\tmax\t\tnum_samples\n");
