@@ -311,7 +311,7 @@ void fdb_file_handle_free(fdb_file_handle *fhandle)
     free(fhandle->handles);
     _free_cmp_func_list(fhandle);
     spin_destroy(&fhandle->lock);
-    free(fhandle);
+    delete fhandle;
 }
 
 fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
@@ -583,7 +583,7 @@ void _fdb_kvs_header_create(struct kvs_header **kv_header_ptr)
 {
     struct kvs_header *kv_header;
 
-    kv_header = (struct kvs_header *)calloc(1, sizeof(struct kvs_header));
+    kv_header = new kvs_header{};
     *kv_header_ptr = kv_header;
 
     // KV ID '0' is reserved for default KV instance (super handle)
@@ -1299,7 +1299,7 @@ void _fdb_kvs_header_free(struct kvs_header *kv_header)
     }
     free(kv_header->idx_name);
     free(kv_header->idx_id);
-    free(kv_header);
+    delete kv_header;
 }
 
 void fdb_kvs_header_free(struct filemgr *file)
