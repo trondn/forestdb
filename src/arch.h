@@ -138,33 +138,6 @@ typedef SSIZE_T ssize_t;
 #define free_align(addr) free(addr)
 #endif
 
-// spinlock
-#ifndef spin_t
-#if defined(_WIN32)
-#define spin_t CRITICAL_SECTION
-#define spin_init(arg) InitializeCriticalSection(arg)
-#define spin_lock(arg) EnterCriticalSection(arg)
-#define spin_trylock(arg) TryEnterCriticalSection(arg)
-#define spin_unlock(arg) LeaveCriticalSection(arg)
-#define spin_destroy(arg) DeleteCriticalSection(arg)
-#elif defined(__APPLE__)
-#include <os/lock.h>
-#define spin_t os_unfair_lock
-#define spin_lock(arg) os_unfair_lock_lock(arg)
-#define spin_trylock(arg) os_unfair_lock_trylock(arg)
-#define spin_unlock(arg) os_unfair_lock_unlock(arg)
-#define spin_init(arg) *(arg) = OS_UNFAIR_LOCK_INIT
-#define spin_destroy(arg)
-#else // Linux
-#define spin_t pthread_spinlock_t
-#define spin_init(arg) pthread_spin_init(arg, PTHREAD_PROCESS_SHARED)
-#define spin_lock(arg) pthread_spin_lock(arg)
-#define spin_trylock(arg) (pthread_spin_trylock(arg) == 0)
-#define spin_unlock(arg) pthread_spin_unlock(arg)
-#define spin_destroy(arg) pthread_spin_destroy(arg)
-#endif
-#endif
-
 #ifdef _WIN32
 #ifndef mutex_t
 // mutex
