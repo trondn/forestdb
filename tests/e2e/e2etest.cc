@@ -15,12 +15,15 @@
  *   limitations under the License.
  */
 
+#include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
-#include <errno.h>
+#include <mutex>
+#include <thread>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -557,8 +560,7 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
     fdb_kvs_info info;
     fdb_kvs_handle *snap_db;
     fdb_status status;
-    thread_t tid;
-    void *thread_ret;
+    std::thread tid;
     n_checkpoints = n_checkpoints * LOAD_FACTOR;
 
     // init
@@ -571,7 +573,7 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
             &index_params, &verification_checkpoint, walflush);
 
     // create compaction thread
-    thread_create(&tid, compact_thread, (void*)&fconfig);
+    tid = std::thread(compact_thread, (void*)&fconfig);
 
     // test
     for ( n = 0; n < n_checkpoints; ++n) {
@@ -599,7 +601,7 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
         }
     }
 
-    thread_join(tid, &thread_ret);
+    tid.join();
     // teardown
     e2e_fdb_shutdown(st);
 
@@ -778,13 +780,10 @@ void e2e_robust_pattern(fdb_config fconfig) {
     checkpoint_t *verification_checkpoint = alca(checkpoint_t, n_writers);
     idx_prams_t *index_params = alca(idx_prams_t, n_writers);
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    thread_t *tid_sc = alca(thread_t, n_scanners);
-    void **thread_ret_sc = alca(void *, n_scanners);
-    thread_t *tid_wr = alca(thread_t, n_writers);
-    void **thread_ret_wr = alca(void *, n_writers);
+    std::vector<std::thread> tid_sc(n_scanners);
+    std::vector<std::thread> tid_wr(n_writers);
     fdb_kvs_handle **scan_kv = alca(fdb_kvs_handle *, n_scanners);
-    thread_t c_tid, i_tid;
-    void *c_ret, *i_ret;
+    std::thread c_tid, i_tid;
 
     // init
     rm_storage_fs();
@@ -806,41 +805,41 @@ void e2e_robust_pattern(fdb_config fconfig) {
         load_persons(st[0]);
     }
 
-    thread_create(&c_tid, compact_thread, (void*)&fconfig);
-    thread_create(&i_tid, iterate_thread, (void*)&fconfig);
+    c_tid = std::thread(compact_thread, (void*)&fconfig);
+    i_tid = std::thread(iterate_thread, (void*)&fconfig);
 
     for (int n = 0; n < 10; ++n) {
         // start writer threads
         for (i = 0; i < n_writers - 1; ++i) {
             st[i]->verify_set = false;
-            thread_create(&tid_wr[i], writer_thread, (void*)st[i]);
+            tid_wr[i] = std::thread(writer_thread, (void*)st[i]);
         }
 
 
         // start scanner threads
         for (i = 0; i < n_scanners; ++i) {
             scan_kv[i] = scan(st2[i], NULL);
-            thread_create(&tid_sc[i], scan_thread, (void*)scan_kv[i]);
+            tid_sc[i] = std::thread(scan_thread, (void*)scan_kv[i]);
         }
 
         e2e_fdb_commit(st[n_writers-1]->main, true);
 
         // join scan threads
         for (i = 0; i < n_scanners; ++i) {
-            thread_join(tid_sc[i], &thread_ret_sc[i]);
+            tid_sc[i].join();
             fdb_kvs_close(scan_kv[i]);
         }
 
         // join writer threads
         for (i = 0; i < n_writers - 1; ++i) {
-            thread_join(tid_wr[i], &thread_ret_wr[i]);
+            tid_wr[i].join();
             update_index(st[i], false);
         }
         e2e_fdb_commit(st[n_writers - 1]->main, false);
     }
 
-    thread_join(c_tid, &c_ret);
-    thread_join(i_tid, &i_ret);
+    c_tid.join();
+    i_tid.join();
 
     for (i = 0; i < n_writers; ++i) {
         // teardown
@@ -865,10 +864,8 @@ void e2e_concurrent_scan_pattern(int n_checkpoints, int n_scanners, int n_writer
     checkpoint_t *verification_checkpoint = alca(checkpoint_t, n_writers);
     idx_prams_t *index_params = alca(idx_prams_t, n_writers);
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    thread_t *tid_sc = alca(thread_t, n_scanners);
-    void **thread_ret_sc = alca(void *, n_scanners);
-    thread_t *tid_wr = alca(thread_t, n_writers);
-    void **thread_ret_wr = alca(void *, n_writers);
+    std::vector<std::thread> tid_sc(n_scanners);
+    std::vector<std::thread> tid_wr(n_writers);
     fdb_kvs_handle **scan_kv = alca(fdb_kvs_handle *, n_scanners);
     n_checkpoints = n_checkpoints * LOAD_FACTOR;
 
@@ -901,24 +898,24 @@ void e2e_concurrent_scan_pattern(int n_checkpoints, int n_scanners, int n_writer
         for (i = 0; i < n_writers; ++i) {
             st[i]->verify_set = false;
             start_checkpoint(st[i]);
-            thread_create(&tid_wr[i], writer_thread, (void*)st[i]);
+            tid_wr[i] = std::thread(writer_thread, (void*)st[i]);
         }
 
         // start scanner threads
         for (i = 0; i < n_scanners; ++i) {
             scan_kv[i] = scan(st2[i], NULL);
-            thread_create(&tid_sc[i], scan_thread, (void*)scan_kv[i]);
+            tid_sc[i] = std::thread(scan_thread, (void*)scan_kv[i]);
         }
 
         // join scan threads
         for (i = 0; i < n_scanners; ++i) {
-            thread_join(tid_sc[i], &thread_ret_sc[i]);
+            tid_sc[i].join();
             fdb_kvs_close(scan_kv[i]);
         }
 
         // join writer threads
         for (i = 0; i < n_writers; ++i) {
-            thread_join(tid_wr[i], &thread_ret_wr[i]);
+            tid_wr[i].join();
             end_checkpoint(st[i]);
             verify_db(st[i]);
             update_index(st[i], true);
@@ -1075,7 +1072,6 @@ void e2e_scan_compact_upto_test() {
 
     randomize();
     int n, i;
-    void *thread_ret;
     bool walflush = true;
     int n_checkpoints =  LOAD_FACTOR;
 
@@ -1092,7 +1088,7 @@ void e2e_scan_compact_upto_test() {
     fdb_kvs_info info;
     fdb_kvs_handle *snap_db;
     fdb_status status;
-    thread_t tid;
+    std::thread tid;
 
     // init
     rm_storage_fs();
@@ -1104,7 +1100,7 @@ void e2e_scan_compact_upto_test() {
                       &index_params, &verification_checkpoint, walflush);
 
     // create compaction thread
-    thread_create(&tid, compact_upto_thread, (void*)&fconfig);
+    tid = std::thread(compact_upto_thread, (void*)&fconfig);
 
     // test
     for (n = 0; n < n_checkpoints; ++n) {
@@ -1122,7 +1118,7 @@ void e2e_scan_compact_upto_test() {
         }
     }
 
-    thread_join(tid, &thread_ret);
+    tid.join();
 
     // teardown
     e2e_fdb_shutdown(st);
@@ -1322,13 +1318,10 @@ void e2e_concurrent_reader_writer(bool do_compaction) {
     checkpoint_t *verification_checkpoint = alca(checkpoint_t, n_writers);
     idx_prams_t *index_params = alca(idx_prams_t, n_writers);
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    thread_t *tid_sc = alca(thread_t, n_scanners);
-    void **thread_ret_sc = alca(void *, n_scanners);
-    thread_t *tid_wr = alca(thread_t, n_writers);
-    void **thread_ret_wr = alca(void *, n_writers);
+    std::vector<std::thread> tid_sc(n_scanners);
+    std::vector<std::thread> tid_wr(n_writers);
     fdb_kvs_handle **scan_kv = alca(fdb_kvs_handle *, n_scanners);
-    thread_t c_tid;
-    void *c_ret;
+    std::thread c_tid;
 
     // init storage handles
     // the nth writer is commit handler
@@ -1345,28 +1338,28 @@ void e2e_concurrent_reader_writer(bool do_compaction) {
     }
 
     if (do_compaction) {
-        thread_create(&c_tid, compact_thread, (void*)&fconfig);
+        c_tid = std::thread(compact_thread, (void*)&fconfig);
     }
 
     // start new item thread
-    thread_create(&tid_wr[0], seq_writer_thread, (void*)st[0]);
+    tid_wr[0] = std::thread(seq_writer_thread, (void*)st[0]);
     // start update thread
-    thread_create(&tid_wr[1], update_thread, (void*)st[1]->index1);
+    tid_wr[1] = std::thread(update_thread, (void*)st[1]->index1);
 
     // start disk-snapshot thread
     scan_kv[0] = scan(st2[0], NULL);
-    thread_create(&tid_sc[0], disk_read_thread, (void*)st[1]);
+    tid_sc[0] = std::thread(disk_read_thread, (void*)st[1]);
     // start mem-snapshot thread
     scan_kv[1] = scan(st2[1], NULL);
-    thread_create(&tid_sc[1], scan_thread, (void*)scan_kv[1]);
+    tid_sc[1] = std::thread(scan_thread, (void*)scan_kv[1]);
 
     // join threads
-    thread_join(tid_wr[0], &thread_ret_wr[0]);
-    thread_join(tid_wr[1], &thread_ret_wr[1]);
-    thread_join(tid_sc[1], &thread_ret_sc[1]);
-    thread_join(tid_sc[0], &thread_ret_sc[0]);
+    tid_wr[0].join();
+    tid_wr[1].join();
+    tid_sc[1].join();
+    tid_sc[0].join();
     if (do_compaction) {
-        thread_join(c_tid, &c_ret);
+        c_tid.join();
     }
 
     // commit
@@ -1391,8 +1384,7 @@ void e2e_multi_dbfile_concurrent_wr() {
     int i;
     int nf = 16;
     char buf[64];
-    thread_t *tid_wr = alca(thread_t, nf);
-    void **thread_ret_wr = alca(void *, nf);
+    std::vector<std::thread> tid_wr(nf);
     fdb_file_handle **dbfiles = alca(fdb_file_handle*, nf);
     fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, nf);
     fdb_status status;
@@ -1413,12 +1405,12 @@ void e2e_multi_dbfile_concurrent_wr() {
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // run update thread on each file to enter reuse
-        thread_create(&tid_wr[i], update_thread, (void*)kvs[i]);
+        tid_wr[i] = std::thread(update_thread, (void*)kvs[i]);
     }
 
     // join and commit
     for (i = 0; i < nf; i++) {
-        thread_join(tid_wr[i], &thread_ret_wr[i]);
+        tid_wr[i].join();
         fdb_commit(dbfiles[i], FDB_COMMIT_MANUAL_WAL_FLUSH);
         fdb_close(dbfiles[i]);
     }
@@ -1434,8 +1426,7 @@ void e2e_multi_kvs_concurrent_wr() {
     char buf[64];
     char body[64];
 
-    thread_t *tid_wr = alca(thread_t, nf);
-    void **thread_ret_wr = alca(void *, nf);
+    std::vector<std::thread> tid_wr(nf);
     fdb_file_handle *dbfile;
     fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, nf);
     fdb_doc *rdoc = NULL;
@@ -1474,12 +1465,12 @@ void e2e_multi_kvs_concurrent_wr() {
 
     // run update thread on each file to enter reuse
     for (i = 0; i < nf; i++) {
-        thread_create(&tid_wr[i], update_thread, (void*)kvs[i]);
+        tid_wr[i] = std::thread(update_thread, (void*)kvs[i]);
     }
 
     // join and rollback
     for (i = 0; i < nf; i++) {
-        thread_join(tid_wr[i], &thread_ret_wr[i]);
+        tid_wr[i].join();
         status = fdb_rollback(&kvs[i], 7);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -1518,8 +1509,7 @@ void e2e_multi_kvs_concurrent_wr_compact() {
     int nf = 4;
     char buf[64];
 
-    thread_t *tid_wr = alca(thread_t, nf*nf);
-    void **thread_ret_wr = alca(void *, nf*nf);
+    std::vector<std::thread> tid_wr(nf * nf);
     fdb_file_handle **dbfiles = alca(fdb_file_handle*, nf);
     fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, nf*nf);
     fdb_status status;
@@ -1553,13 +1543,13 @@ void e2e_multi_kvs_concurrent_wr_compact() {
 
     // run update thread on each file to enter reuse
     for (i = 0; i < (nf * nf); i++) {
-        thread_create(&tid_wr[i], update_thread, (void*)kvs[i]);
+        tid_wr[i] = std::thread(update_thread, (void*)kvs[i]);
     }
 
     // join update threads
     for (i = 0; i < (nf * nf); i++) {
-      thread_join(tid_wr[i], &thread_ret_wr[i]);
-      TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        tid_wr[i].join();
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // more commits

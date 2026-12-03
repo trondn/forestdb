@@ -18,6 +18,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 #include "test.h"
 #include "blockcache.h"
@@ -179,7 +182,6 @@ void * worker(void *voidargs)
     }
 
     free(buf);
-    thread_exit(0);
     return NULL;
 }
 
@@ -195,9 +197,8 @@ void multi_thread_test(
     uint32_t crc;
     uint8_t *buf;
     char *fname = (char *) "./bcache_testfile";
-    thread_t *tid = alca(thread_t, n);
+    std::vector<std::thread> tid(n);
     struct worker_args *args = alca(struct worker_args, n);
-    void **ret = alca(void *, n);
 
     remove_path("bcache_testfile");
 
@@ -227,12 +228,12 @@ void multi_thread_test(
         args[i].writer = ((i<(uint64_t)nwriters)?(1):(0));
         args[i].nblocks = nblocks;
         args[i].time_sec = time_sec;
-        thread_create(&tid[i], worker, &args[i]);
+        tid[i] = std::thread(worker, &args[i]);
     }
 
     DBG("wait for %d seconds..\n", time_sec);
     for (i=0;i<(uint64_t)n;++i){
-        thread_join(tid[i], &ret[i]);
+        tid[i].join();
     }
 
     file->commit(true, NULL);

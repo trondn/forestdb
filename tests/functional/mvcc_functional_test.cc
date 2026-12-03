@@ -15,12 +15,14 @@
  *   limitations under the License.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
-#include<mutex>
+#include <mutex>
+#include <thread>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -1962,7 +1964,6 @@ void *snap_clone_thread(void *args)
     fdb_iterator_close(iterator);
 
     fdb_kvs_close(clone_db);
-    thread_exit(0);
     return NULL;
 }
 
@@ -1977,8 +1978,7 @@ void snapshot_parallel_clone_test()
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_inmem;
     fdb_doc **doc = alca(fdb_doc*, n);
-    thread_t *tid = alca(thread_t, num_cloners);
-    void *thread_ret;
+    std::vector<std::thread> tid(num_cloners);
     fdb_status status;
     struct parallel_clone_t clone_data;
 
@@ -2024,7 +2024,7 @@ void snapshot_parallel_clone_test()
     clone_data.snap_db = snap_inmem;
 
     for (int j = num_cloners - 1; j>=0; --j) {
-        thread_create(&tid[j], snap_clone_thread, &clone_data);
+        tid[j] = std::thread(snap_clone_thread, &clone_data);
     }
 
     for (; i < n; i++){
@@ -2038,7 +2038,7 @@ void snapshot_parallel_clone_test()
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     for (int j = num_cloners - 1; j>=0; --j) {
-        thread_join(tid[j], &thread_ret);
+        tid[j].join();
     }
 
     // close db handle
@@ -3417,7 +3417,6 @@ void *in_memory_snapshot_thread(void *args)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // shutdown
-    thread_exit(0);
     return NULL;
 }
 
@@ -3476,14 +3475,13 @@ void transaction_in_memory_snapshot_test()
     }
 
     // Create in-memory snapshot thread
-    thread_t tid;
-    void *thread_ret;
-    thread_create(&tid, in_memory_snapshot_thread, (void *)db);
+    std::thread tid;
+    tid = std::thread(in_memory_snapshot_thread, (void*)db);
 
     // commit txn1
     fdb_end_transaction(dbfile_txn1, FDB_COMMIT_NORMAL);
 
-    thread_join(tid, &thread_ret);
+    tid.join();
 
     // close db file
     fdb_close(dbfile);
@@ -3578,7 +3576,6 @@ void *parallel_iterator_thread(void *args)
     }
 
     // shutdown
-    thread_exit(0);
     return NULL;
 }
 
@@ -3622,9 +3619,9 @@ void concurrent_writer_iterator_test()
     ctx.filename = test_filename;
 
     // Create parallel iterator threads
-    thread_t *tid = alca(thread_t, num_threads);
+    std::vector<std::thread> tid(num_threads);
     for (i = 0; i < num_threads; ++i) {
-        thread_create(&tid[i], parallel_iterator_thread, (void *)&ctx);
+        tid[i] = std::thread(parallel_iterator_thread, (void*)&ctx);
     }
 
     // insert each key and trigger a WAL_FLUSH
@@ -3639,8 +3636,7 @@ void concurrent_writer_iterator_test()
     }
 
     for (i = 0; i < num_threads; ++i) {
-        void *thread_ret;
-        thread_join(tid[i], &thread_ret);
+        tid[i].join();
     }
 
     // close db file
@@ -4683,8 +4679,7 @@ void *rollback_during_ops_test(void * args)
     fdb_kvs_config kvs_config;
     fdb_kvs_info kvs_info;
     fdb_seqnum_t rollback_to;
-    thread_t tid;
-    void *thread_ret;
+    std::thread tid;
     bool walflush = true;
     char str[15];
     int i;
@@ -4727,7 +4722,7 @@ void *rollback_during_ops_test(void * args)
         TEST_CHK(kvs_info.last_seqnum == (uint64_t)n);
 
         // start rollback thread
-        thread_create(&tid, rollback_during_ops_test, (void *)&n);
+        tid = std::thread(rollback_during_ops_test, (void*)&n);
 
         // updates with commits
         for(i=1;i<=10000;i++) {
@@ -4744,7 +4739,7 @@ void *rollback_during_ops_test(void * args)
         }
 
         // join rollback thread
-        thread_join(tid, &thread_ret);
+        tid.join();
 
         // set a keys commit and save seqnum
         status = fdb_set_kv(kvs,(void *)"key1", 4, (void*)"value", 5);
@@ -4799,7 +4794,6 @@ void *rollback_during_ops_test(void * args)
 
     fdb_close(file);
     // exit
-    thread_exit(0);
     return NULL;
 
 }

@@ -15,11 +15,14 @@
  *   limitations under the License.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
+#include <mutex>
+#include <thread>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -37,7 +40,7 @@
 #define TEST_FILENAME "./bigfile"
 
 struct shared_data {
-    static mutex_t sync_mutex;
+    static std::mutex sync_mutex;
     int inmem_snap_freq; // how often should snapshots be taken?
     int num_inmem_snaps; // how many outstanding snapshots should be there
     fdb_kvs_handle **inmem_snaps;
@@ -199,8 +202,7 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
     struct writer_thread_args *wargs = alca(struct writer_thread_args,
                                        num_writers);
     struct shared_data *test_data = alca(struct shared_data, num_writers);
-    thread_t *tid = alca(thread_t, num_writers);
-    void **thread_ret = alca(void *, num_writers);
+    std::vector<std::thread> tid(num_writers);
 
     // remove previous test files
     remove_files_with_prefix(TEST_FILENAME);
@@ -223,12 +225,12 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
         wargs[i].clone_frequency = NUM_FRUITS*10;
         sprintf(wargs[i].test_file_name, "%s_%d", TEST_FILENAME, i);
 
-        thread_create(&tid[i], _writer_thread, &wargs[i]);
+        tid[i] = std::thread(_writer_thread, &wargs[i]);
     }
 
     // wait for thread termination
     for (int i = 0; i < num_writers; ++i) {
-        thread_join(tid[i], &thread_ret[i]);
+        tid[i].join();
     }
 
     // shutdown
