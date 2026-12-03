@@ -23,6 +23,7 @@
 #include <array>
 #include <thread>
 #include <vector>
+#include <fmt/format.h>
 
 #include "libforestdb/forestdb.h"
 #include "superblock.h"
@@ -285,7 +286,6 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
     // (1MB bitmap covers 32GB DB file)
     size_t i;
     uint64_t num_docs;
-    char doc_key[64];
     struct superblock *sb = handle->file->sb;
 
     // mark stale if previous doc offset exists
@@ -313,13 +313,13 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
     for (i=0; i<num_docs; ++i) {
         // append a system doc for bitmap chunk
         memset(&sb->bmp_docs[i], 0x0, sizeof(struct docio_object));
-        sprintf(doc_key, "bitmap_%" _F64 "_%d",
-                atomic_get_uint64_t(&sb->bmp_revnum), (int)i);
-        sb->bmp_docs[i].key = (void*)doc_key;
+        const auto doc_key = fmt::format(
+                "bitmap_{}_{}", atomic_get_uint64_t(&sb->bmp_revnum), i);
+        sb->bmp_docs[i].key = const_cast<char*>(doc_key.c_str());
         sb->bmp_docs[i].meta = NULL;
         sb->bmp_docs[i].body = sb->bmp + (i * SB_MAX_BITMAP_DOC_SIZE);
 
-        sb->bmp_docs[i].length.keylen = strlen(doc_key)+1;
+        sb->bmp_docs[i].length.keylen = doc_key.size() + 1;
         sb->bmp_docs[i].length.metalen = 0;
         if (i == num_docs - 1) {
             // the last doc
@@ -343,7 +343,6 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
 {
     size_t i;
     uint64_t num_docs;
-    char doc_key[64];
     struct superblock *sb = handle->file->sb;
     struct sb_rsv_bmp *rsv = NULL;
 
@@ -368,12 +367,12 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
     for (i=0; i<num_docs; ++i) {
         // append a system doc for bitmap chunk
         memset(&rsv->bmp_docs[i], 0x0, sizeof(struct docio_object));
-        sprintf(doc_key, "bitmap_%" _F64 "_%d", rsv->bmp_revnum, (int)i);
-        rsv->bmp_docs[i].key = (void*)doc_key;
+        const auto doc_key = fmt::format("bitmap_{}_{}", rsv->bmp_revnum, i);
+        rsv->bmp_docs[i].key = const_cast<char*>(doc_key.c_str());
         rsv->bmp_docs[i].meta = NULL;
         rsv->bmp_docs[i].body = rsv->bmp + (i * SB_MAX_BITMAP_DOC_SIZE);
 
-        rsv->bmp_docs[i].length.keylen = strlen(doc_key)+1;
+        rsv->bmp_docs[i].length.keylen = doc_key.size() + 1;
         rsv->bmp_docs[i].length.metalen = 0;
         if (i == num_docs - 1) {
             // the last doc

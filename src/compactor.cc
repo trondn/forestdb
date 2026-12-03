@@ -23,8 +23,10 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
+#include <fmt/format.h>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <dirent.h>
 #include <unistd.h>
@@ -248,8 +250,7 @@ static void _strcpy_fname(char* dst, const char* src) {
 }
 
 // copy from 'foo/bar.baz' to 'foo/' (including '/')
-static void _strcpy_dirname(char *dst, char *src)
-{
+static void _strcpy_dirname(char* dst, const char* src) {
     int dir_len = _compactor_dir_len(src);
     if (dir_len) {
         strncpy(dst, src, dir_len);
@@ -262,8 +263,7 @@ static void _strcpy_dirname(char *dst, char *src)
 // fname: 'foo.bar'
 // path: 'tmp/dir/other.file'
 // returned dst: 'tmp/dir/foo.bar'
-static void _reconstruct_path(char *dst, char *path, char *fname)
-{
+static void _reconstruct_path(char* dst, const char* path, const char* fname) {
     _strcpy_dirname(dst, path);
     strcat(dst + strlen(dst), fname);
 }
@@ -763,7 +763,7 @@ fdb_status compactor_set_compaction_interval(struct filemgr *file,
     return result;
 }
 
-struct compactor_meta * _compactor_read_metafile(char *metafile,
+struct compactor_meta* _compactor_read_metafile(const char* metafile,
                                                  struct compactor_meta *metadata,
                                                  err_log_callback *log_callback)
 {
@@ -956,15 +956,14 @@ fdb_status compactor_get_actual_filename(const char *filename,
     int filename_len;
     int dirname_len;
     int compaction_no, max_compaction_no = -1;
-    char path[MAX_FNAMELEN];
     char dirname[MAX_FNAMELEN], prefix[MAX_FNAMELEN];
     char ret_name[MAX_FNAMELEN];
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct compactor_meta meta, *meta_ptr;
 
     // get actual filename from metafile
-    sprintf(path, "%s.meta", filename);
-    meta_ptr = _compactor_read_metafile(path, &meta, log_callback);
+    const auto path = fmt::format("{}.meta", filename);
+    meta_ptr = _compactor_read_metafile(path.c_str(), &meta, log_callback);
 
     if (meta_ptr == NULL) {
         // A file which has been compacted may still exist on disk until it
@@ -1041,11 +1040,10 @@ fdb_status compactor_get_actual_filename(const char *filename,
 
         WIN32_FIND_DATA filedata;
         HANDLE hfind;
-        char query_str[MAX_FNAMELEN];
 
-        // find all files start with 'prefix' 
-        sprintf(query_str, "%s*", filename);
-        hfind = FindFirstFile(query_str, &filedata);
+        // find all files start with 'prefix'
+        const auto query_str = fmt::format("{}*", filename);
+        hfind = FindFirstFile(query_str.c_str(), &filedata);
         while (hfind != INVALID_HANDLE_VALUE) {
             if (!strncmp(filedata.cFileName, prefix, strlen(prefix))) {
                 compaction_no = -1;
@@ -1069,7 +1067,9 @@ fdb_status compactor_get_actual_filename(const char *filename,
             if (comp_mode == FDB_COMPACTION_AUTO) {
                 // DB files with a revision number are not found.
                 // initialize filename to '[filename].0'
-                sprintf(ret_name, "%s.0", filename);
+                const auto resolved = fmt::format("{}.0", filename);
+                strcpy(actual_filename, resolved.c_str());
+                return fs;
             } else { // Manual compaction mode.
                 // Simply use the file name passed to this function.
                 strcpy(actual_filename, filename);
@@ -1077,13 +1077,11 @@ fdb_status compactor_get_actual_filename(const char *filename,
             }
         } else {
             // return the file that has the largest compaction number
-            sprintf(ret_name, "%s.%d", filename, max_compaction_no);
-            fs = FDB_RESULT_SUCCESS;
+            const auto resolved =
+                    fmt::format("{}.{}", filename, max_compaction_no);
+            strcpy(actual_filename, resolved.c_str());
+            return FDB_RESULT_SUCCESS;
         }
-        if (fs == FDB_RESULT_SUCCESS) {
-            strcpy(actual_filename, ret_name);
-        }
-        return fs;
 
     } else {
         // metadata is successfully read from the metafile .. just return the filename
@@ -1095,7 +1093,6 @@ fdb_status compactor_get_actual_filename(const char *filename,
 
 bool compactor_is_valid_mode(const char *filename, fdb_config *config)
 {
-    char path[MAX_FNAMELEN];
     FileOps* ops;
 
     ops = get_filemgr_ops();
@@ -1116,8 +1113,8 @@ bool compactor_is_valid_mode(const char *filename, fdb_config *config)
     } else if (config->compaction_mode == FDB_COMPACTION_MANUAL) {
         // manual compaction mode: invalid when
         // the file '[filename].meta' exists
-        sprintf(path, "%s.meta", filename);
-        auto fd = ops->open(path, O_RDONLY, 0644);
+        const auto path = fmt::format("{}.meta", filename);
+        auto fd = ops->open(path.c_str(), O_RDONLY, 0644);
         if (fd) {
             (void)ops->close(*fd);
             return false;
@@ -1205,11 +1202,10 @@ static fdb_status _compactor_search_n_destroy(const char *filename)
 
     WIN32_FIND_DATA filedata;
     HANDLE hfind;
-    char query_str[MAX_FNAMELEN];
 
     // find all files start with 'prefix'
-    sprintf(query_str, "%s*", prefix);
-    hfind = FindFirstFile(query_str, &filedata);
+    const auto query_str = fmt::format("{}*", prefix);
+    hfind = FindFirstFile(query_str.c_str(), &filedata);
     while (hfind != INVALID_HANDLE_VALUE) {
         if (!strncmp(filedata.cFileName, prefix, strlen(prefix))) {
             // Need to check filemgr for possible open entry?

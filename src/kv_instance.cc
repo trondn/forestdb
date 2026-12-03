@@ -1085,7 +1085,7 @@ uint64_t _kvs_stat_get_sum_attr(void *data, uint64_t version,
 
 uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
 {
-    char *doc_key = alca(char, 32);
+    static constexpr char doc_key[] = "KV_header";
     void *data;
     size_t len;
     uint64_t kv_info_offset, prev_offset;
@@ -1099,11 +1099,10 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
     prev_offset = handle->kv_info_offset;
 
     memset(&doc, 0, sizeof(struct docio_object));
-    sprintf(doc_key, "KV_header");
-    doc.key = (void *)doc_key;
+    doc.key = const_cast<char*>(doc_key);
     doc.meta = NULL;
     doc.body = data;
-    doc.length.keylen = strlen(doc_key) + 1;
+    doc.length.keylen = sizeof(doc_key);
     doc.length.metalen = 0;
     doc.length.bodylen = len;
     doc.seqnum = 0;
