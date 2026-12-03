@@ -4900,6 +4900,7 @@ void kvs_deletion_without_commit()
     s = fdb_get(db[i], doc);
     // should fail
     TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
+    fdb_doc_free(doc);
 
     s = fdb_close(dbfile);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -5175,6 +5176,12 @@ void corrupt_databuffer_test()
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
     TEST_CHK_EQ(FDB_NONRECOVERABLE_ERR, status);
 
+    // free all documents
+    for (i = 0; i < n; ++i) {
+        fdb_doc_free(doc[i]);
+        fdb_doc_free(doc2[i]);
+    }
+
     TEST_RESULT("corrupt_databuffer_test");
 }
 
@@ -5413,6 +5420,12 @@ void corrupt_index_test()
 
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
     TEST_CHK_EQ(FDB_NONRECOVERABLE_ERR, status);
+
+    // free all documents
+    for (i = 0; i < n; ++i) {
+        fdb_doc_free(doc[i]);
+        fdb_doc_free(doc2[i]);
+    }
 
     TEST_RESULT("corrupt index test");
 }
