@@ -1143,7 +1143,7 @@ void estimate_space_upto_test(bool multi_kv)
     size_t space_used;
 
     char keybuf[256], metabuf[256], bodybuf[256];
-    char kv_name[8];
+    char kv_name[16];
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1161,7 +1161,7 @@ void estimate_space_upto_test(bool multi_kv)
     fdb_open(&dbfile, "./compact_test1", &fconfig);
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            snprintf(kv_name, sizeof(kv_name), "kv%d", r);
             fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
         }
     } else {
@@ -1299,7 +1299,7 @@ void compact_upto_test(bool multi_kv)
     uint64_t num_markers;
 
     char keybuf[256], metabuf[256], bodybuf[256];
-    char kv_name[8];
+    char kv_name[16];
     char compact_filename[32];
 
     fdb_config fconfig = fdb_get_default_config();
@@ -1320,7 +1320,7 @@ void compact_upto_test(bool multi_kv)
     fdb_open(&dbfile, "./compact_test1", &fconfig);
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            snprintf(kv_name, sizeof(kv_name), "kv%d", r);
             fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
         }
     } else {
@@ -1421,7 +1421,7 @@ void compact_upto_test(bool multi_kv)
             for (i = 0; i < num_kvs; ++i) {
                 TEST_CHK(markers[r].kvs_markers[i].seqnum
                          == (fdb_seqnum_t)(n - r*5));
-                sprintf(kv_name, "kv%d", i);
+                snprintf(kv_name, sizeof(kv_name), "kv%d", i);
                 TEST_CMP(markers[r].kvs_markers[i].kv_store_name, kv_name, 3);
             }
         }
