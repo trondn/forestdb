@@ -1007,7 +1007,6 @@ INLINE void _wal_free_item(struct wal_item *item, struct wal *_wal) {
         }
         free(shandle);
     }
-    memset(item, 0, sizeof(struct wal_item));
     free(item);
 }
 
