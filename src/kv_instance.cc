@@ -473,7 +473,7 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
     struct avl_node *a;
     struct kvs_node query, *node;
 
-    bhandle = (struct btreeblk_handle*)trie->btreeblk_handle;
+    bhandle = trie->btreeblk_handle;
     file = bhandle->file;
 
     if (!file->kv_header->custom_cmp_enabled) {

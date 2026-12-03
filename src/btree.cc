@@ -315,11 +315,12 @@ void btree_update_meta(struct btree *btree, struct btree_meta *meta)
     }
 }
 
-btree_result btree_init_from_bid(struct btree *btree, void *blk_handle,
-                                 struct btree_blk_ops *blk_ops,
-                                 struct btree_kv_ops *kv_ops,
-                                 uint32_t nodesize, bid_t root_bid)
-{
+btree_result btree_init_from_bid(struct btree* btree,
+                                 struct btreeblk_handle* blk_handle,
+                                 struct btree_blk_ops* blk_ops,
+                                 struct btree_kv_ops* kv_ops,
+                                 uint32_t nodesize,
+                                 bid_t root_bid) {
     void *addr;
     struct bnode *root;
 
@@ -341,12 +342,15 @@ btree_result btree_init_from_bid(struct btree *btree, void *blk_handle,
     return BTREE_RESULT_SUCCESS;
 }
 
-btree_result btree_init(
-        struct btree *btree, void *blk_handle,
-        struct btree_blk_ops *blk_ops,     struct btree_kv_ops *kv_ops,
-        uint32_t nodesize, uint8_t ksize, uint8_t vsize,
-        bnode_flag_t flag, struct btree_meta *meta)
-{
+btree_result btree_init(struct btree* btree,
+                        struct btreeblk_handle* blk_handle,
+                        struct btree_blk_ops* blk_ops,
+                        struct btree_kv_ops* kv_ops,
+                        uint32_t nodesize,
+                        uint8_t ksize,
+                        uint8_t vsize,
+                        bnode_flag_t flag,
+                        struct btree_meta* meta) {
     void *addr;
     size_t min_nodesize = 0;
 

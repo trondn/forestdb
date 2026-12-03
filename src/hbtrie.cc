@@ -127,11 +127,15 @@ static int _hbtrie_reform_key_reverse(struct hbtrie *trie,
 #define _set_leaf_inf_key btree_fast_str_kv_set_inf_key
 #define _free_leaf_key btree_fast_str_kv_free_key
 
-void hbtrie_init(struct hbtrie *trie, int chunksize, int valuelen,
-                 int btree_nodesize, bid_t root_bid, void *btreeblk_handle,
-                 struct btree_blk_ops *btree_blk_ops, void *doc_handle,
-                 hbtrie_func_readkey *readkey)
-{
+void hbtrie_init(struct hbtrie* trie,
+                 int chunksize,
+                 int valuelen,
+                 int btree_nodesize,
+                 bid_t root_bid,
+                 struct btreeblk_handle* btreeblk_handle,
+                 struct btree_blk_ops* btree_blk_ops,
+                 void* doc_handle,
+                 hbtrie_func_readkey* readkey) {
     struct btree_kv_ops *btree_kv_ops, *btree_leaf_kv_ops;
 
     trie->chunksize = chunksize;
