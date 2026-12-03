@@ -343,6 +343,11 @@ void compaction_delete_old_test()
                                   (void *) "compaction_delete_old_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
+    // free all documents
+    for (i = 0; i < n; ++i) {
+        fdb_doc_free(doc[i]);
+    }
+
     // free all resources
     fdb_kvs_close(db);
     fdb_close(dbfile);
@@ -430,6 +435,11 @@ void compact_to_new_directory()
     fdb_kvs_close(db);
     status = fdb_close(dbfile);
 
+    // free all documents
+    for (i = 0; i < n; ++i) {
+        fdb_doc_free(doc[i]);
+    }
+
     // free all resources
     fdb_shutdown();
 
@@ -515,6 +525,11 @@ void compact_rename_to_original_test()
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "compact_rename_to_original_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    // free all documents
+    for (i = 0; i < n; ++i) {
+        fdb_doc_free(doc[i]);
+    }
 
     // free all resources
     fdb_kvs_close(db);
@@ -3317,6 +3332,8 @@ static int compaction_cb_get(fdb_file_handle *fhandle,
     s = fdb_get_all_snap_markers(fhandle, &markers, &num_markers);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     seqno = markers[0].kvs_markers[0].seqnum;
+    s = fdb_free_snap_markers(markers, num_markers);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // snapshot open
     s = fdb_snapshot_open(args->handle, &snap_db, seqno);
@@ -3431,6 +3448,8 @@ static int compaction_cb_markers(fdb_file_handle *fhandle,
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         }
     }
+    s = fdb_free_snap_markers(markers, num_markers);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     return 0;
 }
 
