@@ -20,6 +20,9 @@
 #include <string.h>
 #include <stdint.h>
 #include <time.h>
+
+#include <atomic>
+#include <thread>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #include <sys/types.h>
@@ -3859,6 +3862,70 @@ void compact_upto_last_wal_flush_bid_check()
     TEST_RESULT("compact upto last WAL flush bid check test");
 }
 
+/**
+ * A snapshot of the last commit must be possible to open while another
+ * handle compacts the file. The last header the compactor wrote to the old
+ * file used to refer to the KV header appended when the compaction started,
+ * so the sequence numbers committed during the compaction were missing,
+ * and opening a snapshot of them failed with FDB_RESULT_NO_DB_INSTANCE.
+ */
+void snapshot_of_last_commit_during_compaction_test() {
+    TEST_INIT();
+    constexpr int rounds = 300;
+    constexpr int docs_per_round = 50;
+
+    remove_files_with_prefix("compact_snap_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fconfig.wal_threshold = 1024;
+    fconfig.compaction_threshold = 0;
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&dbfile, "./compact_snap_test", &fconfig));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_kvs_open(dbfile, &db, "kv1", &kvs_config));
+
+    std::atomic<bool> done{false};
+    std::thread compactor([&fconfig, &done]() {
+        fdb_file_handle* compact_file;
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_open(&compact_file, "./compact_snap_test", &fconfig));
+        while (!done) {
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_compact(compact_file, NULL));
+        }
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_close(compact_file));
+    });
+
+    char key[32], value[32];
+    for (int round = 0; round < rounds; ++round) {
+        for (int index = 0; index < docs_per_round; ++index) {
+            snprintf(key, sizeof(key), "key%05d", index);
+            snprintf(value, sizeof(value), "value%05d", round);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                        fdb_set_kv(db, key, strlen(key), value, strlen(value)));
+        }
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+
+        fdb_kvs_info info;
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_get_kvs_info(db, &info));
+        fdb_kvs_handle* snapshot;
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_snapshot_open(db, &snapshot, info.last_seqnum));
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_kvs_close(snapshot));
+    }
+
+    done = true;
+    compactor.join();
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_close(dbfile));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_shutdown());
+    remove_files_with_prefix("compact_snap_test");
+
+    TEST_RESULT("snapshot of last commit during compaction test");
+}
+
 int main(){
     enter_test_directory("compact_functional_test");
     int i;
@@ -3896,6 +3963,7 @@ int main(){
     db_compact_during_doc_delete(NULL);
     compaction_with_concurrent_transaction_test();
     compaction_with_concurrent_update_test();
+    snapshot_of_last_commit_during_compaction_test();
     auto_compaction_with_custom_cmp_function();
     compaction_daemon_test(20);
     auto_compaction_with_concurrent_insert_test(20);
