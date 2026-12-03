@@ -66,6 +66,18 @@
 #endif
 #endif
 
+/**
+ * Get the current wall clock time as stored in the timestamp of deleted
+ * documents (and compared with it to decide when they can be purged).
+ *
+ * @return the number of seconds since the Unix epoch
+ */
+static timestamp_t _fdb_get_timestamp() {
+    return static_cast<timestamp_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                    std::chrono::system_clock::now().time_since_epoch())
+                    .count());
+}
 
 static atomic_uint8_t fdb_initialized(0);
 /**
@@ -3786,7 +3798,6 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
     struct docio_object _doc;
     struct filemgr *file;
     struct docio_handle *dhandle;
-    struct timeval tv;
     bool txn_enabled = false;
     bool sub_handle = false;
     bool wal_flushed = false;
@@ -3911,8 +3922,7 @@ fdb_set_start:
 
     if (doc->deleted) {
         // set timestamp
-        gettimeofday(&tv, NULL);
-        _doc.timestamp = (timestamp_t)tv.tv_sec;
+        _doc.timestamp = _fdb_get_timestamp();
     } else {
         _doc.timestamp = 0;
     }
@@ -4731,7 +4741,6 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
                                      struct docio_handle *new_dhandle,
                                      struct btreeblk_handle *new_bhandle)
 {
-    struct timeval tv;
     timestamp_t cur_timestamp;
     fdb_kvs_handle new_handle;
     uint32_t blocksize = handle->file->blocksize;
@@ -4748,8 +4757,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
     err_log_callback *log_callback;
     fdb_status fs = FDB_RESULT_SUCCESS;
 
-    gettimeofday(&tv, NULL);
-    cur_timestamp = tv.tv_sec;
+    cur_timestamp = _fdb_get_timestamp();
 
     if (start_bid == BLK_NOT_FOUND || start_bid == stop_bid) {
         return fs;
@@ -5074,7 +5082,6 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     hbtrie_result hr;
     struct docio_object *doc;
     struct hbtrie_iterator it;
-    struct timeval tv;
     struct _fdb_key_cmp_info cmp_info;
     fdb_doc wal_doc;
     fdb_kvs_handle new_handle;
@@ -5096,8 +5103,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
         atomic_cas_uint8_t(&handle->handle_busy, 0, 1);
     }
 
-    gettimeofday(&tv, NULL);
-    cur_timestamp = tv.tv_sec;
+    cur_timestamp = _fdb_get_timestamp();
     const auto start_time = std::chrono::steady_clock::now();
 
     cmp_info.kvs_config = handle->kvs_config;
@@ -5612,15 +5618,13 @@ INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
     uint64_t i;
     uint64_t doc_offset = 0;
     bool locked = false;
-    struct timeval tv;
     struct _fdb_key_cmp_info cmp_info;
     timestamp_t cur_timestamp;
 
     cmp_info.kvs_config = handle->kvs_config;
     cmp_info.kvs = handle->kvs;
 
-    gettimeofday(&tv, NULL);
-    cur_timestamp  = tv.tv_sec;
+    cur_timestamp = _fdb_get_timestamp();
     for (i=0; i<n_buf; ++i) {
         bool deleted = doc[i].length.flag & DOCIO_DELETED;
         fdb_compact_decision decision;
@@ -5745,10 +5749,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
     uint64_t cur_bmp_revnum = (uint64_t)-1;
     size_t c;
     size_t blocksize = handle->file->config->blocksize;
-    struct timeval tv;
     struct docio_object *doc;
     fdb_kvs_handle new_handle;
-    timestamp_t cur_timestamp;
     fdb_status fs = FDB_RESULT_SUCCESS;
     err_log_callback *log_callback;
     uint8_t *hdr_buf = alca(uint8_t, blocksize);
@@ -5769,9 +5771,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
     log_callback = handle->dhandle->log_callback;
     handle->dhandle->log_callback = NULL;
 
-    gettimeofday(&tv, NULL);
-    cur_timestamp = tv.tv_sec;
-    (void)cur_timestamp;
     const auto start_time = std::chrono::steady_clock::now();
 
     new_handle = *handle;
