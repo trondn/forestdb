@@ -1011,12 +1011,11 @@ INLINE void _wal_free_item(struct wal_item *item, struct wal *_wal) {
 }
 
 // move all uncommitted items into 'new_file'
-fdb_status wal_txn_migration(void *dbhandle,
-                             void *new_dhandle,
-                             struct filemgr *old_file,
-                             struct filemgr *new_file,
-                             wal_doc_move_func *move_doc)
-{
+fdb_status wal_txn_migration(fdb_kvs_handle* handle,
+                             struct docio_handle* new_dhandle,
+                             struct filemgr* old_file,
+                             struct filemgr* new_file,
+                             wal_doc_move_func* move_doc) {
     int64_t offset;
     fdb_doc doc;
     fdb_txn *txn;
@@ -1047,7 +1046,7 @@ fdb_status wal_txn_migration(void *dbhandle,
                 if (!(item->flag & WAL_ITEM_COMMITTED)) {
                     // not committed yet
                     // move doc
-                    offset = move_doc(dbhandle, new_dhandle, item, &doc);
+                    offset = move_doc(handle, new_dhandle, item, &doc);
                     if (offset <= 0) {
                         shard_guard.unlock();
                         return offset < 0 ? (fdb_status) offset : FDB_RESULT_READ_FAIL;
@@ -1470,17 +1469,16 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
     return FDB_RESULT_SUCCESS;
 }
 
-INLINE fdb_status _wal_do_flush(struct wal_item *item,
-                                wal_flush_func *flush_func,
-                                void *dbhandle,
-                                struct avl_tree *stale_seqnum_list,
-                                struct avl_tree *kvs_delta_stats)
-{
+INLINE fdb_status _wal_do_flush(struct wal_item* item,
+                                wal_flush_func* flush_func,
+                                fdb_kvs_handle* handle,
+                                struct avl_tree* stale_seqnum_list,
+                                struct avl_tree* kvs_delta_stats) {
     // check weather this item is updated after insertion into tree
     if (item->flag & WAL_ITEM_FLUSH_READY) {
-        fdb_status fs = flush_func(dbhandle, item, stale_seqnum_list, kvs_delta_stats);
+        fdb_status fs =
+                flush_func(handle, item, stale_seqnum_list, kvs_delta_stats);
         if (fs != FDB_RESULT_SUCCESS) {
-            fdb_kvs_handle *handle = (fdb_kvs_handle *) dbhandle;
             fdb_log(&handle->log_callback,
                     fs,
                     "Failed to flush WAL item (key '%s') into a database file "
@@ -1499,11 +1497,8 @@ struct fdb_root_info {
     bid_t orig_stale_root;
 };
 
-INLINE void _wal_backup_root_info(void *voidhandle,
-                                  struct fdb_root_info *root_info)
-{
-    fdb_kvs_handle *handle = (fdb_kvs_handle*)voidhandle;
-
+INLINE void _wal_backup_root_info(fdb_kvs_handle* handle,
+                                  struct fdb_root_info* root_info) {
     root_info->orig_id_root = handle->trie->root_bid;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
@@ -1517,11 +1512,8 @@ INLINE void _wal_backup_root_info(void *voidhandle,
     }
 }
 
-INLINE void _wal_restore_root_info(void *voidhandle,
-                                   struct fdb_root_info *root_info)
-{
-    fdb_kvs_handle *handle = (fdb_kvs_handle*)voidhandle;
-
+INLINE void _wal_restore_root_info(fdb_kvs_handle* handle,
+                                   struct fdb_root_info* root_info) {
     handle->trie->root_bid = root_info->orig_id_root;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
@@ -1535,15 +1527,14 @@ INLINE void _wal_restore_root_info(void *voidhandle,
     }
 }
 
-static fdb_status _wal_flush(struct filemgr *file,
-                             void *dbhandle,
-                             wal_flush_func *flush_func,
-                             wal_get_old_offset_func *get_old_offset,
-                             wal_flush_seq_purge_func *seq_purge_func,
-                             wal_flush_kvs_delta_stats_func *delta_stats_func,
-                             union wal_flush_items *flush_items,
-                             bool by_compactor)
-{
+static fdb_status _wal_flush(struct filemgr* file,
+                             fdb_kvs_handle* handle,
+                             wal_flush_func* flush_func,
+                             wal_get_old_offset_func* get_old_offset,
+                             wal_flush_seq_purge_func* seq_purge_func,
+                             wal_flush_kvs_delta_stats_func* delta_stats_func,
+                             union wal_flush_items* flush_items,
+                             bool by_compactor) {
     struct avl_tree *tree = &flush_items->tree;
     struct list *list_head = &flush_items->list;
     struct list_elem *ee, *ee_prev;
@@ -1562,7 +1553,7 @@ static fdb_status _wal_flush(struct filemgr *file,
     }
 
     memset(&root_info, 0xff, sizeof(root_info));
-    _wal_backup_root_info(dbhandle, &root_info);
+    _wal_backup_root_info(handle, &root_info);
 
     for (; i < num_shards; ++i) {
         std::unique_lock<std::mutex> shard_guard(
@@ -1601,8 +1592,8 @@ static fdb_status _wal_flush(struct filemgr *file,
                         }
                     } else {
                         shard_guard.unlock();
-                        if (get_old_offset(dbhandle, item, &(item->old_offset))
-                            == FDB_RECOVERABLE_ERR)
+                        if (get_old_offset(handle, item, &(item->old_offset)) ==
+                            FDB_RECOVERABLE_ERR)
                             return FDB_RECOVERABLE_ERR;
                         shard_guard.lock();
                         if (item->old_offset == item->offset) {
@@ -1649,10 +1640,13 @@ static fdb_status _wal_flush(struct filemgr *file,
             if (item->flag & WAL_ITEM_FLUSHED_OUT) {
                 continue; // need not flush this item into main index..
             } // item exists solely for in-memory snapshots
-            fs = _wal_do_flush(item, flush_func, dbhandle,
-                               &stale_seqnum_list, &kvs_delta_stats);
+            fs = _wal_do_flush(item,
+                               flush_func,
+                               handle,
+                               &stale_seqnum_list,
+                               &kvs_delta_stats);
             if (fs != FDB_RESULT_SUCCESS) {
-                _wal_restore_root_info(dbhandle, &root_info);
+                _wal_restore_root_info(handle, &root_info);
                 break;
             }
         }
@@ -1664,17 +1658,20 @@ static fdb_status _wal_flush(struct filemgr *file,
             if (item->flag & WAL_ITEM_FLUSHED_OUT) {
                 continue; // need not flush this item into main index..
             } // item exists solely for in-memory snapshots
-            fs = _wal_do_flush(item, flush_func, dbhandle,
-                               &stale_seqnum_list, &kvs_delta_stats);
+            fs = _wal_do_flush(item,
+                               flush_func,
+                               handle,
+                               &stale_seqnum_list,
+                               &kvs_delta_stats);
             if (fs != FDB_RESULT_SUCCESS) {
-                _wal_restore_root_info(dbhandle, &root_info);
+                _wal_restore_root_info(handle, &root_info);
                 break;
             }
         }
     }
 
     // Remove all stale seq entries from the seq tree
-    if (seq_purge_func(dbhandle, &stale_seqnum_list, &kvs_delta_stats) ==
+    if (seq_purge_func(handle, &stale_seqnum_list, &kvs_delta_stats) ==
         FDB_RECOVERABLE_ERR)
         return FDB_RECOVERABLE_ERR;
     // Update each KV store stats after WAL flush
@@ -1684,30 +1681,39 @@ static fdb_status _wal_flush(struct filemgr *file,
     return fs;
 }
 
-fdb_status wal_flush(struct filemgr *file,
-                     void *dbhandle,
-                     wal_flush_func *flush_func,
-                     wal_get_old_offset_func *get_old_offset,
-                     wal_flush_seq_purge_func *seq_purge_func,
-                     wal_flush_kvs_delta_stats_func *delta_stats_func,
-                     union wal_flush_items *flush_items)
-{
-    return _wal_flush(file, dbhandle, flush_func, get_old_offset,
-                      seq_purge_func, delta_stats_func,
-                      flush_items, false);
+fdb_status wal_flush(struct filemgr* file,
+                     fdb_kvs_handle* handle,
+                     wal_flush_func* flush_func,
+                     wal_get_old_offset_func* get_old_offset,
+                     wal_flush_seq_purge_func* seq_purge_func,
+                     wal_flush_kvs_delta_stats_func* delta_stats_func,
+                     union wal_flush_items* flush_items) {
+    return _wal_flush(file,
+                      handle,
+                      flush_func,
+                      get_old_offset,
+                      seq_purge_func,
+                      delta_stats_func,
+                      flush_items,
+                      false);
 }
 
-fdb_status wal_flush_by_compactor(struct filemgr *file,
-                                  void *dbhandle,
-                                  wal_flush_func *flush_func,
-                                  wal_get_old_offset_func *get_old_offset,
-                                  wal_flush_seq_purge_func *seq_purge_func,
-                                  wal_flush_kvs_delta_stats_func *delta_stats_func,
-                                  union wal_flush_items *flush_items)
-{
-    return _wal_flush(file, dbhandle, flush_func, get_old_offset,
-                      seq_purge_func, delta_stats_func,
-                      flush_items, true);
+fdb_status wal_flush_by_compactor(
+        struct filemgr* file,
+        fdb_kvs_handle* handle,
+        wal_flush_func* flush_func,
+        wal_get_old_offset_func* get_old_offset,
+        wal_flush_seq_purge_func* seq_purge_func,
+        wal_flush_kvs_delta_stats_func* delta_stats_func,
+        union wal_flush_items* flush_items) {
+    return _wal_flush(file,
+                      handle,
+                      flush_func,
+                      get_old_offset,
+                      seq_purge_func,
+                      delta_stats_func,
+                      flush_items,
+                      true);
 }
 
 fdb_status wal_snapshot_clone(struct snap_handle *shandle_in,

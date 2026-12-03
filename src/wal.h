@@ -30,6 +30,8 @@
 #include "atomic.h"
 #include "libforestdb/fdb_errors.h"
 
+struct docio_handle;
+
 typedef uint8_t wal_item_action;
 enum{
     WAL_ACT_INSERT,
@@ -150,17 +152,18 @@ struct wal_item{
     };
 };
 
-typedef fdb_status wal_flush_func(void *dbhandle, struct wal_item *item,
-                                  struct avl_tree *stale_seqnum_list,
-                                  struct avl_tree *kvs_delta_stats);
+typedef fdb_status wal_flush_func(fdb_kvs_handle* handle,
+                                  struct wal_item* item,
+                                  struct avl_tree* stale_seqnum_list,
+                                  struct avl_tree* kvs_delta_stats);
 
 /**
  * Pointer of function that purges stale entries from the sequence tree
  * as part of WAL flush.
  */
-typedef fdb_status wal_flush_seq_purge_func(void *dbhandle,
-                                      struct avl_tree *stale_seqnum_list,
-                                      struct avl_tree *kvs_delta_stats);
+typedef fdb_status wal_flush_seq_purge_func(fdb_kvs_handle* handle,
+                                            struct avl_tree* stale_seqnum_list,
+                                            struct avl_tree* kvs_delta_stats);
 
 /**
  * Pointer of function that updates a KV store stats for each WAL flush
@@ -168,14 +171,14 @@ typedef fdb_status wal_flush_seq_purge_func(void *dbhandle,
 typedef void wal_flush_kvs_delta_stats_func(struct filemgr *file,
                                             avl_tree *kvs_delta_stats);
 
-typedef fdb_status wal_get_old_offset_func(void *dbhandle,
-                                           struct wal_item *item,
-                                           uint64_t *old_offset);
-typedef int64_t wal_doc_move_func(void *dbhandle,
-                                  void *new_dhandle,
-                                  struct wal_item *item,
-                                  fdb_doc *doc);
-typedef fdb_status wal_commit_mark_func(void *dbhandle,
+typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
+                                           struct wal_item* item,
+                                           uint64_t* old_offset);
+typedef int64_t wal_doc_move_func(fdb_kvs_handle* handle,
+                                  struct docio_handle* new_dhandle,
+                                  struct wal_item* item,
+                                  fdb_doc* doc);
+typedef fdb_status wal_commit_mark_func(fdb_kvs_handle* handle,
                                         uint64_t offset);
 
 #define WAL_FLAG_INITIALIZED 0x1
@@ -277,11 +280,11 @@ fdb_status wal_find_kv_id(fdb_txn *txn,
                           fdb_doc *doc,
                           uint64_t *offset);
 
-fdb_status wal_txn_migration(void *dbhandle,
-                             void *new_dhandle,
-                             struct filemgr *old_file,
-                             struct filemgr *new_file,
-                             wal_doc_move_func *move_doc);
+fdb_status wal_txn_migration(fdb_kvs_handle* handle,
+                             struct docio_handle* new_dhandle,
+                             struct filemgr* old_file,
+                             struct filemgr* new_file,
+                             wal_doc_move_func* move_doc);
 fdb_status wal_commit(fdb_txn *txn, struct filemgr *file, wal_commit_mark_func *func,
                       err_log_callback *log_callback);
 fdb_status wal_release_flushed_items(struct filemgr *file,
@@ -291,50 +294,53 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
  * Flush WAL entries into the main indexes (i.e., hbtrie and sequence tree)
  *
  * @param file Pointer to the file manager
- * @param dbhandle Pointer to the KV store handle
+ * @param handle Pointer to the KV store handle
  * @param flush_func Pointer of function that flushes each WAL entry into the
  *                   main indexes
  * @param get_old_offset Pointer of function that retrieves an offset of the
  *                       old KV item from the hbtrie
  * @param seq_purge_func Pointer of function that purges an old entry with the
  *                       same key from the sequence tree
- * @param delta_stats_func Pointer of function that updates each KV store's stats
- * @param flush_items Pointer to the list that contains the list of all WAL entries
- *                    that are flushed into the main indexes
+ * @param delta_stats_func Pointer of function that updates each KV store's
+ * stats
+ * @param flush_items Pointer to the list that contains the list of all WAL
+ * entries that are flushed into the main indexes
  * @return FDB_RESULT upon successful WAL flush
  */
-fdb_status wal_flush(struct filemgr *file,
-                     void *dbhandle,
-                     wal_flush_func *flush_func,
-                     wal_get_old_offset_func *get_old_offset,
-                     wal_flush_seq_purge_func *seq_purge_func,
-                     wal_flush_kvs_delta_stats_func *delta_stats_func,
-                     union wal_flush_items *flush_items);
+fdb_status wal_flush(struct filemgr* file,
+                     fdb_kvs_handle* handle,
+                     wal_flush_func* flush_func,
+                     wal_get_old_offset_func* get_old_offset,
+                     wal_flush_seq_purge_func* seq_purge_func,
+                     wal_flush_kvs_delta_stats_func* delta_stats_func,
+                     union wal_flush_items* flush_items);
 
 /**
  * Flush WAL entries into the main indexes (i.e., hbtrie and sequence tree)
  * by the compactor
  *
  * @param file Pointer to the file manager
- * @param dbhandle Pointer to the KV store handle
+ * @param handle Pointer to the KV store handle
  * @param flush_func Pointer of function that flushes each WAL entry into the
  *                   main indexes
  * @param get_old_offset Pointer of function that retrieves an offset of the
  *                       old KV item from the hbtrie
  * @param seq_purge_func Pointer of function that purges an old entry with the
  *                       same key from the sequence tree
- * @param delta_stats_func Pointer of function that updates each KV store's stats
- * @param flush_items Pointer to the list that contains the list of all WAL entries
- *                    that are flushed into the main indexes
+ * @param delta_stats_func Pointer of function that updates each KV store's
+ * stats
+ * @param flush_items Pointer to the list that contains the list of all WAL
+ * entries that are flushed into the main indexes
  * @return FDB_RESULT upon successful WAL flush
  */
-fdb_status wal_flush_by_compactor(struct filemgr *file,
-                                  void *dbhandle,
-                                  wal_flush_func *flush_func,
-                                  wal_get_old_offset_func *get_old_offset,
-                                  wal_flush_seq_purge_func *seq_purge_func,
-                                  wal_flush_kvs_delta_stats_func *delta_stats_func,
-                                  union wal_flush_items *flush_items);
+fdb_status wal_flush_by_compactor(
+        struct filemgr* file,
+        fdb_kvs_handle* handle,
+        wal_flush_func* flush_func,
+        wal_get_old_offset_func* get_old_offset,
+        wal_flush_seq_purge_func* seq_purge_func,
+        wal_flush_kvs_delta_stats_func* delta_stats_func,
+        union wal_flush_items* flush_items);
 /**
  * Clone from an existing WAL snapshot
  * @param shandle_in - incoming snapshot handle

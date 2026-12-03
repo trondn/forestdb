@@ -2484,11 +2484,9 @@ fdb_status fdb_doc_free(fdb_doc *doc)
     return FDB_RESULT_SUCCESS;
 }
 
-INLINE fdb_status _fdb_wal_get_old_offset(void *voidhandle,
-                                        struct wal_item *item,
-                                        uint64_t *ret_old_offset)
-{
-    fdb_kvs_handle *handle = (fdb_kvs_handle *)voidhandle;
+INLINE fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
+                                          struct wal_item* item,
+                                          uint64_t* ret_old_offset) {
     uint64_t old_offset = 0;
 
     if (item->action == WAL_ACT_REMOVE) {
@@ -2569,10 +2567,9 @@ INLINE int _kvs_delta_stat_cmp(struct avl_node *a, struct avl_node *b, void *aux
     }
 }
 
-INLINE fdb_status _fdb_wal_flush_seq_purge(void *dbhandle,
-                                     struct avl_tree *stale_seqnum_list,
-                                     struct avl_tree *kvs_delta_stats)
-{
+INLINE fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
+                                           struct avl_tree* stale_seqnum_list,
+                                           struct avl_tree* kvs_delta_stats) {
     fdb_seqnum_t _seqnum;
     int64_t nlivenodes;
     int64_t ndeltanodes;
@@ -2582,7 +2579,6 @@ INLINE fdb_status _fdb_wal_flush_seq_purge(void *dbhandle,
     struct wal_kvs_delta_stat *delta_stat;
     struct wal_kvs_delta_stat kvs_delta_query;
 
-    fdb_kvs_handle *handle = (fdb_kvs_handle *)dbhandle;
     struct avl_node *node = avl_first(stale_seqnum_list);
     while (node) {
         seq_entry = _get_entry(node, struct wal_stale_seq_entry, avl_entry);
@@ -2656,13 +2652,11 @@ INLINE void _fdb_wal_flush_kvs_delta_stats(struct filemgr *file,
     }
 }
 
-INLINE fdb_status _fdb_wal_flush_func(void *voidhandle,
-                                      struct wal_item *item,
-                                      struct avl_tree *stale_seqnum_list,
-                                      struct avl_tree *kvs_delta_stats)
-{
+INLINE fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
+                                      struct wal_item* item,
+                                      struct avl_tree* stale_seqnum_list,
+                                      struct avl_tree* kvs_delta_stats) {
     hbtrie_result hr;
-    fdb_kvs_handle *handle = (fdb_kvs_handle *)voidhandle;
     fdb_seqnum_t _seqnum;
     fdb_kvs_id_t kv_id = 0;
     fdb_status fs = FDB_RESULT_SUCCESS;
@@ -4054,9 +4048,12 @@ fdb_set_start:
             _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                                     &dirty_idtree_root, &dirty_seqtree_root, true);
 
-            wr = wal_flush(file, (void *)handle,
-                           _fdb_wal_flush_func, _fdb_wal_get_old_offset,
-                           _fdb_wal_flush_seq_purge, _fdb_wal_flush_kvs_delta_stats,
+            wr = wal_flush(file,
+                           handle,
+                           _fdb_wal_flush_func,
+                           _fdb_wal_get_old_offset,
+                           _fdb_wal_flush_seq_purge,
+                           _fdb_wal_flush_kvs_delta_stats,
                            &flush_items);
 
             if (wr != FDB_RESULT_SUCCESS) {
@@ -4340,10 +4337,9 @@ char *_fdb_redirect_header(struct filemgr *old_file, uint8_t *buf,
     return old_compact_filename_len ? old_filename : NULL;
 }
 
-static fdb_status _fdb_append_commit_mark(void *voidhandle, uint64_t offset)
-{
+static fdb_status _fdb_append_commit_mark(fdb_kvs_handle* handle,
+                                          uint64_t offset) {
     uint64_t marker_offset;
-    fdb_kvs_handle *handle = (fdb_kvs_handle *)voidhandle;
     struct docio_handle *dhandle;
 
     dhandle = handle->dhandle;
@@ -4469,9 +4465,12 @@ fdb_commit_start:
         _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                                 &dirty_idtree_root, &dirty_seqtree_root, false);
 
-        wr = wal_flush(handle->file, (void *)handle,
-                       _fdb_wal_flush_func, _fdb_wal_get_old_offset,
-                       _fdb_wal_flush_seq_purge, _fdb_wal_flush_kvs_delta_stats,
+        wr = wal_flush(handle->file,
+                       handle,
+                       _fdb_wal_flush_func,
+                       _fdb_wal_get_old_offset,
+                       _fdb_wal_flush_seq_purge,
+                       _fdb_wal_flush_kvs_delta_stats,
                        &flush_items);
 
         if (wr != FDB_RESULT_SUCCESS) {
@@ -4644,10 +4643,13 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     wal_commit(&new_file->global_txn, new_file, NULL, &handle->log_callback);
     if (wal_get_num_flushable(new_file)) {
         // flush wal if not empty
-        if (wal_flush(new_file, (void *)handle,
-                  _fdb_wal_flush_func, _fdb_wal_get_old_offset,
-                  _fdb_wal_flush_seq_purge, _fdb_wal_flush_kvs_delta_stats,
-                      &flush_items) == FDB_RECOVERABLE_ERR){
+        if (wal_flush(new_file,
+                      handle,
+                      _fdb_wal_flush_func,
+                      _fdb_wal_get_old_offset,
+                      _fdb_wal_flush_seq_purge,
+                      _fdb_wal_flush_kvs_delta_stats,
+                      &flush_items) == FDB_RECOVERABLE_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -5019,10 +5021,13 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
         new_handle.dhandle = new_dhandle;
         new_handle.bhandle = new_bhandle;
 
-        if (wal_flush(new_file, (void*)&new_handle,
-                  _fdb_wal_flush_func, _fdb_wal_get_old_offset,
-                  _fdb_wal_flush_seq_purge, _fdb_wal_flush_kvs_delta_stats,
-                      &flush_items) == FDB_RECOVERABLE_ERR){
+        if (wal_flush(new_file,
+                      &new_handle,
+                      _fdb_wal_flush_func,
+                      _fdb_wal_get_old_offset,
+                      _fdb_wal_flush_seq_purge,
+                      _fdb_wal_flush_kvs_delta_stats,
+                      &flush_items) == FDB_RECOVERABLE_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -5376,7 +5381,8 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                         locked = false;
                     }
                     union wal_flush_items flush_items;
-                    wal_flush_by_compactor(new_file, (void*)&new_handle,
+                    wal_flush_by_compactor(new_file,
+                                           &new_handle,
                                            _fdb_wal_flush_func,
                                            _fdb_wal_get_old_offset,
                                            _fdb_wal_flush_seq_purge,
@@ -5752,10 +5758,12 @@ INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
     // WAL flush
     union wal_flush_items flush_items;
     wal_commit(&new_handle->file->global_txn, new_handle->file, NULL, &handle->log_callback);
-    wal_flush(new_handle->file, (void*)new_handle,
+    wal_flush(new_handle->file,
+              new_handle,
               _fdb_wal_flush_func,
               _fdb_wal_get_old_offset,
-              _fdb_wal_flush_seq_purge, _fdb_wal_flush_kvs_delta_stats,
+              _fdb_wal_flush_seq_purge,
+              _fdb_wal_flush_kvs_delta_stats,
               &flush_items);
     wal_set_dirty_status(new_handle->file, FDB_WAL_PENDING);
     wal_release_flushed_items(new_handle->file, &flush_items);
@@ -6222,17 +6230,13 @@ move_delta_next_loop:
     return fs;
 }
 
-
-static int64_t _fdb_doc_move(void *dbhandle,
-                             void *void_new_dhandle,
-                             struct wal_item *item,
-                             fdb_doc *fdoc)
-{
+static int64_t _fdb_doc_move(fdb_kvs_handle* handle,
+                             struct docio_handle* new_dhandle,
+                             struct wal_item* item,
+                             fdb_doc* fdoc) {
     uint8_t deleted;
     uint64_t new_offset;
     int64_t _offset;
-    fdb_kvs_handle *handle = (fdb_kvs_handle*)dbhandle;
-    struct docio_handle *new_dhandle = (struct docio_handle*)void_new_dhandle;
     struct docio_object doc;
 
     // read doc from old file
@@ -6710,10 +6714,13 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     // flush WAL and set DB header
     wal_commit(&handle->file->global_txn, handle->file, NULL,
                &handle->log_callback);
-    if (wal_flush(handle->file, (void*)handle,
-              _fdb_wal_flush_func, _fdb_wal_get_old_offset,
-              _fdb_wal_flush_seq_purge, _fdb_wal_flush_kvs_delta_stats,
-                  &flush_items) == FDB_RECOVERABLE_ERR){
+    if (wal_flush(handle->file,
+                  handle,
+                  _fdb_wal_flush_func,
+                  _fdb_wal_get_old_offset,
+                  _fdb_wal_flush_seq_purge,
+                  _fdb_wal_flush_kvs_delta_stats,
+                  &flush_items) == FDB_RECOVERABLE_ERR) {
         _fdb_invalidate_dbheader(handle);
         return FDB_RECOVERABLE_ERR;
     }
@@ -6914,10 +6921,13 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
 
     wal_commit(&handle->file->global_txn, handle->file, NULL, &handle->log_callback);
-    if (wal_flush(handle->file, (void*)handle,
-              _fdb_wal_flush_func, _fdb_wal_get_old_offset,
-              _fdb_wal_flush_seq_purge, _fdb_wal_flush_kvs_delta_stats,
-                  &flush_items) == FDB_RECOVERABLE_ERR){
+    if (wal_flush(handle->file,
+                  handle,
+                  _fdb_wal_flush_func,
+                  _fdb_wal_get_old_offset,
+                  _fdb_wal_flush_seq_purge,
+                  _fdb_wal_flush_kvs_delta_stats,
+                  &flush_items) == FDB_RECOVERABLE_ERR) {
         _fdb_invalidate_dbheader(handle);
         return FDB_RECOVERABLE_ERR;
     }
@@ -6937,8 +6947,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     }
 
     // migrate uncommitted transactional items to new file
-    wal_txn_migration((void*)handle, (void*)new_dhandle,
-                      handle->file, new_file, _fdb_doc_move);
+    wal_txn_migration(
+            handle, new_dhandle, handle->file, new_file, _fdb_doc_move);
 
     // last commit of the old file
     // (we must do this due to potential dirty WAL flush
