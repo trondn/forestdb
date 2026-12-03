@@ -491,7 +491,12 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                         // crc mode is detected and known.
                         status = FDB_RESULT_SUCCESS;
 
-                        file->header.data = (void*)malloc(file->blocksize);
+                        // filemgr::open() may read several candidate
+                        // headers; reuse the buffer from the previous one
+                        // (it's always blocksize bytes)
+                        if (file->header.data == nullptr) {
+                            file->header.data = malloc(file->blocksize);
+                        }
 
                         memcpy(file->header.data, buf, len);
                         memcpy(&file->header.revnum,
@@ -588,6 +593,8 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
     file->header.size = 0;
     file->header.revnum = 0;
     file->header.seqnum = 0;
+    // free the buffer of a candidate header read before (see above)
+    free(file->header.data);
     file->header.data = NULL;
     atomic_store_uint64_t(&file->header.bid, 0);
     memset(&file->header.stat, 0x0, sizeof(file->header.stat));
