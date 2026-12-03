@@ -2,7 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
-#include "time_utils.h"
+
+#include <chrono>
+#include <thread>
 
 #include "breakpad.h"
 #include "fdb_internal.h"
@@ -21,7 +23,7 @@ static void _dbg_hang_process(void)
         fprintf(stderr, "Hanging process...");
         fprintf(stderr, "\n");
         while (1) {
-            usleep(1000);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
 }

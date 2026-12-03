@@ -25,9 +25,6 @@
 #include <string>
 #include <type_traits>
 #include <utility>
-#if !defined(WIN32) && !defined(_WIN32)
-#include <sys/time.h>
-#endif
 #include "time_utils.h"
 
 #include "common.h"

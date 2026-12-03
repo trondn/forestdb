@@ -2,7 +2,6 @@ cb_add_test_executable(fdb_anomaly_test
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                fdb_anomaly_test.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(fdb_anomaly_test ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
@@ -15,7 +14,6 @@ cb_add_test_executable(disk_sim_test
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                disk_sim_test.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(disk_sim_test ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}

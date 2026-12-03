@@ -18,21 +18,14 @@
 #ifndef _JSAHN_TIME_UTILS_H
 #define _JSAHN_TIME_UTILS_H
 
-#include <time.h>
-#if defined(WIN32) || defined(_WIN32)
-#include <Winsock2.h> // for timeval
-#else
-#include <sys/time.h>
-#include <unistd.h>
-#endif
-
-struct timeval _utime_gap(struct timeval a, struct timeval b);
-
-#if defined(WIN32) || defined(_WIN32)
-void usleep(unsigned int useconds);
-#endif
-
+/**
+ * Sleep for the given time, then double it for the next call (up to a
+ * limit).
+ *
+ * @param sleep_time the time to sleep in microseconds, updated to the
+ *                   time to sleep the next time
+ * @param max_sleep_time the maximum time to sleep in microseconds
+ */
 void decaying_usleep(unsigned int *sleep_time, unsigned int max_sleep_time);
 
 #endif
-

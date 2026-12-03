@@ -26,7 +26,6 @@
 #include "docio.h"
 #include "fdb_internal.h"
 #include "version.h"
-#include "time_utils.h"
 
 #ifdef _DOC_COMP
 #include "kvs_stat.h"

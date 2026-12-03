@@ -93,19 +93,13 @@ static_assert(sizeof(void*) == 8, "ForestDB only supports 64 bit platforms");
 #ifdef _WIN32
 #include <Winsock2.h>
 
-#include "gettimeofday_vs.h"
-
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif
-#define gettimeofday gettimeofday_vs
 #define sleep(sec) Sleep((sec) * 1000)
 typedef unsigned long mode_t;
 #include <BaseTsd.h>
 typedef SSIZE_T ssize_t;
-
-#define _FSEC "ld"
-#define _FUSEC "ld"
 
 #define _ARCH_O_DIRECT (0x0)
 
@@ -114,14 +108,6 @@ typedef SSIZE_T ssize_t;
 #define free_align(addr) _aligned_free(addr)
 #else // Linux and macOS
 #include <alloca.h>
-
-#define _FSEC "ld"
-#ifdef __APPLE__
-// suseconds_t is a 32 bit integer on Darwin
-#define _FUSEC "d"
-#else
-#define _FUSEC "ld"
-#endif
 
 #ifdef __linux__
 #define _ARCH_O_DIRECT (O_DIRECT)

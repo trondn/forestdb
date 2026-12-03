@@ -26,7 +26,6 @@
 #include <thread>
 #include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
-#include <sys/time.h>
 #include <dirent.h>
 #include <unistd.h>
 #endif
@@ -42,7 +41,6 @@
 #include "kvs_stat.h"
 #include "libforestdb/forestdb.h"
 #include "list.h"
-#include "time_utils.h"
 #include "wal.h"
 
 #ifdef __DEBUG

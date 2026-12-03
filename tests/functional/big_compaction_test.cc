@@ -42,7 +42,6 @@
 #include "libforestdb/forestdb.h"
 #include "test.h"
 #include "arch.h"
-#include "time_utils.h"
 #include "atomic.h"
 #include "functional_util.h"
 
@@ -75,7 +74,7 @@ static void *_compactor_thread(void *voidargs)
     int revnum = 0;
     struct compactor_thread_args *args = (struct compactor_thread_args *)
                                          voidargs;
-    usleep(2000);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
     while(args->num_files) {
         int num_files = args->num_files;
         for (int i = 0; i < num_files; ++i) {
@@ -89,7 +88,7 @@ static void *_compactor_thread(void *voidargs)
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
             if (status == FDB_RESULT_NO_DB_INSTANCE) {
-                usleep(1000);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 fdb_close(dbfile);
                 continue;
             }

@@ -3,8 +3,7 @@ cb_add_test_executable(fdb_microbench
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>
-               $<TARGET_OBJECTS:TEST_STAT_AGG>
-               ${GETTIMEOFDAY_VS})
+               $<TARGET_OBJECTS:TEST_STAT_AGG>)
 target_link_libraries(fdb_microbench ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}

@@ -15,6 +15,9 @@
  *   limitations under the License.
  */
 
+#include <chrono>
+#include <thread>
+
 #include "dump_common.h"
 
 #define MAX_FILE_SIZE 1610612736 // 1.5 GB
@@ -182,7 +185,7 @@ void decode_dblock(void *block) {
 dblock *db;
 
 void gdb_sleep(void) {
-    usleep(1000);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
 int process_file(struct input_option *opt)

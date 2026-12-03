@@ -24,7 +24,6 @@
 #include <fcntl.h>
 #include <time.h>
 #if !defined(WIN32) && !defined(_WIN32)
-#include <sys/time.h>
 #include <unistd.h>
 #endif
 
@@ -43,7 +42,6 @@
 #include "configuration.h"
 #include "internal_types.h"
 #include "compactor.h"
-#include "time_utils.h"
 
 #ifdef __DEBUG
 #ifndef __DEBUG_FDB
