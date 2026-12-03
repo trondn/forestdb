@@ -30,6 +30,23 @@
 #include "common.h"
 #include "libforestdb/forestdb.h"
 
+/**
+ * THREAD_SANITIZER is defined when the tests are built with
+ * ThreadSanitizer, so tests which deliberately do things it reports can
+ * be skipped. The Couchbase build defines it; detect it from the compiler
+ * as well (GCC defines __SANITIZE_THREAD__, Clang has
+ * __has_feature(thread_sanitizer)).
+ */
+#if !defined(THREAD_SANITIZER)
+#if defined(__SANITIZE_THREAD__)
+#define THREAD_SANITIZER
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define THREAD_SANITIZER
+#endif
+#endif
+#endif
+
 namespace test_detail {
 
 /**

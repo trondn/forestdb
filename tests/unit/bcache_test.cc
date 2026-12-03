@@ -28,13 +28,6 @@
 #include "filemgr_ops.h"
 #include "crc32.h"
 
-#undef THREAD_SANITIZER
-#if __clang__
-#   if defined(__has_feature) && __has_feature(thread_sanitizer)
-#define THREAD_SANITIZER
-#   endif
-#endif
-
 void basic_test()
 {
     TEST_INIT();
