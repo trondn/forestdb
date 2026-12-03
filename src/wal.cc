@@ -2780,7 +2780,8 @@ static fdb_status _wal_close(struct filemgr *file,
     struct list_elem *e;
     struct avl_node *a, *next_a;
     struct snap_handle *shandle;
-    fdb_kvs_id_t kv_id, kv_id_req;
+    // kv_id_req is only used (and set) when type is WAL_DISCARD_KV_INS
+    fdb_kvs_id_t kv_id, kv_id_req = 0;
     bool committed;
     size_t i = 0, seq_shard_num;
     size_t num_shards = wal_get_num_shards(file);
