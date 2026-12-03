@@ -109,32 +109,32 @@ void string_hash_test()
     }
 
     for (i=0;i<16;++i){
-        sprintf(str, "asdf%d.%d",i,random(100));
+        test_format_buf(str, "asdf{}.{}", i, random(100));
         b = hash_djb2((uint8_t *)str, strlen(str));
         (void)b;
         DBG("%s %10u %5u\n",str, b, b&((unsigned)1023));
     }
 
-    sprintf(str, "1234aaaaaaaa");
+    test_format_buf(str, "1234aaaaaaaa");
     a = hash_djb2((uint8_t *)str, strlen(str));
     (void)a;
-    sprintf(str, "5678aaaaaaaa");
+    test_format_buf(str, "5678aaaaaaaa");
     b = hash_djb2((uint8_t *)str, strlen(str));
     (void)b;
     DBG("%u %u\n", a, b);
 
-    sprintf(str, "1234aaaaaaaa");
+    test_format_buf(str, "1234aaaaaaaa");
     a = hash_djb2_last8((uint8_t *)str, strlen(str));
     (void)a;
-    sprintf(str, "5678aaaaaaaa");
+    test_format_buf(str, "5678aaaaaaaa");
     b = hash_djb2_last8((uint8_t *)str, strlen(str));
     (void)b;
     DBG("%u %u\n", a, b);
 
-    sprintf(str, "./dummy0");
+    test_format_buf(str, "./dummy0");
     a = hash_djb2_last8((uint8_t *)str, strlen(str));
     (void)a;
-    sprintf(str, "./dummy01");
+    test_format_buf(str, "./dummy01");
     b = hash_djb2_last8((uint8_t *)str, strlen(str));
     (void)b;
     DBG("%u %u\n", a, b);

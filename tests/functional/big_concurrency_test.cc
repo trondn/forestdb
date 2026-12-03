@@ -108,12 +108,12 @@ void gen_key_fwd(int id, char *buf)
     buf += PREFIX_LEN;
     *buf = '_';
     buf++;
-    sprintf(buf, "%8d%8d%8d%8d%8d", id, id, id, id, id);
+    test_format_ptr(buf, "{:8d}{:8d}{:8d}{:8d}{:8d}", id, id, id, id, id);
 }
 
 void gen_key_back(int id, char *buf)
 {
-    sprintf(buf, "%8d%8d%8d%8d%8d", id, id, id, id, id);
+    test_format_ptr(buf, "{:8d}{:8d}{:8d}{:8d}{:8d}", id, id, id, id, id);
     buf += 9;
     memcpy(buf, prefixes[id % NUM_FRUITS], PREFIX_LEN);
 }
@@ -222,7 +222,7 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
         }
         wargs[i].test = &test_data[i];
         wargs[i].clone_frequency = NUM_FRUITS*10;
-        sprintf(wargs[i].test_file_name, "%s_%d", TEST_FILENAME, i);
+        test_format_buf(wargs[i].test_file_name, "{}_{}", TEST_FILENAME, i);
 
         tid[i] = std::thread(_writer_thread, &wargs[i]);
     }

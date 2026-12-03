@@ -112,8 +112,8 @@ void permute(fdb_kvs_handle *kv, char *a, int l, int r) {
     str_gen(bodybuf, 1024);
 
     if (l == r) {
-        sprintf(keybuf, a, l);
-        sprintf(metabuf, "meta%d", r);
+        test_format_buf(keybuf, "{}", a);
+        test_format_buf(metabuf, "meta{}", r);
         fdb_doc_create(&doc, (void*)keybuf, strlen(keybuf),
                        (void*)metabuf, strlen(metabuf),
                        (void*)bodybuf, strlen(bodybuf));
@@ -137,8 +137,8 @@ void sequential(fdb_kvs_handle *kv, int pos) {
 
     // load flat keys
     for (i = 0; i < 1000; i++){
-        sprintf(keybuf, "%d_%dseqkey", pos, i);
-        sprintf(metabuf, "meta%d", i);
+        test_format_buf(keybuf, "{}_{}seqkey", pos, i);
+        test_format_buf(metabuf, "meta{}", i);
         fdb_doc_create(&doc, (void*)keybuf, strlen(keybuf),
                        (void*)metabuf, strlen(metabuf),
                        (void*)bodybuf, strlen(bodybuf));
@@ -199,7 +199,7 @@ void deletes(fdb_kvs_handle *db, int pos) {
 
     // deletes sequential docs
     for (i = 0; i < 1000; i++){
-        sprintf(keybuf, "%d_%dseqkey", pos, i);
+        test_format_buf(keybuf, "{}_{}seqkey", pos, i);
         fdb_doc_create(&doc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         fdb_del(db, doc);
         fdb_doc_free(doc);
@@ -252,12 +252,12 @@ void do_bench() {
 
     // open 16 dbfiles each with 16 kvs
     for (i = 0; i < n_kvs; ++i){
-        sprintf(fname, "bench%d",i);
+        test_format_buf(fname, "bench{}", i);
         status = fdb_open(&dbfile[i], fname, &fconfig);
         assert(status == FDB_RESULT_SUCCESS);
 
         for (j = i*n_kvs; j < (i*n_kvs + n_kvs); ++j){
-            sprintf(dbname, "db%d",j);
+            test_format_buf(dbname, "db{}", j);
             status = fdb_kvs_open(dbfile[i], &db[j],
                                   dbname, &kvs_config);
             assert(status == FDB_RESULT_SUCCESS);

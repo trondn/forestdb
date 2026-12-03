@@ -355,8 +355,8 @@ static void *invoke_writer_ops(void *args) {
         // Issue a batch of 10 sets
         j = 10;
         while (--j != 0) {
-            sprintf(keybuf, "key%d", i);
-            sprintf(bodybuf, "body%d", i);
+            test_format_buf(keybuf, "key{}", i);
+            test_format_buf(bodybuf, "body{}", i);
 
             ts_nsec beginSet = get_monotonic_ts();
             status = fdb_set_kv(db,
@@ -460,8 +460,8 @@ void file_handle_reader_ops(FileHandlePool *fhp, int tracker) {
         fdb_assert(status == FDB_RESULT_SUCCESS, status, FDB_RESULT_SUCCESS);
         int i = (info.doc_count > 0) ? rand() % info.doc_count : 0;
 
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         ts_nsec beginGet = get_monotonic_ts();
         status = fdb_get_kv(snap_handle,
                             (void*)keybuf, strlen(keybuf) + 1,
@@ -510,7 +510,7 @@ void snap_handle_reader_ops(SnapHandlePool *shp) {
     // Seek random key with iterator
     char keybuf[256];
     int i = rand() % 100;
-    sprintf(keybuf, "key%d", i);
+    test_format_buf(keybuf, "key{}", i);
     begin = get_monotonic_ts();
     status = fdb_iterator_seek(iterator,
                                (void*)keybuf, strlen(keybuf),

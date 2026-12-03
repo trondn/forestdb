@@ -21,11 +21,12 @@
 #include <stdio.h>
 #include <time.h>
 
+#include "time_utils.h"
+#include <fmt/format.h>
 #include <chrono>
 #include <string>
 #include <type_traits>
 #include <utility>
-#include "time_utils.h"
 
 #include "common.h"
 #include "libforestdb/forestdb.h"
@@ -70,9 +71,7 @@ std::string format_value(const T& value) {
                          std::is_same_v<std::decay_t<T>, const char*>) {
         return value ? std::string("\"") + value + "\"" : "nullptr";
     } else if constexpr (std::is_pointer_v<T> || std::is_null_pointer_v<T>) {
-        char buffer[32];
-        snprintf(buffer, sizeof(buffer), "%p", static_cast<const void*>(value));
-        return buffer;
+        return fmt::format("{}", static_cast<const void*>(value));
     } else if constexpr (std::is_integral_v<T>) {
         return std::to_string(value);
     } else if constexpr (std::is_floating_point_v<T>) {
@@ -165,6 +164,70 @@ inline uint64_t test_elapsed_seconds(
     return std::chrono::duration_cast<std::chrono::seconds>(
                    std::chrono::steady_clock::now() - start)
             .count();
+}
+
+/**
+ * Format into a fixed-size character array and null-terminate the result.
+ *
+ * @param buf Destination character array.
+ * @param fmt_str Format string.
+ * @param args Format arguments.
+ */
+template <size_t N, typename... Args>
+inline void test_format_buf(char (&buf)[N],
+                            fmt::format_string<Args...> fmt_str,
+                            Args&&... args) {
+    auto res =
+            fmt::format_to_n(buf, N - 1, fmt_str, std::forward<Args>(args)...);
+    *res.out = '\0';
+}
+
+/**
+ * Format into a character pointer buffer and null-terminate the result.
+ *
+ * @param buf Destination buffer pointer.
+ * @param fmt_str Format string.
+ * @param args Format arguments.
+ */
+template <typename... Args>
+inline void test_format_ptr(char* buf,
+                            fmt::format_string<Args...> fmt_str,
+                            Args&&... args) {
+    auto out = fmt::format_to(buf, fmt_str, std::forward<Args>(args)...);
+    *out = '\0';
+}
+
+/**
+ * Format into a fixed-size character array using a runtime format string.
+ *
+ * @param buf Destination character array.
+ * @param fmt_str Runtime format string.
+ * @param args Format arguments.
+ */
+template <size_t N, typename... Args>
+inline void test_format_runtime_buf(char (&buf)[N],
+                                    fmt::string_view fmt_str,
+                                    Args&&... args) {
+    auto res = fmt::format_to_n(
+            buf, N - 1, fmt::runtime(fmt_str), std::forward<Args>(args)...);
+    *res.out = '\0';
+}
+
+/**
+ * Format into a character pointer buffer using a runtime format string and
+ * null-terminate the result.
+ *
+ * @param buf Destination buffer pointer.
+ * @param fmt_str Runtime format string.
+ * @param args Format arguments.
+ */
+template <typename... Args>
+inline void test_format_runtime_ptr(char* buf,
+                                    fmt::string_view fmt_str,
+                                    Args&&... args) {
+    auto out = fmt::format_to(
+            buf, fmt::runtime(fmt_str), std::forward<Args>(args)...);
+    *out = '\0';
 }
 
 #define _TEST_GLOBAL

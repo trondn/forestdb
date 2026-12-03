@@ -144,9 +144,9 @@ void basic_test()
                 _readkey_wrap);
     for (i=0;i<n;++i){
         _key_expand((char *) key_ori[i], key[i], 8);
-        sprintf(dockey, "%s", key[i]);
-        sprintf(meta, "metadata_%03d", i);
-        sprintf(body, "body_%03d", i);
+        test_format_buf(dockey, "{}", key[i]);
+        test_format_buf(meta, "metadata_{:03d}", i);
+        test_format_buf(body, "body_{:03d}", i);
         docsize = _set_doc(&doc, dockey, meta, body);
         TEST_CHK(docsize != 0);
         offset = docio_append_doc(&dhandle, &doc, 0, 0);
@@ -170,8 +170,8 @@ void basic_test()
                 memcpy(&offset, valuebuf, 8);
                 offset = _endian_decode(offset);
                 docio_read_doc(&dhandle, offset, &doc, true);
-                sprintf(meta, "metadata_%03d", i);
-                sprintf(body, "body_%03d", i);
+                test_format_buf(meta, "metadata_{:03d}", i);
+                test_format_buf(body, "body_{:03d}", i);
                 TEST_CHK(!memcmp(doc.key, key[i], doc.length.keylen));
                 TEST_CHK(!memcmp(doc.meta, meta, doc.length.metalen));
                 TEST_CHK(!memcmp(doc.body, body, doc.length.bodylen));
@@ -275,9 +275,9 @@ void large_test()
             _set_random_key(key[i], keylen);
 
             //DBG("%s\n", key[i]);
-            sprintf(dockey, "%s", key[i]);
-            sprintf(meta, "m");
-            sprintf(body, "body_%3d", i);
+            test_format_buf(dockey, "{}", key[i]);
+            test_format_buf(meta, "m");
+            test_format_buf(body, "body_{:3d}", i);
             docsize = _set_doc(&doc, dockey, meta, body);
             TEST_CHK(docsize != 0);
             offset[i] = docio_append_doc(&dhandle, &doc, 0, 0);
@@ -300,9 +300,9 @@ void large_test()
     for (k=0;k<m;++k) {
         DBG("doc append .. \n");
         for (i=(n/m)*k;i<(n/m)*(k+1);++i){
-            sprintf(dockey, "%s", key[i]);
-            sprintf(meta, "me");
-            sprintf(body, "body2_%3d", i);
+            test_format_buf(dockey, "{}", key[i]);
+            test_format_buf(meta, "me");
+            test_format_buf(body, "body2_{:3d}", i);
             docsize = _set_doc(&doc, dockey, meta, body);
             TEST_CHK(docsize != 0);
             offset[i] = docio_append_doc(&dhandle, &doc, 0, 0);
@@ -333,8 +333,8 @@ void large_test()
             memcpy(&_offset, valuebuf, 8);
             docio_read_doc(&dhandle, _offset, &doc, true);
 
-            sprintf(meta, "me");
-            sprintf(body, "body2_%3d", i);
+            test_format_buf(meta, "me");
+            test_format_buf(body, "body2_{:3d}", i);
             TEST_CHK(!memcmp(doc.key, key[i], doc.length.keylen));
             TEST_CHK(!memcmp(doc.meta, meta, doc.length.metalen));
             TEST_CHK(!memcmp(doc.body, body, doc.length.bodylen));
@@ -488,7 +488,7 @@ void skew_basic_test()
 
     // range scan from the middle
     printf("\n");
-    sprintf(key_buf, "aaaaaaa_aaaaaaa_a");
+    test_format_buf(key_buf, "aaaaaaa_aaaaaaa_a");
     hr = hbtrie_iterator_init(&trie, &it, (void*)key_buf, strlen(key_buf));
     while (hr == HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next(&it, (void*)key_buf, &keylen, (void*)&offset);
@@ -503,7 +503,7 @@ void skew_basic_test()
     hr = hbtrie_remove(&trie, (void*)key_cpy[6], strlen(key_cpy[6]));
     TEST_CHK(hr == HBTRIE_RESULT_SUCCESS);
     btreeblk_end(&bhandle);
-    sprintf(key_buf, "aaaaaaa_a");  // not exist key
+    test_format_buf(key_buf, "aaaaaaa_a"); // not exist key
     hr = hbtrie_remove(&trie, (void*)key_buf, strlen(key_buf));    // must fail
     TEST_CHK(hr != HBTRIE_RESULT_SUCCESS);
     btreeblk_end(&bhandle);
@@ -576,12 +576,12 @@ void skew_basic_test()
     TEST_RESULT("skew basic test");
 }
 
-#define HB_KEYSTR "key%06d"
+#define HB_KEYSTR "key{:06d}"
 size_t _readkey_wrap_memory_itr(void *handle, uint64_t offset, void *buf)
 {
     offset = _endian_decode(offset);
     memset(buf, 0, 16);
-    sprintf((char*)buf, HB_KEYSTR, (int)offset);
+    test_format_ptr((char*)buf, HB_KEYSTR, (int)offset);
     return strlen((char*)buf);
 }
 
@@ -618,7 +618,7 @@ void hbtrie_reverse_iterator_test()
 
     for (i=0;i<(uint64_t)n;++i){
         v = _endian_encode(i);
-        sprintf(key, HB_KEYSTR, (int)i);
+        test_format_buf(key, HB_KEYSTR, (int)i);
         hbtrie_insert(&trie, key, strlen(key), &v, &v_out);
         btreeblk_end(&bhandle);
     }
@@ -628,7 +628,7 @@ void hbtrie_reverse_iterator_test()
     while( (hr=hbtrie_next(&hit, key, &keylen, &v)) == HBTRIE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
-        sprintf(key_temp, HB_KEYSTR, (int)c);
+        test_format_buf(key_temp, HB_KEYSTR, (int)c);
         TEST_CHK(!memcmp(key, key_temp, keylen));
         TEST_CHK(v == (uint64_t)c);
         c++;
@@ -651,14 +651,14 @@ void hbtrie_reverse_iterator_test()
     TEST_CHK(c == 0);
 
     c = 0;
-    sprintf(key, HB_KEYSTR, (int)n*2);
+    test_format_buf(key, HB_KEYSTR, (int)n * 2);
     hbtrie_iterator_init(&trie, &hit, key, strlen(key));
     while(1) {
         hr=hbtrie_prev(&hit, key, &keylen, &v);
         btreeblk_end(&bhandle);
         if (hr != HBTRIE_RESULT_SUCCESS) break;
         v = _endian_decode(v);
-        sprintf(key_temp, HB_KEYSTR, (int)(n-c-1));
+        test_format_buf(key_temp, HB_KEYSTR, (int)(n - c - 1));
         TEST_CHK(!memcmp(key, key_temp, keylen));
         TEST_CHK(v == (uint64_t)n-c-1);
         c++;
@@ -668,14 +668,14 @@ void hbtrie_reverse_iterator_test()
     TEST_CHK(c == n);
 
     c = 0;
-    sprintf(key, HB_KEYSTR"xx", (int)n/2);
+    test_format_buf(key, HB_KEYSTR "xx", (int)n / 2);
     hbtrie_iterator_init(&trie, &hit, key, strlen(key));
     while(1) {
         hr=hbtrie_prev(&hit, key, &keylen, &v);
         btreeblk_end(&bhandle);
         if (hr != HBTRIE_RESULT_SUCCESS) break;
         v = _endian_decode(v);
-        sprintf(key_temp, HB_KEYSTR, (int)((n/2)-c));
+        test_format_buf(key_temp, HB_KEYSTR, (int)((n / 2) - c));
         TEST_CHK(!memcmp(key, key_temp, keylen));
         TEST_CHK(v == (uint64_t)(n/2)-c);
         c++;
@@ -692,7 +692,7 @@ void hbtrie_reverse_iterator_test()
         TEST_CHK(hr != HBTRIE_RESULT_FAIL);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
-        sprintf(key_temp, HB_KEYSTR, (int)c);
+        test_format_buf(key_temp, HB_KEYSTR, (int)c);
         TEST_CHK(!memcmp(key, key_temp, keylen));
         TEST_CHK(v == (uint64_t)c);
     }
@@ -702,7 +702,7 @@ void hbtrie_reverse_iterator_test()
         TEST_CHK(hr != HBTRIE_RESULT_FAIL);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
-        sprintf(key_temp, HB_KEYSTR, (int)c);
+        test_format_buf(key_temp, HB_KEYSTR, (int)c);
         TEST_CHK(!memcmp(key, key_temp, keylen));
         TEST_CHK(v == (uint64_t)c);
     }
@@ -712,7 +712,7 @@ void hbtrie_reverse_iterator_test()
         TEST_CHK(hr != HBTRIE_RESULT_FAIL);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
-        sprintf(key_temp, HB_KEYSTR, (int)c);
+        test_format_buf(key_temp, HB_KEYSTR, (int)c);
         TEST_CHK(!memcmp(key, key_temp, keylen));
         TEST_CHK(v == (uint64_t)c);
     }
@@ -731,11 +731,15 @@ void hbtrie_reverse_iterator_test()
 
 size_t _key_wrap_partial_update(void *handle, uint64_t offset, void *buf)
 {
-    char keystr[] = "key%05d%08d%08d";
+    char keystr[] = "key{:05d}{:08d}{:08d}";
     offset = _endian_decode(offset);
     offset = offset % 100; // to handle same key different value
     memset(buf, 0, strlen(keystr)+1);
-    sprintf((char*)buf, keystr, (int)(offset/9), (int)((offset/3)%3), (int)(offset%3));
+    test_format_runtime_ptr((char*)buf,
+                            keystr,
+                            (int)(offset / 9),
+                            (int)((offset / 3) % 3),
+                            (int)(offset % 3));
     return strlen((char*)buf);
 }
 
@@ -748,7 +752,7 @@ void hbtrie_partial_update_test()
     uint64_t i, v, v_out;
     uint64_t v1[3], v2[9];
     char key[256];
-    char keystr[] = "key%05d%08d%08d";
+    char keystr[] = "key{:05d}{:08d}{:08d}";
     struct filemgr *file;
     struct btreeblk_handle bhandle;
     struct hbtrie trie;
@@ -772,7 +776,8 @@ void hbtrie_partial_update_test()
 
     for (i=0;i<(uint64_t)n;++i) {
         v = _endian_encode(i);
-        sprintf(key, keystr, (int)(i/9), (int)((i/3)%3), (int)(i%3));
+        test_format_runtime_buf(
+                key, keystr, (int)(i / 9), (int)((i / 3) % 3), (int)(i % 3));
         hbtrie_insert(&trie, key, strlen(key), &v, &v_out);
         btreeblk_end(&bhandle);
     }
@@ -781,7 +786,8 @@ void hbtrie_partial_update_test()
 
     // retrieve check
     for (i=0;i<(uint64_t)n;++i) {
-        sprintf(key, keystr, (int)(i/9), (int)((i/3)%3), (int)(i%3));
+        test_format_runtime_buf(
+                key, keystr, (int)(i / 9), (int)((i / 3) % 3), (int)(i % 3));
         hbtrie_find(&trie, key, strlen(key), &v);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
@@ -790,14 +796,14 @@ void hbtrie_partial_update_test()
 
     // retrieve partial key & temporarily save
     for (i=0;i<3;++i){
-        sprintf(key, "key%05d", (int)i);
+        test_format_buf(key, "key{:05d}", (int)i);
         hbtrie_find_partial(&trie, key, strlen(key), &v);
         btreeblk_end(&bhandle);
         v1[i] = v;
         v = _endian_decode(v);
     }
     for (i=0;i<9;++i){
-        sprintf(key, "key%05d%08d", (int)(i/3), (int)(i%3));
+        test_format_buf(key, "key{:05d}{:08d}", (int)(i / 3), (int)(i % 3));
         hbtrie_find_partial(&trie, key, strlen(key), &v);
         btreeblk_end(&bhandle);
         v2[i] = v;
@@ -807,7 +813,8 @@ void hbtrie_partial_update_test()
     // update: using value + 100 (will point to same key)
     for (i=0;i<(uint64_t)n;++i) {
         v = _endian_encode(i+100);
-        sprintf(key, keystr, (int)(i/9), (int)((i/3)%3), (int)(i%3));
+        test_format_runtime_buf(
+                key, keystr, (int)(i / 9), (int)((i / 3) % 3), (int)(i % 3));
         hbtrie_insert(&trie, key, strlen(key), &v, &v_out);
         btreeblk_end(&bhandle);
     }
@@ -815,7 +822,7 @@ void hbtrie_partial_update_test()
 
     // replace the first-level chunks by old values
     for (i=0;i<3;++i){
-        sprintf(key, "key%05d", (int)i);
+        test_format_buf(key, "key{:05d}", (int)i);
         hbtrie_insert_partial(&trie, key, strlen(key), &v1[i], &v_out);
         btreeblk_end(&bhandle);
     }
@@ -823,7 +830,8 @@ void hbtrie_partial_update_test()
 
     // retrieve check
     for (i=0;i<(uint64_t)n;++i) {
-        sprintf(key, keystr, (int)(i/9), (int)((i/3)%3), (int)(i%3));
+        test_format_runtime_buf(
+                key, keystr, (int)(i / 9), (int)((i / 3) % 3), (int)(i % 3));
         hbtrie_find(&trie, key, strlen(key), &v);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
@@ -833,7 +841,8 @@ void hbtrie_partial_update_test()
     // update again: using value + 200 (will point to same key)
     for (i=0;i<(uint64_t)n;++i) {
         v = _endian_encode(i+200);
-        sprintf(key, keystr, (int)(i/9), (int)((i/3)%3), (int)(i%3));
+        test_format_runtime_buf(
+                key, keystr, (int)(i / 9), (int)((i / 3) % 3), (int)(i % 3));
         hbtrie_insert(&trie, key, strlen(key), &v, &v_out);
         btreeblk_end(&bhandle);
     }
@@ -841,7 +850,7 @@ void hbtrie_partial_update_test()
 
     // replace the second-level chunks by old values
     for (i=0;i<9;++i){
-        sprintf(key, "key%05d%08d", (int)(i/3), (int)(i%3));
+        test_format_buf(key, "key{:05d}{:08d}", (int)(i / 3), (int)(i % 3));
         hbtrie_insert_partial(&trie, key, strlen(key), &v2[i], &v_out);
         btreeblk_end(&bhandle);
     }
@@ -849,7 +858,8 @@ void hbtrie_partial_update_test()
 
     // retrieve check
     for (i=0;i<(uint64_t)n;++i) {
-        sprintf(key, keystr, (int)(i/9), (int)((i/3)%3), (int)(i%3));
+        test_format_runtime_buf(
+                key, keystr, (int)(i / 9), (int)((i / 3) % 3), (int)(i % 3));
         hbtrie_find(&trie, key, strlen(key), &v);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
@@ -858,19 +868,20 @@ void hbtrie_partial_update_test()
 
     // partially remove
     i = 1;
-    sprintf(key, "key%05d%08d", (int)(i/3), (int)(i%3));
+    test_format_buf(key, "key{:05d}{:08d}", (int)(i / 3), (int)(i % 3));
     hbtrie_remove_partial(&trie, key, strlen(key));
     btreeblk_end(&bhandle);
 
     i = 1;
-    sprintf(key, "key%05d", (int)i);
+    test_format_buf(key, "key{:05d}", (int)i);
     hbtrie_remove_partial(&trie, key, strlen(key));
     btreeblk_end(&bhandle);
     file->commit(true, NULL);
 
     // retrieve check
     for (i=0;i<(uint64_t)n;++i) {
-        sprintf(key, keystr, (int)(i/9), (int)((i/3)%3), (int)(i%3));
+        test_format_runtime_buf(
+                key, keystr, (int)(i / 9), (int)((i / 3) % 3), (int)(i % 3));
         hr = hbtrie_find(&trie, key, strlen(key), &v);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
