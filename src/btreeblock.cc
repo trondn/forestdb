@@ -111,9 +111,9 @@ INLINE void subbid2bid(bid_t subbid, size_t *subblock_no, size_t *idx, bid_t *bi
     *bid = ((bid_t)(subbid << 16)) >> 16;
 }
 
-INLINE void * _btreeblk_alloc(void *voidhandle, bid_t *bid, int sb_no)
-{
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
+INLINE void* _btreeblk_alloc(struct btreeblk_handle* handle,
+                             bid_t* bid,
+                             int sb_no) {
     struct list_elem *e = list_end(&handle->alc_list);
     struct btreeblk_block *block;
     uint32_t curpos;
@@ -170,10 +170,9 @@ INLINE void * _btreeblk_alloc(void *voidhandle, bid_t *bid, int sb_no)
 
     return block->addr;
 }
-void * btreeblk_alloc(void *voidhandle, bid_t *bid) {
-    return _btreeblk_alloc(voidhandle, bid, -1);
+void* btreeblk_alloc(struct btreeblk_handle* handle, bid_t* bid) {
+    return _btreeblk_alloc(handle, bid, -1);
 }
-
 
 INLINE void _btreeblk_encode(struct btreeblk_handle *handle,
                              struct btreeblk_block *block)
@@ -235,11 +234,11 @@ INLINE void _btreeblk_decode(struct btreeblk_handle *handle,
 INLINE void _btreeblk_free_dirty_block(struct btreeblk_handle *handle,
                                        struct btreeblk_block *block);
 
-INLINE void * _btreeblk_read(void *voidhandle, bid_t bid, int sb_no)
-{
+INLINE void* _btreeblk_read(struct btreeblk_handle* handle,
+                            bid_t bid,
+                            int sb_no) {
     struct list_elem *elm = NULL;
     struct btreeblk_block *block = NULL;
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
     bid_t _bid, filebid;
     int subblock;
     int offset;
@@ -333,9 +332,8 @@ INLINE void * _btreeblk_read(void *voidhandle, bid_t bid, int sb_no)
     }
 }
 
-void * btreeblk_read(void *voidhandle, bid_t bid)
-{
-    return _btreeblk_read(voidhandle, bid, -1);
+void* btreeblk_read(struct btreeblk_handle* handle, bid_t bid) {
+    return _btreeblk_read(handle, bid, -1);
 }
 
 INLINE void _btreeblk_add_stale_block(struct btreeblk_handle *handle,
@@ -345,10 +343,8 @@ INLINE void _btreeblk_add_stale_block(struct btreeblk_handle *handle,
     handle->file->add_stale_block(pos, len);
 }
 
-void btreeblk_set_dirty(void *voidhandle, bid_t bid);
-void * btreeblk_move(void *voidhandle, bid_t bid, bid_t *new_bid)
-{
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
+void btreeblk_set_dirty(struct btreeblk_handle* handle, bid_t bid);
+void* btreeblk_move(struct btreeblk_handle* handle, bid_t bid, bid_t* new_bid) {
     void *old_addr, *new_addr;
     bid_t _bid, _new_bid;
     int i, subblock;
@@ -361,8 +357,8 @@ void * btreeblk_move(void *voidhandle, bid_t bid, bid_t *new_bid)
 
     if (!subblock) {
         // normal block
-        old_addr = btreeblk_read(voidhandle, bid);
-        new_addr = btreeblk_alloc(voidhandle, new_bid);
+        old_addr = btreeblk_read(handle, bid);
+        new_addr = btreeblk_alloc(handle, new_bid);
         handle->nlivenodes--;
 
         // move
@@ -377,7 +373,7 @@ void * btreeblk_move(void *voidhandle, bid_t bid, bid_t *new_bid)
 
         // move the target subblock
         // into the current subblock set
-        old_addr = _btreeblk_read(voidhandle, _bid, sb);
+        old_addr = _btreeblk_read(handle, _bid, sb);
 
         new_idx = handle->sb[sb].nblocks;
         for (i=0;i<handle->sb[sb].nblocks;++i){
@@ -405,19 +401,19 @@ void * btreeblk_move(void *voidhandle, bid_t bid, bid_t *new_bid)
             }
 
             // Allocate new parent block.
-            new_addr = _btreeblk_alloc(voidhandle, &_new_bid, sb);
+            new_addr = _btreeblk_alloc(handle, &_new_bid, sb);
             handle->nlivenodes--;
             handle->sb[sb].bid = _new_bid;
             memset(handle->sb[sb].bitmap, 0, handle->sb[sb].nblocks);
             new_idx = 0;
         } else {
             // just append to the current block
-            new_addr = _btreeblk_read(voidhandle, handle->sb[sb].bid, sb);
+            new_addr = _btreeblk_read(handle, handle->sb[sb].bid, sb);
         }
 
         handle->sb[sb].bitmap[new_idx] = 1;
         bid2subbid(handle->sb[sb].bid, sb, new_idx, new_bid);
-        btreeblk_set_dirty(voidhandle, handle->sb[sb].bid);
+        btreeblk_set_dirty(handle, handle->sb[sb].bid);
 
         // move
         memcpy((uint8_t*)new_addr + handle->sb[sb].sb_size * new_idx,
@@ -434,9 +430,7 @@ void * btreeblk_move(void *voidhandle, bid_t bid, bid_t *new_bid)
 }
 
 // LCOV_EXCL_START
-void btreeblk_remove(void *voidhandle, bid_t bid)
-{
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
+void btreeblk_remove(struct btreeblk_handle* handle, bid_t bid) {
     bid_t _bid;
     int i, subblock, nitems;
     size_t sb, idx;
@@ -475,9 +469,7 @@ void btreeblk_remove(void *voidhandle, bid_t bid)
 }
 // LCOV_EXCL_STOP
 
-int btreeblk_is_writable(void *voidhandle, bid_t bid)
-{
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
+int btreeblk_is_writable(struct btreeblk_handle* handle, bid_t bid) {
     bid_t _bid;
     bid_t filebid;
     size_t sb, idx;
@@ -489,9 +481,7 @@ int btreeblk_is_writable(void *voidhandle, bid_t bid)
     return handle->file->is_writable(filebid);
 }
 
-void btreeblk_set_dirty(void *voidhandle, bid_t bid)
-{
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
+void btreeblk_set_dirty(struct btreeblk_handle* handle, bid_t bid) {
     struct list_elem *e;
     struct btreeblk_block *block;
     bid_t _bid;
@@ -514,9 +504,9 @@ void btreeblk_set_dirty(void *voidhandle, bid_t bid)
     }
 }
 
-static void _btreeblk_set_sb_no(void *voidhandle, bid_t bid, int sb_no)
-{
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
+static void _btreeblk_set_sb_no(struct btreeblk_handle* handle,
+                                bid_t bid,
+                                int sb_no) {
     struct list_elem *e;
     struct btreeblk_block *block;
     bid_t _bid;
@@ -549,11 +539,9 @@ static void _btreeblk_set_sb_no(void *voidhandle, bid_t bid, int sb_no)
     }
 }
 
-size_t btreeblk_get_size(void *voidhandle, bid_t bid)
-{
+size_t btreeblk_get_size(struct btreeblk_handle* handle, bid_t bid) {
     bid_t _bid;
     size_t sb, idx;
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
 
     if (is_subblock(bid) && bid != BLK_NOT_FOUND) {
         subbid2bid(bid, &sb, &idx, &_bid);
@@ -563,14 +551,12 @@ size_t btreeblk_get_size(void *voidhandle, bid_t bid)
     }
 }
 
-void * btreeblk_alloc_sub(void *voidhandle, bid_t *bid)
-{
+void* btreeblk_alloc_sub(struct btreeblk_handle* handle, bid_t* bid) {
     int i;
     void *addr;
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
 
     if (handle->nsb == 0) {
-        return btreeblk_alloc(voidhandle, bid);
+        return btreeblk_alloc(handle, bid);
     }
 
     // check current block is available
@@ -582,8 +568,8 @@ void * btreeblk_alloc_sub(void *voidhandle, bid_t *bid)
                     // return subblock
                     handle->sb[0].bitmap[i] = 1;
                     bid2subbid(handle->sb[0].bid, 0, i, bid);
-                    addr = _btreeblk_read(voidhandle, handle->sb[0].bid, 0);
-                    btreeblk_set_dirty(voidhandle, handle->sb[0].bid);
+                    addr = _btreeblk_read(handle, handle->sb[0].bid, 0);
+                    btreeblk_set_dirty(handle, handle->sb[0].bid);
                     return (void*)
                            ((uint8_t*)addr +
                             handle->sb[0].sb_size * i);
@@ -604,7 +590,7 @@ void * btreeblk_alloc_sub(void *voidhandle, bid_t *bid)
     }
 
     // existing subblock cannot be used .. give it up & allocate new one
-    addr = _btreeblk_alloc(voidhandle, &handle->sb[0].bid, 0);
+    addr = _btreeblk_alloc(handle, &handle->sb[0].bid, 0);
     memset(handle->sb[0].bitmap, 0, handle->sb[0].nblocks);
     i = 0;
     handle->sb[0].bitmap[i] = 1;
@@ -612,17 +598,15 @@ void * btreeblk_alloc_sub(void *voidhandle, bid_t *bid)
     return (void*)((uint8_t*)addr + handle->sb[0].sb_size * i);
 }
 
-void * btreeblk_enlarge_node(void *voidhandle,
-                             bid_t old_bid,
-                             size_t req_size,
-                             bid_t *new_bid)
-{
+void* btreeblk_enlarge_node(struct btreeblk_handle* handle,
+                            bid_t old_bid,
+                            size_t req_size,
+                            bid_t* new_bid) {
     uint32_t i;
     bid_t bid;
     size_t src_sb, src_idx, src_nitems;
     size_t dst_sb, dst_idx, dst_nitems;
     void *src_addr, *dst_addr;
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
 
     if (!is_subblock(old_bid)) {
         return NULL;
@@ -667,18 +651,19 @@ void * btreeblk_enlarge_node(void *voidhandle,
             // if there's only one subblock in the source block, and
             // the source block is still writable and allocable,
             // then switch source block to destination block
-            src_addr = _btreeblk_read(voidhandle, bid, src_sb);
+            src_addr = _btreeblk_read(handle, bid, src_sb);
             dst_addr = src_addr;
             if (dst_sb > 0) {
                 handle->sb[dst_sb].bid = handle->sb[src_sb].bid;
             } else {
                 *new_bid = handle->sb[src_sb].bid;
             }
-            btreeblk_set_dirty(voidhandle, handle->sb[src_sb].bid);
+            btreeblk_set_dirty(handle, handle->sb[src_sb].bid);
             // we MUST change block->sb_no value since subblock is switched.
             // dst_sb == 0: regular block, otherwise: sub-block
-            _btreeblk_set_sb_no(voidhandle, handle->sb[src_sb].bid,
-                                ((dst_sb)?(dst_sb):(-1)));
+            _btreeblk_set_sb_no(handle,
+                                handle->sb[src_sb].bid,
+                                ((dst_sb) ? (dst_sb) : (-1)));
 
             if (src_idx > 0 || dst_addr != src_addr) {
                 // move node to the beginning of the block
@@ -701,18 +686,19 @@ void * btreeblk_enlarge_node(void *voidhandle,
             // if there are more than one subblock in the source block,
             // or no more subblock is allocable from the current source block,
             // then allocate a new destination block and move the target subblock only.
-            src_addr = _btreeblk_read(voidhandle, bid, src_sb);
+            src_addr = _btreeblk_read(handle, bid, src_sb);
 
             if (dst_sb > 0) {
                 // case 2-1: enlarged block will be also a subblock
-                dst_addr = _btreeblk_alloc(voidhandle, &handle->sb[dst_sb].bid, dst_sb);
+                dst_addr = _btreeblk_alloc(
+                        handle, &handle->sb[dst_sb].bid, dst_sb);
                 memcpy((uint8_t*)dst_addr + handle->sb[dst_sb].sb_size * dst_idx,
                        (uint8_t*)src_addr + handle->sb[src_sb].sb_size * src_idx,
                        handle->sb[src_sb].sb_size);
                 handle->sb[dst_sb].bitmap[dst_idx] = 1;
             } else {
                 // case 2-2: enlarged block will be a regular block
-                dst_addr = btreeblk_alloc(voidhandle, new_bid);
+                dst_addr = btreeblk_alloc(handle, new_bid);
                 memcpy((uint8_t*)dst_addr,
                        (uint8_t*)src_addr + handle->sb[src_sb].sb_size * src_idx,
                        handle->sb[src_sb].sb_size);
@@ -740,15 +726,15 @@ void * btreeblk_enlarge_node(void *voidhandle,
         // destination block exists
         // (happens only when the destination block is
         //  a parent block of subblock set)
-        src_addr = _btreeblk_read(voidhandle, bid, src_sb);
+        src_addr = _btreeblk_read(handle, bid, src_sb);
         if (handle->file->is_writable(handle->sb[dst_sb].bid) &&
             dst_idx != handle->sb[dst_sb].nblocks) {
             // case 3-1
-            dst_addr = _btreeblk_read(voidhandle, handle->sb[dst_sb].bid, dst_sb);
-            btreeblk_set_dirty(voidhandle, handle->sb[dst_sb].bid);
+            dst_addr = _btreeblk_read(handle, handle->sb[dst_sb].bid, dst_sb);
+            btreeblk_set_dirty(handle, handle->sb[dst_sb].bid);
         } else {
             // case 3-2: allocate new destination block
-            dst_addr = _btreeblk_alloc(voidhandle, &handle->sb[dst_sb].bid, dst_sb);
+            dst_addr = _btreeblk_alloc(handle, &handle->sb[dst_sb].bid, dst_sb);
             memset(handle->sb[dst_sb].bitmap, 0, handle->sb[dst_sb].nblocks);
             dst_idx = 0;
         }
@@ -819,10 +805,8 @@ INLINE fdb_status _btreeblk_write_dirty_block(struct btreeblk_handle *handle,
     return status;
 }
 
-fdb_status btreeblk_operation_end(void *voidhandle)
-{
+fdb_status btreeblk_operation_end(struct btreeblk_handle* handle) {
     // flush and write all items in allocation list
-    struct btreeblk_handle *handle = (struct btreeblk_handle *)voidhandle;
     struct list_elem *e;
     struct btreeblk_block *block;
     int writable;
@@ -1031,7 +1015,7 @@ fdb_status btreeblk_end(struct btreeblk_handle *handle)
     fdb_status status = FDB_RESULT_SUCCESS;
 
     // flush all dirty items
-    status = btreeblk_operation_end((void *)handle);
+    status = btreeblk_operation_end(handle);
     if (status != FDB_RESULT_SUCCESS) {
         return status;
     }

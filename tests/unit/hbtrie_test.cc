@@ -133,8 +133,15 @@ void basic_test()
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
 
-    hbtrie_init(&trie, 8, 8, blocksize, BLK_NOT_FOUND,
-        (void*)&bhandle, btreeblk_get_ops(), (void*)&dhandle, _readkey_wrap);
+    hbtrie_init(&trie,
+                8,
+                8,
+                blocksize,
+                BLK_NOT_FOUND,
+                &bhandle,
+                btreeblk_get_ops(),
+                (void*)&dhandle,
+                _readkey_wrap);
     for (i=0;i<n;++i){
         _key_expand((char *) key_ori[i], key[i], 8);
         sprintf(dockey, "%s", key[i]);
@@ -250,8 +257,15 @@ void large_test()
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
 
-    hbtrie_init(&trie, 8, 8, blocksize, BLK_NOT_FOUND,
-        (void*)&bhandle, btreeblk_get_ops(), (void*)&dhandle, _readkey_wrap);
+    hbtrie_init(&trie,
+                8,
+                8,
+                blocksize,
+                BLK_NOT_FOUND,
+                &bhandle,
+                btreeblk_get_ops(),
+                (void*)&dhandle,
+                _readkey_wrap);
     TEST_TIME();
 
     for (k=0;k<m;++k) {
@@ -431,8 +445,15 @@ void skew_basic_test()
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
 
-    hbtrie_init(&trie, 8, 8, blocksize, BLK_NOT_FOUND,
-        (void *)&bhandle, btreeblk_get_ops(), (void *)&dhandle, _readkey_wrap_memory);
+    hbtrie_init(&trie,
+                8,
+                8,
+                blocksize,
+                BLK_NOT_FOUND,
+                &bhandle,
+                btreeblk_get_ops(),
+                (void*)&dhandle,
+                _readkey_wrap_memory);
     hbtrie_set_flag(&trie, HBTRIE_FLAG_COMPACT);
     hbtrie_set_leaf_height_limit(&trie, 1);
 

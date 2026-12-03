@@ -56,6 +56,7 @@ typedef enum {
 
 #define HBTRIE_FLAG_COMPACT (0x01)
 struct btree_blk_ops;
+struct btreeblk_handle;
 struct btree_kv_ops;
 struct hbtrie {
     uint8_t chunksize;
@@ -64,7 +65,7 @@ struct hbtrie {
     uint8_t leaf_height_limit;
     uint32_t btree_nodesize;
     bid_t root_bid;
-    void *btreeblk_handle;
+    struct btreeblk_handle* btreeblk_handle;
     void *doc_handle;
     void *aux;
 
@@ -109,15 +110,15 @@ struct hbtrie_iterator {
 
 int _hbtrie_reform_key(struct hbtrie *trie, void *rawkey, int rawkeylen, void *outkey);
 
-void hbtrie_init(struct hbtrie *trie,
+void hbtrie_init(struct hbtrie* trie,
                  int chunksize,
                  int valuelen,
                  int btree_nodesize,
                  bid_t root_bid,
-                 void *btreeblk_handle,
-                 struct btree_blk_ops *btree_blk_ops,
-                 void *doc_handle,
-                 hbtrie_func_readkey *readkey);
+                 struct btreeblk_handle* btreeblk_handle,
+                 struct btree_blk_ops* btree_blk_ops,
+                 void* doc_handle,
+                 hbtrie_func_readkey* readkey);
 void hbtrie_free(struct hbtrie *trie);
 
 void hbtrie_set_flag(struct hbtrie *trie, uint8_t flag);

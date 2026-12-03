@@ -58,8 +58,15 @@ void basic_test()
     file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
     btreeblk_init(&btree_handle, file, nodesize);
 
-    btree_init(&btree, (void*)&btree_handle, btreeblk_get_ops(),
-               btree_kv_get_ku64_vu64(), nodesize, ksize, vsize, 0x0, NULL);
+    btree_init(&btree,
+               &btree_handle,
+               btreeblk_get_ops(),
+               btree_kv_get_ku64_vu64(),
+               nodesize,
+               ksize,
+               vsize,
+               0x0,
+               NULL);
 
     for (i=0;i<6;++i) {
         k = i; v = i*10;
@@ -108,8 +115,12 @@ void basic_test()
     struct btree btree2;
 
     DBG("re-read using root bid %" _F64 "\n", btree.root_bid);
-    btree_init_from_bid(&btree2, (void*)&btree_handle, btreeblk_get_ops(),
-                        btree_kv_get_ku64_vu64(), nodesize, btree.root_bid);
+    btree_init_from_bid(&btree2,
+                        &btree_handle,
+                        btreeblk_get_ops(),
+                        btree_kv_get_ku64_vu64(),
+                        nodesize,
+                        btree.root_bid);
     btree_print_node(&btree2, print_btree);
 
     btreeblk_free(&btree_handle);
@@ -148,8 +159,15 @@ void iterator_test()
     file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
     btreeblk_init(&btree_handle, file, nodesize);
 
-    btree_init(&btree, (void*)&btree_handle, btreeblk_get_ops(),
-               btree_kv_get_ku64_vu64(), nodesize, ksize, vsize, 0x0, NULL);
+    btree_init(&btree,
+               &btree_handle,
+               btreeblk_get_ops(),
+               btree_kv_get_ku64_vu64(),
+               nodesize,
+               ksize,
+               vsize,
+               0x0,
+               NULL);
 
     for (i=0;i<6;++i) {
         k = i*2; v = i*10;
@@ -227,10 +245,24 @@ void two_btree_test()
     file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
     btreeblk_init(&btreeblk_handle, file, nodesize);
 
-    btree_init(&btree_a, (void*)&btreeblk_handle, btreeblk_get_ops(),
-               btree_kv_get_ku64_vu64(), nodesize, 8, 8, 0x0, NULL);
-    btree_init(&btree_b, (void*)&btreeblk_handle, btreeblk_get_ops(),
-               btree_kv_get_ku64_vu64(), nodesize, 8, 8, 0x0, NULL);
+    btree_init(&btree_a,
+               &btreeblk_handle,
+               btreeblk_get_ops(),
+               btree_kv_get_ku64_vu64(),
+               nodesize,
+               8,
+               8,
+               0x0,
+               NULL);
+    btree_init(&btree_b,
+               &btreeblk_handle,
+               btreeblk_get_ops(),
+               btree_kv_get_ku64_vu64(),
+               nodesize,
+               8,
+               8,
+               0x0,
+               NULL);
 
     for (i=0;i<12;++i){
         k = i*2; v = k * 10;
@@ -276,8 +308,15 @@ void range_test()
     file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
 
-    btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), btree_kv_get_ku64_vu64(),
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               btree_kv_get_ku64_vu64(),
+               blocksize,
+               sizeof(uint64_t),
+               sizeof(uint64_t),
+               0x0,
+               NULL);
 
     for (i=0;i<n;++i){
         key = i;
@@ -349,8 +388,15 @@ void subblock_test()
 
     meta.size = 120;
     btreeblk_init(&bhandle, file, blocksize);
-    btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, &meta);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               ops,
+               blocksize,
+               sizeof(uint64_t),
+               sizeof(uint64_t),
+               0x0,
+               &meta);
     TEST_CHK(is_subblock(btree.root_bid));
     subbid2bid(btree.root_bid, &subblock_no, &idx, &bid);
     TEST_CHK(subblock_no == 1);
@@ -358,8 +404,15 @@ void subblock_test()
 
     meta.size = 250;
     btreeblk_init(&bhandle, file, blocksize);
-    btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, &meta);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               ops,
+               blocksize,
+               sizeof(uint64_t),
+               sizeof(uint64_t),
+               0x0,
+               &meta);
     TEST_CHK(is_subblock(btree.root_bid));
     subbid2bid(btree.root_bid, &subblock_no, &idx, &bid);
     TEST_CHK(subblock_no == 2);
@@ -367,8 +420,15 @@ void subblock_test()
 
     meta.size = 510;
     btreeblk_init(&bhandle, file, blocksize);
-    btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, &meta);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               ops,
+               blocksize,
+               sizeof(uint64_t),
+               sizeof(uint64_t),
+               0x0,
+               &meta);
     TEST_CHK(is_subblock(btree.root_bid));
     subbid2bid(btree.root_bid, &subblock_no, &idx, &bid);
     TEST_CHK(subblock_no == 3);
@@ -376,8 +436,15 @@ void subblock_test()
 
     meta.size = 1020;
     btreeblk_init(&bhandle, file, blocksize);
-    btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, &meta);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               ops,
+               blocksize,
+               sizeof(uint64_t),
+               sizeof(uint64_t),
+               0x0,
+               &meta);
     TEST_CHK(is_subblock(btree.root_bid));
     subbid2bid(btree.root_bid, &subblock_no, &idx, &bid);
     TEST_CHK(subblock_no == 4);
@@ -385,15 +452,29 @@ void subblock_test()
 
     meta.size = 2040;
     btreeblk_init(&bhandle, file, blocksize);
-    btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, &meta);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               ops,
+               blocksize,
+               sizeof(uint64_t),
+               sizeof(uint64_t),
+               0x0,
+               &meta);
     TEST_CHK(!is_subblock(btree.root_bid));
     btreeblk_free(&bhandle);
 
     meta.size = 4090;
     btreeblk_init(&bhandle, file, blocksize);
-    br = btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, &meta);
+    br = btree_init(&btree,
+                    &bhandle,
+                    btreeblk_get_ops(),
+                    ops,
+                    blocksize,
+                    sizeof(uint64_t),
+                    sizeof(uint64_t),
+                    0x0,
+                    &meta);
     TEST_CHK(br == BTREE_RESULT_FAIL);
 
     btreeblk_free(&bhandle);
@@ -405,8 +486,15 @@ void subblock_test()
     remove_path("btreeblock_testfile");
     file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
-    btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               ops,
+               blocksize,
+               sizeof(uint64_t),
+               sizeof(uint64_t),
+               0x0,
+               NULL);
     for (i=0;i<256;++i){
         sprintf(keybuf, "%08d", i);
         sprintf(valuebuf, "%08x", i);
@@ -428,8 +516,15 @@ void subblock_test()
     remove_path("btreeblock_testfile");
     file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
-    btree_init(&btree, (void*)&bhandle, btreeblk_get_ops(), ops,
-               blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               ops,
+               blocksize,
+               sizeof(uint64_t),
+               sizeof(uint64_t),
+               0x0,
+               NULL);
     for (i=0;i<256;++i){
         sprintf(keybuf, "%08d", i);
         sprintf(valuebuf, "%08x", i);
@@ -454,8 +549,15 @@ void subblock_test()
     file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     for (i=0;i<nbtrees;++i){
-        btree_init(&btree_arr[i], (void*)&bhandle, btreeblk_get_ops(), ops,
-                   blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
+        btree_init(&btree_arr[i],
+                   &bhandle,
+                   btreeblk_get_ops(),
+                   ops,
+                   blocksize,
+                   sizeof(uint64_t),
+                   sizeof(uint64_t),
+                   0x0,
+                   NULL);
     }
     for (i=0;i<256;++i){
         for (j=0;j<nbtrees;++j){
@@ -482,8 +584,15 @@ void subblock_test()
     file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     for (i=0;i<nbtrees;++i){
-        btree_init(&btree_arr[i], (void*)&bhandle, btreeblk_get_ops(), ops,
-                   blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
+        btree_init(&btree_arr[i],
+                   &bhandle,
+                   btreeblk_get_ops(),
+                   ops,
+                   blocksize,
+                   sizeof(uint64_t),
+                   sizeof(uint64_t),
+                   0x0,
+                   NULL);
     }
     for (i=0;i<256;++i){
         for (j=0;j<nbtrees;++j){
@@ -513,8 +622,15 @@ void subblock_test()
     file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     for (i=0;i<nbtrees;++i){
-        btree_init(&btree_arr[i], (void*)&bhandle, btreeblk_get_ops(), ops,
-                   blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
+        btree_init(&btree_arr[i],
+                   &bhandle,
+                   btreeblk_get_ops(),
+                   ops,
+                   blocksize,
+                   sizeof(uint64_t),
+                   sizeof(uint64_t),
+                   0x0,
+                   NULL);
     }
     for (j=0;j<nbtrees;++j){
         nodesize = 128 * (1<<j);
@@ -536,8 +652,15 @@ void subblock_test()
     file = filemgr::open(fname, get_filemgr_ops(), &fconfig, NULL).value();
     btreeblk_init(&bhandle, file, blocksize);
     for (i=0;i<nbtrees;++i){
-        btree_init(&btree_arr[i], (void*)&bhandle, btreeblk_get_ops(), ops,
-                   blocksize, sizeof(uint64_t), sizeof(uint64_t), 0x0, NULL);
+        btree_init(&btree_arr[i],
+                   &bhandle,
+                   btreeblk_get_ops(),
+                   ops,
+                   blocksize,
+                   sizeof(uint64_t),
+                   sizeof(uint64_t),
+                   0x0,
+                   NULL);
     }
     for (j=0;j<nbtrees;++j){
         nodesize = 128 * (1<<j);
@@ -584,9 +707,15 @@ void btree_reverse_iterator_test()
 
     btreeblk_init(&bhandle, file, nodesize);
     kv_ops = btree_kv_get_kb64_vb64(NULL);
-    btree_init(&btree, (void*)&bhandle,
-               btreeblk_get_ops(), kv_ops,
-               nodesize, ksize, vsize, 0x0, NULL);
+    btree_init(&btree,
+               &bhandle,
+               btreeblk_get_ops(),
+               kv_ops,
+               nodesize,
+               ksize,
+               vsize,
+               0x0,
+               NULL);
 
     for (i=10;i<40;++i) {
         k = _endian_encode(i*0x10);
