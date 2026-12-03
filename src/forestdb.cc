@@ -1395,7 +1395,9 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
 
     fs = _fdb_open(handle, file->filename.c_str(), FDB_AFILENAME, &config);
 
-    if (handle->config.multi_kv_instances) {
+    // (if the open failed the handle has no document handle, and the KV
+    // header is restored from the super handle below)
+    if (fs == FDB_RESULT_SUCCESS && handle->config.multi_kv_instances) {
         handle->file->lock_writer();
         fdb_kvs_header_create(handle->file);
         fdb_kvs_header_read(handle->file->kv_header, handle->dhandle,
