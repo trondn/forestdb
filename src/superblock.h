@@ -224,9 +224,11 @@ struct superblock {
      */
     atomic_uint64_t last_hdr_revnum;
     /**
-     * Number of allocated blocks since the last superblock sync.
+     * Number of allocated blocks since the last superblock sync. Atomic, as
+     * it's updated under the file lock (when allocating) but read and reset
+     * under the writer lock (when committing).
      */
-    uint64_t num_alloc;
+    atomic_uint64_t num_alloc;
     /**
      * Serializes the lazy loading of the bitmap (and the reserved bitmap)
      * from the file in sb_bmp_fetch_doc().
