@@ -46,7 +46,7 @@ public:
                                              mode_t mode) override {
         int fd;
         do {
-            fd = ::open(pathname, flags | O_LARGEFILE, mode);
+            fd = ::open(pathname, flags, mode);
         } while (fd == -1 && errno == EINTR);
         if (fd == -1) {
             return std::unexpected(last_error());

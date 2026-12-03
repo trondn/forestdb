@@ -27,11 +27,6 @@
 
 #include "forestdb_endian.h"
 
-// O_LARGEFILE is Linux specific (and has no effect on 64 bit platforms)
-#ifndef O_LARGEFILE
-#define O_LARGEFILE 0
-#endif
-
 #ifdef HAVE_JEMALLOC
 #ifdef _WIN32
 /* jemalloc.h tries to include strings.h, but on win32
