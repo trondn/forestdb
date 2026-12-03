@@ -1625,7 +1625,7 @@ INLINE void _sb_copy(struct superblock *dst, struct superblock *src)
     dst->min_live_hdr_revnum = src->min_live_hdr_revnum;
     dst->min_live_hdr_bid = src->min_live_hdr_bid;
     atomic_store_uint64_t(&dst->last_hdr_revnum, atomic_get_uint64_t(&src->last_hdr_revnum));
-    dst->num_alloc = src->num_alloc;
+    dst->num_alloc.store(src->num_alloc.load());
 }
 
 fdb_status sb_read_latest(struct filemgr *file,
