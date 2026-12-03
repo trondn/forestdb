@@ -4086,6 +4086,8 @@ void iterator_seek_to_max_key_with_deletes_test() {
 
     status = fdb_iterator_seek_to_max(it);
     TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL, status);
+    status = fdb_iterator_close(it);
+    TEST_STATUS(status);
 
     status = fdb_close(dbfile);
     TEST_STATUS(status);
@@ -4126,13 +4128,15 @@ void iterator_seek_to_min_key_with_deletes_test() {
 
     status = fdb_iterator_seek_to_min(it);
     TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL, status);
+    status = fdb_iterator_close(it);
+    TEST_STATUS(status);
 
     status = fdb_close(dbfile);
     TEST_STATUS(status);
     status = fdb_shutdown();
     TEST_STATUS(status);
 
-    TEST_RESULT("iterator seek to max test");
+    TEST_RESULT("iterator seek to min test");
 }
 int main(){
     enter_test_directory("iterator_functional_test");
