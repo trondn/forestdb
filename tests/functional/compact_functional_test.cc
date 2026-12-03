@@ -722,7 +722,8 @@ void compact_with_reopen_test()
     // update documents
     for (i=0;i<n;++i){
         sprintf(metabuf, "newmeta%d", i);
-        sprintf(bodybuf, "newbody%d_%s", i, temp);
+        TEST_CHK(snprintf(bodybuf, sizeof(bodybuf), "newbody%d_%s", i, temp) <
+                 int(sizeof(bodybuf)));
         fdb_doc_update(&doc[i], (void *)metabuf, strlen(metabuf),
                        (void *)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);

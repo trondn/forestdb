@@ -205,11 +205,14 @@ void multi_writers(const char *test_name) {
     // remove previous test files
     remove_files_with_prefix(TEST_FILENAME);
 
-    printf("\nLoading %" _F64 " docs %d key length %d bodylen."
+    printf("\nLoading %" _F64
+           " docs %d key length %d bodylen."
            " Buffercache %" _F64 "MB. Target docsize %" _F64 "MB...",
-            NUM_DOCS, MAX_KEY_LEN, BODY_LEN,
-            BUFFERCACHE_SIZE ? (uint64_t)BUFFERCACHE_SIZE/ (1024 * 1024) : 0,
-            (uint64_t)(MAX_KEY_LEN + BODY_LEN + 8) * NUM_DOCS / (1024 * 1024));
+           NUM_DOCS,
+           MAX_KEY_LEN,
+           BODY_LEN,
+           (uint64_t)BUFFERCACHE_SIZE / (1024 * 1024),
+           (uint64_t)(MAX_KEY_LEN + BODY_LEN + 8) * NUM_DOCS / (1024 * 1024));
     gettimeofday(&ts_begin, NULL);
 
     fconfig = fdb_get_default_config();
