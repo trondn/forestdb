@@ -20,6 +20,8 @@
 
 #include <time.h>
 
+#include <string>
+
 #include "internal_types.h"
 
 struct compactor_config{
@@ -48,7 +50,14 @@ fdb_status compactor_get_actual_filename(const char *filename,
                                          char *actual_filename,
                                          fdb_compaction_mode_t comp_mode,
                                          err_log_callback *log_callback);
-void compactor_get_next_filename(const char* file, char* nextfile);
+/**
+ * Get the name of the file the given file is compacted to: the name with
+ * the next free compaction number ("[name].[n]").
+ *
+ * @param file the name of the file to compact
+ * @return the name of the compacted file
+ */
+std::string compactor_get_next_filename(const char* file);
 bool compactor_is_valid_mode(const char *filename, fdb_config *config);
 
 fdb_status compactor_destroy_file(char *filename,

@@ -6981,7 +6981,7 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
 
     fdb_kvs_handle *handle = fhandle->root;
     bool in_place_compaction = false;
-    char nextfile[FDB_MAX_FILENAME_LEN];
+    std::string nextfile;
     fdb_status fs;
 
     if (!atomic_cas_uint8_t(&handle->handle_busy, 0, 1)) {
@@ -6992,9 +6992,9 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
         // manual compaction
         if (!new_filename) { // In-place compaction.
             in_place_compaction = true;
-            compactor_get_next_filename(handle->file->filename.c_str(),
-                                        nextfile);
-            new_filename = nextfile;
+            nextfile =
+                    compactor_get_next_filename(handle->file->filename.c_str());
+            new_filename = nextfile.c_str();
         }
         fs = fdb_compact_file(
                 fhandle, new_filename, in_place_compaction, (bid_t)marker);
@@ -7008,9 +7008,9 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
             return FDB_RESULT_FILE_IS_BUSY;
         }
         // get next filename
-        compactor_get_next_filename(handle->file->filename.c_str(), nextfile);
+        nextfile = compactor_get_next_filename(handle->file->filename.c_str());
         fs = fdb_compact_file(
-                fhandle, nextfile, in_place_compaction, (bid_t)marker);
+                fhandle, nextfile.c_str(), in_place_compaction, (bid_t)marker);
         // clear compaction flag
         ret = compactor_switch_compaction_flag(handle->file, false);
         (void)ret;
@@ -7080,13 +7080,9 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
         return FDB_RESULT_INVALID_HANDLE;
     }
 
-    int ret;
     fdb_status fs;
     fdb_kvs_handle *handle = fhandle->root;
     fdb_config config;
-    char vfilename[FDB_MAX_FILENAME_LEN];
-    char filename[FDB_MAX_FILENAME_LEN];
-    char metafile[FDB_MAX_FILENAME_LEN];
 
     if (new_threshold > 100) {
         return FDB_RESULT_INVALID_ARGS;
@@ -7115,39 +7111,39 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
                 return FDB_RESULT_FILE_IS_BUSY;
             }
 
-            strcpy(vfilename, handle->filename);
-            strcpy(filename, handle->file->filename.c_str());
+            const std::string vfilename = handle->filename;
+            const std::string filename = handle->file->filename;
             fs = _fdb_close(handle);
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
-            sprintf(metafile, "%s.meta", vfilename);
-            if ((ret = remove(metafile)) < 0) {
+            const std::string metafile = vfilename + ".meta";
+            if (remove(metafile.c_str()) < 0) {
                 return FDB_RESULT_FILE_REMOVE_FAIL;
             }
-            if ((ret = rename(filename, vfilename)) < 0) {
+            if (rename(filename.c_str(), vfilename.c_str()) < 0) {
                 return FDB_RESULT_FILE_RENAME_FAIL;
             }
             config.compaction_mode = FDB_COMPACTION_MANUAL;
-            fs = _fdb_open(handle, vfilename, FDB_VFILENAME, &config);
+            fs = _fdb_open(handle, vfilename.c_str(), FDB_VFILENAME, &config);
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
         } else if (handle->config.compaction_mode == FDB_COMPACTION_MANUAL) {
             // 1. rename [filename] as [filename].rev_num
-            strcpy(vfilename, handle->file->filename.c_str());
-            compactor_get_next_filename(handle->file->filename.c_str(),
-                                        filename);
+            const std::string vfilename = handle->file->filename;
+            const std::string filename =
+                    compactor_get_next_filename(handle->file->filename.c_str());
             fs = _fdb_close(handle);
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
-            if ((ret = rename(vfilename, filename) < 0)) {
+            if (rename(vfilename.c_str(), filename.c_str()) < 0) {
                 return FDB_RESULT_FILE_RENAME_FAIL;
             }
             config.compaction_mode = FDB_COMPACTION_AUTO;
             config.compaction_threshold = new_threshold;
-            fs = _fdb_open(handle, vfilename, FDB_VFILENAME, &config);
+            fs = _fdb_open(handle, vfilename.c_str(), FDB_VFILENAME, &config);
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
