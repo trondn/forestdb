@@ -25,6 +25,13 @@
 #include <stdio.h>
 #include <fcntl.h>
 
+/**
+ * <chrono> (used by the tests through test.h) includes <locale> on some
+ * platforms, which calls std::realloc. That breaks if it is included after
+ * the jemalloc macros below, so include it before them.
+ */
+#include <chrono>
+
 #include "forestdb_endian.h"
 
 #ifdef HAVE_JEMALLOC

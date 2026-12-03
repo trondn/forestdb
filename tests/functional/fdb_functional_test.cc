@@ -1705,7 +1705,7 @@ void *_worker_thread(void *voidargs)
 
     struct work_thread_args *args = (struct work_thread_args *)voidargs;
     int i, c, commit_count, filename_count;
-    struct timeval ts_begin, ts_cur, ts_gap;
+    std::chrono::steady_clock::time_point ts_begin;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
@@ -1744,7 +1744,7 @@ void *_worker_thread(void *voidargs)
         sleep(1);
     } while (1);
 
-    gettimeofday(&ts_begin, NULL);
+    ts_begin = std::chrono::steady_clock::now();
 
     c = cnt_int = commit_count = 0;
     cnt_str[IDX_DIGIT] = 0;
@@ -1812,9 +1812,8 @@ void *_worker_thread(void *voidargs)
         rdoc = NULL;
         c++;
 
-        gettimeofday(&ts_cur, NULL);
-        ts_gap = _utime_gap(ts_begin, ts_cur);
-        if ((size_t)ts_gap.tv_sec >= args->time_sec) break;
+        if (test_elapsed_seconds(ts_begin) >= args->time_sec)
+            break;
     }
 
     DBG("Thread #%d (%s) %d ops / %d seconds\n",
@@ -1839,7 +1838,6 @@ void multi_thread_test(
     int n = nwriters + nreaders;;
     std::vector<std::thread> tid(n);
     struct work_thread_args *args = alca(struct work_thread_args, n);
-    struct timeval ts_begin, ts_cur, ts_gap;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, ndocs);
@@ -1873,8 +1871,6 @@ void multi_thread_test(
                                   (void *) "multi_thread_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    gettimeofday(&ts_begin, NULL);
-
     // insert documents
     for (i = 0; (size_t)i < ndocs; ++i){
         _set_random_string_smallabt(temp, KSIZE - (IDX_DIGIT+1));
@@ -1900,10 +1896,6 @@ void multi_thread_test(
     }
 
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    gettimeofday(&ts_cur, NULL);
-    ts_gap = _utime_gap(ts_begin, ts_cur);
-    //DBG("%d.%09d seconds elapsed\n", (int)ts_gap.tv_sec, (int)ts_gap.tv_nsec);
 
     fdb_kvs_close(db);
     fdb_close(dbfile);

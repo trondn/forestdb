@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <time.h>
 
+#include <chrono>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -139,18 +140,29 @@ bool check_ne(const U& unexpected,
 
 } // namespace test_detail
 
+/**
+ * Get the number of whole seconds elapsed since a point in time.
+ *
+ * @param start the point in time to measure from
+ * @return the number of seconds elapsed since start
+ */
+inline uint64_t test_elapsed_seconds(
+        std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration_cast<std::chrono::seconds>(
+                   std::chrono::steady_clock::now() - start)
+            .count();
+}
+
 #define _TEST_GLOBAL
 #ifdef _TEST_GLOBAL
 
-#define TEST_INIT() \
-    static int __test_pass=1; \
-    struct timeval __test_begin, __test_prev, __test_cur, __test_interval_total, __test_interval_ins; \
-    (void)__test_prev; \
-    (void)__test_interval_total; \
-    (void)__test_interval_ins; \
-    (void)__test_pass; \
-    gettimeofday(&__test_begin, NULL); \
-    __test_cur = __test_begin
+#define TEST_INIT()                                             \
+    static int __test_pass = 1;                                 \
+    const auto __test_begin = std::chrono::steady_clock::now(); \
+    auto __test_cur = __test_begin;                             \
+    (void)__test_begin;                                         \
+    (void)__test_cur;                                           \
+    (void)__test_pass
 
 #define TEST_CHK(cond) {if (!(cond)) {fprintf(stderr, "Test failed: %s %d\n", __FILE__, __LINE__); __test_pass=0; assert(cond);}}
 /**
@@ -190,15 +202,14 @@ bool check_ne(const U& unexpected,
 #define TEST_STATUS(status) {fdb_status s = (status); if (s != FDB_RESULT_SUCCESS) {fprintf(stderr, "Test failed with fdb_status %d (%s) at %s %d\n", s, fdb_error_msg(s), __FILE__, __LINE__); __test_pass=0; assert(false);}}
 #define TEST_RESULT(name) {if ((__test_pass)) fprintf(stderr, "%s PASSED\n", (name)); else fprintf(stderr, "%s FAILED\n", (name)); }
 
-#define TEST_TIME() {\
-    __test_prev = __test_cur; \
-    gettimeofday(&__test_cur, NULL); \
-    __test_interval_total = _utime_gap(__test_begin, __test_cur); \
-    __test_interval_ins = _utime_gap(__test_prev, __test_cur); \
-    DBG("Time elapsed: total %" _FSEC ".%06" _FUSEC " , interval %" _FSEC ".%06" _FUSEC "\n", \
-        __test_interval_total.tv_sec, __test_interval_total.tv_usec, \
-        __test_interval_ins.tv_sec, __test_interval_ins.tv_usec); }
-
+#define TEST_TIME()                                                           \
+    {                                                                         \
+        [[maybe_unused]] const auto __test_prev = __test_cur;                 \
+        __test_cur = std::chrono::steady_clock::now();                        \
+        DBG("Time elapsed: total %.6f , interval %.6f\n",                     \
+            std::chrono::duration<double>(__test_cur - __test_begin).count(), \
+            std::chrono::duration<double>(__test_cur - __test_prev).count()); \
+    }
 
 #else
 

@@ -24,6 +24,7 @@
 #include <sys/time.h>
 #endif
 
+#include <chrono>
 #include <mutex>
 #include <vector>
 
@@ -4975,19 +4976,17 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
     return fs;
 }
 
-static uint64_t _fdb_calculate_throttling_delay(uint64_t n_moved_docs,
-                                                struct timeval tv)
-{
+static uint64_t _fdb_calculate_throttling_delay(
+        uint64_t n_moved_docs, std::chrono::steady_clock::time_point start) {
     uint64_t elapsed_us, delay_us;
-    struct timeval cur_tv, gap;
 
     if (n_moved_docs == 0) {
         return 0;
     }
 
-    gettimeofday(&cur_tv, NULL);
-    gap = _utime_gap(tv, cur_tv);
-    elapsed_us = (uint64_t)gap.tv_sec * 1000000 + gap.tv_usec;
+    elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                         std::chrono::steady_clock::now() - start)
+                         .count();
     // Set writer's delay = 2x of compactor's delay per doc
     // For example,
     // 1) if compactor's speed is 10,000 docs/sec,
@@ -5099,6 +5098,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 
     gettimeofday(&tv, NULL);
     cur_timestamp = tv.tv_sec;
+    const auto start_time = std::chrono::steady_clock::now();
 
     cmp_info.kvs_config = handle->kvs_config;
     cmp_info.kvs = handle->kvs;
@@ -5300,7 +5300,8 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                 // === flush WAL entries by compactor ===
                 if (wal_get_num_flushable(new_file) > 0) {
                     uint64_t delay_us;
-                    delay_us = _fdb_calculate_throttling_delay(n_moved_docs, tv);
+                    delay_us = _fdb_calculate_throttling_delay(n_moved_docs,
+                                                               start_time);
 
                     // Note that we don't need to grab a lock on the new file
                     // during the compaction because the new file is only accessed
@@ -5771,6 +5772,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
     gettimeofday(&tv, NULL);
     cur_timestamp = tv.tv_sec;
     (void)cur_timestamp;
+    const auto start_time = std::chrono::steady_clock::now();
 
     new_handle = *handle;
     new_handle.file = new_file;
@@ -5874,7 +5876,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                 // the commit header to the new file.
                 if (c) {
                     uint64_t delay_us;
-                    delay_us = _fdb_calculate_throttling_delay(n_moved_docs, tv);
+                    delay_us = _fdb_calculate_throttling_delay(n_moved_docs,
+                                                               start_time);
                     // TODO: return error code from this function...
                     _fdb_append_batched_delta(handle,
                                               &new_handle,
@@ -6045,7 +6048,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                             c >= FDB_COMP_BATCHSIZE) {
 
                             uint64_t delay_us;
-                            delay_us = _fdb_calculate_throttling_delay(n_moved_docs, tv);
+                            delay_us = _fdb_calculate_throttling_delay(
+                                    n_moved_docs, start_time);
 
                             // append batched docs & flush WAL
                             // TODO: return error code from this function
@@ -6131,7 +6135,7 @@ move_delta_next_loop:
     // final append & WAL flush
     if (c) {
         uint64_t delay_us;
-        delay_us = _fdb_calculate_throttling_delay(n_moved_docs, tv);
+        delay_us = _fdb_calculate_throttling_delay(n_moved_docs, start_time);
 
         _fdb_append_batched_delta(handle,
                                   &new_handle,
