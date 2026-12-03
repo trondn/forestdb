@@ -48,19 +48,6 @@ CONFIGURE_FILE (${CMAKE_CURRENT_SOURCE_DIR}/src/config.cmake.h
 ADD_DEFINITIONS(-D_DOC_COMP=1)
 include_directories(AFTER SYSTEM ${SNAPPY_INCLUDE_DIR})
 
-if (WIN32)
-   # The rest of Couchbase server use tcmalloc as the memory
-   # allocator for WIN32. Override the allocator to jemalloc
-   ADD_DEFINITIONS(-UHAVE_TCMALLOC)
-   SET(COUCHBASE_MEMORY_ALLOCATOR "jemalloc")
-   # Make sure that we define all of the variables
-   include(CouchbaseMemoryAllocator)
-endif (WIN32)
-
-if (MEMORY_ALLOCATOR)
-    include_directories(AFTER SYSTEM ${MALLOC_INCLUDE_DIR})
-endif (MEMORY_ALLOCATOR)
-
 find_package(Threads REQUIRED)
 set(PTHREAD_LIB Threads::Threads)
 set(DL_LIBRARIES ${CMAKE_DL_LIBS})
@@ -155,7 +142,7 @@ add_library(forestdb SHARED
             ${FORESTDB_CORE_SRC}
             ${FORESTDB_UTILS_SRC})
 target_link_libraries(forestdb ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${MALLOC_LIBRARIES} ${LIBRT}
+                      ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
 # Create objects libraries for the different "tools" parts forestdb, which can be reused
@@ -173,7 +160,7 @@ add_executable(forestdb_dump
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(forestdb_dump ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
+                      ${PLATFORM_LIBRARY}
                       ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(forestdb_dump PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
@@ -185,7 +172,7 @@ cb_add_test_executable(forestdb_hexamine
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(forestdb_hexamine ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
+                      ${PLATFORM_LIBRARY}
                       ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(forestdb_hexamine PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
