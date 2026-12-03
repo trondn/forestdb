@@ -20,6 +20,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include <fmt/format.h>
+
 #include "staleblock.h"
 #include "btreeblock.h"
 #include "list.h"
@@ -395,7 +397,6 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
 
             gather_staleblocks = false;
             if (count) {
-                char *doc_key = alca(char, 32);
                 struct docio_object doc;
 
                 // store count
@@ -407,10 +408,10 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                 // add one to 'revnum' to get the next revision number
                 // (note that filemgr_mutex() is grabbed so that no other thread
                 //  will change the 'revnum').
-                sprintf(doc_key, "stale_blocks_%" _F64, revnum);
-                doc.key = (void*)doc_key;
+                const auto doc_key = fmt::format("stale_blocks_{}", revnum);
+                doc.key = const_cast<char*>(doc_key.c_str());
                 doc.body = buf;
-                doc.length.keylen = strlen(doc_key) + 1;
+                doc.length.keylen = doc_key.size() + 1;
                 doc.length.metalen = 0;
                 doc.length.bodylen = offset;
                 doc.seqnum = 0;

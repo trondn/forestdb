@@ -30,6 +30,7 @@
 #include <chrono>
 #include <mutex>
 #include <vector>
+#include <fmt/format.h>
 
 #include "blockcache.h"
 #include "fdb_internal.h"
@@ -106,7 +107,13 @@ void printISOTime(char* buffer, size_t buffer_len) {
             strftime(buffer, buffer_len, "%Y-%m-%dT%H:%M:%S", &tm_now);
 
     // 2017-06-22T10:00:00.123
-    snprintf(buffer + time_len, buffer_len - time_len, ".%03d", (int)milli);
+    if (time_len < buffer_len) {
+        auto res = fmt::format_to_n(buffer + time_len,
+                                    buffer_len - time_len - 1,
+                                    ".{:03d}",
+                                    static_cast<int>(milli));
+        *res.out = '\0';
+    }
     time_len += 4;
 
     // timezone offset format: -0500

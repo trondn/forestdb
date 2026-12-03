@@ -52,6 +52,10 @@ find_package(Threads REQUIRED)
 set(PTHREAD_LIB Threads::Threads)
 set(DL_LIBRARIES ${CMAKE_DL_LIBS})
 
+if (NOT TARGET fmt::fmt)
+    find_package(fmt REQUIRED)
+endif ()
+
 if (NOT WIN32)
     set(LIBM m)
     set(FORESTDB_FILE_OPS "src/filemgr_ops_linux.cc")
@@ -143,12 +147,14 @@ add_library(forestdb SHARED
             ${FORESTDB_UTILS_SRC})
 target_link_libraries(forestdb ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
+                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES}
+                      fmt::fmt)
 
 # Create objects libraries for the different "tools" parts forestdb, which can be reused
 # by various targets.
 add_library(FDB_TOOLS_CORE OBJECT ${FORESTDB_CORE_SRC})
 set_target_properties(FDB_TOOLS_CORE PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
+target_link_libraries(FDB_TOOLS_CORE PRIVATE fmt::fmt)
 
 add_library(FDB_TOOLS_UTILS OBJECT ${FORESTDB_UTILS_SRC})
 set_target_properties(FDB_TOOLS_UTILS PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
@@ -162,7 +168,8 @@ add_executable(forestdb_dump
 target_link_libraries(forestdb_dump ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${PLATFORM_LIBRARY}
                       ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
+                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES}
+                      fmt::fmt)
 set_target_properties(forestdb_dump PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
 cb_add_test_executable(forestdb_hexamine
@@ -174,7 +181,8 @@ cb_add_test_executable(forestdb_hexamine
 target_link_libraries(forestdb_hexamine ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${PLATFORM_LIBRARY}
                       ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
+                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES}
+                      fmt::fmt)
 set_target_properties(forestdb_hexamine PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
 
 if (INSTALL_HEADER_FILES)
