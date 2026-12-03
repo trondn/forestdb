@@ -725,6 +725,16 @@ struct filemgr {
     static struct filemgr* get_instance(const char* filename);
 
     /**
+     * Take a reference to the file with the given name if it is open (in
+     * memory and not closed), so it can't be closed and freed until the
+     * reference is released with close().
+     *
+     * @param filename File name to find.
+     * @return the file, or nullptr if it isn't open.
+     */
+    static struct filemgr* acquire_if_open(const char* filename);
+
+    /**
      * Check if the file with the given name has been compacted and is
      * waiting to be removed (while other handles still refer to it).
      *
