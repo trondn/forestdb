@@ -640,6 +640,97 @@ void corrupted_header_correct_superblock_test()
     TEST_RESULT("corrupted DB header from correct superblock test");
 }
 
+/**
+ * A superblock whose bitmap size field is garbage (but whose block marker
+ * and version are intact) must be rejected, and the file opened from the
+ * previous superblock, instead of the bitmap size being trusted before the
+ * superblock's CRC has been checked.
+ */
+void corrupted_superblock_bitmap_size_test() {
+    TEST_INIT();
+    constexpr int num_docs = 100;
+    constexpr int num_superblocks = 4;
+    constexpr uint64_t blocksize = 4096;
+    // magic, revnum, bmp revnum, cur_alloc_bid, last hdr bid, last hdr
+    // revnum, min live hdr revnum, min live hdr bid, # initial free blocks
+    // and # free blocks precede the bitmap size
+    constexpr uint64_t bmp_size_offset = 10 * sizeof(uint64_t);
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+    fdb_doc* doc;
+    char keybuf[256], valuebuf[256];
+    FileOps& ops = get_platform_file_ops();
+
+    remove_files_with_prefix("anomaly_test");
+
+    fdb_config config = fdb_get_default_config();
+    config.buffercache_size = 0;
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&dbfile, "anomaly_test_sb", &config));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_kvs_open(dbfile, &db, NULL, &kvs_config));
+    for (int commit = 0; commit < 3; ++commit) {
+        for (int index = 0; index < num_docs; ++index) {
+            sprintf(keybuf, "k%06d", index);
+            sprintf(valuebuf, "v%d_%04d", commit, index);
+            fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_set(db, doc));
+            fdb_doc_free(doc);
+        }
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_commit(dbfile, FDB_COMMIT_NORMAL));
+    }
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_close(dbfile));
+
+    // find the latest superblock (the one with the highest revnum) and
+    // overwrite its bitmap size with garbage
+    const int fd = ops.open("anomaly_test_sb", O_RDWR, 0644).value();
+    uint64_t latest_revnum = 0;
+    int latest_sb = 0;
+    for (int sb_no = 0; sb_no < num_superblocks; ++sb_no) {
+        uint64_t revnum;
+        TEST_CHK(ops.pread(fd,
+                           &revnum,
+                           sizeof(revnum),
+                           sb_no * blocksize + sizeof(uint64_t))
+                         .value() == sizeof(revnum));
+        revnum = _endian_decode(revnum);
+        if (revnum > latest_revnum) {
+            latest_revnum = revnum;
+            latest_sb = sb_no;
+        }
+    }
+    // big enough that the bitmap doc offsets can't fit in the block
+    const uint64_t garbage = _endian_encode(uint64_t{1} << 62);
+    TEST_CHK(ops.pwrite(fd,
+                        &garbage,
+                        sizeof(garbage),
+                        latest_sb * blocksize + bmp_size_offset)
+                     .value() == sizeof(garbage));
+    TEST_CHK(ops.close(fd));
+
+    // the file is opened from the previous superblock, so the data of the
+    // previous commit is read
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&dbfile, "anomaly_test_sb", &config));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_kvs_open(dbfile, &db, NULL, &kvs_config));
+    for (int index = 0; index < num_docs; ++index) {
+        sprintf(keybuf, "k%06d", index);
+        sprintf(valuebuf, "v%d_%04d", 1, index);
+        fdb_doc_create(&doc, keybuf, 8, NULL, 0, NULL, 0);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_get(db, doc));
+        TEST_CMP(doc->body, valuebuf, doc->bodylen);
+        fdb_doc_free(doc);
+    }
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_close(dbfile));
+    fdb_shutdown();
+    remove_files_with_prefix("anomaly_test");
+
+    TEST_RESULT("corrupted superblock bitmap size test");
+}
+
 /** File operations where fsync() fails after a number of calls. */
 class FsyncFailureOps : public ForwardingFileOps {
 public:
@@ -948,6 +1039,7 @@ int main(){
     handle_busy_test();
     read_old_file();
     corrupted_header_correct_superblock_test();
+    corrupted_superblock_bitmap_size_test();
     compaction_failure_hangs_rollback_test();
     compaction_failure_recompact_test();
     compaction_failure_recompact_remove_test();
