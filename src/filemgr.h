@@ -809,7 +809,11 @@ struct filemgr {
     // standard layout (which _get_entry() relies on).
     std::string filename; // Current file name.
     atomic_uint32_t ref_count{0};
-    uint8_t fflags = 0;
+    /**
+     * FILEMGR_* flags. Atomic, as some code reads and sets flags without
+     * holding file_lock (e.g. the compactor and sync()).
+     */
+    atomic_uint8_t fflags{0};
     uint32_t blocksize = 0;
     int fd = -1;
     atomic_uint64_t pos{0};
