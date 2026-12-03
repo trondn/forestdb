@@ -23,6 +23,8 @@
 
 #include <filesystem>
 #include <mutex>
+#include <thread>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -2001,6 +2003,55 @@ void *multi_thread_client_shutdown(void *args)
     fdb_shutdown();
     thread_exit(0);
     return NULL;
+}
+
+/**
+ * Thread body for multi_thread_close_shutdown_test(): open and close the
+ * shared file, then try to shut ForestDB down while the other threads are
+ * still using it.
+ */
+static void close_shutdown_worker() {
+    TEST_INIT();
+
+    fdb_config fconfig = fdb_get_default_config();
+    fconfig.wal_threshold = 1024;
+    fconfig.compaction_threshold = 0;
+    // a small cache keeps each init/shutdown cycle cheap
+    fconfig.buffercache_size = 1024 * 1024;
+
+    for (int iteration = 0; iteration < 2000; ++iteration) {
+        fdb_file_handle* dbfile;
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_open(&dbfile, "./close_shutdown", &fconfig));
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_close(dbfile));
+        // Fails with FILE_IS_BUSY while another thread has the file open
+        const fdb_status status = fdb_shutdown();
+        TEST_CHK(status == FDB_RESULT_SUCCESS ||
+                 status == FDB_RESULT_FILE_IS_BUSY);
+    }
+}
+
+/**
+ * fdb_shutdown() must not free a file which another thread is still
+ * closing (it used to free it as soon as the reference count reached
+ * zero, before filemgr::close() was done with it).
+ */
+void multi_thread_close_shutdown_test() {
+    TEST_INIT();
+
+    remove_files_with_prefix("close_shutdown");
+    std::vector<std::thread> threads;
+    for (int thread = 0; thread < 8; ++thread) {
+        threads.emplace_back(close_shutdown_worker);
+    }
+    for (auto& thread : threads) {
+        thread.join();
+    }
+    // Every thread has closed the file, so the last shutdown must succeed
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_shutdown());
+    remove_files_with_prefix("close_shutdown");
+
+    TEST_RESULT("multi thread close shutdown test");
 }
 
 void *multi_thread_kvs_client(void *args)
@@ -5403,6 +5454,7 @@ int main(){
     last_wal_flush_header_test();
     long_key_test();
     multi_thread_client_shutdown(NULL);
+    multi_thread_close_shutdown_test();
     multi_thread_kvs_client(NULL);
     multi_thread_fhandle_share(NULL);
     operational_stats_test(false);

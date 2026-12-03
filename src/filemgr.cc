@@ -1276,6 +1276,12 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                           err_log_callback* log_callback) {
     fdb_status rv = FDB_RESULT_SUCCESS;
 
+    // Grab the open lock before dropping our reference, to avoid races with
+    // open() (file_lock won't prevent them) and with shutdown(): shutdown()
+    // frees every file whose reference count is zero, so it must not see
+    // the count reach zero until we are done with the file.
+    std::unique_lock<std::mutex> open_guard(filemgr_openlock);
+
     if (atomic_decr_uint32_t(&ref_count) > 0) {
         // File is still accessed by other readers or writers.
         return FDB_RESULT_SUCCESS;
@@ -1285,10 +1291,6 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             (fdb_status)rv,
             "Forestdb closed database file %s",
             filename.c_str());
-
-    // Grab the filemgr lock to avoid the race with filemgr::open() because
-    // file->lock won't prevent the race condition.
-    std::unique_lock<std::mutex> open_guard(filemgr_openlock);
 
     // remove filemgr structure if no thread refers to the file
     file_lock.lock();
@@ -1346,11 +1348,13 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             struct hash_elem* ret = hash_remove(&hash, &e);
             fdb_assert(ret, 0, 0);
 
-            open_guard.unlock();
-
             if (foreground_deletion) {
+                // Keep the open lock until the file is freed, as shutdown()
+                // must not tear down the block cache (which the destructor
+                // uses) in between
                 delete this;
             } else {
+                open_guard.unlock();
                 register_file_removal(this, log_callback);
             }
             return (fdb_status) rv;
@@ -1393,8 +1397,9 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                 struct hash_elem* ret = hash_remove(&hash, &e);
                 fdb_assert(ret, this, 0);
 
-                open_guard.unlock();
-
+                // Keep the open lock until the file is freed, as shutdown()
+                // must not tear down the block cache (which the destructor
+                // uses) in between
                 delete this;
                 return (fdb_status) rv;
             } else {
@@ -1554,11 +1559,15 @@ fdb_status filemgr::shutdown() {
         }
 
         {
+            // Hold the open lock until the files are freed, so no file can
+            // be opened (or start being closed) in between
             std::lock_guard<std::mutex> guard(filemgr_openlock);
             open_file = hash_scan(&hash, _filemgr_is_closed, NULL);
+            if (!open_file) {
+                hash_free_active(&hash, filemgr_free_func);
+            }
         }
         if (!open_file) {
-            hash_free_active(&hash, filemgr_free_func);
             if (global_config.ncacheblock > 0) {
                 bcache_shutdown();
             }
