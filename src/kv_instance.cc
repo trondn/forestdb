@@ -2638,6 +2638,9 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
 
     fhandle_idx_guard.unlock();
 
+    // the revnum of the oldest header to keep (used below if the WAL
+    // flushing header can't be read)
+    hdr_revnum = ret.revnum;
     uint64_t num_keeping_headers =
         atomic_get_uint64_t(&handle->file->config->num_keeping_headers,
                             std::memory_order_relaxed);
