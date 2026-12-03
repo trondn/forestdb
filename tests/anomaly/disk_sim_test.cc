@@ -138,7 +138,7 @@ private:
 };
 
 INLINE void make_key(char *buf, int i, int8_t key_ver) {
-    sprintf(buf, "%08d %d", i, key_ver);
+    test_format_ptr(buf, "{:08d} {}", i, key_ver);
 }
 
 fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
@@ -148,7 +148,7 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
     fdb_status s;
     int8_t key_ver;
     fdb_doc *rdoc;
-    sprintf(backkey, "%08d", docid);
+    test_format_buf(backkey, "{:08d}", docid);
     fdb_doc_create(&rdoc, (void *)backkey, strlen(backkey)+1, NULL,0, NULL,0);
     s = fdb_get(st->back, rdoc);
     key_ver = st->keymap[docid];
@@ -440,7 +440,7 @@ void indexer_pattern_test()
     free(db.snaps);
     fdb_shutdown();
 
-    sprintf(temp, "indexer pattern test:");
+    test_format_buf(temp, "indexer pattern test:");
 
     TEST_RESULT(temp);
 }

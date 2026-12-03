@@ -140,7 +140,7 @@ start_data_loading:
 
     // create num_keeping_headers+1
     for (i = 0; i < fconfig.num_keeping_headers + 1; i++) {
-        sprintf(keybuf, "key");
+        test_format_buf(keybuf, "key");
         status = fdb_set_kv(db, keybuf, kv, NULL, 0);
         TEST_STATUS(status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -150,8 +150,8 @@ start_data_loading:
     // load until exceeding SB_MIN_BLOCK_REUSING_FILESIZE
     i = 0;
     do {
-        sprintf(keybuf, "key");
-        sprintf(bodybuf, "body%d", static_cast<int>(i));
+        test_format_buf(keybuf, "key");
+        test_format_buf(bodybuf, "body{}", static_cast<int>(i));
         status = fdb_set_kv(db, keybuf, kv, bodybuf, kv);
         TEST_STATUS(status);
         i++;
@@ -231,7 +231,7 @@ void reuse_with_snapshot_test() {
     n = 2 * fconfig.num_keeping_headers;
     for (i = 0; i < n; i++) {
         fillstr(keybuf, 'k', kv);
-        sprintf(bodybuf, "orig_body%d", i+1);
+        test_format_buf(bodybuf, "orig_body{}", i + 1);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf) + 1);
         TEST_STATUS(status);
@@ -266,7 +266,7 @@ void reuse_with_snapshot_test() {
     // write until blocks are no longer being reused
     i = 0;
     do {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fillstr(bodybuf, 'z', kv);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -288,7 +288,7 @@ void reuse_with_snapshot_test() {
     TEST_STATUS(status);
 
     fillstr(keybuf, 'k', kv);
-    sprintf(bodybuf, "orig_body%d", 8);
+    test_format_buf(bodybuf, "orig_body{}", 8);
 
     // check key does not exist in main kv
     status = fdb_get_kv(db, keybuf, strlen(keybuf),
@@ -442,7 +442,7 @@ void verify_high_num_keeping_headers_param_test() {
 
     // create 100 headers
     for (i = 0; i < nheaders; ++i) {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf), (char *)"reu", 4);
         TEST_STATUS(status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -589,8 +589,9 @@ void snapshot_before_block_reuse_test(bool inmem) {
     TEST_STATUS(status);
     fdb_shutdown();
 
-    sprintf(bodybuf,"snapshot before block reuse test %s", inmem ?
-            "in-mem snapshot" : "disk snapshot");
+    test_format_buf(bodybuf,
+                    "snapshot before block reuse test {}",
+                    inmem ? "in-mem snapshot" : "disk snapshot");
     TEST_RESULT(bodybuf);
 }
 
@@ -640,7 +641,7 @@ void snapshot_after_block_reuse_test() {
 
     // create nheaders
     for (i = 0; i < nheaders + 5; ++i) {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf), (char *)"reu", 4);
         TEST_STATUS(status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -812,7 +813,7 @@ void variable_value_size_test() {
     for (i = 0; i < fconfig.num_keeping_headers + 1; i++) {
         for (j = 1; j <= ndocs; j++) {
             blen = j * 512;
-            sprintf(keybuf, "%d_key", blen);
+            test_format_buf(keybuf, "{}_key", blen);
             fillstr(bodybuf, 'a', blen);    // Max blen allowed: 1024*5120
             status = fdb_set_kv(db, keybuf, strlen(keybuf) + 1,
                                 bodybuf, strlen(bodybuf) + 1);
@@ -832,7 +833,7 @@ void variable_value_size_test() {
     do {
         for (j = 1;j <= ndocs; j++) {
             blen = j * 1024;
-            sprintf(keybuf, "%d_key", blen);
+            test_format_buf(keybuf, "{}_key", blen);
             fillstr(bodybuf, 'b', blen);
             status = fdb_set_kv(db, keybuf, strlen(keybuf) + 1,
                                 bodybuf, strlen(bodybuf) + 1);
@@ -856,7 +857,7 @@ void variable_value_size_test() {
     // update cycle with small values
     while (--i) {
         blen = i * 8;
-        sprintf(keybuf, "%d_key", blen);
+        test_format_buf(keybuf, "{}_key", blen);
         fillstr(bodybuf, 'c', blen);
         status = fdb_set_kv(db, keybuf, strlen(keybuf) + 1,
                             bodybuf, strlen(bodybuf) + 1);
@@ -870,7 +871,7 @@ void variable_value_size_test() {
     TEST_STATUS(status);
 
     // write very large value
-    sprintf(keybuf, "%d_key", 512);
+    test_format_buf(keybuf, "{}_key", 512);
     fillstr(bodybuf, 'a', 1024 * 5120);
     status = fdb_set_kv(db, keybuf, strlen(keybuf) + 1,
                         bodybuf, strlen(bodybuf) + 1);
@@ -880,7 +881,7 @@ void variable_value_size_test() {
 
     // verify disk snapshot
     blen = 512;
-    sprintf(keybuf, "%d_key", blen);
+    test_format_buf(keybuf, "{}_key", blen);
     fillstr(bodybuf, 'a', blen);
     status = fdb_get_kv(snap_db, keybuf, strlen(keybuf) + 1,
                         &rvalue, &rvalue_len);
@@ -891,7 +892,7 @@ void variable_value_size_test() {
 
     // verify in mem snapshot
     blen = 2048;
-    sprintf(keybuf, "%d_key", blen);
+    test_format_buf(keybuf, "{}_key", blen);
     fillstr(bodybuf, 'b', blen);
     status = fdb_get_kv(snap_db2, keybuf, strlen(keybuf) + 1,
                         &rvalue, &rvalue_len);
@@ -943,7 +944,7 @@ void rollback_with_num_keeping_headers() {
 
     // create 10 headers
     for (i = 0; i < 10; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'b', 512);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -955,7 +956,7 @@ void rollback_with_num_keeping_headers() {
     // load until exceeding SB_MIN_BLOCK_REUSING_FILESIZE
     i = 0;
     do {
-        sprintf(keybuf, "0key");
+        test_format_buf(keybuf, "0key");
         fillstr(bodybuf, 'c', 128);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -976,7 +977,7 @@ void rollback_with_num_keeping_headers() {
 
     // load unique keys to reuse old blocks
     for (i = 0; i < n; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'd', 512);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1032,7 +1033,7 @@ void crash_and_recover_with_num_keeping_test() {
 
     // create num_keeping_headers+1
     for (i = 0; i < nheaders + 1; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'b', 512);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1044,7 +1045,7 @@ void crash_and_recover_with_num_keeping_test() {
     // load until exceeding SB_MIN_BLOCK_REUSING_FILESIZE
     i = 0;
     do {
-        sprintf(keybuf, "0key");
+        test_format_buf(keybuf, "0key");
         fillstr(bodybuf, 'c', 128);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1067,7 +1068,7 @@ void crash_and_recover_with_num_keeping_test() {
 
     // create num_keeping_headers
     for (i = 0; i < nheaders; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'd', 64);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1109,7 +1110,7 @@ void crash_and_recover_with_num_keeping_test() {
 
     // delete items
     for (i = 0; i < nheaders + 1; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         status = fdb_del_kv(db, keybuf, strlen(keybuf));
         TEST_STATUS(status);
         // commit
@@ -1123,7 +1124,7 @@ void crash_and_recover_with_num_keeping_test() {
 
     // append until reuse
     for (i = 0; i < ndocs; i++) {
-        sprintf(keybuf, "0key");
+        test_format_buf(keybuf, "0key");
         fillstr(bodybuf, 'e', 512);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1171,7 +1172,7 @@ void reuse_on_delete_test() {
 
     // create num_keeping_headers+1
     for (i = 0; i < nheaders + 1; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'b', 512);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1183,7 +1184,7 @@ void reuse_on_delete_test() {
     // load until exceeding SB_MIN_BLOCK_REUSING_FILESIZE
     i = 0;
     do {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'c', 128);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1202,7 +1203,7 @@ void reuse_on_delete_test() {
 
     // delete so that file becomes stale
     for (i = 0; i < ndocs; ++i) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         status = fdb_del_kv(db, keybuf, strlen(keybuf));
         TEST_STATUS(status);
     }
@@ -1213,7 +1214,7 @@ void reuse_on_delete_test() {
     // reload 1/4 all keys again and expect no file size growth
     // since all docs being reused
     for (i = 0; i < ndocs / 4; ++i) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'd', 128);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1262,7 +1263,7 @@ void fragmented_reuse_test() {
 
     // satisfy reuse constraints
     for (i = 0; i < nheaders + 1; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'a', 512);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1272,7 +1273,7 @@ void fragmented_reuse_test() {
     }
     i = 0;
     do {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'b', 128);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1285,7 +1286,7 @@ void fragmented_reuse_test() {
 
     // make 25% of file stale
     for (i = 0; i < ndocs / 4; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         status = fdb_del_kv(db, keybuf, strlen(keybuf));
         TEST_STATUS(status);
     }
@@ -1307,7 +1308,7 @@ void fragmented_reuse_test() {
     // making additional 25% of file stale should NOT go into
     // block reuse.  without compaction we would be 50% stale
     for (i = ndocs / 4; i < ndocs / 2; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         status = fdb_del_kv(db, keybuf, strlen(keybuf));
         TEST_STATUS(status);
     }
@@ -1316,7 +1317,7 @@ void fragmented_reuse_test() {
 
     // delete rest of docs
     for (i = ndocs / 2; i < ndocs; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         status = fdb_del_kv(db, keybuf, strlen(keybuf));
         TEST_STATUS(status);
     }
@@ -1374,7 +1375,7 @@ void enter_reuse_via_separate_kvs_test() {
 
     // load docs into db and db2
     for (i = 0; i < nheaders; i++) {
-        sprintf(keybuf, "%dkey",i);
+        test_format_buf(keybuf, "{}key", i);
         fillstr(bodybuf, 'a', 12);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1389,7 +1390,7 @@ void enter_reuse_via_separate_kvs_test() {
     // enter reuse via db
     i = 0;
     do {
-        sprintf(keybuf, "0key");
+        test_format_buf(keybuf, "0key");
         fillstr(bodybuf, 'b', 128);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1409,7 +1410,7 @@ void enter_reuse_via_separate_kvs_test() {
 
     // reuse blocks
     for (i = 0; i < ndocs; i++) {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fillstr(bodybuf, 'c', 128);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
@@ -1459,8 +1460,8 @@ void child_function() {
     // load docs into db and db2
     i = 0;
     while (true) {
-        sprintf(keybuf, "key%d",i);
-        sprintf(bodybuf, "seqno%d",i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "seqno{}", i);
         fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
         // create seqno every 100 updates
         if ((i % 100) == 0) {
@@ -1504,7 +1505,7 @@ void superblock_recovery_test() {
 
     // load until exceeding SB_MIN_BLOCK_REUSING_FILESIZE
     for (i = 0; i < fconfig.num_keeping_headers + 1; i++) {
-        sprintf(keybuf, "key");
+        test_format_buf(keybuf, "key");
         status = fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
         TEST_STATUS(status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -1515,8 +1516,8 @@ void superblock_recovery_test() {
     TEST_STATUS(status);
 
     while (file_info.file_size < SB_MIN_BLOCK_REUSING_FILESIZE) {
-        sprintf(keybuf, "key");
-        sprintf(bodybuf, "body%d", static_cast<int>(i));
+        test_format_buf(keybuf, "key");
+        test_format_buf(bodybuf, "body{}", static_cast<int>(i));
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             bodybuf, strlen(bodybuf));
         TEST_STATUS(status);
@@ -1552,7 +1553,7 @@ void superblock_recovery_test() {
     TEST_STATUS(status);
 
     // get known key
-    sprintf(keybuf, "key0");
+    test_format_buf(keybuf, "key0");
     status = fdb_get_kv(db, keybuf, strlen(keybuf), &rvalue, &rvalue_len);
     TEST_STATUS(status);
     status = fdb_free_block(rvalue);
@@ -1574,7 +1575,7 @@ void superblock_recovery_test() {
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // get known key
-    sprintf(keybuf, "key0");
+    test_format_buf(keybuf, "key0");
     status = fdb_get_kv(snap_db, keybuf, strlen(keybuf), &rvalue, &rvalue_len);
     TEST_STATUS(status);
 
@@ -1629,7 +1630,7 @@ void reclaim_rollback_point_test() {
 
     // load n docs
     for (i=0; i<ndocs; ++i) {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf), (char *)"reu", 4);
         TEST_STATUS(status);
     }
@@ -1652,7 +1653,7 @@ void reclaim_rollback_point_test() {
 
     // overwrite n docs
     for (i=0; i<ndocs; ++i) {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf), (char *)"reu2", 5);
         TEST_STATUS(status);
     }
@@ -1665,7 +1666,7 @@ void reclaim_rollback_point_test() {
 
     // retrieve docs
     for (i=0; i<ndocs; ++i) {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_get_kv(db, keybuf, strlen(keybuf), &value_out, &valuelen_out);
         TEST_STATUS(status);
         free(value_out);
@@ -1673,7 +1674,7 @@ void reclaim_rollback_point_test() {
 
     // create nheaders
     for (i = 0; i < nheaders; ++i) {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf), (char *)"reu", 4);
         TEST_STATUS(status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -1699,7 +1700,7 @@ void reclaim_rollback_point_test() {
 
     // retrieve docs
     for (i=0; i<ndocs; ++i) {
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_get_kv(db, keybuf, strlen(keybuf), &value_out, &valuelen_out);
         TEST_STATUS(status);
         free(value_out);

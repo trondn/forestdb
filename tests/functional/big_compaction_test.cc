@@ -83,7 +83,7 @@ static void *_compactor_thread(void *voidargs)
             fdb_file_handle *dbfile;
             uint64_t num_markers;
             fdb_snapshot_info_t *markers;
-            sprintf(filename, "%s_%d.%d", TEST_FILENAME, i, revnum);
+            test_format_buf(filename, "{}_{}.{}", TEST_FILENAME, i, revnum);
             status = fdb_open(&dbfile, filename, &args->config);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
@@ -93,7 +93,7 @@ static void *_compactor_thread(void *voidargs)
                 continue;
             }
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            sprintf(filename, "%s_%d.%d", TEST_FILENAME, i, revnum+1);
+            test_format_buf(filename, "{}_{}.{}", TEST_FILENAME, i, revnum + 1);
             fdb_compact_upto(dbfile, filename,
                              num_markers > 5 ? markers[5].marker
                                              : markers[num_markers].marker);
@@ -125,7 +125,7 @@ static void *_writer_thread(void *voidargs)
         char kv2[256];
         status = fdb_kvs_open(dbfile, &db, args->kv_store_name, &kvs_config);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        sprintf(kv2, "%s_back", args->kv_store_name);
+        test_format_buf(kv2, "{}_back", args->kv_store_name);
         status = fdb_kvs_open(dbfile, &db2, kv2, &kvs_config);
     } else {
         status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -146,12 +146,9 @@ static void *_writer_thread(void *voidargs)
            args->docid_high);
 
     for (int j = args->docid_high - 1; j >= args->docid_low; --j) {
-        char keyfmt[8], bodyfmt[8];
         unsigned int rand_keylen = 1 + rand() % MAX_KEY_LEN;
-        sprintf(keyfmt, "%%%dd", rand_keylen);
-        sprintf(bigKeyBuf, keyfmt, j);
-        sprintf(bodyfmt, "%%%dd", BODY_LEN);
-        sprintf(bigBodyBuf, bodyfmt, j);
+        test_format_buf(bigKeyBuf, "{:>{}}", j, rand_keylen);
+        test_format_buf(bigBodyBuf, "{:>{}}", j, BODY_LEN);
         doc.keylen = rand_keylen + 1;
         status = fdb_set(db, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -163,11 +160,11 @@ static void *_writer_thread(void *voidargs)
         if (j && j % args->batch_size == 0) {
             if (MULTI_KV) {
                 char temp[256];
-                sprintf(temp, "%s_meta", args->kv_store_name);
+                test_format_buf(temp, "{}_meta", args->kv_store_name);
                 fdb_kvs_handle *db3;
                 status = fdb_kvs_open(dbfile, &db3, temp, &kvs_config);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-                sprintf(bigKeyBuf, "foo");
+                test_format_buf(bigKeyBuf, "foo");
                 doc.keylen = 3;
                 status = fdb_set(db3, &doc);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -228,8 +225,8 @@ void multi_writers(const char *test_name) {
         wargs[i].kvs_config = fdb_get_default_kvs_config();
         wargs[i].batch_size = NUM_DOCS / 1000;
         wargs[i].commit_opt = FDB_COMMIT_MANUAL_WAL_FLUSH;
-        sprintf(wargs[i].test_file_name, "%s_%d.0", TEST_FILENAME, i);
-        sprintf(wargs[i].kv_store_name, "kv_%d", 0);
+        test_format_buf(wargs[i].test_file_name, "{}_{}.0", TEST_FILENAME, i);
+        test_format_buf(wargs[i].kv_store_name, "kv_{}", 0);
 
         tid[i] = std::thread(_writer_thread, &wargs[i]);
     }

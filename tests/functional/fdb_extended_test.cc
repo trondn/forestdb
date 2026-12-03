@@ -452,7 +452,7 @@ static void *_writer_thread(void *voidargs)
         }
         if (args->config->compaction_mode == FDB_COMPACTION_MANUAL &&
             count % args->compact_period == 0) {
-            sprintf(temp, "./test.fdb.%d", file_name_rev++);
+            test_format_buf(temp, "./test.fdb.{}", file_name_rev++);
             status = fdb_compact(dbfile, temp);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
@@ -486,7 +486,7 @@ static void *_compactor_thread(void *voidargs)
 
     int file_name_rev = 1;
     char temp[1024];
-    sprintf(temp, "./test.fdb.%d", file_name_rev++);
+    test_format_buf(temp, "./test.fdb.{}", file_name_rev++);
 
     status = fdb_compact(dbfile, temp);
     TEST_CHK(status == FDB_RESULT_SUCCESS ||

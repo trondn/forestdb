@@ -66,8 +66,8 @@ void gen_index_params(idx_prams_t *params){
         memcpy(min, max, strlen(max));
         memcpy(max, tmp, strlen(max));
     }
-    sprintf(params->min, "%s", min);
-    sprintf(params->max, "%s", max);
+    test_format_buf(params->min, "{}", min);
+    test_format_buf(params->max, "{}", max);
 }
 
 void reset_storage_index(storage_t *st){
@@ -318,7 +318,7 @@ void start_checkpoint(storage_t *st)
 
 #ifdef __DEBUG_E2E
     char rbuf[256];
-    sprintf(rbuf, "start checkpoint[seqno:%" _F64 "]",chk->seqnum_all);
+    test_format_buf(rbuf, "start checkpoint[seqno:{}]", chk->seqnum_all);
     TEST_RESULT(rbuf);
 #endif
 
@@ -366,7 +366,7 @@ void end_checkpoint(storage_t *st)
 
 #ifdef __DEBUG_E2E
     char rbuf[256];
-    sprintf(rbuf, "end checkpoint[seqno:%" _F64 "]",chk->seqnum_all);
+    test_format_buf(rbuf, "end checkpoint[seqno:{}]", chk->seqnum_all);
     TEST_RESULT(rbuf);
 #endif
 
@@ -420,7 +420,7 @@ void e2e_fdb_cancel_checkpoint(storage_t *st)
     status = fdb_abort_transaction(st->records);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    sprintf(rbuf, "revert to checkpoint[seqno:%" _F64 "]\n",chk->seqnum_all);
+    test_format_buf(rbuf, "revert to checkpoint[seqno:{}]\n", chk->seqnum_all);
     TEST_RESULT(rbuf);
 }
 

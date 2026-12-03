@@ -118,9 +118,9 @@ void multi_version_test()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -137,8 +137,8 @@ void multi_version_test()
 
     // update documents using the old handle
     for (i=0;i<n;++i){
-        sprintf(metabuf, "meta2%d", i);
-        sprintf(bodybuf, "body2%d", i);
+        test_format_buf(metabuf, "meta2{}", i);
+        test_format_buf(bodybuf, "body2{}", i);
         fdb_doc_update(&doc[i], (void*)metabuf, strlen(metabuf),
             (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -253,9 +253,9 @@ void crash_recovery_test(bool walflush)
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -396,9 +396,9 @@ void snapshot_test()
     // ------- Setup test ----------------------------------
     // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -409,9 +409,9 @@ void snapshot_test()
 
     // insert documents from 4 - 8
     for (; i < n/2 - 1; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -420,9 +420,9 @@ void snapshot_test()
     // We want to create:
     // |WALFlushHDR|Key-Value1|HDR|Key-Value2|SnapshotHDR|Key-Value1|HDR|
     // Insert doc 9 with a different value to test duplicate elimination..
-    sprintf(keybuf, "key%d", i);
-    sprintf(metabuf, "meta%d", i);
-    sprintf(bodybuf, "Body%d", i);
+    test_format_buf(keybuf, "key{}", i);
+    test_format_buf(metabuf, "meta{}", i);
+    test_format_buf(bodybuf, "Body{}", i);
     fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
     fdb_set(db, doc[i]);
@@ -446,9 +446,9 @@ void snapshot_test()
 
     // insert documents from 10-14 into HB-trie
     for (++i; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -474,9 +474,9 @@ void snapshot_test()
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -659,9 +659,9 @@ void snapshot_stats_test()
     // ------- Setup test ----------------------------------
     // insert documents
     for (i=0; i<n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -726,8 +726,8 @@ void snapshot_with_uncomitted_data_test()
     int n = 10, value_len=32;
     int i, idx;
     char key[256], *value;
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%d";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{}";
     fdb_file_handle *db_file;
     fdb_kvs_handle *db0, *db1, *db2, *snap;
     fdb_config config;
@@ -761,10 +761,10 @@ void snapshot_with_uncomitted_data_test()
     // insert docs in all KV stores
     for (i=0;i<n;++i){
         idx = i;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr, idx);
+        test_format_runtime_ptr(value, valuestr, idx);
         s = fdb_set_kv(db0, key, strlen(key)+1, value, value_len);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         s = fdb_set_kv(db1, key, strlen(key)+1, value, value_len);
@@ -806,10 +806,10 @@ void snapshot_with_uncomitted_data_test()
     // now insert docs into default and db2 only, without commit
     for (i=0;i<n;++i){
         idx = i;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr, idx);
+        test_format_runtime_ptr(value, valuestr, idx);
         s = fdb_set_kv(db0, key, strlen(key)+1, value, value_len);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         s = fdb_set_kv(db2, key, strlen(key)+1, value, value_len);
@@ -915,9 +915,9 @@ void in_memory_snapshot_test()
     // ------- Setup test ----------------------------------
     // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -928,9 +928,9 @@ void in_memory_snapshot_test()
 
     // insert documents from 5 - 8
     for (; i < n/2 - 1; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -939,9 +939,9 @@ void in_memory_snapshot_test()
     // We want to create:
     // |WALFlushHDR|Key-Value1|HDR|Key-Value2|SnapshotHDR|Key-Value1|HDR|
     // Insert doc 9 with a different value to test duplicate elimination..
-    sprintf(keybuf, "key%d", i);
-    sprintf(metabuf, "meta%d", i);
-    sprintf(bodybuf, "Body%d", i);
+    test_format_buf(keybuf, "key{}", i);
+    test_format_buf(metabuf, "meta{}", i);
+    test_format_buf(bodybuf, "Body{}", i);
     fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
     fdb_set(db, doc[i]);
@@ -979,9 +979,9 @@ void in_memory_snapshot_test()
 
     // insert documents from 10-14 into HB-trie
     for (++i; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                 (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -997,9 +997,9 @@ void in_memory_snapshot_test()
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1088,9 +1088,9 @@ void in_memory_snapshot_cleanup_test()
                                   (void *) "in_memory_snapshot_cleanup_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    sprintf(keybuf, "key");
-    sprintf(metabuf, "meta");
-    sprintf(bodybuf, "body");
+    test_format_buf(keybuf, "key");
+    test_format_buf(metabuf, "meta");
+    test_format_buf(bodybuf, "body");
     fdb_doc_create(&doc, (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
     fdb_set(db, doc);
@@ -1129,7 +1129,7 @@ void in_memory_snapshot_cleanup_test()
 
     // Update doc with new Key
     char newKey[32];
-    sprintf(newKey, "Key");
+    test_format_buf(newKey, "Key");
     fdb_doc_create(&doc, (void*)newKey, strlen(newKey),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
     fdb_set(db, doc);
@@ -1193,9 +1193,9 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     int n = 300, value_len=32;
     int i, idx, c;
     char key[256], *value;
-    char keystr[] = "k%05d";
-    char keystr2[] = "k%06d";
-    char valuestr[] = "value%08d";
+    char keystr[] = "k{:05d}";
+    char keystr2[] = "k{:06d}";
+    char valuestr[] = "value{:08d}";
     fdb_file_handle *db_file;
     fdb_kvs_handle *db, *snap, *snap_clone;
     fdb_config config;
@@ -1226,10 +1226,10 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     // write a few documents and commit & wal flush
     for (i=0;i<n/10;++i){
         idx = i;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr, idx);
+        test_format_runtime_ptr(value, valuestr, idx);
         s = fdb_set_kv(db, key, strlen(key)+1, value, value_len);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
@@ -1245,10 +1245,10 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     // write a number of documents in order to make WAL be flushed before commit
     for (i=n/10;i<n;++i){
         idx = i;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr, idx);
+        test_format_runtime_ptr(value, valuestr, idx);
         s = fdb_set_kv(db, key, strlen(key)+1, value, value_len);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
@@ -1256,7 +1256,7 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     void *v_out;
     size_t vlen_out;
     idx = n/10;
-    sprintf(key, keystr, idx);
+    test_format_runtime_buf(key, keystr, idx);
     s = fdb_get_kv(snap, key, strlen(key)+1, &v_out, &vlen_out);
     // should not be able to retrieve
     TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
@@ -1284,10 +1284,10 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
         if (s != FDB_RESULT_SUCCESS) break;
 
         idx = c;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr, idx);
+        test_format_runtime_ptr(value, valuestr, idx);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         c++;
@@ -1319,10 +1319,10 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
         if (s != FDB_RESULT_SUCCESS) break;
 
         idx = c;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr, idx);
+        test_format_runtime_ptr(value, valuestr, idx);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         c++;
@@ -1339,10 +1339,10 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
             // insert new docs in the middle of iteration
             for (i=0; i<n*10; ++i){
                 idx = i;
-                sprintf(key, keystr2, idx);
+                test_format_runtime_buf(key, keystr2, idx);
                 memset(value, 'x', value_len);
                 memcpy(value + value_len - 6, "<end>", 6);
-                sprintf(value, valuestr, idx);
+                test_format_runtime_ptr(value, valuestr, idx);
                 s = fdb_set_kv(db, key, strlen(key)+1, value, value_len);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             }
@@ -1374,10 +1374,10 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
         if (s != FDB_RESULT_SUCCESS) break;
 
         idx = c;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr, idx);
+        test_format_runtime_ptr(value, valuestr, idx);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         c++;
@@ -1460,10 +1460,10 @@ static fdb_compact_decision cb_inmem_snap(fdb_file_handle *fhandle,
                     break;
                 }
                 idx = c;
-                sprintf(key, args->keystr, idx);
+                test_format_runtime_buf(key, args->keystr, idx);
                 memset(value, 'x', args->value_len);
                 memcpy(value + args->value_len - 6, "<end>", 6);
-                sprintf(value, args->valuestr, idx);
+                test_format_runtime_ptr(value, args->valuestr, idx);
                 TEST_CMP(doc->key, key, doc->keylen);
                 TEST_CMP(doc->body, value, doc->bodylen);
 
@@ -1479,8 +1479,8 @@ static fdb_compact_decision cb_inmem_snap(fdb_file_handle *fhandle,
 
         } else if (args->move_count == 5) {
             // insert new doc
-            sprintf(key, "new_key");
-            sprintf(value, "new_value");
+            test_format_ptr(key, "new_key");
+            test_format_ptr(value, "new_value");
             s = fdb_set_kv(args->handle, (void*)key, strlen(key)+1, (void*)value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
@@ -1504,16 +1504,16 @@ static fdb_compact_decision cb_inmem_snap(fdb_file_handle *fhandle,
                 }
                 if (c < args->n) {
                     idx = c;
-                    sprintf(key, args->keystr, idx);
+                    test_format_runtime_buf(key, args->keystr, idx);
                     memset(value, 'x', args->value_len);
                     memcpy(value + args->value_len - 6, "<end>", 6);
-                    sprintf(value, args->valuestr, idx);
+                    test_format_runtime_ptr(value, args->valuestr, idx);
                     TEST_CMP(doc->key, key, doc->keylen);
                     TEST_CMP(doc->body, value, doc->bodylen);
                 } else {
                     // new document
-                    sprintf(key, "new_key");
-                    sprintf(value, "new_value");
+                    test_format_ptr(key, "new_key");
+                    test_format_ptr(value, "new_value");
                     TEST_CMP(doc->key, key, doc->keylen);
                     TEST_CMP(doc->body, value, doc->bodylen);
                 }
@@ -1544,8 +1544,8 @@ void in_memory_snapshot_compaction_test()
     int n = 10, value_len=32;
     int i, c, idx;
     char key[256], *value;
-    char keystr[] = "k%05d";
-    char valuestr[] = "value%08d";
+    char keystr[] = "k{:05d}";
+    char valuestr[] = "value{:08d}";
     void *value_out;
     size_t valuelen;
     fdb_file_handle *db_file;
@@ -1593,10 +1593,10 @@ void in_memory_snapshot_compaction_test()
     // write
     for (i=0;i<n;++i){
         idx = i;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr, idx);
+        test_format_runtime_ptr(value, valuestr, idx);
         s = fdb_set_kv(db, key, strlen(key)+1, value, value_len);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
@@ -1626,16 +1626,16 @@ void in_memory_snapshot_compaction_test()
         }
         if (c < n) {
             idx = c;
-            sprintf(key, keystr, idx);
+            test_format_runtime_buf(key, keystr, idx);
             memset(value, 'x', value_len);
             memcpy(value + value_len - 6, "<end>", 6);
-            sprintf(value, valuestr, idx);
+            test_format_runtime_ptr(value, valuestr, idx);
             TEST_CMP(doc->key, key, doc->keylen);
             TEST_CMP(doc->body, value, doc->bodylen);
         } else {
             // new document
-            sprintf(key, "new_key");
-            sprintf(value, "new_value");
+            test_format_ptr(key, "new_key");
+            test_format_ptr(value, "new_value");
             TEST_CMP(doc->key, key, doc->keylen);
             TEST_CMP(doc->body, value, doc->bodylen);
         }
@@ -1720,9 +1720,9 @@ void snapshot_clone_test()
     // ------- Setup test ----------------------------------
     // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1733,9 +1733,9 @@ void snapshot_clone_test()
 
     // insert documents from 4 - 8
     for (; i < n/2 - 1; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1744,9 +1744,9 @@ void snapshot_clone_test()
     // We want to create:
     // |WALFlushHDR|Key-Value1|HDR|Key-Value2|SnapshotHDR|Key-Value1|HDR|
     // Insert doc 9 with a different value to test duplicate elimination..
-    sprintf(keybuf, "key%d", i);
-    sprintf(metabuf, "meta%d", i);
-    sprintf(bodybuf, "Body%d", i);
+    test_format_buf(keybuf, "key{}", i);
+    test_format_buf(metabuf, "meta{}", i);
+    test_format_buf(bodybuf, "Body{}", i);
     fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
     fdb_set(db, doc[i]);
@@ -1775,9 +1775,9 @@ void snapshot_clone_test()
 
     // insert documents from 10-14 into HB-trie
     for (++i; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1811,9 +1811,9 @@ void snapshot_clone_test()
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2007,8 +2007,8 @@ void snapshot_parallel_clone_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // ------- Setup test ----------------------------------
     for (i=0; i<n/2; i++){
-        sprintf(keybuf, "key%5d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{:5d}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             NULL, 0, (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2028,8 +2028,8 @@ void snapshot_parallel_clone_test()
     }
 
     for (; i < n; i++){
-        sprintf(keybuf, "key%5d", i);
-        sprintf(bodybuf, "BODY%d", i);
+        test_format_buf(keybuf, "key{:5d}", i);
+        test_format_buf(bodybuf, "BODY{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             NULL, 0, (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2093,7 +2093,7 @@ void snapshot_markers_in_file_test(bool multi_kv)
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            test_format_buf(kv_name, "kv{}", r);
             fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
         }
     } else {
@@ -2104,9 +2104,9 @@ void snapshot_markers_in_file_test(bool multi_kv)
    // ------- Setup test ----------------------------------
    // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -2119,9 +2119,9 @@ void snapshot_markers_in_file_test(bool multi_kv)
 
     // insert documents from 5 - 9
     for (; i < n/2; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -2134,9 +2134,9 @@ void snapshot_markers_in_file_test(bool multi_kv)
 
     // insert documents from 10-14 into HB-trie
     for (; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -2148,9 +2148,9 @@ void snapshot_markers_in_file_test(bool multi_kv)
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -2183,7 +2183,7 @@ void snapshot_markers_in_file_test(bool multi_kv)
             for (i = 0; i < num_kvs; ++i) {
                 TEST_CHK(markers[r].kvs_markers[i].seqnum
                          == (fdb_seqnum_t)(n - r*5));
-                sprintf(kv_name, "kv%d", i);
+                test_format_buf(kv_name, "kv{}", i);
                 TEST_CMP(markers[r].kvs_markers[i].kv_store_name, kv_name, 3);
             }
         }
@@ -2203,9 +2203,9 @@ void snapshot_markers_in_file_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "snapshot markers in file test %s", multi_kv ?
-                                                        "multiple kv mode:"
-                                                      : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "snapshot markers in file test {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -2241,7 +2241,7 @@ void snapshot_without_seqtree(bool multi_kv)
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            test_format_buf(kv_name, "kv{}", r);
             fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
         }
     } else {
@@ -2252,9 +2252,9 @@ void snapshot_without_seqtree(bool multi_kv)
     // Load documents mulitple times
     for (j=0; j < num_commits; ++j) {
         for (i=0; i<n; i++){
-            sprintf(keybuf, "key%d", i);
-            sprintf(metabuf, "meta-%d-%d", j, i);
-            sprintf(bodybuf, "body-%d-%d", j, i);
+            test_format_buf(keybuf, "key{}", i);
+            test_format_buf(metabuf, "meta-{}-{}", j, i);
+            test_format_buf(bodybuf, "body-{}-{}", j, i);
             fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                            (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
             for (r = 0; r < num_kvs; ++r) {
@@ -2286,7 +2286,7 @@ void snapshot_without_seqtree(bool multi_kv)
             for (i = 0; i < num_kvs; ++i) {
                 TEST_CHK(markers[r].kvs_markers[i].seqnum
                          == (fdb_seqnum_t) (n * (num_commits - r)));
-                sprintf(kv_name, "kv%d", i);
+                test_format_buf(kv_name, "kv{}", i);
                 TEST_CMP(markers[r].kvs_markers[i].kv_store_name, kv_name, 3);
             }
         }
@@ -2307,9 +2307,9 @@ void snapshot_without_seqtree(bool multi_kv)
         do {
             status = fdb_iterator_get(iterator, &rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            sprintf(keybuf, "key%d", i);
-            sprintf(metabuf, "meta-1-%d", i);
-            sprintf(bodybuf, "body-1-%d", i);
+            test_format_buf(keybuf, "key{}", i);
+            test_format_buf(metabuf, "meta-1-{}", i);
+            test_format_buf(bodybuf, "body-1-{}", i);
             TEST_CMP(rdoc->key, keybuf, rdoc->keylen);
             TEST_CMP(rdoc->meta, metabuf, rdoc->metalen);
             TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
@@ -2338,8 +2338,9 @@ void snapshot_without_seqtree(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "snapshot without seqtree in %s",
-            multi_kv ? "multiple kv mode:" : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "snapshot without seqtree in {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -2382,16 +2383,16 @@ void snapshot_with_deletes_test()
     // ------- Setup test ----------------------------------
     // insert even documents into main index
     for (i=0; i<n; i = i + 2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
     }
 
     i = 7;
-    sprintf(keybuf, "key%d", i);
+    test_format_buf(keybuf, "key{}", i);
     fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
 
     // commit with a manual WAL flush (these docs go into HB-trie)
@@ -2399,9 +2400,9 @@ void snapshot_with_deletes_test()
 
     // let odd documents be in WAL section
     for (i = 1; i < n; i = i + 2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2513,7 +2514,7 @@ void rollback_forward_seqnum()
 
     // set n docs within both dbs
     for(i=0;i<=n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             NULL, 0, NULL, 0);
         fdb_set(kv1, doc[i]);
@@ -2631,9 +2632,9 @@ void rollback_test(bool multi_kv)
    // ------- Setup test ----------------------------------
    // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2644,9 +2645,9 @@ void rollback_test(bool multi_kv)
 
     // insert documents from 4 - 9
     for (; i < n/2; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2660,9 +2661,9 @@ void rollback_test(bool multi_kv)
 
     // insert documents from 10-14 into HB-trie
     for (; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2672,9 +2673,9 @@ void rollback_test(bool multi_kv)
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2758,8 +2759,9 @@ void rollback_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "rollback test %s", multi_kv ? "multiple kv mode:"
-                                                  : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "rollback test {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -2883,7 +2885,7 @@ void rollback_ncommits()
 
         // set n docs per commit
         for(i=0;i<n;++i){
-            sprintf(keybuf, "key%02d%03d", j, i);
+            test_format_buf(keybuf, "key{:02d}{:03d}", j, i);
             fdb_set_kv(kv1, keybuf, strlen(keybuf), NULL, 0);
             fdb_set_kv(kv2, keybuf, strlen(keybuf), NULL, 0);
         }
@@ -2958,9 +2960,9 @@ void transaction_test()
 
     // insert half docs into txn1
     for (i=0;i<n/2;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                                 (void*)metabuf, strlen(metabuf),
                                 (void*)bodybuf, strlen(bodybuf));
@@ -2969,9 +2971,9 @@ void transaction_test()
 
     // insert other half docs into txn2
     for (i=n/2;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                                 (void*)metabuf, strlen(metabuf),
                                 (void*)bodybuf, strlen(bodybuf));
@@ -2981,7 +2983,7 @@ void transaction_test()
     // uncommitted docs should not be read by the other transaction that
     // doesn't allow uncommitted reads.
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db_txn1, rdoc);
         if (i<n/2) {
@@ -2997,7 +2999,7 @@ void transaction_test()
     fdb_kvs_open_default(dbfile_txn3, &db_txn3, &kvs_config);
     fdb_begin_transaction(dbfile_txn3, FDB_ISOLATION_READ_UNCOMMITTED);
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db_txn3, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3011,7 +3013,7 @@ void transaction_test()
 
     // uncommitted docs should not be read generally
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         if (i<n/2) {
@@ -3024,7 +3026,7 @@ void transaction_test()
 
     // read uncommitted docs using the same transaction
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db_txn2, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3044,7 +3046,7 @@ void transaction_test()
 
     // uncommitted docs should not be read after reopening the file either
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         if (i<n/2) {
@@ -3063,7 +3065,7 @@ void transaction_test()
 
     // now all docs can be read generally
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3076,16 +3078,16 @@ void transaction_test()
 
     // concurrently update docs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d_txn1", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}_txn1", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf),
                                 (void*)metabuf, strlen(metabuf),
                                 (void*)bodybuf, strlen(bodybuf));
         fdb_set(db_txn1, rdoc);
         fdb_doc_free(rdoc);
 
-        sprintf(bodybuf, "body%d_txn2", i);
+        test_format_buf(bodybuf, "body{}_txn2", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf),
                                 (void*)metabuf, strlen(metabuf),
                                 (void*)bodybuf, strlen(bodybuf));
@@ -3096,7 +3098,7 @@ void transaction_test()
     // retrieve check
     for (i=0;i<n;++i){
         // general retrieval
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3107,7 +3109,7 @@ void transaction_test()
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db_txn1, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        sprintf(bodybuf, "body%d_txn1", i);
+        test_format_buf(bodybuf, "body{}_txn1", i);
         TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
         fdb_doc_free(rdoc);
 
@@ -3115,7 +3117,7 @@ void transaction_test()
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db_txn2, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        sprintf(bodybuf, "body%d_txn2", i);
+        test_format_buf(bodybuf, "body{}_txn2", i);
         TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
         fdb_doc_free(rdoc);
     }
@@ -3124,11 +3126,11 @@ void transaction_test()
     fdb_end_transaction(dbfile_txn2, FDB_COMMIT_NORMAL);
     for (i=0;i<n;++i){
         // general retrieval
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        sprintf(bodybuf, "body%d_txn2", i);
+        test_format_buf(bodybuf, "body{}_txn2", i);
         TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
         fdb_doc_free(rdoc);
 
@@ -3136,7 +3138,7 @@ void transaction_test()
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db_txn1, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        sprintf(bodybuf, "body%d_txn1", i);
+        test_format_buf(bodybuf, "body{}_txn1", i);
         TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
         fdb_doc_free(rdoc);
     }
@@ -3145,11 +3147,11 @@ void transaction_test()
     fdb_end_transaction(dbfile_txn1, FDB_COMMIT_NORMAL);
     for (i=0;i<n;++i){
         // general retrieval
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        sprintf(bodybuf, "body%d_txn1", i);
+        test_format_buf(bodybuf, "body{}_txn1", i);
         TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
         fdb_doc_free(rdoc);
     }
@@ -3158,9 +3160,9 @@ void transaction_test()
     fdb_begin_transaction(dbfile_txn1, FDB_ISOLATION_READ_COMMITTED);
     // update doc#5
     i = 5;
-    sprintf(keybuf, "key%d", i);
-    sprintf(metabuf, "meta%d", i);
-    sprintf(bodybuf, "body%d_before_compaction", i);
+    test_format_buf(keybuf, "key{}", i);
+    test_format_buf(metabuf, "meta{}", i);
+    test_format_buf(bodybuf, "body{}_before_compaction", i);
     fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf),
                             (void*)metabuf, strlen(metabuf),
                             (void*)bodybuf, strlen(bodybuf));
@@ -3182,7 +3184,7 @@ void transaction_test()
     fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    sprintf(bodybuf, "body%d_txn1", i);
+    test_format_buf(bodybuf, "body{}_txn1", i);
     TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
     fdb_doc_free(rdoc);
 
@@ -3191,14 +3193,14 @@ void transaction_test()
     // retrieve check
     for (i=0;i<n;++i){
         // general get
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i != 5) {
-            sprintf(bodybuf, "body%d_txn1", i);
+            test_format_buf(bodybuf, "body{}_txn1", i);
         } else {
-            sprintf(bodybuf, "body%d_before_compaction", i);
+            test_format_buf(bodybuf, "body{}_before_compaction", i);
         }
         TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
         fdb_doc_free(rdoc);
@@ -3214,14 +3216,14 @@ void transaction_test()
     // retrieve check again
     for (i=0;i<n;++i){
         // general get
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i != 5) {
-            sprintf(bodybuf, "body%d_txn1", i);
+            test_format_buf(bodybuf, "body{}_txn1", i);
         } else {
-            sprintf(bodybuf, "body%d_before_compaction", i);
+            test_format_buf(bodybuf, "body{}_before_compaction", i);
         }
         TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
         fdb_doc_free(rdoc);
@@ -3277,8 +3279,8 @@ void transaction_simple_api_test()
 
     // insert key-value pairs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -3296,36 +3298,36 @@ void transaction_simple_api_test()
 
     // concurrently update docs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d_txn1", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}_txn1", i);
         fdb_set_kv(db_txn1, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
 
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d_txn2", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}_txn2", i);
         fdb_set_kv(db_txn2, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
     }
 
     // retrieve key-value pairs
     for (i=0;i<n;++i){
         // general retrieval
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         status = fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(value, bodybuf, valuelen);
         fdb_free_block(value);
 
         // txn1
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d_txn1", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}_txn1", i);
         status = fdb_get_kv(db_txn1, keybuf, strlen(keybuf), &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(value, bodybuf, valuelen);
         fdb_free_block(value);
 
         // txn2
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d_txn2", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}_txn2", i);
         status = fdb_get_kv(db_txn2, keybuf, strlen(keybuf), &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(value, bodybuf, valuelen);
@@ -3336,8 +3338,8 @@ void transaction_simple_api_test()
     fdb_end_transaction(dbfile_txn1, FDB_COMMIT_NORMAL);
     for (i=0;i<n;++i){
         // general retrieval
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d_txn1", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}_txn1", i);
         status = fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(value, bodybuf, valuelen);
@@ -3345,8 +3347,8 @@ void transaction_simple_api_test()
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // txn2
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d_txn2", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}_txn2", i);
         status = fdb_get_kv(db_txn2, keybuf, strlen(keybuf), &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(value, bodybuf, valuelen);
@@ -3357,8 +3359,8 @@ void transaction_simple_api_test()
     fdb_end_transaction(dbfile_txn2, FDB_COMMIT_NORMAL);
     for (i=0;i<n;++i){
         // general retrieval
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d_txn2", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}_txn2", i);
         status = fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(value, bodybuf, valuelen);
@@ -3402,8 +3404,8 @@ void *in_memory_snapshot_thread(void *args)
         if (status != FDB_RESULT_SUCCESS) {
             break;
         }
-        sprintf(key, "key%d", i);
-        sprintf(value, "body%d", i);
+        test_format_buf(key, "key{}", i);
+        test_format_buf(value, "body{}", i);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         i++;
@@ -3452,8 +3454,8 @@ void transaction_in_memory_snapshot_test()
 
     // insert the first set of key-value pairs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf,
                             strlen(bodybuf));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3469,8 +3471,8 @@ void transaction_in_memory_snapshot_test()
 
     // concurrently update docs
     for (i=10;i<10000;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d_txn1", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}_txn1", i);
         fdb_set_kv(db_txn1, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
     }
 
@@ -3543,7 +3545,7 @@ void *parallel_iterator_thread(void *args)
             if (status != FDB_RESULT_SUCCESS) {
                 break;
             }
-            sprintf(key, "key%05d", i);
+            test_format_buf(key, "key{:05d}", i);
             TEST_CMP(doc->key, key, doc->keylen);
             TEST_CHK_EQ(i + 1, doc->seqnum);
             // printf("Got %s seqnum %llu\n", key, doc->seqnum);
@@ -3627,7 +3629,7 @@ void concurrent_writer_iterator_test()
     // insert each key and trigger a WAL_FLUSH
     for (i=0;i<n;++i){
         ctx.lock.lock();
-        sprintf(keybuf, "key%05d", i);
+        test_format_buf(keybuf, "key{:05d}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf)+1, NULL, 0);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -3688,7 +3690,7 @@ void rollback_prior_to_ops(bool walflush)
 
     // set n docs
     for(i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             NULL, 0, NULL, 0);
         fdb_set(kv1, doc[i]);
@@ -3720,7 +3722,7 @@ void rollback_prior_to_ops(bool walflush)
     for (j=0;j<100;++j){
         // load some more docs but stop mirroring
         for(i=0;i<n;++i){
-            sprintf(keybuf, "key%d", n+i);
+            test_format_buf(keybuf, "key{}", n + i);
             fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                 NULL, 0, NULL, 0);
             fdb_set(kv1, doc[i]);
@@ -3773,8 +3775,9 @@ void rollback_prior_to_ops(bool walflush)
     fdb_close(dbfile);
     fdb_shutdown();
 
-    sprintf(bodybuf, "rollback prior to ops test %s",
-            walflush ? "commit with wal flush:" : "normal commit:");
+    test_format_buf(bodybuf,
+                    "rollback prior to ops test {}",
+                    walflush ? "commit with wal flush:" : "normal commit:");
     TEST_RESULT(bodybuf);
 }
 
@@ -3815,8 +3818,8 @@ static void _snapshot_check(fdb_kvs_handle *handle, int ndocs, int nupdates)
                 }
                 update_no = 1 + ((i-1)/2) * 2;
             }
-            sprintf(keybuf, "key%04d", j);
-            sprintf(bodybuf, "body%04d_update%d", j, update_no);
+            test_format_buf(keybuf, "key{:04d}", j);
+            test_format_buf(bodybuf, "body{:04d}_update{}", j, update_no);
             s = fdb_get_kv(snap, keybuf, strlen(keybuf)+1,
                            (void**)&value, &valuelen);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -3840,8 +3843,8 @@ static void _snapshot_update_docs(fdb_file_handle *fhandle, struct cb_snapshot_a
     if (args->nupdates % 2 == 0) {
         // former half
         for (i=0; i<args->ndocs/2; ++i) {
-            sprintf(keybuf, "key%04d", i);
-            sprintf(bodybuf, "body%04d_update%d", i, args->nupdates);
+            test_format_buf(keybuf, "key{:04d}", i);
+            test_format_buf(bodybuf, "body{:04d}_update{}", i, args->nupdates);
             s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                            bodybuf, strlen(bodybuf)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -3849,8 +3852,8 @@ static void _snapshot_update_docs(fdb_file_handle *fhandle, struct cb_snapshot_a
     } else {
         // latter half
         for (i=args->ndocs/2 ; i<args->ndocs; ++i) {
-            sprintf(keybuf, "key%04d", i);
-            sprintf(bodybuf, "body%04d_update%d", i, args->nupdates);
+            test_format_buf(keybuf, "key{:04d}", i);
+            test_format_buf(bodybuf, "body{:04d}_update{}", i, args->nupdates);
             fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                            bodybuf, strlen(bodybuf)+1);
         }
@@ -3924,8 +3927,8 @@ void snapshot_concurrent_compaction_test()
     for (i=0;i<n;++i){
         idx = i;
         j = i/commit_term;
-        sprintf(keybuf, "key%04d", idx);
-        sprintf(bodybuf, "body%04d_update%d", idx, j);
+        test_format_buf(keybuf, "key{:04d}", idx);
+        test_format_buf(bodybuf, "body{:04d}_update{}", idx, j);
         s = fdb_set_kv(db, keybuf, strlen(keybuf)+1,
                            bodybuf, strlen(bodybuf)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -3980,7 +3983,7 @@ void rollback_to_zero_test(bool multi_kv)
 
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            test_format_buf(kv_name, "kv{}", r);
             fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
         }
     } else {
@@ -3997,9 +4000,9 @@ void rollback_to_zero_test(bool multi_kv)
    // ------- Setup test ----------------------------------
    // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4012,9 +4015,9 @@ void rollback_to_zero_test(bool multi_kv)
 
     // insert documents from 5 - 9
     for (; i < n/2; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4027,9 +4030,9 @@ void rollback_to_zero_test(bool multi_kv)
 
     // insert documents from 10-14 into HB-trie
     for (; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4041,9 +4044,9 @@ void rollback_to_zero_test(bool multi_kv)
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4097,8 +4100,9 @@ void rollback_to_zero_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "rollback to zero test %s", multi_kv ? "multiple kv mode:"
-                                                          : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "rollback to zero test {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -4134,7 +4138,7 @@ void rollback_to_zero_after_compact_test(bool multi_kv)
 
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            test_format_buf(kv_name, "kv{}", r);
             fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
         }
     } else {
@@ -4151,9 +4155,9 @@ void rollback_to_zero_after_compact_test(bool multi_kv)
    // ------- Setup test ----------------------------------
    // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4166,9 +4170,9 @@ void rollback_to_zero_after_compact_test(bool multi_kv)
 
     // insert documents from 5 - 9
     for (; i < n/2; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4181,9 +4185,9 @@ void rollback_to_zero_after_compact_test(bool multi_kv)
 
     // insert documents from 10-14 into HB-trie
     for (; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4195,9 +4199,9 @@ void rollback_to_zero_after_compact_test(bool multi_kv)
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4246,8 +4250,9 @@ void rollback_to_zero_after_compact_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "rollback to zero after compact test %s",
-            multi_kv ? "multiple kv mode:" : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "rollback to zero after compact test {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -4291,9 +4296,9 @@ void rollback_to_wal_test(bool multi_kv)
 
    // ------- Setup test ----------------------------------
     for (i=0; i<n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db[0], doc[i]);
@@ -4305,9 +4310,9 @@ void rollback_to_wal_test(bool multi_kv)
     // update first half documents again
     for (i = 0; i < n/2; i++){
         fdb_doc_free(doc[i]);
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "META%d", i);
-        sprintf(bodybuf, "BODY%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "META{}", i);
+        test_format_buf(bodybuf, "BODY{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db[0], doc[i]);
@@ -4319,9 +4324,9 @@ void rollback_to_wal_test(bool multi_kv)
     // update remaining half documents
     for (; i < n; i++){
         fdb_doc_free(doc[i]);
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "Meta%d", i);
-        sprintf(bodybuf, "Body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "Meta{}", i);
+        test_format_buf(bodybuf, "Body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db[0], doc[i]);
@@ -4353,8 +4358,9 @@ void rollback_to_wal_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "rollback to wal test %s", multi_kv ? "multiple kv mode:"
-                                                         : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "rollback to wal test {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -4392,7 +4398,7 @@ void rollback_all_test(bool multi_kv)
     fdb_open(&dbfile, "./mvcc_test6", &fconfig);
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            test_format_buf(kv_name, "kv{}", r);
             fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
         }
     } else {
@@ -4409,9 +4415,9 @@ void rollback_all_test(bool multi_kv)
    // ------- Setup test ----------------------------------
    // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4424,9 +4430,9 @@ void rollback_all_test(bool multi_kv)
 
     // insert documents from 5 - 9
     for (; i < n/2; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4439,9 +4445,9 @@ void rollback_all_test(bool multi_kv)
 
     // insert documents from 10-14 into HB-trie
     for (; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4453,9 +4459,9 @@ void rollback_all_test(bool multi_kv)
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -4509,7 +4515,7 @@ void rollback_all_test(bool multi_kv)
 
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            test_format_buf(kv_name, "kv{}", r);
             status = fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             status = fdb_set_log_callback(db[r], logCallbackFunc,
@@ -4556,8 +4562,9 @@ void rollback_all_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "rollback all test %s", multi_kv ? "multiple kv mode:"
-                                                      : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "rollback all test {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -4612,7 +4619,7 @@ void auto_compaction_snapshots_test()
 
     // Several kv pairs
     for(i=0;i<100000;i++) {
-        sprintf(str, "%d", i);
+        test_format_buf(str, "{}", i);
         status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -4662,8 +4669,9 @@ void auto_compaction_snapshots_test()
     status = fdb_shutdown();
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    sprintf(str, "auto compaction completed %d times with snapshots",
-            num_compactions);
+    test_format_buf(str,
+                    "auto compaction completed {} times with snapshots",
+                    num_compactions);
     TEST_RESULT(str);
 }
 
@@ -4704,7 +4712,7 @@ void *rollback_during_ops_test(void * args)
 
         // set with commits
         for(i=1;i<=n;i++) {
-            sprintf(str, "%d", i);
+            test_format_buf(str, "{}", i);
             status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             if(i%10==0){
@@ -4726,7 +4734,7 @@ void *rollback_during_ops_test(void * args)
 
         // updates with commits
         for(i=1;i<=10000;i++) {
-            sprintf(str, "%d", i);
+            test_format_buf(str, "{}", i);
             status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
             if(status == FDB_RESULT_SUCCESS){ // set ok
                 status = fdb_commit(file, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -4783,7 +4791,7 @@ void *rollback_during_ops_test(void * args)
     // reverse set with rollbacks
     n = *((int *)args);
     for(i=n;i>1;i--){
-        sprintf(str, "%d", i);
+        test_format_buf(str, "{}", i);
         status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if(i%10 == 0){
@@ -4826,7 +4834,7 @@ void in_memory_snapshot_rollback_test()
 
     // set 3 keys commits
     for(i=1;i<=3;i++) {
-        sprintf(str, "%d", i);
+        test_format_buf(str, "{}", i);
         status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -4900,12 +4908,12 @@ void rollback_drop_multi_files_kvs_test()
 
     // 1024 kvs via 128 per dbfile
     for(j=0;j<n_files;++j){
-        sprintf(fname, "mvcc_test%d", j);
+        test_format_buf(fname, "mvcc_test{}", j);
         status = fdb_open(&dbfiles[j], fname, &fconfig);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         for(i=0;i<n_kvs;++i){
             vb = j*n_kvs+i;
-            sprintf(fname, "kvs%d", vb);
+            test_format_buf(fname, "kvs{}", vb);
             status = fdb_kvs_open(dbfiles[j], &kvs[vb], fname, &kvs_config);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
@@ -4915,8 +4923,8 @@ void rollback_drop_multi_files_kvs_test()
     vb = n_files*n_kvs;
     for(i=0;i<vb;++i){
         for(j=0;j<n;++j){
-            sprintf(keybuf, "key%08d", j);
-            sprintf(bodybuf, "value%08d", j);
+            test_format_buf(keybuf, "key{:08d}", j);
+            test_format_buf(bodybuf, "value{:08d}", j);
             status = fdb_set_kv(kvs[i], keybuf, strlen(keybuf)+1, bodybuf, strlen(bodybuf)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
@@ -4937,7 +4945,7 @@ void rollback_drop_multi_files_kvs_test()
     vb = n_files*n_kvs;
     for(i=0;i<vb;++i){
         for(j=0;j<n;++j){
-            sprintf(keybuf, "key%08d", j);
+            test_format_buf(keybuf, "key{:08d}", j);
             status = fdb_del_kv(kvs[i], keybuf, strlen(keybuf)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
@@ -4967,7 +4975,7 @@ void rollback_drop_multi_files_kvs_test()
             vb = j*n_kvs+i;
             status = fdb_kvs_close(kvs[vb]);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            sprintf(fname, "kvs%d", vb);
+            test_format_buf(fname, "kvs{}", vb);
             status = fdb_kvs_remove(dbfiles[j], fname);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
@@ -4986,7 +4994,7 @@ void rollback_drop_multi_files_kvs_test()
 
     // custom compact
     for(j=0;j<n_files;++j){
-        sprintf(fname, "mvcc_test_compact%d", j);
+        test_format_buf(fname, "mvcc_test_compact{}", j);
         status = fdb_compact(dbfiles[j], fname);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -5003,7 +5011,7 @@ void rollback_drop_multi_files_kvs_test()
             // verify keys
             status = fdb_iterator_get(iterator, &rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            sprintf(keybuf, "key%08d", j);
+            test_format_buf(keybuf, "key{:08d}", j);
             TEST_CHK(!strcmp(keybuf, (char *)rdoc->key));
             j++;
         } while(fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -5056,7 +5064,7 @@ void rollback_without_seqtree(bool multi_kv)
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
     if (multi_kv) {
         for (r = 0; r < num_kvs; ++r) {
-            sprintf(kv_name, "kv%d", r);
+            test_format_buf(kv_name, "kv{}", r);
             fdb_kvs_open(dbfile, &db[r], kv_name, &kvs_config);
         }
     } else {
@@ -5067,9 +5075,9 @@ void rollback_without_seqtree(bool multi_kv)
     // Load documents mulitple times
     for (j=0; j < num_commits; ++j) {
         for (i=0; i<n; i++){
-            sprintf(keybuf, "key%d", i);
-            sprintf(metabuf, "meta-%d-%d", j, i);
-            sprintf(bodybuf, "body-%d-%d", j, i);
+            test_format_buf(keybuf, "key{}", i);
+            test_format_buf(metabuf, "meta-{}-{}", j, i);
+            test_format_buf(bodybuf, "body-{}-{}", j, i);
             fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                            (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
             for (r = 0; r < num_kvs; ++r) {
@@ -5106,14 +5114,14 @@ void rollback_without_seqtree(bool multi_kv)
         do {
             status = fdb_iterator_get(iterator, &rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            sprintf(keybuf, "key%d", i);
+            test_format_buf(keybuf, "key{}", i);
             if (r == 0) {
                 // The first KV store should only have KV items from the second commit.
-                sprintf(metabuf, "meta-1-%d", i);
-                sprintf(bodybuf, "body-1-%d", i);
+                test_format_buf(metabuf, "meta-1-{}", i);
+                test_format_buf(bodybuf, "body-1-{}", i);
             } else {
-                sprintf(metabuf, "meta-%d-%d", num_commits - 1, i);
-                sprintf(bodybuf, "body-%d-%d", num_commits - 1, i);
+                test_format_buf(metabuf, "meta-{}-{}", num_commits - 1, i);
+                test_format_buf(bodybuf, "body-{}-{}", num_commits - 1, i);
             }
             TEST_CMP(rdoc->key, keybuf, rdoc->keylen);
             TEST_CMP(rdoc->meta, metabuf, rdoc->metalen);
@@ -5148,8 +5156,9 @@ void rollback_without_seqtree(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "rollback without seqtree in %s",
-            multi_kv ? "multiple kv mode:" : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "rollback without seqtree in {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -5185,7 +5194,7 @@ void tx_crash_recover_test()
     status = fdb_begin_transaction(file, FDB_ISOLATION_READ_UNCOMMITTED);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     for(i=0;i<10;i++){
-        sprintf(str, "key%d", i);
+        test_format_buf(str, "key{}", i);
         status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -5199,7 +5208,7 @@ void tx_crash_recover_test()
     status = fdb_begin_transaction(file, FDB_ISOLATION_READ_UNCOMMITTED);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     for(i=0;i<10;i++){
-        sprintf(str, "key%d", i);
+        test_format_buf(str, "key{}", i);
         status = fdb_del_kv(kvs, str, strlen(str));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -5232,7 +5241,7 @@ void tx_crash_recover_test()
     status = fdb_begin_transaction(file, FDB_ISOLATION_READ_UNCOMMITTED);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     for(i=0;i<10;i++){
-        sprintf(str, "key%d", i);
+        test_format_buf(str, "key{}", i);
         status = fdb_del_kv(kvs, str, strlen(str));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -5243,10 +5252,10 @@ void tx_crash_recover_test()
 
     // keys from original tx should be recoverable
     for(i=0;i<10;i++){
-       sprintf(str, "key%d", i);
-       status = fdb_get_kv(kvs, str, strlen(str), &val, &vallen);
-       TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-       free(val);
+        test_format_buf(str, "key{}", i);
+        status = fdb_get_kv(kvs, str, strlen(str), &val, &vallen);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        free(val);
     }
 
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);

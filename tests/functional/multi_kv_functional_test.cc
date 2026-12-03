@@ -58,11 +58,11 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     int n = 100;
     int i;
     char key[256], meta[256], value[256];
-    char keystr[] = "key%06d";
-    char metastr[] = "meta%06d";
-    char metastr_kv[] = "meta%06d(kv)";
-    char valuestr[] = "value%08d";
-    char valuestr_kv[] = "value%08d (kv instance)";
+    char keystr[] = "key{:06d}";
+    char metastr[] = "meta{:06d}";
+    char metastr_kv[] = "meta{:06d}(kv)";
+    char valuestr[] = "value{:08d}";
+    char valuestr_kv[] = "value{:08d} (kv instance)";
     void *value_out;
     size_t valuelen;
 
@@ -99,9 +99,9 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(meta, metastr, i);
-        sprintf(value, valuestr, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(meta, metastr, i);
+        test_format_runtime_buf(value, valuestr, i);
         fdb_doc_create(&doc, key, strlen(key)+1, meta,
                            strlen(meta)+1, value, strlen(value)+1);
         s = fdb_set(db, doc);
@@ -112,9 +112,9 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     // retrieve from WAL
     for (i=0;i<n;++i){
         // by key
-        sprintf(key, keystr, i);
-        sprintf(meta, metastr, i);
-        sprintf(value, valuestr, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(meta, metastr, i);
+        test_format_runtime_buf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
@@ -168,9 +168,9 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     // insert using 'kv1' instance
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(meta, metastr_kv, i);
-        sprintf(value, valuestr_kv, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(meta, metastr_kv, i);
+        test_format_runtime_buf(value, valuestr_kv, i);
         fdb_doc_create(&doc, key, strlen(key)+1, meta,
                            strlen(meta)+1, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
@@ -181,9 +181,9 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     // retrieve from WAL
     for (i=0;i<n;++i){
         // by key
-        sprintf(key, keystr, i);
-        sprintf(meta, metastr_kv, i);
-        sprintf(value, valuestr_kv, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(meta, metastr_kv, i);
+        test_format_runtime_buf(value, valuestr_kv, i);
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
@@ -222,9 +222,9 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     for (i=0;i<n;++i){
         // ==== the default instance ====
         // by key
-        sprintf(key, keystr, i);
-        sprintf(meta, metastr, i);
-        sprintf(value, valuestr, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(meta, metastr, i);
+        test_format_runtime_buf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
@@ -264,8 +264,8 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
         // ==== 'kv1' instance ====
         // by key
-        sprintf(meta, metastr_kv, i);
-        sprintf(value, valuestr_kv, i);
+        test_format_runtime_buf(meta, metastr_kv, i);
+        test_format_runtime_buf(value, valuestr_kv, i);
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
@@ -336,15 +336,15 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
 
     // retrieve check after reopen
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         s = fdb_free_block(value_out);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-        sprintf(value, valuestr_kv, i);
+        test_format_runtime_buf(value, valuestr_kv, i);
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
@@ -366,14 +366,14 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     // retrieve check after compaction
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
         fdb_free_block(value_out);
 
-        sprintf(value, valuestr_kv, i);
+        test_format_runtime_buf(value, valuestr_kv, i);
         s = fdb_get_kv(kv1, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
@@ -395,8 +395,8 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     s = fdb_kvs_open(dbfile, &db, "default", &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
@@ -450,8 +450,8 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     s = fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i);
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, value_out, valuelen);
@@ -471,7 +471,7 @@ void multi_kv_test(uint8_t opt, size_t chunksize)
     s = fdb_kvs_open(dbfile, &db, "default", &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
+        test_format_runtime_buf(key, keystr, i);
         s = fdb_get_kv(db, key, strlen(key)+1, &value_out, &valuelen);
         TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
     }
@@ -503,8 +503,8 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     int n = 100;
     int i, r;
     char key[256], value[256];
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d(%s)";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}({})";
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1, *kv2;
     fdb_config config;
@@ -536,28 +536,28 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0;i<n;i+=2) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(value, valuestr, i, "kv1");
+        test_format_runtime_buf(value, valuestr, i, "kv1");
         s = fdb_set_kv(kv1, key, strlen(key)+1, value, strlen(value)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         s = fdb_set_kv(kv2, key, strlen(key)+1, value, strlen(value)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     for (i=1;i<n;i+=2) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(value, valuestr, i, "kv1");
+        test_format_runtime_buf(value, valuestr, i, "kv1");
         s = fdb_set_kv(kv1, key, strlen(key)+1, value, strlen(value)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         s = fdb_set_kv(kv2, key, strlen(key)+1, value, strlen(value)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
@@ -570,8 +570,8 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     do {
         s = fdb_iterator_get(it, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         r = ((i%2 == 0)?(i/2):(50+i/2)) +1;
@@ -590,8 +590,8 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     do {
         s = fdb_iterator_get(it, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv1");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv1");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         r = ((i%2 == 0)?(i/2):(50+i/2)) +1;
@@ -607,8 +607,8 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
         s = fdb_iterator_get(it, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         i--;
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv1");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv1");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         r = ((i%2 == 0)?(i/2):(50+i/2)) +1;
@@ -626,8 +626,8 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     do {
         s = fdb_iterator_get(it, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
@@ -640,16 +640,16 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
     // partial iterate in kv1 instance
     i = 40;
     char key2[256];
-    sprintf(key, keystr, 40);
-    sprintf(key2, keystr, 59);
+    test_format_runtime_buf(key, keystr, 40);
+    test_format_runtime_buf(key2, keystr, 59);
     s = fdb_iterator_init(kv1, &it, key, strlen(key)+1, key2, strlen(key2)+1,
                           FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     do {
         s = fdb_iterator_get(it, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv1");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv1");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
@@ -684,8 +684,8 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
     int i, r;
     char key[256], value[256];
     char keyBuf[256], valueBuf[256];
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d(%s)";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}({})";
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1, *kv2;
     fdb_config config;
@@ -719,18 +719,18 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
 
     // write documents first time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1");
+        test_format_runtime_buf(value, valuestr, i, "kv1");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -741,18 +741,18 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
 
     // re-write documents
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default_second");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default_second");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1_second");
+        test_format_runtime_buf(value, valuestr, i, "kv1_second");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2_second");
+        test_format_runtime_buf(value, valuestr, i, "kv2_second");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -763,18 +763,18 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
 
     // write third time (even number docs only)
     for (i=0;i<n;i+=2){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default_third");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default_third");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1_third");
+        test_format_runtime_buf(value, valuestr, i, "kv1_third");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2_third");
+        test_format_runtime_buf(value, valuestr, i, "kv2_third");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -811,13 +811,13 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
         if (i < 50) {
             r = i*2 + 1;
             seqnum = 100 + (i+1)*2;
-            sprintf(value, valuestr, r, "kv1_second");
+            test_format_runtime_buf(value, valuestr, r, "kv1_second");
         } else {
             r = (i-50)*2;
             seqnum = 151 + i;
-            sprintf(value, valuestr, r, "kv1_third");
+            test_format_runtime_buf(value, valuestr, r, "kv1_third");
         }
-        sprintf(key, keystr, r);
+        test_format_runtime_buf(key, keystr, r);
         TEST_CMP(key, doc->key, doc->keylen);
         TEST_CMP(value, doc->body, doc->bodylen);
         TEST_CHK(doc->seqnum == seqnum);
@@ -833,13 +833,13 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
         if (i < 50) {
             r = i*2 + 1;
             seqnum = 100 + (i+1)*2;
-            sprintf(value, valuestr, r, "kv1_second");
+            test_format_runtime_buf(value, valuestr, r, "kv1_second");
         } else {
             r = (i-50)*2;
             seqnum = 151 + i;
-            sprintf(value, valuestr, r, "kv1_third");
+            test_format_runtime_buf(value, valuestr, r, "kv1_third");
         }
-        sprintf(key, keystr, r);
+        test_format_runtime_buf(key, keystr, r);
         TEST_CMP(key, doc->key, doc->keylen);
         TEST_CMP(value, doc->body, doc->bodylen);
         TEST_CHK(doc->seqnum == seqnum);
@@ -857,14 +857,14 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
         if (i < 50) {
             r = i*2 + 1;
             seqnum = 100 + (i+1)*2;
-            sprintf(value, valuestr, r, "kv2_second");
+            test_format_runtime_buf(value, valuestr, r, "kv2_second");
         } else {
             r = (i-50)*2;
             seqnum = 151 + i;
-            sprintf(value, valuestr, r, "kv2_third");
+            test_format_runtime_buf(value, valuestr, r, "kv2_third");
         }
         (void)seqnum;
-        sprintf(key, keystr, r);
+        test_format_runtime_buf(key, keystr, r);
         i++;
     } while (fdb_iterator_next(it) == FDB_RESULT_SUCCESS);
     TEST_CHK(i == n);
@@ -881,11 +881,11 @@ void multi_kv_iterator_seq_test(uint8_t opt, size_t chunksize)
         if (i<26) {
             r = 49 + i*2;
             seqnum = i*2 + 150;
-            sprintf(value, valuestr, r, "kv1_second");
+            test_format_runtime_buf(value, valuestr, r, "kv1_second");
         } else {
             r = (i-26)*2;
             seqnum = 201 + (i-26);
-            sprintf(value, valuestr, r, "kv1_third");
+            test_format_runtime_buf(value, valuestr, r, "kv1_third");
         }
         (void)seqnum;
         i++;
@@ -923,8 +923,8 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     int n = 100;
     int i;
     char key[256], value[256];
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d(%s)";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}({})";
     fdb_file_handle *dbfile, *dbfile_txn1;
     fdb_kvs_handle *db, *kv1, *kv2;
     fdb_kvs_handle *txn1, *txn1_kv1, *txn1_kv2;
@@ -962,18 +962,18 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
 
     // write documents first time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1");
+        test_format_runtime_buf(value, valuestr, i, "kv1");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1001,18 +1001,18 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(txn)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1_kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1_kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1021,21 +1021,21 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
 
     // retrieve before commit (dirty read through the transaction)
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(txn)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(value, valuestr, i, "kv1(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1_kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1_kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1045,20 +1045,20 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
 
     // retrieve before commit (isolation test)
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1");
+        test_format_runtime_buf(value, valuestr, i, "kv1");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1071,20 +1071,20 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
 
     // retrieve after commit (through the transaction)
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(txn)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1_kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(txn1_kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1094,20 +1094,20 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
 
     // retrieve after commit (isolation test)
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(txn)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1146,20 +1146,20 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
 
     // retrieve after reopen
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(txn)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1186,18 +1186,18 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(txn_abort)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(txn_abort)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(txn_abort)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(txn_abort)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1_kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(txn_abort)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(txn_abort)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(txn1_kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1239,20 +1239,20 @@ void multi_kv_txn_test(uint8_t opt, size_t chunksize)
 
     // retrieve after reopen
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(txn)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(txn)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(txn)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1295,8 +1295,8 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
     int n = 100;
     int i;
     char key[256], value[256];
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d(%s)";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}({})";
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1, *kv2;
     fdb_kvs_handle *snap1, *snap2;
@@ -1330,18 +1330,18 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
 
     // write documents first time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit1)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1354,18 +1354,18 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
 
     // write documents second time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit2)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit2)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit2)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1378,18 +1378,18 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
 
     // write documents third time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit3)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit3)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit3)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1406,29 +1406,29 @@ void multi_kv_snapshot_test(uint8_t opt, size_t chunksize)
 
     // retrieve
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv1(commit3)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv2(commit3)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv1(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(snap1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv2(commit2)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(snap2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1466,8 +1466,8 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
     int n = 100;
     int i;
     char key[256], value[256];
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d(%s)";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}({})";
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1, *kv2;
     fdb_seqnum_t seq1, seq2, seq3;
@@ -1510,20 +1510,20 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     // write documents first time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit1)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%15 == 0) s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1538,20 +1538,20 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     // write documents second time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit2)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit2)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%15 == 0) s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit2)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1566,20 +1566,20 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     // write documents third time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit3)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit3)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%15 == 0) s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit3)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1594,20 +1594,20 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     // write documents third time
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit4)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit4)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         if (i%15 == 0) s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit4)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1624,20 +1624,20 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     // retrieve check
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit4)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit4)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1651,20 +1651,20 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     // retrieve check
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit2)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit4)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit4)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1678,20 +1678,20 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     // retrieve check
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit2)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit3)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1722,20 +1722,20 @@ void multi_kv_rollback_test(uint8_t opt, size_t chunksize)
 
     // retrieve check after re-open
     for (i=0;i<n;++i){
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(commit2)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(commit2)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv1(commit1)");
+        test_format_runtime_buf(value, valuestr, i, "kv1(commit1)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
-        sprintf(value, valuestr, i, "kv2(commit3)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(commit3)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1765,8 +1765,8 @@ void multi_kv_custom_cmp_test()
     int i;
     char key[256], value[256];
     char keyBuf[256], valueBuf[256];
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d(%s)";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}({})";
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1, *kv2;
     fdb_config config;
@@ -1792,8 +1792,8 @@ void multi_kv_custom_cmp_test()
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1809,8 +1809,8 @@ void multi_kv_custom_cmp_test()
 
     // insert using 'kv1' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv1_custom_cmp");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1821,15 +1821,15 @@ void multi_kv_custom_cmp_test()
 
     // retrieve check
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv1_custom_cmp");
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1867,15 +1867,15 @@ void multi_kv_custom_cmp_test()
 
     // retrieve check
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv1_custom_cmp");
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1890,8 +1890,8 @@ void multi_kv_custom_cmp_test()
 
     // insert using 'kv2' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1902,22 +1902,22 @@ void multi_kv_custom_cmp_test()
 
     // retrieve check
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv1_custom_cmp");
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1927,22 +1927,22 @@ void multi_kv_custom_cmp_test()
 
     // update all documents
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(updated)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
 
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv1_custom_cmp(updated)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
 
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv2(updated)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv2(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1954,22 +1954,22 @@ void multi_kv_custom_cmp_test()
 
     // retrieve check
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(updated)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv1_custom_cmp(updated)");
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv2(updated)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1983,22 +1983,22 @@ void multi_kv_custom_cmp_test()
 
     // retrieve check
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default(updated)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv1_custom_cmp(updated)");
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv2(updated)");
+        test_format_runtime_buf(value, valuestr, i, "kv2(updated)");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2019,8 +2019,8 @@ void multi_kv_custom_cmp_test()
     do {
         s = fdb_iterator_get(it, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv1_custom_cmp(updated)");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp(updated)");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         i++;
@@ -2050,8 +2050,8 @@ void multi_kv_fdb_open_custom_cmp_test()
     int n = 1000;
     int i;
     char key[256], value[256];
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d(%s)";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}({})";
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1, *kv2;
     fdb_config config;
@@ -2088,8 +2088,8 @@ void multi_kv_fdb_open_custom_cmp_test()
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2098,8 +2098,8 @@ void multi_kv_fdb_open_custom_cmp_test()
 
     // insert using 'kv1' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv1_custom_cmp");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2108,8 +2108,8 @@ void multi_kv_fdb_open_custom_cmp_test()
 
     // insert using 'kv2' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2140,22 +2140,22 @@ void multi_kv_fdb_open_custom_cmp_test()
 
     // retrieve check
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv1_custom_cmp");
+        test_format_runtime_buf(value, valuestr, i, "kv1_custom_cmp");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv1, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, doc->body, doc->bodylen);
         fdb_doc_free(doc);
 
-        sprintf(value, valuestr, i, "kv2");
+        test_format_runtime_buf(value, valuestr, i, "kv2");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(kv2, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2178,8 +2178,8 @@ void multi_kv_use_existing_mode_test()
     int n = 1000;
     int i;
     char key[256], value[256];
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d(%s)";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}({})";
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_config config;
@@ -2204,8 +2204,8 @@ void multi_kv_use_existing_mode_test()
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2226,8 +2226,8 @@ void multi_kv_use_existing_mode_test()
 
     // retrieve check
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2247,8 +2247,8 @@ void multi_kv_use_existing_mode_test()
 
     // insert using 'default' instance
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, value, strlen(value)+1);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2269,8 +2269,8 @@ void multi_kv_use_existing_mode_test()
 
     // retrieve check
     for (i=0;i<n;++i) {
-        sprintf(key, keystr, i);
-        sprintf(value, valuestr, i, "default");
+        test_format_runtime_buf(key, keystr, i);
+        test_format_runtime_buf(value, valuestr, i, "default");
         fdb_doc_create(&doc, key, strlen(key)+1, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2333,7 +2333,7 @@ void multi_kv_open_test()
     for (int i = 0; i < n; ++i) {
         fdb_kvs_handle *db;
         char kvname[8];
-        sprintf(kvname, "kv_%d", i);
+        test_format_buf(kvname, "kv_{}", i);
         status = fdb_kvs_open(dbfile, &db, kvname, &kvs_config);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -2389,9 +2389,9 @@ void multi_kv_close_test()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db1, doc[i]);

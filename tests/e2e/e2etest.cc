@@ -85,7 +85,10 @@ void delete_persons(storage_t *st) {
     fdb_iterator_close(it);
 
 #ifdef __DEBUG_E2E
-    sprintf(rbuf, "[%s] delete persons: %03d docs deleted\n",st->keyspace, n);
+    test_format_buf(rbuf,
+                    "[{}] delete persons: {:03d} docs deleted\n",
+                    st->keyspace,
+                    n);
     TEST_RESULT(rbuf);
 #endif
 }
@@ -153,7 +156,7 @@ void update_index(storage_t *st, bool checkpointing) {
     st->v_chk->num_indexed = 0;
     st->v_chk->sum_age_indexed = 0;
 
-    sprintf(rbuf, "update index: %03d docs deleted", n);
+    test_format_buf(rbuf, "update index: {:03d} docs deleted", n);
 #ifdef __DEBUG_E2E
     TEST_RESULT(rbuf);
 #endif
@@ -213,11 +216,15 @@ void verify_db(storage_t *st) {
     //TEST_CHK(db_nidx==exp_nidx);
     //TEST_CHK(db_suma==exp_suma);
 
-    sprintf(rbuf, "[%s] verifydb: ndocs(%d=%d), nidx(%d=%d), sumage(%d=%d)\n",
-            st->keyspace,
-            db_ndocs, exp_ndocs,
-            db_nidx, exp_nidx,
-            db_suma, exp_suma);
+    test_format_buf(rbuf,
+                    "[{}] verifydb: ndocs({}={}), nidx({}={}), sumage({}={})\n",
+                    st->keyspace,
+                    db_ndocs,
+                    exp_ndocs,
+                    db_nidx,
+                    exp_nidx,
+                    db_suma,
+                    exp_suma);
 #ifdef __DEBUG_E2E
     TEST_RESULT(rbuf);
 #endif
@@ -275,7 +282,7 @@ void db_compare(fdb_kvs_handle *src, fdb_kvs_handle *replay) {
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(it);
 
-    sprintf(rbuf, "db compare: src(%d) == replay(%d)", ndoc1, ndoc2);
+    test_format_buf(rbuf, "db compare: src({}) == replay({})", ndoc1, ndoc2);
 #ifdef __DEBUG_E2E
     TEST_RESULT(rbuf);
 #endif
@@ -378,8 +385,7 @@ void replay(storage_t *st) {
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         tx = (transaction_t *)rdoc->body;
         if (tx->type == END_CHECKPOINT) {
-
-            sprintf(kvsbuf, "rkvs%d", i);
+            test_format_buf(kvsbuf, "rkvs{}", i);
             status = fdb_kvs_open(dbfile, &replay_kvs, kvsbuf,  &kvs_config);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -740,7 +746,7 @@ void *seq_writer_thread(void *args) {
         for (i = 0; i < n; ++i) {
             gen_person(&p);
             p.age = i;
-            sprintf(p.key, "person%d", i);
+            test_format_buf(p.key, "person{}", i);
             e2e_fdb_set_person(st, &p);
         }
         e2e_fdb_commit(st->main, true);
@@ -1398,7 +1404,7 @@ void e2e_multi_dbfile_concurrent_wr() {
     fconfig.compaction_mode  = FDB_COMPACTION_MANUAL;
 
     for (i = 0; i < nf; i++) {
-        sprintf(buf, "e2edb_ex%d", i);
+        test_format_buf(buf, "e2edb_ex{}", i);
         status = fdb_open(&dbfiles[i], buf, &fconfig);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         status = fdb_kvs_open_default(dbfiles[i], &kvs[i], &kvs_config);
@@ -1446,7 +1452,7 @@ void e2e_multi_kvs_concurrent_wr() {
 
     // open dbfiles
     for (i = 0; i < nf; i++) {
-        sprintf(buf, "e2edb_kv%d", i);
+        test_format_buf(buf, "e2edb_kv{}", i);
         status = fdb_kvs_open(dbfile, &kvs[i], buf, &kvs_config);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -1454,8 +1460,8 @@ void e2e_multi_kvs_concurrent_wr() {
     // initial commits
     for (j = 0; j < 10; j++) {
         for (i = 0; i < nf; i++) {
-            sprintf(buf, "%dkey%d", j, i);
-            sprintf(body, "commit%d", j);
+            test_format_buf(buf, "{}key{}", j, i);
+            test_format_buf(body, "commit{}", j);
             status = fdb_set_kv(kvs[i], buf, strlen(buf), body, strlen(body));
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
@@ -1524,12 +1530,12 @@ void e2e_multi_kvs_concurrent_wr_compact() {
 
     // open dbfiles
     for (i = 0; i < nf; ++i) {
-        sprintf(buf, "e2edb_ex%d", i);
+        test_format_buf(buf, "e2edb_ex{}", i);
         status = fdb_open(&dbfiles[i], buf, &fconfig);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         for (j = i*nf; j < (i * nf + nf); ++j) {
-            sprintf(buf, "e2edb_kv%d", j);
+            test_format_buf(buf, "e2edb_kv{}", j);
             status = fdb_kvs_open(dbfiles[i], &kvs[j], buf, &kvs_config);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }

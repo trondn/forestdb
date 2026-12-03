@@ -136,8 +136,8 @@ void compaction_callback_test(bool multi_kv)
 
     // write docs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%04d", i);
-        sprintf(bodybuf, "body%04d", i);
+        test_format_buf(keybuf, "key{:04d}", i);
+        test_format_buf(bodybuf, "body{:04d}", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
@@ -283,9 +283,9 @@ void compaction_delete_old_test()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -399,9 +399,9 @@ void compact_to_new_directory()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -482,9 +482,9 @@ void compact_rename_to_original_test()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -578,9 +578,9 @@ void compact_wo_reopen_test()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -670,9 +670,9 @@ void compact_with_reopen_test()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -731,7 +731,7 @@ void compact_with_reopen_test()
 
     // update documents
     for (i=0;i<n;++i){
-        sprintf(metabuf, "newmeta%d", i);
+        test_format_buf(metabuf, "newmeta{}", i);
         TEST_CHK(snprintf(bodybuf, sizeof(bodybuf), "newbody%d_%s", i, temp) <
                  int(sizeof(bodybuf)));
         fdb_doc_update(&doc[i], (void *)metabuf, strlen(metabuf),
@@ -881,8 +881,8 @@ void compact_open_with_pending_removal_test() {
     TEST_STATUS(fdb_open(&dbfile, "./compact_test1", &fconfig));
     TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
     for (int idx = 0; idx < num_docs; ++idx) {
-        sprintf(keybuf, "key%d", idx);
-        sprintf(bodybuf, "body%d", idx);
+        test_format_buf(keybuf, "key{}", idx);
+        test_format_buf(bodybuf, "body{}", idx);
         TEST_STATUS(fdb_doc_create(&doc,
                                    keybuf,
                                    strlen(keybuf),
@@ -926,8 +926,8 @@ void compact_open_with_pending_removal_test() {
     // stale file was opened, as the original name was lost).
     TEST_STATUS(fdb_compact(dbfile, NULL));
     for (int idx = 0; idx < num_docs; ++idx) {
-        sprintf(keybuf, "key%d", idx);
-        sprintf(bodybuf, "body%d", idx);
+        test_format_buf(keybuf, "key{}", idx);
+        test_format_buf(bodybuf, "body{}", idx);
         TEST_STATUS(fdb_doc_create(
                 &rdoc, keybuf, strlen(keybuf), NULL, 0, NULL, 0));
         TEST_STATUS(fdb_get(db, rdoc));
@@ -979,9 +979,9 @@ void compact_reopen_named_kvs()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1057,9 +1057,9 @@ void compact_reopen_with_iterator()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1172,9 +1172,9 @@ void estimate_space_upto_test(bool multi_kv)
    // ------- Setup test ----------------------------------
    // insert first quarter of documents
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -1187,9 +1187,9 @@ void estimate_space_upto_test(bool multi_kv)
 
     // insert second quarter of documents
     for (; i < n/2; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -1214,9 +1214,9 @@ void estimate_space_upto_test(bool multi_kv)
 
     // insert third quarter of documents
     for (; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -1228,9 +1228,9 @@ void estimate_space_upto_test(bool multi_kv)
 
     // insert fourth quarter of documents
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -1277,9 +1277,9 @@ void estimate_space_upto_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "estimate space upto marker in file test %s", multi_kv ?
-                                                           "multiple kv mode:"
-                                                         : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "estimate space upto marker in file test {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -1331,9 +1331,9 @@ void compact_upto_test(bool multi_kv)
    // ------- Setup test ----------------------------------
    // insert documents of 0-4
     for (i=0; i<n/4; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -1346,9 +1346,9 @@ void compact_upto_test(bool multi_kv)
 
     // insert documents from 5 - 9
     for (; i < n/2; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -1361,9 +1361,9 @@ void compact_upto_test(bool multi_kv)
 
     // insert documents from 10-14 into HB-trie
     for (; i < (n/2 + n/4); i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -1375,9 +1375,9 @@ void compact_upto_test(bool multi_kv)
 
     // insert documents from 15 - 19 on file into the WAL
     for (; i < n; i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         for (r = 0; r < num_kvs; ++r) {
@@ -1404,7 +1404,7 @@ void compact_upto_test(bool multi_kv)
                      (fdb_seqnum_t)(n - r*5));
         }
         r = 1; // Test compacting upto sequence number 15
-        sprintf(compact_filename, "compact_test_compact%d", r);
+        test_format_buf(compact_filename, "compact_test_compact{}", r);
         status = fdb_compact_upto(dbfile, compact_filename,
                                   markers[r].marker);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1426,7 +1426,7 @@ void compact_upto_test(bool multi_kv)
             }
         }
         i = r = 1;
-        sprintf(compact_filename, "compact_test_compact%d", i);
+        test_format_buf(compact_filename, "compact_test_compact{}", i);
         status = fdb_compact_upto(dbfile, compact_filename,
                 markers[i].marker);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1452,9 +1452,9 @@ void compact_upto_test(bool multi_kv)
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "compact upto marker in file test %s", multi_kv ?
-                                                           "multiple kv mode:"
-                                                         : "single kv mode:");
+    test_format_buf(bodybuf,
+                    "compact upto marker in file test {}",
+                    multi_kv ? "multiple kv mode:" : "single kv mode:");
     TEST_RESULT(bodybuf);
 }
 
@@ -1497,9 +1497,9 @@ void auto_recover_compact_ok_test()
 
     // insert first two documents
     for (i=0;i<2;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1521,9 +1521,9 @@ void auto_recover_compact_ok_test()
     TEST_CHK(copy_path("compact_test1", "compact_test11"));
 
     // now insert third doc: it should go to the newly compacted file.
-    sprintf(keybuf, "key%d", i);
-    sprintf(metabuf, "meta%d", i);
-    sprintf(bodybuf, "body%d", i);
+    test_format_buf(keybuf, "key{}", i);
+    test_format_buf(metabuf, "meta{}", i);
+    test_format_buf(bodybuf, "body{}", i);
     fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
         (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
     fdb_set(db, doc[i]);
@@ -1636,9 +1636,9 @@ void unlink_after_compaction_test()
 
     // set docs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1723,9 +1723,9 @@ void db_compact_overwrite()
                                   (void *) "db_destroy_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1740,9 +1740,9 @@ void db_compact_overwrite()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // write to db2
     for (i=0;i < 2*n;++i){
-        sprintf(keybuf, "k2ey%d", i);
-        sprintf(metabuf, "m2eta%d", i);
-        sprintf(bodybuf, "b2ody%d", i);
+        test_format_buf(keybuf, "k2ey{}", i);
+        test_format_buf(metabuf, "m2eta{}", i);
+        test_format_buf(bodybuf, "b2ody{}", i);
         fdb_doc_create(&doc2[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db2, doc2[i]);
@@ -1859,9 +1859,9 @@ void *db_compact_during_doc_delete(void *args)
 
         // insert documents
         for (i=0;i<n;++i){
-            sprintf(keybuf, "key%d", i);
-            sprintf(metabuf, "meta%d", i);
-            sprintf(bodybuf, "body%d", i);
+            test_format_buf(keybuf, "key{}", i);
+            test_format_buf(metabuf, "meta{}", i);
+            test_format_buf(bodybuf, "body{}", i);
             fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                 (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
             fdb_set(db, doc[i]);
@@ -1969,9 +1969,9 @@ void compaction_daemon_test(size_t time_sec)
     // insert documents
     printf("Initialize..\n");
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%04d", i);
-        sprintf(metabuf, "meta%04d", i);
-        sprintf(bodybuf, "body%04d", i);
+        test_format_buf(keybuf, "key{:04d}", i);
+        test_format_buf(metabuf, "meta{:04d}", i);
+        test_format_buf(bodybuf, "body{:04d}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf)+1,
             (void*)metabuf, strlen(metabuf)+1, (void*)bodybuf, strlen(bodybuf)+1);
         fdb_set(db, doc[i]);
@@ -1996,7 +1996,7 @@ void compaction_daemon_test(size_t time_sec)
 
     // retrieve documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%04d", i);
+        test_format_buf(keybuf, "key{:04d}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf)+1,
             NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
@@ -2028,7 +2028,7 @@ void compaction_daemon_test(size_t time_sec)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // retrieve documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%04d", i);
+        test_format_buf(keybuf, "key{:04d}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf)+1,
             NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
@@ -2053,7 +2053,7 @@ void compaction_daemon_test(size_t time_sec)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // retrieve documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%04d", i);
+        test_format_buf(keybuf, "key{:04d}", i);
         fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf)+1,
             NULL, 0, NULL, 0);
         status = fdb_get(db, rdoc);
@@ -2288,7 +2288,7 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
     // Several kv pairs
     for(i=0;i<100000;i++) {
         char str[15];
-        sprintf(str, "%d", i);
+        test_format_buf(str, "{}", i);
         status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -2363,8 +2363,8 @@ void auto_compaction_with_custom_cmp_function()
 
     // initial load
     for(i=0;i<n;i++) {
-        sprintf(keybuf, "key%06d", i);
-        sprintf(bodybuf, "body%06d", i);
+        test_format_buf(keybuf, "key{:06d}", i);
+        test_format_buf(bodybuf, "body{:06d}", i);
         status = fdb_set_kv(db1, keybuf, strlen(keybuf),
                                  bodybuf, strlen(bodybuf));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2379,8 +2379,8 @@ void auto_compaction_with_custom_cmp_function()
     status = fdb_kvs_open(file, &db3, "db_custom", &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     i = 0;
-    sprintf(keybuf, "key%06d", i);
-    sprintf(bodybuf, "body%06d", i);
+    test_format_buf(keybuf, "key{:06d}", i);
+    test_format_buf(bodybuf, "body{:06d}", i);
     status = fdb_set_kv(db3, keybuf, strlen(keybuf),
                              bodybuf, strlen(bodybuf));
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2391,8 +2391,8 @@ void auto_compaction_with_custom_cmp_function()
 
     // update to trigger compaction
     for(i=0;i<n;i++) {
-        sprintf(keybuf, "key%06d", i);
-        sprintf(bodybuf, "body%06d", i);
+        test_format_buf(keybuf, "key{:06d}", i);
+        test_format_buf(bodybuf, "body{:06d}", i);
         status = fdb_set_kv(db1, keybuf, strlen(keybuf),
                                  bodybuf, strlen(bodybuf));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2463,8 +2463,8 @@ static int cb_txn(fdb_file_handle *fhandle,
         fdb_begin_transaction(args->file, FDB_ISOLATION_READ_COMMITTED);
         // insert new docs, but do not end transaction
         for (i=0;i<n/2;++i){
-            sprintf(keybuf, "txn%04d", i);
-            sprintf(bodybuf, "txn_body%04d", i);
+            test_format_buf(keybuf, "txn{:04d}", i);
+            test_format_buf(bodybuf, "txn_body{:04d}", i);
             s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                                          bodybuf, strlen(bodybuf)+1);
             (void)s;
@@ -2512,8 +2512,8 @@ void compaction_with_concurrent_transaction_test()
 
     // write docs & commit
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%04d", i);
-        sprintf(bodybuf, "body%04d", i);
+        test_format_buf(keybuf, "key{:04d}", i);
+        test_format_buf(bodybuf, "body{:04d}", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf)+1,
                            bodybuf, strlen(bodybuf)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2528,16 +2528,16 @@ void compaction_with_concurrent_transaction_test()
 
     // insert new docs through transaction
     for (i=n/2;i<n;++i){
-        sprintf(keybuf, "txn%04d", i);
-        sprintf(bodybuf, "txn_body%04d", i);
+        test_format_buf(keybuf, "txn{:04d}", i);
+        test_format_buf(bodybuf, "txn_body{:04d}", i);
         s = fdb_set_kv(txn, keybuf, strlen(keybuf)+1,
                             bodybuf, strlen(bodybuf)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
     // all txn docs should be retrieved
     for (i=0;i<n;++i){
-        sprintf(keybuf, "txn%04d", i);
-        sprintf(bodybuf, "txn_body%04d", i);
+        test_format_buf(keybuf, "txn{:04d}", i);
+        test_format_buf(bodybuf, "txn_body{:04d}", i);
         s = fdb_get_kv(txn, keybuf, strlen(keybuf)+1,
                             &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2584,8 +2584,8 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
         int i, j;
         int n = 10;
         char keybuf[256], bodybuf[256];
-        char keystr[] = "new%04d";
-        char valuestr[] = "new_body%04d";
+        char keystr[] = "new{:04d}";
+        char valuestr[] = "new_body{:04d}";
         fdb_status s;
         args->nmoves++;
         if (args->nmoves > n/2 && !args->done) {
@@ -2600,8 +2600,8 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
             free(tdoc.body);
             // insert new docs
             for (i=0;i<n/2;++i){
-                sprintf(keybuf, keystr, i);
-                sprintf(bodybuf, valuestr, i);
+                test_format_runtime_buf(keybuf, keystr, i);
+                test_format_runtime_buf(bodybuf, valuestr, i);
                 s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                                              bodybuf, strlen(bodybuf)+1);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2611,8 +2611,8 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
                 for (j=0; j<=i; ++j){
                     void *v_out;
                     size_t vlen_out;
-                    sprintf(keybuf, keystr, i);
-                    sprintf(bodybuf, valuestr, i);
+                    test_format_runtime_buf(keybuf, keystr, i);
+                    test_format_runtime_buf(bodybuf, valuestr, i);
                     s = fdb_get_kv(args->handle2, keybuf, strlen(keybuf)+1,
                         &v_out, &vlen_out);
                     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2624,8 +2624,8 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
         if (args->nmoves > n && args->done == 1) {
             // the first phase is done. insert new docs.
             for (i=0;i<2;++i){
-                sprintf(keybuf, "xxx%d", i);
-                sprintf(bodybuf, "xxxvalue%d", i);
+                test_format_buf(keybuf, "xxx{}", i);
+                test_format_buf(bodybuf, "xxxvalue{}", i);
                 s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                                              bodybuf, strlen(bodybuf)+1);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2638,8 +2638,8 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
             // during the second-second phase,
             // insert new docs, and do not commit.
             for (i=0;i<2;++i){
-                sprintf(keybuf, "zzz%d", i);
-                sprintf(bodybuf, "zzzvalue%d", i);
+                test_format_buf(keybuf, "zzz{}", i);
+                test_format_buf(bodybuf, "zzzvalue{}", i);
                 s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
                                              bodybuf, strlen(bodybuf)+1);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2695,8 +2695,8 @@ void compaction_with_concurrent_update_test()
 
     // write docs & commit
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%04d", i);
-        sprintf(bodybuf, "body%04d", i);
+        test_format_buf(keybuf, "key{:04d}", i);
+        test_format_buf(bodybuf, "body{:04d}", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf)+1,
                            bodybuf, strlen(bodybuf)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2712,8 +2712,8 @@ void compaction_with_concurrent_update_test()
 
     // insert new docs after compaction
     for (i=n/2;i<n;++i){
-        sprintf(keybuf, "new%04d", i);
-        sprintf(bodybuf, "new_body%04d", i);
+        test_format_buf(keybuf, "new{:04d}", i);
+        test_format_buf(bodybuf, "new_body{:04d}", i);
         s = fdb_set_kv(db2, keybuf, strlen(keybuf)+1,
                             bodybuf, strlen(bodybuf)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2721,8 +2721,8 @@ void compaction_with_concurrent_update_test()
     // all interleaved docs should be retrieved
     // 1. inserted during the first phase of the compaction
     for (i=0;i<n;++i){
-        sprintf(keybuf, "new%04d", i);
-        sprintf(bodybuf, "new_body%04d", i);
+        test_format_buf(keybuf, "new{:04d}", i);
+        test_format_buf(bodybuf, "new_body{:04d}", i);
         s = fdb_get_kv(db2, keybuf, strlen(keybuf)+1,
                             &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2731,16 +2731,16 @@ void compaction_with_concurrent_update_test()
     }
     // 2. inserted during the second phase of the compaction
     for (i=0; i<2; ++i) {
-        sprintf(keybuf, "xxx%d", i);
-        sprintf(bodybuf, "xxxvalue%d", i);
+        test_format_buf(keybuf, "xxx{}", i);
+        test_format_buf(bodybuf, "xxxvalue{}", i);
         s = fdb_get_kv(db2, keybuf, strlen(keybuf)+1,
                             &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(value, bodybuf, valuelen);
         fdb_free_block(value);
 
-        sprintf(keybuf, "zzz%d", i);
-        sprintf(bodybuf, "zzzvalue%d", i);
+        test_format_buf(keybuf, "zzz{}", i);
+        test_format_buf(bodybuf, "zzzvalue{}", i);
         s = fdb_get_kv(db2, keybuf, strlen(keybuf)+1,
                             &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2766,8 +2766,8 @@ void compaction_with_concurrent_update_test()
     TEST_CHK(info.last_seqnum == seqnum);
 
     // insert the last document
-    sprintf(keybuf, "last");
-    sprintf(bodybuf, "last_value");
+    test_format_buf(keybuf, "last");
+    test_format_buf(bodybuf, "last_value");
     s = fdb_set_kv(db, keybuf, strlen(keybuf)+1, bodybuf, strlen(bodybuf)+1);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
@@ -2805,19 +2805,19 @@ static int compaction_del_cb(fdb_file_handle *fhandle,
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             fdb_kvs_open_default(dbfile, &db, &db->kvs_config);
             for (i = 0; i < n; ++i){
-                sprintf(keybuf, "key%d", i);
+                test_format_buf(keybuf, "key{}", i);
                 s = fdb_del_kv(db, keybuf, strlen(keybuf));
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             }
             // Now insert and delete a bunch of keys (all in WAL)
             for (i = 0; i < n; ++i){
-                sprintf(keybuf, "KEY%d", i);
+                test_format_buf(keybuf, "KEY{}", i);
                 s = fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 s = fdb_del_kv(db, keybuf, strlen(keybuf));
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             }
-            sprintf(keybuf, "key%d", i);
+            test_format_buf(keybuf, "key{}", i);
             s = fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
@@ -2866,7 +2866,7 @@ void compact_deleted_doc_test()
     cb_db = db;
 
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -2879,7 +2879,7 @@ void compact_deleted_doc_test()
     TEST_CHK(wal_get_num_flushable(dbfile->root->file) == 0);
 
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_doc_create(&rdoc, keybuf, strlen(keybuf), NULL, 0, NULL, 0);
         s = fdb_get_metaonly(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, s);
@@ -2887,7 +2887,7 @@ void compact_deleted_doc_test()
     }
 
     // documents inserted in the middle of phase 1 should be present
-    sprintf(keybuf, "key%d", i);
+    test_format_buf(keybuf, "key{}", i);
     s = fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     fdb_free_block(value);
@@ -2923,7 +2923,7 @@ void compact_upto_twice_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
 
     for (i=0;i<10;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2981,7 +2981,7 @@ void wal_delete_compact_upto_test()
 
     // insert a few keys...
     for (i=0;i<10;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2992,14 +2992,14 @@ void wal_delete_compact_upto_test()
 
     // insert keys such that last insert causes wal flush...
     for (; i<20;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
     // Now delete half of the newly inserted keys
     for (i = 15; i < 20; ++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_del_kv(db, keybuf, strlen(keybuf));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
@@ -3008,7 +3008,7 @@ void wal_delete_compact_upto_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Create another header for compact_upto()
-    sprintf(keybuf, "key%d", i);
+    test_format_buf(keybuf, "key{}", i);
     status = fdb_set_kv(db, keybuf, strlen(keybuf),
             (void*)"value", 5);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3031,7 +3031,7 @@ void wal_delete_compact_upto_test()
 
     // Deleted items should not be found..
     for (i = 15; i < 20; ++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
         TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
     }
@@ -3071,7 +3071,7 @@ void compact_upto_post_snapshot_test()
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
 
     for (i=0;i<10;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         status = fdb_set_kv(db, keybuf, strlen(keybuf),
                             (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3149,9 +3149,9 @@ void compact_upto_overwrite_test(int opt)
     int i, idx, c;
     char cmd[256];
     char key[256], *value;
-    char keystr[] = "key%06d";
-    char valuestr[] = "value%08d";
-    char valuestr2[] = "updated_value%08d";
+    char keystr[] = "key{:06d}";
+    char valuestr[] = "value{:08d}";
+    char valuestr2[] = "updated_value{:08d}";
     fdb_file_handle *db_file;
     fdb_kvs_handle *db, *snap;
     fdb_config config;
@@ -3189,13 +3189,13 @@ void compact_upto_overwrite_test(int opt)
     // === write ===
     for (i=0;i<n;++i){
         idx = i % (n/2);
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
         if (i < (n/2)) {
-            sprintf(value, valuestr, idx);
+            test_format_runtime_ptr(value, valuestr, idx);
         } else {
-            sprintf(value, valuestr2, idx);
+            test_format_runtime_ptr(value, valuestr2, idx);
         }
         s = fdb_set_kv(db, key, strlen(key)+1, value, value_len);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -3242,13 +3242,13 @@ void compact_upto_overwrite_test(int opt)
             s = fdb_iterator_get(fit, &doc);
             if (s != FDB_RESULT_SUCCESS) break;
             idx = c;
-            sprintf(key, keystr, idx);
+            test_format_runtime_buf(key, keystr, idx);
             memset(value, 'x', value_len);
             memcpy(value + value_len - 6, "<end>", 6);
             if ((fdb_seqnum_t)c >= seqnum-(n/2)) {
-                sprintf(value, valuestr, idx);
+                test_format_runtime_ptr(value, valuestr, idx);
             } else {
-                sprintf(value, valuestr2, idx);
+                test_format_runtime_ptr(value, valuestr2, idx);
             }
             TEST_CMP(doc->key, key, doc->keylen);
             TEST_CMP(doc->body, value, doc->bodylen);
@@ -3272,10 +3272,10 @@ void compact_upto_overwrite_test(int opt)
         s = fdb_iterator_get(fit, &doc);
         if (s != FDB_RESULT_SUCCESS) break;
         idx = c;
-        sprintf(key, keystr, idx);
+        test_format_runtime_buf(key, keystr, idx);
         memset(value, 'x', value_len);
         memcpy(value + value_len - 6, "<end>", 6);
-        sprintf(value, valuestr2, idx);
+        test_format_runtime_ptr(value, valuestr2, idx);
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
         c++;
@@ -3293,7 +3293,7 @@ void compact_upto_overwrite_test(int opt)
     s = fdb_shutdown();
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    sprintf(cmd, "compact upto overwrite test");
+    test_format_buf(cmd, "compact upto overwrite test");
     if (opt == 0) {
         strcat(cmd, " (HB+trie)");
     } else if (opt == 1) {
@@ -3374,8 +3374,8 @@ void compact_with_snapshot_open_test()
   fdb_kvs_open(dbfile, &db, "db", &kvs_config);
   fdb_kvs_open(dbfile, &db2, "db", &kvs_config);
   for (i=0;i<n;++i){
-      sprintf(keybuf, "key%04d", i);
-      sprintf(bodybuf, "body%04d", i);
+      test_format_buf(keybuf, "key{:04d}", i);
+      test_format_buf(bodybuf, "body{:04d}", i);
       s = fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
       TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
   }
@@ -3490,8 +3490,8 @@ void compact_with_snapshot_open_multi_kvs_test()
     fdb_kvs_open(dbfile, &db5, "db5", &kvs_config);
     for (j=0;j<5;++j){
         for (i=0;i<n;++i){
-            sprintf(keybuf, "key%04d", i);
-            sprintf(bodybuf, "body%04d", i);
+            test_format_buf(keybuf, "key{:04d}", i);
+            test_format_buf(bodybuf, "body{:04d}", i);
             fdb_set_kv(db1, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
             fdb_set_kv(db2, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
             fdb_set_kv(db3, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
@@ -3600,7 +3600,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
     // Load kv pairs
     for(i=0;i<n;i++) {
         char str[15];
-        sprintf(str, "%d", i);
+        test_format_buf(str, "{}", i);
         status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         // Commit every 100 SETs
@@ -3624,7 +3624,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
         // append more mutations
         for(i=0;i<n/10;i++) {
             char str[15];
-            sprintf(str, "%d", i);
+            test_format_buf(str, "{}", i);
             status = fdb_set_kv(kvs, str, strlen(str), (void*)"value", 5);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             // Commit every 100 SETs
@@ -3669,7 +3669,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
     size_t val_size;
 
     for(i=0;i<n;i++) {
-        sprintf(key, "%d", i);
+        test_format_buf(key, "{}", i);
         status = fdb_get_kv(kvs, key, strlen(key), &value, &val_size);
         if (mode == COMPACTION_CANCEL_MODE) {
             // compaction cancel mode: all docs should be retrieved
@@ -3740,8 +3740,8 @@ void compact_upto_with_circular_reuse_test()
             for (j=1; j<n_dbs; ++j) {
                 for (i=0; i<batch; ++i) {
                     idx = r*batch + i;
-                    sprintf(keybuf, "k%06d", idx);
-                    sprintf(valuebuf, "v%d_%04d_%d", j, idx, k);
+                    test_format_buf(keybuf, "k{:06d}", idx);
+                    test_format_buf(valuebuf, "v{}_{:04d}_{}", j, idx, k);
                     s = fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 257);
                     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                     s = fdb_set(db[j], doc);
@@ -3776,8 +3776,8 @@ void compact_upto_with_circular_reuse_test()
         for (j=1; j<n_dbs; ++j) {
             for (i=0; i<batch; ++i) {
                 idx = r*batch + i;
-                sprintf(keybuf, "k%06d", idx);
-                sprintf(valuebuf, "v%d_%04d_%d", j, idx, k);
+                test_format_buf(keybuf, "k{:06d}", idx);
+                test_format_buf(valuebuf, "v{}_{:04d}_{}", j, idx, k);
                 s = fdb_doc_create(&doc, keybuf, 8, NULL, 0, NULL, 0);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
                 s = fdb_get(db[j], doc);
@@ -3830,8 +3830,8 @@ void compact_upto_last_wal_flush_bid_check()
     memset(valuebuf, 'x', 200);
     for (i=0; i<ncommit; ++i) {
         for (j=0; j<ndocs; ++j) {
-            sprintf(keybuf, "k%06d", j);
-            sprintf(valuebuf, "v%d_%04d", i, j);
+            test_format_buf(keybuf, "k{:06d}", j);
+            test_format_buf(valuebuf, "v{}_{:04d}", i, j);
             s = fdb_set_kv(db, keybuf, strlen(keybuf)+1, valuebuf, 200);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         }

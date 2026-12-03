@@ -70,9 +70,9 @@ void iterator_test()
 
     // insert using 'kv1' instance to ensure it does not interfere
     for (i=0;i<n;++i){
-        sprintf(keybuf, "kEy%d", i);
-        sprintf(metabuf, "mEta%d", i);
-        sprintf(bodybuf, "bOdy%d", i);
+        test_format_buf(keybuf, "kEy{}", i);
+        test_format_buf(metabuf, "mEta{}", i);
+        test_format_buf(bodybuf, "bOdy{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         status = fdb_set(kv1, doc[i]);
@@ -82,9 +82,9 @@ void iterator_test()
 
     // insert documents of even number
     for (i=0;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -94,9 +94,9 @@ void iterator_test()
 
     // insert documents of odd number
     for (i=1;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -149,7 +149,7 @@ void iterator_test()
     fdb_iterator_close(iterator);
 
     // create another iterator starts from doc[3]
-    sprintf(keybuf, "key%d", 3);
+    test_format_buf(keybuf, "key{}", 3);
     fdb_iterator_init(db, &iterator, (void*)keybuf, strlen(keybuf), NULL, 0,
                       FDB_ITR_NONE);
 
@@ -171,8 +171,8 @@ void iterator_test()
     fdb_iterator_close(iterator);
 
     // create another iterator for the range of doc[4] ~ doc[8]
-    sprintf(keybuf, "key%d", 4);
-    sprintf(temp, "key%d", 8);
+    test_format_buf(keybuf, "key{}", 4);
+    test_format_buf(temp, "key{}", 8);
     fdb_iterator_init(db, &iterator, (void*)keybuf, strlen(keybuf),
         (void*)temp, strlen(temp), FDB_ITR_NONE);
 
@@ -273,8 +273,8 @@ void iterator_test()
     fdb_iterator_close(iterator);
 
     // create an iterator for range of doc[4] ~ doc[8], but no deletes.
-    sprintf(keybuf, "key%d", 4);
-    sprintf(temp, "key%d", 8);
+    test_format_buf(keybuf, "key{}", 4);
+    test_format_buf(temp, "key{}", 8);
     fdb_iterator_init(db, &iterator, keybuf, strlen(keybuf), temp, strlen(temp),
                       FDB_ITR_NO_DELETES);
     // repeat until fail
@@ -354,8 +354,8 @@ void iterator_with_concurrent_updates_test()
 
     // insert docs using db1
     for (i=0;i<10;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf), NULL, 0,
                        (void*)bodybuf, strlen(bodybuf));
         fdb_set(db1, doc[i]);
@@ -430,8 +430,8 @@ void iterator_compact_uncommitted_db()
 
     // set docs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_set_kv(db, keybuf, strlen(keybuf),
                 bodybuf, strlen(bodybuf));
     }
@@ -450,8 +450,8 @@ void iterator_compact_uncommitted_db()
 
     // set again
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_set_kv(db, keybuf, strlen(keybuf),
                 bodybuf, strlen(bodybuf));
     }
@@ -512,9 +512,9 @@ void iterator_seek_test()
 
     // insert using 'kv1' instance to ensure it does not interfere
     for (i=0;i<n;++i){
-        sprintf(keybuf, "kEy%d", i);
-        sprintf(metabuf, "mEta%d", i);
-        sprintf(bodybuf, "bOdy%d", i);
+        test_format_buf(keybuf, "kEy{}", i);
+        test_format_buf(metabuf, "mEta{}", i);
+        test_format_buf(bodybuf, "bOdy{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         status = fdb_set(kv1, doc[i]);
@@ -524,9 +524,9 @@ void iterator_seek_test()
 
     // insert documents of odd number into the main (default) KV store handle
     for (i=1;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -536,9 +536,9 @@ void iterator_seek_test()
 
     // insert documents of even number
     for (i=0;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -654,8 +654,8 @@ void iterator_seek_test()
 
     // Test fdb_iterator_seek_to_max with key range
     // create an iterator for range of doc[4] ~ doc[8]
-    sprintf(keybuf, "key%d", 4); // reuse buffer for start key
-    sprintf(metabuf, "key%d", 8); // reuse buffer for end_key
+    test_format_buf(keybuf, "key{}", 4); // reuse buffer for start key
+    test_format_buf(metabuf, "key{}", 8); // reuse buffer for end_key
     status = fdb_iterator_init(db, &iterator, keybuf, strlen(keybuf),
                       metabuf, strlen(metabuf),
                       FDB_ITR_NO_DELETES);
@@ -792,10 +792,10 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     int *doc_status = alca(int, n); // 0:HB+trie, 1:WAL, 2:deleted
     char cmd[256];
     char key[256], value[256];
-    char keystr[] = "key%06d";
-    char keystr_mid[] = "key%06d+";
-    char valuestr[] = "value%08d";
-    char valuestr2[] = "value%08d(WAL)";
+    char keystr[] = "key{:06d}";
+    char keystr_mid[] = "key{:06d}+";
+    char valuestr[] = "value{:08d}";
+    char valuestr2[] = "value{:08d}(WAL)";
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *db_prev, *db_next;
     fdb_config config;
@@ -821,18 +821,18 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     s = fdb_kvs_open(dbfile, &db_next, "next KVS", &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    sprintf(key, "prev_key");
-    sprintf(value, "prev_value");
+    test_format_buf(key, "prev_key");
+    test_format_buf(value, "prev_value");
     s = fdb_set_kv(db_prev, key, strlen(key)+1, value, strlen(value)+1);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    sprintf(key, "next_key");
-    sprintf(value, "next_value");
+    test_format_buf(key, "next_key");
+    test_format_buf(value, "next_value");
     s = fdb_set_kv(db_next, key, strlen(key)+1, value, strlen(value)+1);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    sprintf(key, "next_key2");
-    sprintf(value, "next_value2");
+    test_format_buf(key, "next_key2");
+    test_format_buf(value, "next_value2");
     s = fdb_set_kv(db_next, key, strlen(key)+1, value, strlen(value)+1);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
@@ -843,8 +843,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains all keys
         // WAL contains even number keys only
         for (i=0;i<n;++i){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -854,7 +854,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -863,8 +863,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         }
 
         for (i=0;i<n;i+=2){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr2, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -875,8 +875,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains all keys
         // WAL contains odd number keys only
         for (i=0;i<n;++i){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -884,8 +884,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         for (i=1;i<n;i+=2){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr2, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -893,7 +893,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -904,8 +904,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains odd number keys
         // WAL contains even number keys
         for (i=1;i<n;i+=2){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -915,7 +915,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -924,8 +924,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         }
 
         for (i=0;i<n;i+=2){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr2, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -936,8 +936,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains even number keys
         // WAL contains odd number keys
         for (i=0;i<n;i+=2){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -945,8 +945,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         for (i=1;i<n;i+=2){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr2, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -954,7 +954,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -965,8 +965,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains all keys
         // WAL is empty
         for (i=0;i<n;i+=1){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -976,7 +976,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -987,8 +987,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie is empty
         // WAL contains all keys
         for (i=0;i<n;i+=1){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -998,7 +998,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -1008,8 +1008,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     } else { // if (insert_opt == 6) {
         // Both HB+trie and WAL contains all keys
         for (i=0;i<n;++i){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -1017,8 +1017,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         for (i=0;i<n;i++){
-            sprintf(key, keystr, (int)i);
-            sprintf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(value, valuestr2, (int)i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -1026,7 +1026,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -1055,7 +1055,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                 }
             }
             c += ((doc_status[c] == 2)?(1):(0));
-            sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+            test_format_runtime_buf(
+                    value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
             TEST_CMP(doc->body, value, doc->bodylen);
             fdb_doc_free(doc);
             doc = NULL;
@@ -1073,7 +1074,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                 }
             }
             c -= ((doc_status[c] == 2)?(1):(0));
-            sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+            test_format_runtime_buf(
+                    value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
             TEST_CMP(doc->body, value, doc->bodylen);
             fdb_doc_free(doc);
             doc = NULL;
@@ -1083,7 +1085,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x10) {
         for (i=0;i<n;++i){
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, 0x0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1093,9 +1095,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                sprintf(key, keystr, (int)c);
+                test_format_runtime_buf(key, keystr, (int)c);
                 c += ((doc_status[c] == 2)?(1):(0));
-                sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+                test_format_runtime_buf(
+                        value,
+                        (doc_status[c] == 0) ? (valuestr) : (valuestr2),
+                        c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
                 doc = NULL;
@@ -1107,7 +1112,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x100) {
         for (i=0;i<n;++i){
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, 0x0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1117,9 +1122,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                sprintf(key, keystr, (int)c);
+                test_format_runtime_buf(key, keystr, (int)c);
                 c -= ((doc_status[c] == 2)?(1):(0));
-                sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+                test_format_runtime_buf(
+                        value,
+                        (doc_status[c] == 0) ? (valuestr) : (valuestr2),
+                        c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
                 doc = NULL;
@@ -1131,7 +1139,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x1000) {
         for (i=0;i<n;++i){
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, FDB_ITR_SEEK_LOWER);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1141,9 +1149,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                sprintf(key, keystr, (int)c);
+                test_format_runtime_buf(key, keystr, (int)c);
                 c += ((doc_status[c] == 2)?(1):(0));
-                sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+                test_format_runtime_buf(
+                        value,
+                        (doc_status[c] == 0) ? (valuestr) : (valuestr2),
+                        c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
                 doc = NULL;
@@ -1155,7 +1166,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x10000) {
         for (i=0;i<n;++i){
-            sprintf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, (int)i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, FDB_ITR_SEEK_LOWER);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1165,9 +1176,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                sprintf(key, keystr, (int)c);
+                test_format_runtime_buf(key, keystr, (int)c);
                 c -= ((doc_status[c] == 2)?(1):(0));
-                sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+                test_format_runtime_buf(
+                        value,
+                        (doc_status[c] == 0) ? (valuestr) : (valuestr2),
+                        c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
                 doc = NULL;
@@ -1179,7 +1193,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x100000) {
         for (i=0;i<n-1;++i){
-            sprintf(key, keystr_mid, (int)i);
+            test_format_runtime_buf(key, keystr_mid, (int)i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, 0x0);
             (void)s;
             c = i+1;
@@ -1189,9 +1203,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                sprintf(key, keystr_mid, (int)c);
+                test_format_runtime_buf(key, keystr_mid, (int)c);
                 c += ((doc_status[c] == 2)?(1):(0));
-                sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+                test_format_runtime_buf(
+                        value,
+                        (doc_status[c] == 0) ? (valuestr) : (valuestr2),
+                        c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
                 doc = NULL;
@@ -1203,7 +1220,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x1000000) {
         for (i=0;i<n-1;++i){
-            sprintf(key, keystr_mid, (int)i);
+            test_format_runtime_buf(key, keystr_mid, (int)i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, 0x0);
             (void)s;
             c = i+1;
@@ -1213,9 +1230,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                sprintf(key, keystr_mid, (int)c);
+                test_format_runtime_buf(key, keystr_mid, (int)c);
                 c -= ((doc_status[c] == 2)?(1):(0));
-                sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+                test_format_runtime_buf(
+                        value,
+                        (doc_status[c] == 0) ? (valuestr) : (valuestr2),
+                        c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
                 doc = NULL;
@@ -1231,7 +1251,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x10000000) {
         for (i=0;i<n;++i){
-            sprintf(key, keystr_mid, (int)i);
+            test_format_runtime_buf(key, keystr_mid, (int)i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, FDB_ITR_SEEK_LOWER);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1241,9 +1261,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                sprintf(key, keystr_mid, (int)c);
+                test_format_runtime_buf(key, keystr_mid, (int)c);
                 c += ((doc_status[c] == 2)?(1):(0));
-                sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+                test_format_runtime_buf(
+                        value,
+                        (doc_status[c] == 0) ? (valuestr) : (valuestr2),
+                        c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
                 doc = NULL;
@@ -1255,7 +1278,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x100000000) {
         for (i=0;i<n;++i){
-            sprintf(key, keystr_mid, (int)i);
+            test_format_runtime_buf(key, keystr_mid, (int)i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, FDB_ITR_SEEK_LOWER);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1265,9 +1288,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                sprintf(key, keystr_mid, (int)c);
+                test_format_runtime_buf(key, keystr_mid, (int)c);
                 c -= ((doc_status[c] == 2)?(1):(0));
-                sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+                test_format_runtime_buf(
+                        value,
+                        (doc_status[c] == 0) ? (valuestr) : (valuestr2),
+                        c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
                 doc = NULL;
@@ -1284,9 +1310,10 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         do {
             s = fdb_iterator_get(fit, &doc);
             if (s != FDB_RESULT_SUCCESS) break;
-            sprintf(key, keystr_mid, (int)c);
+            test_format_runtime_buf(key, keystr_mid, (int)c);
             c += ((doc_status[c] == 2)?(1):(0));
-            sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+            test_format_runtime_buf(
+                    value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
             TEST_CMP(doc->body, value, doc->bodylen);
             fdb_doc_free(doc);
             doc = NULL;
@@ -1300,9 +1327,10 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         do {
             s = fdb_iterator_get(fit, &doc);
             if (s != FDB_RESULT_SUCCESS) break;
-            sprintf(key, keystr_mid, (int)c);
+            test_format_runtime_buf(key, keystr_mid, (int)c);
             c -= ((doc_status[c] == 2)?(1):(0));
-            sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+            test_format_runtime_buf(
+                    value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
             TEST_CMP(doc->body, value, doc->bodylen);
             fdb_doc_free(doc);
             doc = NULL;
@@ -1316,7 +1344,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     if (mask & 0x10000000000) {
         // create an iterator with an end key and skip max key option
         i = n/3*2;
-        sprintf(key, keystr, (int)i);
+        test_format_runtime_buf(key, keystr, (int)i);
         s = fdb_iterator_init(db, &fit, NULL, 0, key, strlen(key)+1,
                               FDB_ITR_SKIP_MAX_KEY);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1325,7 +1353,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         s = fdb_iterator_get(fit, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         c = i-1;
-        sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+        test_format_runtime_buf(
+                value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
         doc = NULL;
@@ -1334,7 +1363,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
         // create an iterator with an start key and skip min key option
         i = n/3;
-        sprintf(key, keystr, (int)i);
+        test_format_runtime_buf(key, keystr, (int)i);
         s = fdb_iterator_init(db, &fit, key, strlen(key)+1, NULL, 0,
                               FDB_ITR_SKIP_MIN_KEY);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1343,7 +1372,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         s = fdb_iterator_get(fit, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         c = i+1;
-        sprintf(value, (doc_status[c]==0)?(valuestr):(valuestr2), c);
+        test_format_runtime_buf(
+                value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
         doc = NULL;
@@ -1356,7 +1386,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
-    sprintf(cmd, "iterator complete test ");
+    test_format_buf(cmd, "iterator complete test ");
     if (insert_opt == 0) {
         strcat(cmd, "(HB+trie: all, WAL: even");
     } else if (insert_opt == 1) {
@@ -1407,7 +1437,7 @@ void iterator_extreme_key_test()
 
     memset(key, 0xff, 256);
     for (i=1;i<n;i+=1){
-        sprintf(value, "0xff length %d", (int)i);
+        test_format_buf(value, "0xff length {}", (int)i);
         fdb_set_kv(db, key, i, value, strlen(value)+1);
     }
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -1429,7 +1459,7 @@ void iterator_extreme_key_test()
         if (s != FDB_RESULT_SUCCESS) {
             break;
         }
-        sprintf(value, "0xff length %d", (int)c);
+        test_format_buf(value, "0xff length {}", (int)c);
         TEST_CMP(doc->body, value, doc->bodylen);
         s = fdb_iterator_prev(fit);
         c--;
@@ -1443,7 +1473,7 @@ void iterator_extreme_key_test()
         if (s != FDB_RESULT_SUCCESS) {
             break;
         }
-        sprintf(value, "0xff length %d", (int)c);
+        test_format_buf(value, "0xff length {}", (int)c);
         TEST_CMP(doc->body, value, doc->bodylen);
         s = fdb_iterator_prev(fit);
         c--;
@@ -1457,7 +1487,7 @@ void iterator_extreme_key_test()
         if (s != FDB_RESULT_SUCCESS) {
             break;
         }
-        sprintf(value, "0xff length %d", (int)c);
+        test_format_buf(value, "0xff length {}", (int)c);
         TEST_CMP(doc->body, value, doc->bodylen);
         s = fdb_iterator_next(fit);
         c++;
@@ -1478,7 +1508,7 @@ void iterator_extreme_key_test()
         if (s != FDB_RESULT_SUCCESS) {
             break;
         }
-        sprintf(value, "0xff length %d", (int)c);
+        test_format_buf(value, "0xff length {}", (int)c);
         TEST_CMP(doc->body, value, doc->bodylen);
         s = fdb_iterator_prev(fit);
         c--;
@@ -1534,9 +1564,9 @@ void iterator_inmem_snapshot_seek_test(bool flush_wal)
 
     // ------- Setup test ----------------------------------
     for (i=0; i<n; i++){
-        sprintf(keybuf, "%c2",(char)i + 'a');
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "{:c}2", (char)i + 'a');
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1681,8 +1711,8 @@ void iterator_no_deletes_test()
 
     // insert docs to kv
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf), NULL, 0,
                        (void*)bodybuf, strlen(bodybuf));
         fdb_set(kv, doc[i]);
@@ -1759,9 +1789,9 @@ void iterator_set_del_docs_test()
     for(k=0;k<20;++k){
         // set n docs
         for(i=0;i<n;++i){
-            sprintf(keybuf, "key%02d%03d", k, i);
-            sprintf(metabuf, "meta%02d%03d", k, i);
-            sprintf(bodybuf, "body%02d%03d", k, i);
+            test_format_buf(keybuf, "key{:02d}{:03d}", k, i);
+            test_format_buf(metabuf, "meta{:02d}{:03d}", k, i);
+            test_format_buf(bodybuf, "body{:02d}{:03d}", k, i);
             fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                 (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
             fdb_set(kv1, doc[i]);
@@ -1849,9 +1879,9 @@ void iterator_del_next_test()
 
     // insert documents of even number
     for (i=0;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1861,9 +1891,9 @@ void iterator_del_next_test()
 
     // insert documents of odd number
     for (i=1;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1961,9 +1991,9 @@ void sequence_iterator_test()
 
     // insert documents of even number
     for (i=0;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -1973,9 +2003,9 @@ void sequence_iterator_test()
 
     // insert documents of odd number
     for (i=1;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2194,9 +2224,9 @@ void sequence_iterator_duplicate_test()
 
     // insert documents first time
     for (i=0;i<n;i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d(first)", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}(first)", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2206,7 +2236,7 @@ void sequence_iterator_duplicate_test()
 
     // insert documents second time
     for (i=0;i<n;i++){
-        sprintf(bodybuf, "body%d(second)", i);
+        test_format_buf(bodybuf, "body{}(second)", i);
         fdb_doc_update(&doc[i], NULL, 0, bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
     }
@@ -2215,7 +2245,7 @@ void sequence_iterator_duplicate_test()
 
     // insert documents third time (only even number documents)
     for (i=0;i<n;i+=2){
-        sprintf(bodybuf, "body%d(third)", i);
+        test_format_buf(bodybuf, "body{}(third)", i);
         fdb_doc_update(&doc[i], NULL, 0, bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
     }
@@ -2239,10 +2269,10 @@ void sequence_iterator_duplicate_test()
 
         if (seqnum <= 200) { // uptil WAL, unique trie items are returned...
             i = seqnum - 101;
-            sprintf(bodybuf, "body%d(second)", i);
+            test_format_buf(bodybuf, "body{}(second)", i);
         } else { // once seqnum enters WAL range only WAL elements are returned..
             i = ((seqnum - 101) % n) * 2;
-            sprintf(bodybuf, "body%d(third)", i);
+            test_format_buf(bodybuf, "body{}(third)", i);
         }
         TEST_CMP(rdoc->key, doc[i]->key, rdoc->keylen);
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
@@ -2304,9 +2334,9 @@ void sequence_iterator_range_test()
 
     // insert docs
     for (i=0;i<n;i++){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
                                 (void*)metabuf, strlen(metabuf),
                                 (void*)bodybuf, strlen(bodybuf));
@@ -2435,9 +2465,9 @@ void reverse_sequence_iterator_test()
 
     // insert documents of even number
     for (i=0;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2447,9 +2477,9 @@ void reverse_sequence_iterator_test()
 
     // insert documents of odd number
     for (i=1;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2595,9 +2625,9 @@ void reverse_sequence_iterator_kvs_test()
 
     // to 'kv2' with entire range
     for (i=0;i<n;++i) {
-        sprintf(keybuf, "kEy%d", i);
-        sprintf(metabuf, "mEta%d", i);
-        sprintf(bodybuf, "bOdy%d", i);
+        test_format_buf(keybuf, "kEy{}", i);
+        test_format_buf(metabuf, "mEta{}", i);
+        test_format_buf(bodybuf, "bOdy{}", i);
         fdb_doc_create(&doc2[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         status = fdb_set(kv2, doc2[i]);
@@ -2606,9 +2636,9 @@ void reverse_sequence_iterator_kvs_test()
 
     // insert kv1 documents of even number
     for (i=0;i<n;i+=2) {
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(kv1, doc[i]);
@@ -2619,9 +2649,9 @@ void reverse_sequence_iterator_kvs_test()
 
     // insert kv1 documents of odd number
     for (i=1;i<n;i+=2) {
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(kv1, doc[i]);
@@ -2789,9 +2819,9 @@ void reverse_iterator_test()
 
     // insert documents of even number
     for (i=0;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2801,9 +2831,9 @@ void reverse_iterator_test()
 
     // insert documents of odd number
     for (i=1;i<n;i+=2){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2954,7 +2984,7 @@ void reverse_seek_to_max_nokey(void)
 
     // ------- Setup test ----------------------------------
     for (i=0; i<n; i++){
-        sprintf(keybuf, "doc-%03d", i);
+        test_format_buf(keybuf, "doc-{:03d}", i);
         keybuf[7] = '\0';
         keybuf[8] = '\0';
         fdb_doc_create(&doc[i], (void*)keybuf, 10,
@@ -3057,9 +3087,9 @@ void iterator_seek_wal_only_test()
 
     // insert using 'kv1' instance to ensure it does not interfere
     for (i=0;i<n;++i){
-        sprintf(keybuf, "kEy%d", i);
-        sprintf(metabuf, "mEta%d", i);
-        sprintf(bodybuf, "bOdy%d", i);
+        test_format_buf(keybuf, "kEy{}", i);
+        test_format_buf(metabuf, "mEta{}", i);
+        test_format_buf(bodybuf, "bOdy{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         status = fdb_set(kv1, doc[i]);
@@ -3069,9 +3099,9 @@ void iterator_seek_wal_only_test()
 
     // insert all documents into WAL only
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -3185,8 +3215,8 @@ void iterator_seek_wal_only_test()
 
     // Test fdb_iterator_seek_to_max with key range
     // create an iterator for range of doc[4] ~ doc[8]
-    sprintf(keybuf, "key%d", 4); // reuse buffer for start key
-    sprintf(metabuf, "key%d", 8); // reuse buffer for end_key
+    test_format_buf(keybuf, "key{}", 4); // reuse buffer for start key
+    test_format_buf(metabuf, "key{}", 8); // reuse buffer for end_key
     status = fdb_iterator_init(db, &iterator, keybuf, strlen(keybuf),
                       metabuf, strlen(metabuf),
                       FDB_ITR_NO_DELETES);
@@ -3296,8 +3326,8 @@ void iterator_after_wal_threshold()
 
     // write 600 docs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
     }
 
@@ -3491,9 +3521,9 @@ void sequence_iterator_seek_test(bool multi_kv)
 
     // insert half the docs into main index
     for (i=0;i<n/2;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -3503,9 +3533,9 @@ void sequence_iterator_seek_test(bool multi_kv)
 
     // insert remaining half into WAL
     for (;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -3624,8 +3654,8 @@ void iterator_concurrent_compaction()
 
     // write docs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
     }
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
@@ -3643,7 +3673,7 @@ void iterator_concurrent_compaction()
     // retrieve docs
     // now handle's header is updated
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
+        test_format_buf(keybuf, "key{}", i);
         fdb_get_kv(db, keybuf, strlen(keybuf), &value_out, &valuelen_out);
         fdb_free_block(value_out);
     }
@@ -3708,8 +3738,8 @@ void iterator_offset_access_test()
 
     // set docs
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_buf(keybuf, "key{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             NULL, 0, (void*)bodybuf, strlen(bodybuf));
         s = fdb_set(db, doc[i]);
@@ -3725,15 +3755,15 @@ void iterator_offset_access_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     // delete some
      for (i=n/4;i<n/2;++i){
-        sprintf(keybuf, "key%d", i);
-        s = fdb_del_kv(db, (void*)keybuf, strlen(keybuf));
-        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
+         test_format_buf(keybuf, "key{}", i);
+         s = fdb_del_kv(db, (void*)keybuf, strlen(keybuf));
+         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
     // update initial n/4 docs
     for (i=0;i<n/4;++i){
-        sprintf(keybuf, "k0y%d", i);
-        sprintf(bodybuf, "b0dy%d", i);
+        test_format_buf(keybuf, "k0y{}", i);
+        test_format_buf(bodybuf, "b0dy{}", i);
         fdb_doc_free(doc[i]);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             NULL, 0, (void*)bodybuf, strlen(bodybuf));
@@ -3775,8 +3805,8 @@ void iterator_offset_access_test()
 
     // do some sets passed recorded offset
     for (i=0;i<n/4;++i){
-        sprintf(keybuf, "k1y%d", i);
-        sprintf(bodybuf, "b1dy%d", i);
+        test_format_buf(keybuf, "k1y{}", i);
+        test_format_buf(bodybuf, "b1dy{}", i);
         s = fdb_set_kv(db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
@@ -3827,20 +3857,20 @@ void iterator_deleted_doc_right_before_the_end_test()
 
     // insert 3 docs
     for (i=0;i<3;++i) {
-        sprintf(keybuf, "k%06d\n", i);
-        sprintf(valuebuf, "v%06d\n", i);
+        test_format_buf(keybuf, "k{:06d}\n", i);
+        test_format_buf(valuebuf, "v{:06d}\n", i);
         fdb_set_kv(db, keybuf, 8, valuebuf, 8);
     }
 
     // delete the middle doc
     i = 1;
-    sprintf(keybuf, "k%06d\n", i);
+    test_format_buf(keybuf, "k{:06d}\n", i);
     fdb_del_kv(db, keybuf, 8);
 
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
-    sprintf(keybuf, "a");
-    sprintf(cmd, "z");
+    test_format_buf(keybuf, "a");
+    test_format_buf(cmd, "z");
     s = fdb_iterator_init(db, &fit, keybuf, 1, cmd, 1, FDB_ITR_NO_DELETES);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
@@ -3851,7 +3881,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     s = fdb_iterator_get(fit, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     i = 2;
-    sprintf(keybuf, "k%06d\n", i);
+    test_format_buf(keybuf, "k{:06d}\n", i);
     TEST_CMP(rdoc->key, keybuf, 8);
     fdb_doc_free(rdoc);
 
@@ -3862,7 +3892,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     s = fdb_iterator_get(fit, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     i = 0;
-    sprintf(keybuf, "k%06d\n", i);
+    test_format_buf(keybuf, "k{:06d}\n", i);
     TEST_CMP(rdoc->key, keybuf, 8);
     fdb_doc_free(rdoc);
 
@@ -3879,7 +3909,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     s = fdb_iterator_get(fit, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     i = 0;
-    sprintf(keybuf, "k%06d\n", i);
+    test_format_buf(keybuf, "k{:06d}\n", i);
     TEST_CMP(rdoc->key, keybuf, 8);
     fdb_doc_free(rdoc);
 
@@ -3890,7 +3920,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     s = fdb_iterator_get(fit, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     i = 2;
-    sprintf(keybuf, "k%06d\n", i);
+    test_format_buf(keybuf, "k{:06d}\n", i);
     TEST_CMP(rdoc->key, keybuf, 8);
     fdb_doc_free(rdoc);
 
@@ -4004,11 +4034,11 @@ void iterator_init_using_substring_test()
     uint8_t skey[] = {0x73, 0x37, 0x35, 0x34, 0x36, 0x32, 0x34, 0xff};
     uint8_t ekey[] = {0x73, 0x37, 0x35, 0x34, 0x36, 0x32, 0x34, 0xff, 0xff};
 
-    sprintf(valuebuf, "key1");
+    test_format_buf(valuebuf, "key1");
     s = fdb_set_kv(db, key1, 11, valuebuf, 4);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    sprintf(valuebuf, "key2");
+    test_format_buf(valuebuf, "key2");
     s = fdb_set_kv(db, key2, 11, valuebuf, 4);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 

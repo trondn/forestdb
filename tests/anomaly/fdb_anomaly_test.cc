@@ -146,15 +146,15 @@ void write_failure_test()
 
     for (i=0;i<n;++i){
         // set prefix
-        sprintf(temp, "%08d", i);
+        test_format_buf(temp, "{:08d}", i);
         memcpy(keybuf, temp, 8);
         for (j=0;j<m;++j){
             idx = i*m + j;
             // set postfix
-            sprintf(temp, "%08d", j);
+            test_format_buf(temp, "{:08d}", j);
             memcpy(keybuf + (keylen_limit-1) - 8, temp, 8);
-            sprintf(metabuf, "meta%d", idx);
-            sprintf(bodybuf, "body%d", idx);
+            test_format_buf(metabuf, "meta{}", idx);
+            test_format_buf(bodybuf, "body{}", idx);
             fdb_doc_create(&doc[idx], (void*)keybuf, strlen(keybuf)+1,
                                     (void*)metabuf, strlen(metabuf)+1,
                                     (void*)bodybuf, strlen(bodybuf)+1);
@@ -194,8 +194,10 @@ void write_failure_test()
     // free all resources
     fdb_shutdown();
 
-    sprintf(temp, "write failure test: %d failures out of %d writes",
-            fail_ctx.num_fails, fail_ctx.num_ops);
+    test_format_buf(temp,
+                    "write failure test: {} failures out of {} writes",
+                    fail_ctx.num_fails,
+                    fail_ctx.num_ops);
 
     TEST_RESULT(temp);
 }
@@ -263,9 +265,9 @@ void read_failure_test()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_ptr(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         status = fdb_set(db, doc[i]);
@@ -329,8 +331,10 @@ void read_failure_test()
     // free all resources
     fdb_shutdown();
 
-    sprintf(temp, "read failure test: %d failures out of %d reads",
-            fail_ctx.num_fails, fail_ctx.num_ops);
+    test_format_buf(temp,
+                    "read failure test: {} failures out of {} reads",
+                    fail_ctx.num_fails,
+                    fail_ctx.num_ops);
 
     TEST_RESULT(temp);
 }
@@ -453,9 +457,9 @@ void handle_busy_test()
 
     // insert documents
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_ptr(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf) + 1,
             (void*)metabuf, strlen(metabuf) + 1, (void*)bodybuf,
             strlen(bodybuf) + 1);
@@ -523,8 +527,8 @@ void read_old_file()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0; i<n; ++i) {
-        sprintf(keybuf, "k%06d", i);
-        sprintf(valuebuf, "v%06d", i);
+        test_format_buf(keybuf, "k{:06d}", i);
+        test_format_buf(valuebuf, "v{:06d}", i);
         fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -586,8 +590,8 @@ void corrupted_header_correct_superblock_test()
 
     for (j=0; j<n_commits; ++j) {
         for (i=0; i<n; ++i) {
-            sprintf(keybuf, "k%06d", i);
-            sprintf(valuebuf, "v%d_%04d", j, i);
+            test_format_buf(keybuf, "k{:06d}", i);
+            test_format_buf(valuebuf, "v{}_{:04d}", j, i);
             fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
             s = fdb_set(db, doc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -623,8 +627,8 @@ void corrupted_header_correct_superblock_test()
     // data at the 3rd commit should be read
     j = 2;
     for (i=0; i<n; ++i) {
-        sprintf(keybuf, "k%06d", i);
-        sprintf(valuebuf, "v%d_%04d", j, i);
+        test_format_buf(keybuf, "k{:06d}", i);
+        test_format_buf(valuebuf, "v{}_{:04d}", j, i);
         fdb_doc_create(&doc, keybuf, 8, NULL, 0, NULL, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -673,8 +677,8 @@ void corrupted_superblock_bitmap_size_test() {
                 fdb_kvs_open(dbfile, &db, NULL, &kvs_config));
     for (int commit = 0; commit < 3; ++commit) {
         for (int index = 0; index < num_docs; ++index) {
-            sprintf(keybuf, "k%06d", index);
-            sprintf(valuebuf, "v%d_%04d", commit, index);
+            test_format_buf(keybuf, "k{:06d}", index);
+            test_format_buf(valuebuf, "v{}_{:04d}", commit, index);
             fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_set(db, doc));
             fdb_doc_free(doc);
@@ -717,8 +721,8 @@ void corrupted_superblock_bitmap_size_test() {
     TEST_CHK_EQ(FDB_RESULT_SUCCESS,
                 fdb_kvs_open(dbfile, &db, NULL, &kvs_config));
     for (int index = 0; index < num_docs; ++index) {
-        sprintf(keybuf, "k%06d", index);
-        sprintf(valuebuf, "v%d_%04d", 1, index);
+        test_format_buf(keybuf, "k{:06d}", index);
+        test_format_buf(valuebuf, "v{}_{:04d}", 1, index);
         fdb_doc_create(&doc, keybuf, 8, NULL, 0, NULL, 0);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_get(db, doc));
         TEST_CMP(doc->body, valuebuf, doc->bodylen);
@@ -778,9 +782,9 @@ void compaction_failure_hangs_rollback_test()
     fdb_open(&dbfile, "anomaly_test2", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_ptr(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf)+1,
                        (void*)metabuf, strlen(metabuf)+1,
                        (void*)bodybuf, strlen(bodybuf)+1);
@@ -823,9 +827,11 @@ void compaction_failure_hangs_rollback_test()
     // free all resources
     fdb_shutdown();
 
-    sprintf(bodybuf, "compaction failure hangs rollback test :%d "
-                     "failures out of %d commits",
-                     fail_ctx.num_fails, fail_ctx.num_ops);
+    test_format_buf(bodybuf,
+                    "compaction failure hangs rollback test :{} failures out "
+                    "of {} commits",
+                    fail_ctx.num_fails,
+                    fail_ctx.num_ops);
 
     TEST_RESULT(bodybuf);
 }
@@ -864,9 +870,9 @@ void compaction_failure_recompact_remove_test()
     fdb_open(&dbfile, "anomaly_test_compact_rm_1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_ptr(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf)+1,
                        (void*)metabuf, strlen(metabuf)+1,
                        (void*)bodybuf, strlen(bodybuf)+1);
@@ -922,9 +928,11 @@ void compaction_failure_recompact_remove_test()
     status = fdb_shutdown();
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    sprintf(bodybuf, "failed compaction recompaction failure test :%d "
-                     "failures out of %d commits",
-                     fail_ctx.num_fails, fail_ctx.num_ops);
+    test_format_buf(bodybuf,
+                    "failed compaction recompaction failure test :{} failures "
+                    "out of {} commits",
+                    fail_ctx.num_fails,
+                    fail_ctx.num_ops);
 
     TEST_RESULT(bodybuf);
 }
@@ -963,9 +971,9 @@ void compaction_failure_recompact_test()
     fdb_open(&dbfile, "anomaly_test_compact_1", &fconfig);
     fdb_kvs_open_default(dbfile, &db, &kvs_config);
     for (i=0;i<n;++i){
-        sprintf(keybuf, "key%d", i);
-        sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d", i);
+        test_format_ptr(keybuf, "key{}", i);
+        test_format_buf(metabuf, "meta{}", i);
+        test_format_buf(bodybuf, "body{}", i);
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf)+1,
                        (void*)metabuf, strlen(metabuf)+1,
                        (void*)bodybuf, strlen(bodybuf)+1);
@@ -1024,9 +1032,11 @@ void compaction_failure_recompact_test()
     status = fdb_shutdown();
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    sprintf(bodybuf, "failed compaction recompaction failure test :%d "
-                     "failures out of %d commits",
-                     fail_ctx.num_fails, fail_ctx.num_ops);
+    test_format_buf(bodybuf,
+                    "failed compaction recompaction failure test :{} failures "
+                    "out of {} commits",
+                    fail_ctx.num_fails,
+                    fail_ctx.num_ops);
 
     TEST_RESULT(bodybuf);
 }

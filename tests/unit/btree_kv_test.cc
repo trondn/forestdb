@@ -142,7 +142,7 @@ void kv_set_var_nentry_test(btree_kv_ops *kv_ops)
     for (idx = 0; idx < n; idx ++){
 
         // set key/value
-        sprintf(key, "key%d", idx);
+        test_format_ptr(key, "key{}", idx);
         kv_ops->set_kv(node, idx, key, (void *)&v);
 
         // verify
@@ -188,7 +188,7 @@ void kv_set_var_nentry_update_test(btree_kv_ops *kv_ops)
     // first pass
     for (i = 0; i < n; i++) {
         key[i] = alca(char, ksize);
-        sprintf(key[i], "key%d", i);
+        test_format_ptr(key[i], "key{}", i);
         kv_ops->set_kv(node, i, key[i], (void *)&v);
 
         TEST_CHK(!memcmp((uint8_t *)node->data + offset, key[i], strlen(key[i])));
@@ -291,7 +291,7 @@ void kv_get_var_nentry_test(btree_kv_ops *kv_ops)
     // set n keys
     for (idx = 0; idx < n; idx ++){
         key[idx] = alca(char, ksize);
-        sprintf(key[idx], "key%d", idx);
+        test_format_ptr(key[idx], "key{}", idx);
         kv_ops->set_kv(node, idx, key[idx], (void *)&v);
         v++;
     }
@@ -470,7 +470,7 @@ void kv_get_str_data_size_test(btree_kv_ops *kv_ops)
 
     for (i = 0; i < n; i++){
         key[i] = alca(char, ksize);
-        sprintf(key[i], "key%d", i);
+        test_format_ptr(key[i], "key{}", i);
         value[i] = i;
     }
 
@@ -600,7 +600,7 @@ void kv_copy_var_nentry_test(btree_kv_ops *kv_ops)
     // set n items into source node
     for (idx = 0; idx < n; idx++){
         key[idx] = alca(char, ksize);
-        sprintf(key[idx], "key%d", idx);
+        test_format_ptr(key[idx], "key{}", idx);
         kv_ops->set_kv(node, idx, key[idx], (void *)&v);
         v++;
     }
@@ -725,7 +725,7 @@ void kv_get_nth_splitter_test(btree_kv_ops *kv_ops)
 
     // set n keys
     for (idx = 0; idx < n; idx ++){
-        sprintf(key, "key%d", idx);
+        test_format_ptr(key, "key{}", idx);
         kv_ops->set_kv(node, idx, key, (void *)&v);
         v++;
     }
@@ -772,7 +772,7 @@ void kv_cmp_key_str_test(btree_kv_ops *kv_ops, int i)
 
     for (idx = 0; idx < n; idx ++){
         keys[idx] = alca(char, 8);
-        sprintf(keys[idx], "key%d", idx);
+        test_format_ptr(keys[idx], "key{}", idx);
     }
 
     // compare strings equal length equal values
