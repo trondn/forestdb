@@ -27,6 +27,7 @@
 #endif
 #include <time.h>
 
+#include <chrono>
 #include <mutex>
 #include <vector>
 
@@ -85,27 +86,33 @@ static bool background_file_removal() {
 static struct sb_ops sb_ops;
 
 void printISOTime(char* buffer, size_t buffer_len) {
-    struct tm* tm_now;
-    time_t rawtime;
-    time(&rawtime);
-    tm_now = localtime(&rawtime);
+    // Use a single clock reading for both the seconds and the
+    // milliseconds, so they can't come from different seconds
+    const auto now = std::chrono::system_clock::now();
+    const time_t rawtime = std::chrono::system_clock::to_time_t(now);
+    const auto milli = std::chrono::duration_cast<std::chrono::milliseconds>(
+                               now.time_since_epoch())
+                               .count() %
+                       1000;
+    // localtime() isn't thread safe, and we may log from several threads
+    struct tm tm_now;
+#ifdef _WIN32
+    localtime_s(&tm_now, &rawtime);
+#else
+    localtime_r(&rawtime, &tm_now);
+#endif
 
     // 2017-06-22T10:00:00
-    size_t time_len = strftime(buffer, buffer_len,
-                               "%Y-%m-%dT%H:%M:%S", tm_now);
+    size_t time_len =
+            strftime(buffer, buffer_len, "%Y-%m-%dT%H:%M:%S", &tm_now);
 
-    // Add milliseconds
-    timeval cur_time;
-    gettimeofday(&cur_time, NULL);
-    size_t milli = cur_time.tv_usec / 1000;
     // 2017-06-22T10:00:00.123
-    sprintf(buffer + time_len, ".%03d", (int)milli);
+    snprintf(buffer + time_len, buffer_len - time_len, ".%03d", (int)milli);
     time_len += 4;
 
     // timezone offset format: -0500
     char tz_offset_str[6];
-    size_t offset_len =  strftime(tz_offset_str, 6,
-                                  "%z", tm_now);
+    size_t offset_len = strftime(tz_offset_str, 6, "%z", &tm_now);
     if (offset_len < 5) {
         // Time zone info is not supported, skip it.
         return;
