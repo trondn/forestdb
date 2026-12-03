@@ -19,6 +19,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
+
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <sys/time.h>
 #include <dirent.h>
@@ -53,16 +59,28 @@
 
 // variables for initialization
 static atomic_uint8_t compactor_initialized(0);
-mutex_t cpt_lock;
-
-static size_t num_compactor_threads = DEFAULT_NUM_COMPACTOR_THREADS;
-static thread_t *compactor_tids = NULL;
-
+/**
+ * The compactor threads and the locks they use. It is never destroyed: an
+ * application may exit without (successfully) shutting ForestDB down, and
+ * then the compactor threads still run (and use these) while static objects
+ * are destroyed. Destroying a running std::thread terminates the process,
+ * and destroying a condition variable which threads wait on may hang.
+ */
+struct CompactorThreads {
+    /** Protects the tree of open files (and the elements in it). */
+    std::mutex cpt_lock;
+    /** The compactor threads (empty unless the compactor is running). */
+    std::vector<std::thread> threads;
+    /** Wakes the threads up (to terminate, or to remove a file). */
+    std::mutex sync_mutex;
+    std::condition_variable sync_cond;
+};
+static CompactorThreads& compactor = *new CompactorThreads;
+static std::mutex& cpt_lock = compactor.cpt_lock;
+static std::mutex& sync_mutex = compactor.sync_mutex;
+static std::condition_variable& sync_cond = compactor.sync_cond;
 
 static size_t sleep_duration = FDB_COMPACTOR_SLEEP_DURATION;
-
-static mutex_t sync_mutex;
-static thread_cond_t sync_cond;
 
 static atomic_uint8_t compactor_terminate_signal(0);
 
@@ -187,9 +205,10 @@ bool compactor_is_file_removed(const char *filename)
     struct openfiles_elem query;
 
     strcpy(query.filename, filename);
-    mutex_lock(&cpt_lock);
-    a = avl_search(&openfiles, &query.avl, _compactor_cmp);
-    mutex_unlock(&cpt_lock);
+    {
+        std::lock_guard<std::mutex> cpt_guard(cpt_lock);
+        a = avl_search(&openfiles, &query.avl, _compactor_cmp);
+    }
     if (a) {
         // exist .. old file is not removed yet
         return false;
@@ -312,28 +331,32 @@ bool compactor_switch_compaction_flag(struct filemgr *file, bool flag)
     struct openfiles_elem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
-    mutex_lock(&cpt_lock);
+    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         // found
         elem = _get_entry(a, struct openfiles_elem, avl);
         if (elem->compaction_flag == flag) {
             // already switched by other thread .. return false
-            mutex_unlock(&cpt_lock);
+            cpt_guard.unlock();
             return false;
         }
         // switch
         elem->compaction_flag = flag;
-        mutex_unlock(&cpt_lock);
+        cpt_guard.unlock();
         return true;
     }
     // file doesn't exist .. already compacted or deregistered
-    mutex_unlock(&cpt_lock);
+    cpt_guard.unlock();
     return false;
 }
 
-void * compactor_thread(void *voidargs)
-{
+/**
+ * The body of a compactor thread: compact the open files whose compaction
+ * threshold is reached, and remove the files pending removal, until the
+ * compactor is shut down.
+ */
+static void compactor_thread() {
     char vfilename[MAX_FNAMELEN];
     fdb_file_handle *fhandle;
     fdb_status fs;
@@ -344,17 +367,15 @@ void * compactor_thread(void *voidargs)
     // Sleep for a configured period by default to allow applications to warm up their data.
     // TODO: Need to implement more flexible way of scheduling the compaction
     // daemon (e.g., public APIs to start / stop the compaction daemon).
-    mutex_lock(&sync_mutex);
+    std::unique_lock<std::mutex> sync_guard(sync_mutex);
     if (compactor_terminate_signal) {
-        mutex_unlock(&sync_mutex);
-        return NULL;
+        return;
     }
-    thread_cond_timedwait(&sync_cond, &sync_mutex, sleep_duration * 1000);
-    mutex_unlock(&sync_mutex);
+    sync_cond.wait_for(sync_guard, std::chrono::seconds(sleep_duration));
+    sync_guard.unlock();
 
     while (1) {
-
-        mutex_lock(&cpt_lock);
+        std::unique_lock<std::mutex> cpt_guard(cpt_lock);
         a = avl_first(&openfiles);
         while(a) {
             elem = _get_entry(a, struct openfiles_elem, avl);
@@ -370,7 +391,7 @@ void * compactor_thread(void *voidargs)
                 elem->daemon_compact_in_progress = true;
                 // set compaction flag
                 elem->compaction_flag = true;
-                mutex_unlock(&cpt_lock);
+                cpt_guard.unlock();
                 // Once 'daemon_compact_in_progress' is set to true, then it is safe to
                 // read the variables of 'elem' until the compaction is completed.
                 _compactor_get_vfilename(elem->filename, vfilename);
@@ -391,7 +412,7 @@ void * compactor_thread(void *voidargs)
                     fdb_close(fhandle);
 
                     strcpy(query.filename, new_filename.c_str());
-                    mutex_lock(&cpt_lock);
+                    cpt_guard.lock();
                     // Search the next file for compaction.
                     a = avl_search_greater(&openfiles, &query.avl, _compactor_cmp);
                 } else {
@@ -402,7 +423,7 @@ void * compactor_thread(void *voidargs)
                             "'%s' for auto daemon compaction.\n",
                             fs, vfilename);
                     // fail to open file
-                    mutex_lock(&cpt_lock);
+                    cpt_guard.lock();
                     a = avl_next(&elem->avl);
                     elem->daemon_compact_in_progress = false;
                     // clear compaction flag
@@ -419,7 +440,7 @@ void * compactor_thread(void *voidargs)
                 // during 'cpt_lock' is released.
                 elem->removal_activated = true;
 
-                mutex_unlock(&cpt_lock);
+                cpt_guard.unlock();
                 // As the file is already unlinked, just close it.
                 auto closed = elem->file->ops->close(elem->file->fd);
                 if (!closed) {
@@ -433,7 +454,7 @@ void * compactor_thread(void *voidargs)
                 }
 #endif
                 elem->file->remove_all_buffer_blocks();
-                mutex_lock(&cpt_lock);
+                cpt_guard.lock();
 
                 if (elem->log_callback && error) {
                     // As a workaround for MB-17009, call fprintf instead of fdb_log
@@ -461,15 +482,13 @@ void * compactor_thread(void *voidargs)
 
             }
             if (compactor_terminate_signal) {
-                mutex_unlock(&cpt_lock);
-                return NULL;
+                return;
             }
         }
-        mutex_unlock(&cpt_lock);
+        cpt_guard.unlock();
 
-        mutex_lock(&sync_mutex);
+        sync_guard.lock();
         if (compactor_terminate_signal) {
-            mutex_unlock(&sync_mutex);
             break;
         }
         // As each database file can be opened at different times, we need to
@@ -477,23 +496,20 @@ void * compactor_thread(void *voidargs)
         // the time since the last compaction of a given file is already passed
         // by a configured compaction interval and consequently the file should
         // be compacted or not.
-        thread_cond_timedwait(&sync_cond, &sync_mutex, 15 * 1000); // Wait for 15 secs.
+        sync_cond.wait_for(sync_guard, std::chrono::seconds(15));
         if (compactor_terminate_signal) {
-            mutex_unlock(&sync_mutex);
             break;
         }
-        mutex_unlock(&sync_mutex);
+        sync_guard.unlock();
     }
-    return NULL;
 }
 
 void compactor_init(struct compactor_config *config)
 {
     if (!compactor_initialized) {
-        // Note that this function is synchronized by the spin lock in fdb_init API.
-        mutex_init(&cpt_lock);
-
-        mutex_lock(&cpt_lock);
+        // Note that this function is synchronized by the initial lock in
+        // fdb_init().
+        std::lock_guard<std::mutex> cpt_guard(cpt_lock);
         if (!compactor_initialized) {
             // initialize
             compactor_args.strcmp_len = MAX_FNAMELEN;
@@ -507,45 +523,38 @@ void compactor_init(struct compactor_config *config)
 
             compactor_terminate_signal = 0;
 
-            mutex_init(&sync_mutex);
-            thread_cond_init(&sync_cond);
-
             // create worker threads
-            num_compactor_threads = config->num_threads;
-            compactor_tids = (thread_t *) calloc(num_compactor_threads, sizeof(thread_t));
-            for (size_t i = 0; i < num_compactor_threads; ++i) {
-                thread_create(&compactor_tids[i], compactor_thread, NULL);
+            for (size_t i = 0; i < config->num_threads; ++i) {
+                compactor.threads.emplace_back(compactor_thread);
             }
 
             compactor_initialized = 1;
         }
-        mutex_unlock(&cpt_lock);
     }
 }
 
 void compactor_shutdown()
 {
-    void *ret;
     struct avl_node *a = NULL;
     struct openfiles_elem *elem;
 
-    if (!compactor_tids) {
+    if (!compactor_initialized) {
         return;
     }
 
     // set terminate signal
-    mutex_lock(&sync_mutex);
-    compactor_terminate_signal = 1;
-    thread_cond_broadcast(&sync_cond);
-    mutex_unlock(&sync_mutex);
-
-    for (size_t i = 0; i < num_compactor_threads; ++i) {
-        thread_join(compactor_tids[i], &ret);
+    {
+        std::lock_guard<std::mutex> sync_guard(sync_mutex);
+        compactor_terminate_signal = 1;
+        sync_cond.notify_all();
     }
-    free(compactor_tids);
-    compactor_tids = NULL;
 
-    mutex_lock(&cpt_lock);
+    for (auto& thread : compactor.threads) {
+        thread.join();
+    }
+    compactor.threads.clear();
+
+    std::lock_guard<std::mutex> cpt_guard(cpt_lock);
     // free all elems in the tree
     a = avl_first(&openfiles);
     while (a) {
@@ -567,11 +576,6 @@ void compactor_shutdown()
 
     sleep_duration = FDB_COMPACTOR_SLEEP_DURATION;
     compactor_initialized = 0;
-    mutex_destroy(&sync_mutex);
-    thread_cond_destroy(&sync_cond);
-    mutex_unlock(&cpt_lock);
-
-    mutex_destroy(&cpt_lock);
 }
 
 static fdb_status _compactor_store_metafile(char *metafile,
@@ -597,7 +601,7 @@ fdb_status compactor_register_file(struct filemgr *file,
 
     strcpy(query.filename, file->filename.c_str());
     // first search the existing file
-    mutex_lock(&cpt_lock);
+    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a == NULL) {
         // doesn't exist
@@ -619,10 +623,10 @@ fdb_status compactor_register_file(struct filemgr *file,
         // Init the compaction interval using the global param
         elem->interval = sleep_duration;
         avl_insert(&openfiles, &elem->avl, _compactor_cmp);
-        mutex_unlock(&cpt_lock); // Releasing the lock here should be OK as
-                                 // subsequent registration attempts for the same file
-                                 // will be simply processed by incrementing its
-                                 // counter below.
+        cpt_guard.unlock(); // Releasing the lock here should be OK as
+                            // subsequent registration attempts for the same
+                            // file will be simply processed by incrementing its
+                            // counter below.
 
         // store in metafile
         _compactor_convert_dbfile_to_metafile(file->filename.c_str(), path);
@@ -635,7 +639,7 @@ fdb_status compactor_register_file(struct filemgr *file,
             elem->file = file;
         }
         elem->register_count++;
-        mutex_unlock(&cpt_lock);
+        cpt_guard.unlock();
     }
     return fs;
 }
@@ -646,7 +650,7 @@ void compactor_deregister_file(struct filemgr *file)
     struct openfiles_elem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
-    mutex_lock(&cpt_lock);
+    std::lock_guard<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         elem = _get_entry(a, struct openfiles_elem, avl);
@@ -667,7 +671,6 @@ void compactor_deregister_file(struct filemgr *file)
             }
         }
     }
-    mutex_unlock(&cpt_lock);
 }
 
 fdb_status compactor_register_file_removing(struct filemgr *file,
@@ -679,7 +682,7 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
 
     strcpy(query.filename, file->filename.c_str());
     // first search the existing file
-    mutex_lock(&cpt_lock);
+    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a == NULL) {
         // doesn't exist
@@ -701,22 +704,21 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
         // Init the compaction interval using the global param
         elem->interval = sleep_duration;
         avl_insert(&openfiles, &elem->avl, _compactor_cmp);
-        mutex_unlock(&cpt_lock); // Releasing the lock here should be OK as
-                                 // subsequent registration attempts for the same file
-                                 // will be simply processed by incrementing its
-                                 // counter below.
+        cpt_guard.unlock(); // Releasing the lock here should be OK as
+                            // subsequent registration attempts for the same
+                            // file will be simply processed by incrementing its
+                            // counter below.
 
         // wake up any sleeping thread
-        mutex_lock(&sync_mutex);
-        thread_cond_signal(&sync_cond);
-        mutex_unlock(&sync_mutex);
+        std::lock_guard<std::mutex> sync_guard(sync_mutex);
+        sync_cond.notify_one();
 
     } else {
         // already exists .. the file will be removed through the existing
         // element.
         elem = _get_entry(a, struct openfiles_elem, avl);
         const bool other_instance = elem->file != file;
-        mutex_unlock(&cpt_lock);
+        cpt_guard.unlock();
 
         if (other_instance) {
             // This is another instance of the same file (on Windows the
@@ -739,13 +741,12 @@ void compactor_change_threshold(struct filemgr *file, size_t new_threshold)
     struct openfiles_elem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
-    mutex_lock(&cpt_lock);
+    std::lock_guard<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         elem = _get_entry(a, struct openfiles_elem, avl);
         elem->config.compaction_threshold = new_threshold;
     }
-    mutex_unlock(&cpt_lock);
 }
 
 fdb_status compactor_set_compaction_interval(struct filemgr *file,
@@ -756,7 +757,7 @@ fdb_status compactor_set_compaction_interval(struct filemgr *file,
     fdb_status result = FDB_RESULT_SUCCESS;
 
     strcpy(query.filename, file->filename.c_str());
-    mutex_lock(&cpt_lock);
+    std::lock_guard<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         elem = _get_entry(a, struct openfiles_elem, avl);
@@ -764,7 +765,6 @@ fdb_status compactor_set_compaction_interval(struct filemgr *file,
     } else {
         result = FDB_RESULT_INVALID_ARGS;
     }
-    mutex_unlock(&cpt_lock);
     return result;
 }
 
@@ -906,7 +906,7 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
     struct compactor_meta meta;
 
     strcpy(query.filename, old_file->filename.c_str());
-    mutex_lock(&cpt_lock);
+    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         char metafile[MAX_FNAMELEN];
@@ -925,9 +925,9 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
         gettimeofday(&elem->last_compaction_timestamp, NULL);
         avl_insert(&openfiles, &elem->avl, _compactor_cmp);
         comp_mode = elem->config.compaction_mode;
-        mutex_unlock(&cpt_lock); // Releasing the lock here should be OK as we don't
-                                 // expect more than one compaction task completion for
-                                 // the same file.
+        cpt_guard.unlock(); // Releasing the lock here should be OK as we don't
+                            // expect more than one compaction task completion
+                            // for the same file.
 
         if (comp_mode == FDB_COMPACTION_AUTO) {
             _compactor_convert_dbfile_to_metafile(new_file->filename.c_str(),
@@ -936,7 +936,7 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
             _compactor_store_metafile(metafile, &meta, log_callback);
         }
     } else {
-        mutex_unlock(&cpt_lock);
+        cpt_guard.unlock();
     }
 }
 
@@ -1257,7 +1257,7 @@ fdb_status compactor_destroy_file(char *filename,
     c_config.num_threads = config->num_compactor_threads;
     compactor_init(&c_config);
 
-    mutex_lock(&cpt_lock);
+    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
     compactor_args.strcmp_len = strcmp_len; // Do prefix match for all vers
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
@@ -1273,8 +1273,8 @@ fdb_status compactor_destroy_file(char *filename,
     }
 
     compactor_args.strcmp_len = MAX_FNAMELEN; // restore for normal compare
-    mutex_unlock(&cpt_lock); // Releasing the lock here should be OK as file
-                             // deletions doesn't require strict synchronization.
+    cpt_guard.unlock(); // Releasing the lock here should be OK as file
+                        // deletions doesn't require strict synchronization.
     filename[strcmp_len - 1] = '\0'; // restore the filename
     if (status == FDB_RESULT_SUCCESS) {
         status = _compactor_search_n_destroy(filename);
