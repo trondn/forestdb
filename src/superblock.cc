@@ -1461,6 +1461,28 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
     memcpy(&enc_u64, buf + offset, sizeof(enc_u64));
     offset += sizeof(enc_u64);
     dummy64 = _endian_decode(enc_u64);
+
+    // The bitmap sizes decide how many doc offsets follow (and where the
+    // CRC is), but the CRC can't be verified until they've been read. Make
+    // sure they fit in the block first, so a corrupted superblock is
+    // rejected instead of being read beyond the end of the buffer.
+    const size_t max_docs =
+            (blocksize - offset - sizeof(_crc)) / sizeof(enc_u64);
+    const size_t sb_num_docs = _bmp_size_to_num_docs(sb_bmp_size);
+    const size_t rsv_num_docs = _bmp_size_to_num_docs(dummy64);
+    if (sb_num_docs > max_docs || rsv_num_docs > max_docs - sb_num_docs) {
+        fs = FDB_RESULT_SB_READ_FAIL;
+        fdb_log(log_callback,
+                fs,
+                "Failed to read the superblock: invalid bitmap size "
+                "(size: %" _F64 ", reserved size: %" _F64 ", SB No.: %" _F64
+                ")",
+                sb_bmp_size,
+                dummy64,
+                sb_no);
+        return fs;
+    }
+
     if (dummy64) {
         // reserved bitmap array exists
         rsv = (struct sb_rsv_bmp*)calloc(1, sizeof(struct sb_rsv_bmp));
@@ -1518,10 +1540,11 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
         sb->bmp_docs = NULL;
 
         fs = FDB_RESULT_SB_READ_FAIL;
-        fdb_log(log_callback, fs,
-                "Failed to read the superblock: "
-                "not supported version (magic: %" _F64 ", SB No.: %" _F64 ")",
-                version, sb_no);
+        fdb_log(log_callback,
+                fs,
+                "Failed to read the superblock: CRC mismatch (SB No.: %" _F64
+                ")",
+                sb_no);
         return fs;
     }
 
