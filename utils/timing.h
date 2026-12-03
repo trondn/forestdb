@@ -25,9 +25,8 @@
 #include <unistd.h>
 #endif
 
-
-static const long int ERR_NS = 0xFFFFFFFF;
-typedef  long int ts_nsec;
+typedef int64_t ts_nsec;
+static const ts_nsec ERR_NS = 0xFFFFFFFF;
 ts_nsec get_monotonic_ts();
 ts_nsec ts_diff(ts_nsec start, ts_nsec end);
 ts_nsec timed_fdb_iterator_init(fdb_kvs_handle *kv, fdb_iterator **it);
