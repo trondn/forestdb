@@ -196,6 +196,7 @@ void iterator_test()
     }
     btree_iterator_free(&bi);
 
+    btreeblk_free(&btree_handle);
     file->close(true, NULL, NULL);
     filemgr::shutdown();
 
@@ -239,12 +240,15 @@ void two_btree_test()
         btree_insert(&btree_b, (void*)&k, (void*)&v);
     }
 
-    file->commit(true, NULL);
-    file->close(true, NULL, NULL);
-    filemgr::shutdown();
-
+    // print the trees while their blocks are still available
     btree_print_node(&btree_a, print_btree);
     btree_print_node(&btree_b, print_btree);
+
+    btreeblk_end(&btreeblk_handle);
+    file->commit(true, NULL);
+    btreeblk_free(&btreeblk_handle);
+    file->close(true, NULL, NULL);
+    filemgr::shutdown();
 
     TEST_RESULT("two btree test");
 }
