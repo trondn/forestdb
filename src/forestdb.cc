@@ -2950,13 +2950,41 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
             handle->file->fhandle_add(handle->fhandle);
 
         } else {
-            header_len = handle->file->get_header(buf).len;
-            fdb_fetch_header(handle->file->version, buf,
-                             &trie_root_bid, &seq_root_bid, &stale_root_bid,
-                             &ndocs, &ndeletes, &nlivenodes, &datasize,
-                             &last_wal_flush_hdr_bid,
-                             &kv_info_offset, &header_flags,
-                             &new_filename, NULL);
+            // Find the file this one was compacted to. Take a reference to
+            // it (if it is open) before closing this one, so it can't be
+            // closed and freed before it is reopened below. If it isn't
+            // open but the name in the header changed in the meantime, it
+            // has been compacted again (and this file's header redirected
+            // to the newer file), so look again. Otherwise nobody has it
+            // open (or is compacting it), and it is opened from disk.
+            std::string target;
+            struct filemgr* target_file = nullptr;
+            while (true) {
+                header_len = handle->file->get_header(buf).len;
+                (void)header_len;
+                fdb_fetch_header(handle->file->version,
+                                 buf,
+                                 &trie_root_bid,
+                                 &seq_root_bid,
+                                 &stale_root_bid,
+                                 &ndocs,
+                                 &ndeletes,
+                                 &nlivenodes,
+                                 &datasize,
+                                 &last_wal_flush_hdr_bid,
+                                 &kv_info_offset,
+                                 &header_flags,
+                                 &new_filename,
+                                 NULL);
+                if (!new_filename || new_filename == target) {
+                    break;
+                }
+                target = new_filename;
+                target_file = filemgr::acquire_if_open(target.c_str());
+                if (target_file) {
+                    break;
+                }
+            }
 
             fhandle_ret = handle->file->fhandle_remove(handle->fhandle);
             fs = _fdb_close(handle);
@@ -2964,10 +2992,17 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
                 if (fhandle_ret) {
                     handle->file->fhandle_add(handle->fhandle);
                 }
+                if (target_file) {
+                    target_file->close(false, nullptr, &handle->log_callback);
+                }
                 return fs;
             }
 
-            fs = _fdb_open(handle, new_filename, FDB_AFILENAME, &config);
+            fs = _fdb_open(handle, target.c_str(), FDB_AFILENAME, &config);
+            if (target_file) {
+                // _fdb_open() took its own reference (if it succeeded)
+                target_file->close(false, nullptr, &handle->log_callback);
+            }
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }

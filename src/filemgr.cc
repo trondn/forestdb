@@ -681,6 +681,18 @@ struct filemgr* filemgr::get_instance(const char* filename) {
     return get_instance_UNLOCKED(filename);
 }
 
+struct filemgr* filemgr::acquire_if_open(const char* filename) {
+    std::lock_guard<std::mutex> guard(filemgr_openlock);
+    struct filemgr* file = get_instance_UNLOCKED(filename);
+    if (!file || atomic_get_uint8_t(&file->status) == FILE_CLOSED) {
+        return nullptr;
+    }
+    // The same as filemgr::open() does for an open file. close() drops its
+    // reference with the open lock held, so the file can't be freed now.
+    atomic_incr_uint32_t(&file->ref_count);
+    return file;
+}
+
 bool filemgr::is_removal_pending(const char* filename) {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
     struct filemgr* file = get_instance_UNLOCKED(filename);
