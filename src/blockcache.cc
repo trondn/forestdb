@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include <mutex>
+#include <shared_mutex>
 #include <type_traits>
 #include <vector>
 
@@ -64,7 +65,8 @@ static size_t num_files;
 static size_t file_array_capacity;
 static fnamedic_item ** file_list;
 static struct list file_zombies;
-static fdb_rw_lock filelist_lock; // Reader-Writer lock for the file list.
+// Reader-Writer lock for the file list.
+static std::shared_mutex filelist_lock;
 
 //static struct list cleanlist, dirtylist;
 //static uint64_t nfree, nclean, ndirty;
@@ -242,7 +244,8 @@ struct fnamedic_item *_bcache_get_victim()
     int victim_idx;
     size_t num_attempts;
 
-    if (reader_lock(&filelist_lock) == 0) {
+    {
+        std::shared_lock<std::shared_mutex> guard(filelist_lock);
         // Pick the victim that has the smallest access timestamp
         // among files randomly selected.
         num_attempts = num_files / 10 + 1;
@@ -268,10 +271,6 @@ struct fnamedic_item *_bcache_get_victim()
         if (ret) {
             atomic_incr_uint32_t(&ret->ref_count);
         }
-        reader_unlock(&filelist_lock);
-    } else {
-        fprintf(stderr, "Error in _bcache_get_victim(): "
-                        "Failed to acquire ReaderLock on filelist_lock!\n");
     }
 
     return ret;
@@ -310,7 +309,8 @@ static struct fnamedic_item *_next_dead_fname_zombie(void) {
     struct list_elem *e;
     struct fnamedic_item *fname_item;
     bool found = false;
-    if (writer_lock(&filelist_lock) == 0) {
+    {
+        std::lock_guard<std::shared_mutex> guard(filelist_lock);
         e = list_begin(&file_zombies);
         while (e) {
             fname_item = _get_entry(e, struct fnamedic_item, le);
@@ -322,10 +322,6 @@ static struct fnamedic_item *_next_dead_fname_zombie(void) {
                 e = list_next(e);
             }
         }
-        writer_unlock(&filelist_lock);
-    } else {
-        fprintf(stderr, "Error in _next_dead_fname_zombie(): "
-                        "Failed to acquire WriterLock on filelist_lock!\n");
     }
     return found ? fname_item : NULL;
 }
@@ -791,7 +787,8 @@ static struct fnamedic_item * _fname_create(struct filemgr *file) {
     hash_insert(&fnamedic, &fname_new->hash_elem);
     file->bcache.store(fname_new, std::memory_order_relaxed);
 
-    if (writer_lock(&filelist_lock) == 0) {
+    {
+        std::lock_guard<std::shared_mutex> guard(filelist_lock);
         if (num_files == file_array_capacity) {
             file_array_capacity *= 2;
             file_list = (struct fnamedic_item**)realloc(
@@ -799,10 +796,6 @@ static struct fnamedic_item * _fname_create(struct filemgr *file) {
                     file_array_capacity * sizeof(struct fnamedic_item*));
         }
         file_list[num_files++] = fname_new;
-        writer_unlock(&filelist_lock);
-    } else {
-        fprintf(stderr, "Error in _fname_create(): "
-                        "Failed to acquire WriterLock on filelist_lock!\n");
     }
 
     return fname_new;
@@ -812,7 +805,8 @@ static bool _fname_try_free(struct fnamedic_item *fname)
 {
     bool ret = true;
 
-    if (writer_lock(&filelist_lock) == 0) {
+    {
+        std::lock_guard<std::shared_mutex> guard(filelist_lock);
         // Remove from the file list array
         bool found = false;
         for (size_t i = 0; i < num_files; ++i) {
@@ -824,7 +818,6 @@ static bool _fname_try_free(struct fnamedic_item *fname)
             }
         }
         if (!found) {
-            writer_unlock(&filelist_lock);
             DBG("Error: fnamedic_item instance for a file '%s' can't be "
                     "found in the buffer cache's file list.\n", fname->filename);
             return false;
@@ -837,11 +830,6 @@ static bool _fname_try_free(struct fnamedic_item *fname)
             list_push_front(&file_zombies, &fname->le);
             ret = false; // Delay deletion
         }
-
-        writer_unlock(&filelist_lock);
-    } else {
-        fprintf(stderr, "Error in _fname_try_free(): "
-                        "Failed to acquire WriterLock on filelist_lock!\n");
     }
 
     return ret;
@@ -1375,12 +1363,6 @@ void bcache_init(int nblock, int blocksize)
     bcache_flush_unit = BCACHE_FLUSH_UNIT;
     bcache_nblock = nblock;
 
-    int rv = init_rw_lock(&filelist_lock);
-    if (rv != 0) {
-        fdb_log(NULL, FDB_RESULT_ALLOC_FAIL , "Error in bcache_init(): "
-                        "RW Lock initialization failed; ErrorCode: %d\n", rv);
-    }
-
     freelist_count = 0;
 
     num_files = 0;
@@ -1474,17 +1456,19 @@ void bcache_shutdown()
         }
     }
 
-    writer_lock(&filelist_lock);
-    // Force clean zombies if any
-    e = list_begin(&file_zombies);
-    while (e) {
-        struct fnamedic_item *fname = _get_entry(e, struct fnamedic_item, le);
-        e = list_remove(&file_zombies, e);
-        _fname_free(fname);
+    {
+        std::lock_guard<std::shared_mutex> guard(filelist_lock);
+        // Force clean zombies if any
+        e = list_begin(&file_zombies);
+        while (e) {
+            struct fnamedic_item* fname =
+                    _get_entry(e, struct fnamedic_item, le);
+            e = list_remove(&file_zombies, e);
+            _fname_free(fname);
+        }
+        // Free the file list array
+        free(file_list);
     }
-    // Free the file list array
-    free(file_list);
-    writer_unlock(&filelist_lock);
 
     // Free entire buffercache memory
     free(buffercache_addr);
@@ -1492,12 +1476,6 @@ void bcache_shutdown()
     {
         std::lock_guard<std::mutex> guard(bcache_lock);
         hash_free_active(&fnamedic, _bcache_free_fnamedic);
-    }
-
-    int rv = destroy_rw_lock(&filelist_lock);
-    if (rv != 0) {
-        fprintf(stderr, "Error in bcache_shutdown(): "
-                        "RW Lock's destruction failed; ErrorCode: %d\n", rv);
     }
 }
 
