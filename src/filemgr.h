@@ -139,10 +139,15 @@ struct wal;
 struct fnamedic_item;
 struct kvs_header;
 
-typedef struct {
-    mutex_t mutex;
-    bool locked;
-} mutex_lock_t;
+/**
+ * The lock which serializes the writers (and the compaction) of a file (see
+ * filemgr::lock_writer()).
+ */
+struct writer_lock_t {
+    std::mutex mutex;
+    /** Whether the mutex is held (unlock_writer() does nothing if not). */
+    bool locked = false;
+};
 
 typedef char* filemgr_redirect_hdr_func(struct filemgr* old_file,
                                         uint8_t* buf,
@@ -850,7 +855,7 @@ struct filemgr {
     BlockLockTable block_locks;
 
     // mutex for synchronization among multiple writers.
-    mutex_lock_t writer_lock{};
+    writer_lock_t writer_lock;
 
     // CRC the file is using.
     crc_mode_e crc_mode = CRC_DEFAULT;

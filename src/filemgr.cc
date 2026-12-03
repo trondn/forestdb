@@ -1440,10 +1440,6 @@ void _free_fhandle_idx(struct avl_tree *idx);
 filemgr::filemgr() {
     dirty_update_init();
 
-
-    mutex_init(&writer_lock.mutex);
-    writer_lock.locked = false;
-
 #ifdef _LATENCY_STATS
     for (auto& stat : lat_stats) {
         filemgr_init_latency_stat(&stat);
@@ -1490,9 +1486,6 @@ filemgr::~filemgr() {
 
     // free header
     free(header.data);
-
-    // destroy locks
-    mutex_destroy(&writer_lock.mutex);
 
     // free superblock
     if (sb_ops.release) {
@@ -2759,14 +2752,14 @@ std::unique_lock<std::mutex> filemgr::lock_open(struct filemgr_config* config) {
 }
 
 void filemgr::lock_writer() {
-    mutex_lock(&writer_lock.mutex);
+    writer_lock.mutex.lock();
     writer_lock.locked = true;
 }
 
 void filemgr::unlock_writer() {
     if (writer_lock.locked) {
         writer_lock.locked = false;
-        mutex_unlock(&writer_lock.mutex);
+        writer_lock.mutex.unlock();
     }
 }
 
