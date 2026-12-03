@@ -42,7 +42,7 @@ void basic_test()
     uint8_t buf[4096];
     char *fname = (char *) "./bcache_testfile";
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = 4096;
     config.ncacheblock = 5;
     config.options = FILEMGR_CREATE;
@@ -88,7 +88,7 @@ void basic_test2()
     char *fname = (char *) "./bcache_testfile";
     remove_path("bcache_testfile");
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = 4096;
     config.ncacheblock = 5;
     config.flag = 0x0;
@@ -204,7 +204,7 @@ void multi_thread_test(
     buf = (uint8_t *)malloc(4096);
     memset(buf, 0, 4096);
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = blocksize;
     config.ncacheblock = cachesize;
     config.flag = 0x0;

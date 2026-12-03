@@ -32,7 +32,7 @@ void basic_test() {
     const char *dbheader2 = "dbheader2222222222";
     char buf[256];
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = 4096;
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;

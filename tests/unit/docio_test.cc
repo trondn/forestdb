@@ -58,7 +58,7 @@ void basic_test()
     doc.meta = (void*)metabuf;
     doc.body = (void*)bodybuf;
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = blocksize;
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;

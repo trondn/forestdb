@@ -48,7 +48,7 @@ void basic_test()
     char *fname = (char *) "./btreeblock_testfile";
 
     remove_path("btreeblock_testfile");
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = blocksize;
     config.ncacheblock = 0;
     config.flag = 0x0;
@@ -138,7 +138,7 @@ void iterator_test()
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = blocksize;
     config.ncacheblock = 0;
     config.flag = 0x0;
@@ -218,7 +218,7 @@ void two_btree_test()
     char *fname = (char *) "./btreeblock_testfile";
     remove_path("btreeblock_testfile");
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = blocksize;
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;
@@ -262,7 +262,7 @@ void range_test()
     uint64_t key, value, key_end;
     char *fname = (char *) "./btreeblock_testfile";
 
-    memset(&fconfig, 0, sizeof(fconfig));
+    fconfig = filemgr_config{};
     fconfig.blocksize = blocksize;
     fconfig.ncacheblock = 0;
     fconfig.options = FILEMGR_CREATE;
@@ -331,7 +331,7 @@ void subblock_test()
     struct filemgr_config fconfig;
     struct btree_meta meta;
 
-    memset(&fconfig, 0, sizeof(fconfig));
+    fconfig = filemgr_config{};
     fconfig.blocksize = blocksize;
     fconfig.ncacheblock = 0;
     fconfig.options = FILEMGR_CREATE;
@@ -572,7 +572,7 @@ void btree_reverse_iterator_test()
 
     remove_path("btreeblock_testfile");
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = nodesize;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
