@@ -7991,7 +7991,7 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
 
     fprintf(stderr, "file: filename %s\n", h->file->filename.c_str());
     fprintf(stderr, "file: ref_count %d\n", atomic_get_uint32_t(&h->file->ref_count));
-    fprintf(stderr, "file: fflags %x\n", h->file->fflags);
+    fprintf(stderr, "file: fflags %x\n", h->file->fflags.load());
     fprintf(stderr, "file: blocksize %d\n", h->file->blocksize);
     fprintf(stderr, "file: fd %d\n", h->file->fd);
     fprintf(stderr, "file: pos %" _F64"\n", atomic_get_uint64_t(&h->file->pos));
