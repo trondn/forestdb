@@ -99,11 +99,10 @@ struct filemgr_config {
 #define LATENCY_STAT_START()
 #define LATENCY_STAT_END(file, type)
 #else
-#define LATENCY_STAT_START() \
-     uint64_t begin=get_monotonic_ts();
+#define LATENCY_STAT_START() ts_nsec begin = get_monotonic_ts();
 #define LATENCY_STAT_END(file, type)                            \
     do {                                                        \
-        uint64_t end = get_monotonic_ts();                      \
+        ts_nsec end = get_monotonic_ts();                       \
         (file)->update_latency_stat(type, ts_diff(begin, end)); \
     } while (0)
 
