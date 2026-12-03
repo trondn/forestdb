@@ -25,53 +25,7 @@
 #include <stdio.h>
 #include <fcntl.h>
 
-/**
- * <chrono> (used by the tests through test.h) includes <locale> on some
- * platforms, which calls std::realloc. That breaks if it is included after
- * the jemalloc macros below, so include it before them.
- */
-#include <chrono>
-
 #include "forestdb_endian.h"
-
-#ifdef HAVE_JEMALLOC
-#ifdef _WIN32
-/* jemalloc.h tries to include strings.h, but on win32
-   that is our own "hacked" version that provides stuff
-   we use elsewhere in the system. By including that
-   file you might end up having to link with the
-   platform lib which supplies a lot of the functions
-   forestdb also provides an implementation of (but
-   with a different linkage)
-*/
-#define STRINGS_H
-#endif
-
-#include <jemalloc/jemalloc.h>
-
-#ifdef _WIN32
-#undef STRINGS_H
-#endif
-
-#undef malloc
-#undef calloc
-#undef realloc
-#undef free
-#undef posix_memalign
-#undef memalign
-#undef aligned_malloc
-#undef aligned_free
-
-#define malloc(size) je_malloc(size)
-#define calloc(nmemb, size) je_calloc(nmemb, size)
-#define realloc(ptr, size) je_realloc(ptr, size)
-#define free(addr) je_free(addr)
-#define posix_memalign(memptr, alignment, size) \
-        je_posix_memalign(memptr, alignment, size)
-#define memalign(alignment, size) je_memalign(alignment, size)
-#define aligned_malloc(size, align) je_aligned_malloc(size, align)
-#define aligned_free(addr) je_aligned_free(addr)
-#endif //HAVE_JEMALLOC
 
 #include <inttypes.h>
 #include <stdint.h>

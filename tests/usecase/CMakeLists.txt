@@ -6,7 +6,7 @@ cb_add_test_executable(usecase_test
                $<TARGET_OBJECTS:TEST_STAT_AGG>)
 target_link_libraries(usecase_test ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
-                      ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}
+                      ${PLATFORM_LIBRARY}
                       ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(usecase_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")

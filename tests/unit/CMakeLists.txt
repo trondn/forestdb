@@ -4,7 +4,7 @@ cb_add_test_executable(hash_test
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
                hash_test.cc)
-target_link_libraries(hash_test ${PTHREAD_LIB} ${LIBM} ${MALLOC_LIBRARIES})
+target_link_libraries(hash_test ${PTHREAD_LIB} ${LIBM})
 
 cb_add_test_executable(bcache_test
                bcache_test.cc
@@ -25,7 +25,6 @@ cb_add_test_executable(bcache_test
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(bcache_test ${PTHREAD_LIB} ${LIBM}
-                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -56,7 +55,6 @@ cb_add_test_executable(filemgr_test
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(filemgr_test ${PTHREAD_LIB} ${LIBM}
-                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -82,7 +80,6 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(btreeblock_test ${PTHREAD_LIB} ${LIBM}
-                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -106,7 +103,6 @@ cb_add_test_executable(docio_test
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(docio_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -135,7 +131,6 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(hbtrie_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${MALLOC_LIBRARIES}
                       ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
@@ -143,13 +138,13 @@ cb_add_test_executable(btree_str_kv_test
                btree_str_kv_test.cc
                ${ROOT_SRC}/btree_str_kv.cc
                ${ROOT_SRC}/avltree.cc)
-target_link_libraries(btree_str_kv_test  ${LIBM} ${MALLOC_LIBRARIES})
+target_link_libraries(btree_str_kv_test  ${LIBM})
 
 cb_add_test_executable(btree_kv_test
                btree_kv_test.cc
                ${ROOT_SRC}/btree_kv.cc
                ${ROOT_SRC}/avltree.cc)
-target_link_libraries(btree_kv_test ${LIBM} ${MALLOC_LIBRARIES})
+target_link_libraries(btree_kv_test ${LIBM})
 
 # add test target
 forestdb_add_test(hash_test)
