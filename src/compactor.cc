@@ -285,26 +285,25 @@ static bool _allDigit(const char* str) {
     return true;
 }
 
-void compactor_get_next_filename(const char* file, char* nextfile) {
+std::string compactor_get_next_filename(const char* file) {
     int compaction_no = 0;
-    int prefix_len = _compactor_prefix_len(file);
-    char str_no[24];
+    const int prefix_len = _compactor_prefix_len(file);
+    std::string nextfile;
 
     if (prefix_len > 0 && _allDigit(file + prefix_len)) {
-        sscanf(file+prefix_len, "%d", &compaction_no);
-        strncpy(nextfile, file, prefix_len);
+        // "[name].[n]": bump the compaction number
+        sscanf(file + prefix_len, "%d", &compaction_no);
+        const std::string prefix(file, prefix_len);
         do {
-            nextfile[prefix_len] = 0;
-            sprintf(str_no, "%d", ++compaction_no);
-            strcat(nextfile, str_no);
-        } while (does_file_exist(nextfile));
+            nextfile = prefix + std::to_string(++compaction_no);
+        } while (does_file_exist(nextfile.c_str()));
     } else {
         do {
-            strcpy(nextfile, file);
-            sprintf(str_no, ".%d", ++compaction_no);
-            strcat(nextfile, str_no);
-        } while (does_file_exist(nextfile));
+            nextfile =
+                    std::string(file) + "." + std::to_string(++compaction_no);
+        } while (does_file_exist(nextfile.c_str()));
     }
+    return nextfile;
 }
 
 bool compactor_switch_compaction_flag(struct filemgr *file, bool flag)
@@ -336,7 +335,6 @@ bool compactor_switch_compaction_flag(struct filemgr *file, bool flag)
 void * compactor_thread(void *voidargs)
 {
     char vfilename[MAX_FNAMELEN];
-    char new_filename[MAX_FNAMELEN];
     fdb_file_handle *fhandle;
     fdb_status fs;
     struct avl_node *a;
@@ -386,11 +384,13 @@ void * compactor_thread(void *voidargs)
                 fdb_free_cmp_func_list(&cmp_func_list);
 
                 if (fs == FDB_RESULT_SUCCESS) {
-                    compactor_get_next_filename(elem->filename, new_filename);
-                    fdb_compact_file(fhandle, new_filename, false, (bid_t)-1);
+                    const std::string new_filename =
+                            compactor_get_next_filename(elem->filename);
+                    fdb_compact_file(
+                            fhandle, new_filename.c_str(), false, (bid_t)-1);
                     fdb_close(fhandle);
 
-                    strcpy(query.filename, new_filename);
+                    strcpy(query.filename, new_filename.c_str());
                     mutex_lock(&cpt_lock);
                     // Search the next file for compaction.
                     a = avl_search_greater(&openfiles, &query.avl, _compactor_cmp);
