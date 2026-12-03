@@ -1587,6 +1587,71 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     return status;
 }
 
+/**
+ * Free the trees, the B+tree block handle, the document handle and the
+ * file name of a KV store handle, and reset the pointers. Members which are
+ * NULL (not set up yet) are skipped, so this can undo a partial
+ * _fdb_open(). The caller must already have called btreeblk_free() (if the
+ * block handle was initialized) and released the file.
+ *
+ * @param handle the handle to free the members of
+ */
+static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
+    if (handle->dhandle) {
+        docio_free(handle->dhandle);
+    }
+    if (handle->trie) {
+        hbtrie_free(handle->trie);
+        free(handle->trie);
+        handle->trie = NULL;
+    }
+
+    // seqtrie and seqtree share storage; which one is used depends on the
+    // KV instance mode
+    if (handle->kvs) {
+        if (handle->seqtrie) {
+            hbtrie_free(handle->seqtrie);
+            free(handle->seqtrie);
+        }
+    } else if (handle->seqtree) {
+        free(handle->seqtree->kv_ops);
+        free(handle->seqtree);
+    }
+    handle->seqtree = NULL;
+
+    if (handle->staletree) {
+        free(handle->staletree->kv_ops);
+        free(handle->staletree);
+        handle->staletree = NULL;
+    }
+
+    free(handle->bhandle);
+    handle->bhandle = NULL;
+    free(handle->dhandle);
+    handle->dhandle = NULL;
+    free(handle->filename);
+    handle->filename = NULL;
+}
+
+/**
+ * Undo a _fdb_open() which fails after the file was opened: free what was
+ * set up in the handle and release the handle's reference to the file.
+ *
+ * @param handle the handle being opened
+ * @param created_kvs true if _fdb_open() created handle->kvs (then it's
+ *                    freed as well; otherwise it belongs to the caller)
+ */
+static void _fdb_open_abort(fdb_kvs_handle* handle, bool created_kvs) {
+    if (handle->bhandle) {
+        btreeblk_free(handle->bhandle);
+    }
+    handle->file->close(false, nullptr, &handle->log_callback);
+    _fdb_free_handle_members(handle);
+    if (created_kvs) {
+        fdb_kvs_info_free(handle);
+    }
+}
+
 fdb_status _fdb_open(fdb_kvs_handle *handle,
                      const char *filename,
                      fdb_filename_mode_t filename_mode,
@@ -1614,6 +1679,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     char *prev_filename = NULL;
     size_t header_len = 0;
     bool multi_kv_instances = config->multi_kv_instances;
+    // set if handle->kvs is created by this function
+    bool created_kvs = false;
 
     uint64_t nlivenodes = 0;
     bid_t hdr_bid = 0; // initialize to zero for in-memory snapshot
@@ -1709,9 +1776,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         auto header = handle->file->fetch_header(
                 last_hdr_bid, header_buf, &handle->log_callback);
         if (!header) {
-            free(handle->filename);
-            handle->filename = NULL;
-            handle->file->close(false, handle->filename, &handle->log_callback);
+            _fdb_open_abort(handle, created_kvs);
             return header.error();
         }
         header_len = header->len;
@@ -1737,9 +1802,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                         config->compress_document_body);
     if (status != FDB_RESULT_SUCCESS) {
         free(handle->dhandle);
-        free(handle->filename);
-        handle->filename = NULL;
-        handle->file->close(false, handle->filename, &handle->log_callback);
+        handle->dhandle = NULL;
+        _fdb_open_abort(handle, created_kvs);
         return status;
     }
 
@@ -1748,11 +1812,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     if (handle->file->sb) {
         status = sb_bmp_fetch_doc(handle);
         if (status != FDB_RESULT_SUCCESS) {
-            docio_free(handle->dhandle);
-            free(handle->dhandle);
-            free(handle->filename);
-            handle->filename = NULL;
-            handle->file->close(false, handle->filename, &handle->log_callback);
+            _fdb_open_abort(handle, created_kvs);
             return status;
         }
     }
@@ -1968,13 +2028,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                     kvs_stat_get(handle->file, 0, &stat_ori);
                 }
 
-                docio_free(handle->dhandle);
-                free(handle->dhandle);
-                free(handle->filename);
                 free(prev_filename);
-                handle->filename = NULL;
-                handle->file->close(
-                        false, handle->filename, &handle->log_callback);
+                _fdb_open_abort(handle, created_kvs);
                 return FDB_RESULT_NO_DB_INSTANCE;
             }
 
@@ -1994,13 +2049,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 if (seqnum) {
                     // Database currently has a non-zero seq number,
                     // but the snapshot was requested with a seq number zero.
-                    docio_free(handle->dhandle);
-                    free(handle->dhandle);
-                    free(handle->filename);
                     free(prev_filename);
-                    handle->filename = NULL;
-                    handle->file->close(
-                            false, handle->filename, &handle->log_callback);
+                    _fdb_open_abort(handle, created_kvs);
                     return FDB_RESULT_NO_DB_INSTANCE;
                 }
             } // end of zero max_seqnum but non-rollback check
@@ -2065,14 +2115,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         if (handle == handle->fhandle->root) {
             fdb_status fs = fdb_kvs_cmp_check(handle);
             if (fs != FDB_RESULT_SUCCESS) { // cmp function mismatch
-                docio_free(handle->dhandle);
-                free(handle->dhandle);
-                btreeblk_free(handle->bhandle);
-                free(handle->bhandle);
-                free(handle->filename);
-                handle->filename = NULL;
-                handle->file->close(
-                        false, handle->filename, &handle->log_callback);
+                free(prev_filename);
+                _fdb_open_abort(handle, created_kvs);
                 return fs;
             }
         }
@@ -2085,6 +2129,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         handle->config.multi_kv_instances = true;
         // only super handle can be opened using fdb_open(...)
         fdb_kvs_info_create(NULL, handle, handle->file, NULL);
+        created_kvs = true;
     }
 
     if (handle->shandle) { // Populate snapshot stats..
@@ -2114,6 +2159,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 FDB_RESULT_OPEN_FAIL,
                 msg,
                 handle->file->filename.c_str());
+        free(prev_filename);
+        _fdb_open_abort(handle, created_kvs);
         return FDB_RESULT_OPEN_FAIL;
     }
 
@@ -2158,11 +2205,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                                     handle->btreeblkops, seq_kv_ops,
                                         handle->config.blocksize, seq_root_bid) != BTREE_RESULT_SUCCESS){
                     _fdb_invalidate_dbheader(handle);
-                    free(handle->dhandle);
-                    free(handle->filename);
-                    handle->filename = NULL;
-                    handle->file->close(
-                            false, handle->filename, &handle->log_callback);
+                    free(prev_filename);
+                    _fdb_open_abort(handle, created_kvs);
                     return FDB_RECOVERABLE_ERR;
                 }
             }
@@ -2191,11 +2235,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                                 handle->btreeblkops, stale_kv_ops,
                                     handle->config.blocksize, stale_root_bid) != BTREE_RESULT_SUCCESS){
                 _fdb_invalidate_dbheader(handle);
-                free(handle->dhandle);
-                free(handle->filename);
-                handle->filename = NULL;
-                handle->file->close(
-                        false, handle->filename, &handle->log_callback);
+                free(prev_filename);
+                _fdb_open_abort(handle, created_kvs);
                 return FDB_RECOVERABLE_ERR;
             }
             // prefetch stale info into memory
@@ -2270,11 +2311,13 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         // by the commit from the fdb_kvs_open(). Simpy ignore this error case.
         if (status == FDB_RESULT_WRITE_FAIL) {
             if (handle->file->get_header_revnum() == latest_header_revnum) {
+                _fdb_open_abort(handle, created_kvs);
                 return status;
             } else {
                 status = FDB_RESULT_SUCCESS;
             }
         } else {
+            _fdb_open_abort(handle, created_kvs);
             return status;
         }
     }
@@ -7280,32 +7323,9 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
     if (fs != FDB_RESULT_SUCCESS) {
         return fs;
     }
-    docio_free(handle->dhandle);
-    hbtrie_free(handle->trie);
-    free(handle->trie);
-
-    if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
-        if (handle->kvs) {
-            // multi KV instance mode
-            hbtrie_free(handle->seqtrie);
-            free(handle->seqtrie);
-        } else {
-            free(handle->seqtree->kv_ops);
-            free(handle->seqtree);
-        }
-    }
-
-    if (handle->staletree) {
-        free(handle->staletree->kv_ops);
-        free(handle->staletree);
-    }
-
-    free(handle->bhandle);
-    free(handle->dhandle);
-    if (handle->filename) {
-        free(handle->filename);
-        handle->filename = NULL;
-    }
+    // also resets the pointers, as the handle may be opened again (e.g. by
+    // fdb_check_file_reopen())
+    _fdb_free_handle_members(handle);
 
     return fs;
 }
