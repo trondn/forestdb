@@ -187,6 +187,9 @@ void basic_test()
     }
     hbtrie_iterator_free(&it);
 
+    hbtrie_free(&trie);
+    docio_free(&dhandle);
+    btreeblk_free(&bhandle);
     file->close(true, NULL, NULL);
     filemgr::shutdown();
 
