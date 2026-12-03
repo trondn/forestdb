@@ -100,7 +100,8 @@ public:
                                                   size_t count,
                                                   cs_off_t offset) override {
         if (db.fflag & PWRITE_SLEEP_MASK) {
-            usleep(rand() % PWRITE_MAX_SLEEP);
+            std::this_thread::sleep_for(
+                    std::chrono::microseconds(rand() % PWRITE_MAX_SLEEP));
         }
         return next.pwrite(fd, buf, count, offset);
     }
@@ -110,21 +111,24 @@ public:
                                                  size_t count,
                                                  cs_off_t offset) override {
         if (db.fflag & PREAD_SLEEP_MASK) {
-            usleep(rand() % PREAD_MAX_SLEEP);
+            std::this_thread::sleep_for(
+                    std::chrono::microseconds(rand() % PREAD_MAX_SLEEP));
         }
         return next.pread(fd, buf, count, offset);
     }
 
     std::expected<void, std::error_code> close(int fd) override {
         if (db.fflag & CLOSE_SLEEP_MASK) {
-            usleep(rand() % CLOSE_MAX_SLEEP);
+            std::this_thread::sleep_for(
+                    std::chrono::microseconds(rand() % CLOSE_MAX_SLEEP));
         }
         return next.close(fd);
     }
 
     std::expected<void, std::error_code> fsync(int fd) override {
         if (db.fflag & FSYNC_SLEEP_MASK) {
-            usleep(rand() % FSYNC_MAX_SLEEP);
+            std::this_thread::sleep_for(
+                    std::chrono::microseconds(rand() % FSYNC_MAX_SLEEP));
         }
         return next.fsync(fd);
     }
@@ -287,7 +291,7 @@ static void *_iterator_thread(void *voidargs)
         }
         if (!st->snaps[st->latest_snap_idx].snap) {
             guard.unlock();
-            usleep(10);
+            std::this_thread::sleep_for(std::chrono::microseconds(10));
             --j;
             continue;
         }
@@ -396,7 +400,7 @@ void indexer_pattern_test()
         wtid[r] = std::thread(_writer_thread, &db);
     }
 
-    usleep(1);
+    std::this_thread::sleep_for(std::chrono::microseconds(1));
 
     for (int i = 0; i < NUM_ITERATORS; ++i) {
         tid[i] = std::thread(_iterator_thread, &db);

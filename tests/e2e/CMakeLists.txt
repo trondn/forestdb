@@ -3,8 +3,7 @@ cb_add_test_executable(e2etest
                e2espec.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
-               $<TARGET_OBJECTS:FDB_TOOLS_UTILS>
-               ${GETTIMEOFDAY_VS})
+               $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(e2etest ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
                       ${MALLOC_LIBRARIES} ${PLATFORM_LIBRARY}

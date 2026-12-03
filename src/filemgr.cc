@@ -22,8 +22,8 @@
 #include <sys/stat.h>
 #include <stdarg.h>
 #if !defined(WIN32) && !defined(_WIN32)
-#include <sys/time.h>
 #include <libgen.h>
+#include <unistd.h>
 #endif
 #include <time.h>
 
@@ -38,7 +38,6 @@
 #include "hash_functions.h"
 #include "kvs_stat.h"
 #include "list.h"
-#include "time_utils.h"
 #include "version.h"
 #include "wal.h"
 

@@ -3605,7 +3605,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
 
     // wait until compaction begins
     while (!cancel_test_signal_begin) {
-        usleep(1000); // Sleep for 1ms
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
     if (mode == COMPACTION_ROLLBACK_MODE) {
@@ -3632,7 +3632,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
 
         // wait until the 1st phase is done
         while (!cancel_test_signal_end) {
-            usleep(1000); // Sleep for 1ms
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
 
         status = fdb_rollback(&kvs, n/2 + 1);

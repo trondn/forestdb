@@ -33,7 +33,6 @@
 #include "libforestdb/forestdb.h"
 #include "test.h"
 #include "arch.h"
-#include "time_utils.h"
 #include "functional_util.h"
 
 #define KSIZE (32)
@@ -796,7 +795,7 @@ static void test_rollback_compaction(const char *test_name) {
     tid = std::thread(_compactor_thread, &args);
 
     // Sleep 10 ms for the compaction.
-    usleep(10000);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
     // rollback to a seq num 150000 while compaction is running.
     status = fdb_rollback(&db, 150000);

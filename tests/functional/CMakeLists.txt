@@ -2,7 +2,6 @@ cb_add_test_executable(fdb_functional_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                fdb_functional_test.cc
                functional_util.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(fdb_functional_test ${PTHREAD_LIB} ${LIBM}
@@ -16,7 +15,6 @@ cb_add_test_executable(fdb_extended_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                fdb_extended_test.cc
                functional_util.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(fdb_extended_test ${PTHREAD_LIB} ${LIBM}
@@ -30,7 +28,6 @@ cb_add_test_executable(compact_functional_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                compact_functional_test.cc
                functional_util.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(compact_functional_test ${PTHREAD_LIB} ${LIBM}
@@ -43,7 +40,6 @@ cb_add_test_executable(iterator_functional_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                iterator_functional_test.cc
                functional_util.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(iterator_functional_test ${PTHREAD_LIB} ${LIBM}
@@ -57,7 +53,6 @@ cb_add_test_executable(mvcc_functional_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                mvcc_functional_test.cc
                functional_util.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(mvcc_functional_test ${PTHREAD_LIB} ${LIBM}
@@ -71,7 +66,6 @@ cb_add_test_executable(multi_kv_functional_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                multi_kv_functional_test.cc
                functional_util.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(multi_kv_functional_test ${PTHREAD_LIB} ${LIBM}
@@ -84,7 +78,6 @@ set_target_properties(multi_kv_functional_test PROPERTIES COMPILE_FLAGS "-D_FDB_
 cb_add_test_executable(big_concurrency_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                big_concurrency_test.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(big_concurrency_test forestdb_test_fs ${PTHREAD_LIB} ${LIBM}
@@ -98,7 +91,6 @@ set_target_properties(big_concurrency_test PROPERTIES COMPILE_FLAGS
 cb_add_test_executable(big_compaction_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                big_compaction_test.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(big_compaction_test forestdb_test_fs ${PTHREAD_LIB} ${LIBM}
@@ -113,7 +105,6 @@ cb_add_test_executable(staleblock_test
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                staleblock_test.cc
                functional_util.cc
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(staleblock_test ${PTHREAD_LIB} ${LIBM}

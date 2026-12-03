@@ -30,7 +30,6 @@
 #include "libforestdb/forestdb.h"
 #include "test.h"
 #include "arch.h"
-#include "time_utils.h"
 #include "atomic.h"
 #include "functional_util.h"
 

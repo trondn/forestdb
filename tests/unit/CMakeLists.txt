@@ -3,7 +3,6 @@ cb_add_test_executable(hash_test
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
-               ${GETTIMEOFDAY_VS}
                hash_test.cc)
 target_link_libraries(hash_test ${PTHREAD_LIB} ${LIBM} ${MALLOC_LIBRARIES})
 
@@ -17,7 +16,6 @@ cb_add_test_executable(bcache_test
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
-               ${GETTIMEOFDAY_VS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
@@ -32,13 +30,11 @@ target_link_libraries(bcache_test ${PTHREAD_LIB} ${LIBM}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
 cb_add_test_executable(atomic_test
-               atomic_test.cc
-               ${GETTIMEOFDAY_VS})
+               atomic_test.cc)
 target_link_libraries(atomic_test ${PTHREAD_LIB} ${LIBM})
 
 cb_add_test_executable(block_lock_table_test
-               block_lock_table_test.cc
-               ${GETTIMEOFDAY_VS})
+               block_lock_table_test.cc)
 target_link_libraries(block_lock_table_test ${PTHREAD_LIB})
 
 cb_add_test_executable(filemgr_test
@@ -51,7 +47,6 @@ cb_add_test_executable(filemgr_test
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
-               ${GETTIMEOFDAY_VS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
@@ -78,7 +73,6 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
-               ${GETTIMEOFDAY_VS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
@@ -103,7 +97,6 @@ cb_add_test_executable(docio_test
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
-               ${GETTIMEOFDAY_VS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
@@ -132,7 +125,6 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
                ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
-               ${GETTIMEOFDAY_VS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/hbtrie.cc
@@ -150,15 +142,13 @@ target_link_libraries(hbtrie_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
 cb_add_test_executable(btree_str_kv_test
                btree_str_kv_test.cc
                ${ROOT_SRC}/btree_str_kv.cc
-               ${ROOT_SRC}/avltree.cc
-               ${GETTIMEOFDAY_VS})
+               ${ROOT_SRC}/avltree.cc)
 target_link_libraries(btree_str_kv_test  ${LIBM} ${MALLOC_LIBRARIES})
 
 cb_add_test_executable(btree_kv_test
                btree_kv_test.cc
                ${ROOT_SRC}/btree_kv.cc
-               ${ROOT_SRC}/avltree.cc
-               ${GETTIMEOFDAY_VS})
+               ${ROOT_SRC}/avltree.cc)
 target_link_libraries(btree_kv_test ${LIBM} ${MALLOC_LIBRARIES})
 
 # add test target

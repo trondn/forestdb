@@ -20,12 +20,10 @@
 #include <string.h>
 #include <fcntl.h>
 #include <time.h>
-#if !defined(WIN32) && !defined(_WIN32)
-#include <sys/time.h>
-#endif
 
 #include <chrono>
 #include <mutex>
+#include <thread>
 #include <vector>
 
 #ifdef __APPLE__
@@ -3859,7 +3857,8 @@ fdb_set_start:
 
     size_t throttling_delay = handle->file->get_throttling_delay();
     if (throttling_delay) {
-        usleep(throttling_delay);
+        std::this_thread::sleep_for(
+                std::chrono::microseconds(throttling_delay));
     }
 
     cmp_info.kvs_config = handle->kvs_config;

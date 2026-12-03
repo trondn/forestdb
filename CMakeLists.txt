@@ -73,7 +73,6 @@ if (NOT WIN32)
     endif (NOT APPLE)
 else (NOT WIN32)
     set(FORESTDB_FILE_OPS "src/filemgr_ops_windows.cc")
-    set(GETTIMEOFDAY_VS "${PROJECT_SOURCE_DIR}/utils/gettimeofday_vs.cc")
 endif(NOT WIN32)
 
 IF ("${CMAKE_BUILD_TYPE}" STREQUAL "RelWithDebInfo")
@@ -153,7 +152,6 @@ SET(FORESTDB_UTILS_SRC
 
 add_library(forestdb SHARED
             ${FORESTDB_FILE_OPS}
-            ${GETTIMEOFDAY_VS}
             ${FORESTDB_CORE_SRC}
             ${FORESTDB_UTILS_SRC})
 target_link_libraries(forestdb ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
@@ -172,7 +170,6 @@ add_executable(forestdb_dump
                tools/dump_common.cc
                tools/forestdb_dump.cc
                ${FORESTDB_FILE_OPS}
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(forestdb_dump ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
@@ -185,7 +182,6 @@ cb_add_test_executable(forestdb_hexamine
                tools/dump_common.cc
                tools/forestdb_hexamine.cc
                ${FORESTDB_FILE_OPS}
-               ${GETTIMEOFDAY_VS}
                $<TARGET_OBJECTS:FDB_TOOLS_CORE>
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(forestdb_hexamine ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
