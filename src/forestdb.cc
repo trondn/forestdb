@@ -6896,6 +6896,14 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     //  during the last loop of delta move; new index root node
     //  should be stored in the DB header).
     handle->file->set_successfully_compacted();
+    if (handle->kvs) {
+        // Append an up-to-date KV header (after the WAL flush above, which
+        // updates the KV stats). The one this handle appended when the
+        // compaction started doesn't have the sequence numbers committed by
+        // other handles since, and a snapshot of those commits can't be
+        // opened from the old file if its last header refers to it.
+        handle->kv_info_offset = fdb_kvs_header_append(handle);
+    }
     handle->cur_header_revnum = fdb_set_file_header(handle, true);
     if (handle->file->sb) {
         // sync superblock
