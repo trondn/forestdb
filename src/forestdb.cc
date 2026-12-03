@@ -631,6 +631,7 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
         if (status != FDB_RESULT_SUCCESS) {
             new_file->unlock_writer();
             _fdb_close(&new_db);
+            fdb_kvs_info_free(&new_db);
             return status;
         }
         btreeblk_free(handle->bhandle);
@@ -664,6 +665,10 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
                 }
             }
         }
+        if (handle->staletree) {
+            free(handle->staletree->kv_ops);
+            free(handle->staletree);
+        }
         handle->staletree = new_db.staletree;
 
         new_file->unlock_writer();
@@ -695,6 +700,7 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
             handle->file->filename.c_str());
     new_db.file->remove_pending(handle->file, &handle->log_callback);
     _fdb_close(&new_db);
+    fdb_kvs_info_free(&new_db);
 
     return FDB_RESULT_SUCCESS;
 }
