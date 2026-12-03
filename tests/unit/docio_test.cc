@@ -113,6 +113,7 @@ void basic_test()
     DBG("keylen %d %s\n", keylen, keybuf);
 
     file->commit(true, NULL);
+    docio_free(&handle);
     file->close(true, NULL, NULL);
 
     TEST_RESULT("basic test");
