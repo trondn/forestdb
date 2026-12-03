@@ -31,15 +31,6 @@
 #define atomic_uint16_t std::atomic<uint16_t>
 #define atomic_uint8_t std::atomic<uint8_t>
 
-// RW Lock(s)
-#if !defined(WIN32) && !defined(_WIN32)
-#include <pthread.h>
-typedef pthread_rwlock_t fdb_rw_lock;
-#else   // WINDOWS
-#include <windows.h>
-typedef SRWLOCK fdb_rw_lock;
-#endif
-
 INLINE uint64_t atomic_get_uint64_t(const atomic_uint64_t *atomic_val,
                                     std::memory_order order = std::memory_order_seq_cst) {
     return std::atomic_load_explicit(atomic_val, order);
@@ -203,86 +194,5 @@ INLINE uint8_t atomic_sub_uint8_t(atomic_uint8_t *atomic_val, int8_t decrement,
     return std::atomic_fetch_sub_explicit(atomic_val, static_cast<uint8_t>(decrement), order)
         - decrement;
 }
-
-// ---> RW Lock
-
-INLINE int init_rw_lock(fdb_rw_lock *lock) {
-#if !defined(WIN32) && !defined(_WIN32)
-    int rv = pthread_rwlock_init(lock, NULL);
-    return rv;
-#else
-    InitializeSRWLock(lock);
-    return 0;
-#endif
-}
-
-INLINE int destroy_rw_lock(fdb_rw_lock *lock) {
-#if !defined(WIN32) && !defined(_WIN32)
-    int rv = pthread_rwlock_destroy(lock);
-    return rv;
-#else
-    // Nothing to do on Windows
-    (void)lock;
-    return 0;
-#endif
-}
-
-INLINE int reader_lock(fdb_rw_lock *lock) {
-#if !defined(WIN32) && !defined(_WIN32)
-    int result = pthread_rwlock_rdlock(lock);
-    if (result != 0) {
-        fprintf(stderr, "pthread_rwlock_rdlock returned %d (%s)\n",
-                result, strerror(result));
-    }
-    return result;
-#else
-    AcquireSRWLockShared(lock);
-    return 0;
-#endif
-}
-
-INLINE int reader_unlock(fdb_rw_lock *lock) {
-#if !defined(WIN32) && !defined(_WIN32)
-    int result = pthread_rwlock_unlock(lock);
-    if (result != 0) {
-        fprintf(stderr, "pthread_rwlock_unlock returned %d (%s)\n",
-                result, strerror(result));
-    }
-    return result;
-#else
-    ReleaseSRWLockShared(lock);
-    return 0;
-#endif
-}
-
-INLINE int writer_lock(fdb_rw_lock *lock) {
-#if !defined(WIN32) && !defined(_WIN32)
-    int result = pthread_rwlock_wrlock(lock);
-    if (result != 0) {
-        fprintf(stderr, "pthread_rwlock_wrlock returned %d (%s)\n",
-                result, strerror(result));
-    }
-    return result;
-#else
-    AcquireSRWLockExclusive(lock);
-    return 0;
-#endif
-}
-
-INLINE int writer_unlock(fdb_rw_lock *lock) {
-#if !defined(WIN32) && !defined(_WIN32)
-    int result = pthread_rwlock_unlock(lock);
-    if (result != 0) {
-        fprintf(stderr, "pthread_rwlock_unlock returned %d (%s)\n",
-                result, strerror(result));
-    }
-    return result;
-#else
-    ReleaseSRWLockExclusive(lock);
-    return 0;
-#endif
-}
-
-// <--- RW Lock
 
 #endif  // FDB_ATOMIC_H_
