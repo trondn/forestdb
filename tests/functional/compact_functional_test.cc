@@ -1741,7 +1741,7 @@ void db_compact_overwrite()
 
     // verify db2 seqnum and close
     fdb_get_kvs_info(db2, &kvs_info);
-    TEST_CHK(kvs_info.last_seqnum = 2*n);
+    TEST_CHK_EQ(2 * n, kvs_info.last_seqnum);
     fdb_kvs_close(db2);
     fdb_close(dbfile2);
 
@@ -1779,7 +1779,7 @@ void db_compact_overwrite()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fdb_get_kvs_info(db2, &kvs_info);
-    TEST_CHK(kvs_info.last_seqnum = 2*n);
+    TEST_CHK_EQ(2 * n, kvs_info.last_seqnum);
 
     // read db2
     for (i=0;i<2*n;++i){
