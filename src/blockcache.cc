@@ -19,14 +19,11 @@
 #include <string.h>
 #include <stdint.h>
 
+#include <chrono>
 #include <mutex>
 #include <shared_mutex>
 #include <type_traits>
 #include <vector>
-
-#if !defined(WIN32) && !defined(_WIN32)
-#include <sys/time.h>
-#endif
 
 #include "hash_functions.h"
 #include "common.h"
@@ -114,6 +111,17 @@ struct fnamedic_item {
     atomic_uint64_t access_timestamp;
     size_t num_shards;
 };
+
+/**
+ * Get the current time used for the access timestamp of a file. Only the
+ * relative order of the values matters (to find the least recently used
+ * file), so use a monotonic clock in microseconds.
+ */
+static uint64_t _bcache_now() {
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+}
 
 static_assert(std::is_standard_layout_v<fnamedic_item>,
               "_get_entry() requires fnamedic_item to be standard layout");
@@ -893,12 +901,8 @@ int bcache_read(struct filemgr *file, bid_t bid, void *buf)
         // set query
         query.bid = bid;
         // Update the access timestamp.
-        struct timeval tp;
-        gettimeofday(&tp, NULL); // TODO: Need to implement a better way of
-                                 // getting the timestamp to avoid the overhead of
-                                 // gettimeofday()
         atomic_store_uint64_t(&fname->access_timestamp,
-                              (uint64_t) (tp.tv_sec * 1000000 + tp.tv_usec),
+                              _bcache_now(),
                               std::memory_order_relaxed);
 
         size_t shard_num = bid % fname->num_shards;
@@ -956,10 +960,8 @@ bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
         // set query
         query.bid = bid;
         // Update the access timestamp.
-        struct timeval tp;
-        gettimeofday(&tp, NULL);
         atomic_store_uint64_t(&fname->access_timestamp,
-                              (uint64_t) (tp.tv_sec * 1000000 + tp.tv_usec),
+                              _bcache_now(),
                               std::memory_order_relaxed);
 
         size_t shard_num = bid % fname->num_shards;
@@ -1027,10 +1029,8 @@ int bcache_write(struct filemgr *file,
     }
 
     // Update the access timestamp.
-    struct timeval tp;
-    gettimeofday(&tp, NULL);
     atomic_store_uint64_t(&fname_new->access_timestamp,
-                          (uint64_t) (tp.tv_sec * 1000000 + tp.tv_usec),
+                          _bcache_now(),
                           std::memory_order_relaxed);
 
     size_t shard_num = bid % fname_new->num_shards;
@@ -1150,10 +1150,8 @@ int bcache_write_partial(struct filemgr *file,
     }
 
     // Update the access timestamp.
-    struct timeval tp;
-    gettimeofday(&tp, NULL);
     atomic_store_uint64_t(&fname_new->access_timestamp,
-                          (uint64_t) (tp.tv_sec * 1000000 + tp.tv_usec),
+                          _bcache_now(),
                           std::memory_order_relaxed);
 
     size_t shard_num = bid % fname_new->num_shards;
@@ -1351,8 +1349,7 @@ void bcache_init(int nblock, int blocksize)
     int i;
     struct bcache_item *item;
     uint8_t *block_ptr;
-    struct timeval begin, end;
-    gettimeofday(&begin, NULL);
+    const auto begin = std::chrono::steady_clock::now();
 
     list_init(&freelist);
     list_init(&file_zombies);
@@ -1385,11 +1382,13 @@ void bcache_init(int nblock, int blocksize)
         freelist_count++;
     }
 
-    gettimeofday(&end, NULL);
-    long elapsed = (end.tv_sec - begin.tv_sec) * 1000000 + (end.tv_usec - begin.tv_usec);
-    fdb_log(NULL, FDB_RESULT_SUCCESS, "Forestdb blockcache size %" _F64
-            " initialized in %ld us\n", (uint64_t)bcache_blocksize * nblock,
-            elapsed);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - begin);
+    fdb_log(NULL,
+            FDB_RESULT_SUCCESS,
+            "Forestdb blockcache size %" _F64 " initialized in %" _F64 " us\n",
+            (uint64_t)bcache_blocksize * nblock,
+            (uint64_t)elapsed.count());
 }
 
 uint64_t bcache_get_num_free_blocks()

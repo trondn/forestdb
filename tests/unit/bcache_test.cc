@@ -127,7 +127,7 @@ void * worker(void *voidargs)
 {
     uint8_t *buf = (uint8_t *)malloc(4096);
     struct worker_args *args = (struct worker_args*)voidargs;
-    struct timeval ts_begin, ts_cur, ts_gap;
+    std::chrono::steady_clock::time_point ts_begin;
 
     ssize_t ret;
     bid_t bid;
@@ -136,7 +136,7 @@ void * worker(void *voidargs)
     TEST_INIT();
 
     memset(buf, 0, 4096);
-    gettimeofday(&ts_begin, NULL);
+    ts_begin = std::chrono::steady_clock::now();
 
     while(1) {
         bid = rand() % args->nblocks;
@@ -174,9 +174,8 @@ void * worker(void *voidargs)
             }
         }
 
-        gettimeofday(&ts_cur, NULL);
-        ts_gap = _utime_gap(ts_begin, ts_cur);
-        if ((size_t)ts_gap.tv_sec >= args->time_sec) break;
+        if (test_elapsed_seconds(ts_begin) >= args->time_sec)
+            break;
 
         run_count++;
     }

@@ -199,7 +199,7 @@ void multi_writers(const char *test_name) {
     std::vector<std::thread> tid(num_writers);
     std::thread compactor_tid;
     struct compactor_thread_args *cargs = alca(struct compactor_thread_args, 1);
-    struct timeval ts_begin, ts_cur, ts_gap;
+    std::chrono::steady_clock::time_point ts_begin;
 
     // remove previous test files
     remove_files_with_prefix(TEST_FILENAME);
@@ -212,7 +212,7 @@ void multi_writers(const char *test_name) {
            BODY_LEN,
            (uint64_t)BUFFERCACHE_SIZE / (1024 * 1024),
            (uint64_t)(MAX_KEY_LEN + BODY_LEN + 8) * NUM_DOCS / (1024 * 1024));
-    gettimeofday(&ts_begin, NULL);
+    ts_begin = std::chrono::steady_clock::now();
 
     fconfig = fdb_get_default_config();
     fconfig.multi_kv_instances = MULTI_KV;
@@ -249,23 +249,23 @@ void multi_writers(const char *test_name) {
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    gettimeofday(&ts_cur, NULL);
-    ts_gap = _utime_gap(ts_begin, ts_cur);
-
-    printf("\nFile created %" _F64 " docs loaded (keylen %d doclen %d) in"
-           "%ldsec", NUM_DOCS, MAX_KEY_LEN, BODY_LEN, ts_gap.tv_sec);
+    printf("\nFile created %" _F64
+           " docs loaded (keylen %d doclen %d) in"
+           "%ldsec",
+           NUM_DOCS,
+           MAX_KEY_LEN,
+           BODY_LEN,
+           (long)test_elapsed_seconds(ts_begin));
 
     printf("\nStarting compaction...");
     printf("\n"); // flush stdio buffer
-    gettimeofday(&ts_begin, NULL);
+    ts_begin = std::chrono::steady_clock::now();
 
     status = fdb_compact(dbfile, TEST_FILENAME "2");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    gettimeofday(&ts_cur, NULL);
-    ts_gap = _utime_gap(ts_begin, ts_cur);
-
-    printf("\nCompaction completed in %ld seconds\n", ts_gap.tv_sec);
+    printf("\nCompaction completed in %ld seconds\n",
+           (long)test_elapsed_seconds(ts_begin));
 
     status = fdb_close(dbfile);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);

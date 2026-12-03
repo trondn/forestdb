@@ -1931,7 +1931,7 @@ void compaction_daemon_test(size_t time_sec)
     fdb_doc *rdoc;
     fdb_file_info info;
     fdb_status status;
-    struct timeval ts_begin, ts_cur, ts_gap;
+    std::chrono::steady_clock::time_point ts_begin;
 
     char keybuf[256], metabuf[256], bodybuf[256];
 
@@ -2093,7 +2093,7 @@ void compaction_daemon_test(size_t time_sec)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // continuously update documents
     printf("wait for %d seconds..\n", (int)time_sec);
-    gettimeofday(&ts_begin, NULL);
+    ts_begin = std::chrono::steady_clock::now();
     while (!escape) {
         for (i=0;i<n;++i){
             // update db
@@ -2114,9 +2114,7 @@ void compaction_daemon_test(size_t time_sec)
             fdb_set(db_manual, doc[i]);
             fdb_commit(dbfile_manual, FDB_COMMIT_NORMAL);
 
-            gettimeofday(&ts_cur, NULL);
-            ts_gap = _utime_gap(ts_begin, ts_cur);
-            if ((size_t)ts_gap.tv_sec >= time_sec) {
+            if (test_elapsed_seconds(ts_begin) >= time_sec) {
                 escape = 1;
                 break;
             }
@@ -2260,7 +2258,7 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
     fdb_status status;
     fdb_config config;
     fdb_kvs_config kvs_config;
-    struct timeval ts_begin, ts_cur, ts_gap;
+    std::chrono::steady_clock::time_point ts_begin;
 
     remove_files_with_prefix("compact_test");
 
@@ -2276,7 +2274,7 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
     status = fdb_kvs_open_default(file, &kvs, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    gettimeofday(&ts_begin, NULL);
+    ts_begin = std::chrono::steady_clock::now();
     printf("wait for %d seconds..\n", (int)t_limit);
 
     // Several kv pairs
@@ -2290,9 +2288,7 @@ void auto_compaction_with_concurrent_insert_test(size_t t_limit)
         status = fdb_commit(file, FDB_COMMIT_NORMAL);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-        gettimeofday(&ts_cur, NULL);
-        ts_gap = _utime_gap(ts_begin, ts_cur);
-        if ((size_t)ts_gap.tv_sec >= t_limit) {
+        if (test_elapsed_seconds(ts_begin) >= t_limit) {
             break;
         }
     }

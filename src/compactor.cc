@@ -96,7 +96,7 @@ struct openfiles_elem {
     bool removal_activated;
     err_log_callback *log_callback;
     struct avl_node avl;
-    struct timeval last_compaction_timestamp;
+    std::chrono::steady_clock::time_point last_compaction_timestamp;
     size_t interval;
 };
 
@@ -163,11 +163,8 @@ INLINE bool _compactor_is_threshold_satisfied(struct openfiles_elem *elem)
         return false;
     }
 
-    struct timeval curr_time, gap;
-    gettimeofday(&curr_time, NULL);
-    gap = _utime_gap(elem->last_compaction_timestamp, curr_time);
-    uint64_t elapsed_us = (uint64_t)gap.tv_sec * 1000000 + gap.tv_usec;
-    if (elapsed_us < (elem->interval * 1000000)) {
+    if (std::chrono::steady_clock::now() - elem->last_compaction_timestamp <
+        std::chrono::seconds(elem->interval)) {
         return false;
     }
 
@@ -619,7 +616,7 @@ fdb_status compactor_register_file(struct filemgr *file,
         elem->daemon_compact_in_progress = false;
         elem->removal_activated = false;
         elem->log_callback = log_callback;
-        gettimeofday(&elem->last_compaction_timestamp, NULL);
+        elem->last_compaction_timestamp = std::chrono::steady_clock::now();
         // Init the compaction interval using the global param
         elem->interval = sleep_duration;
         avl_insert(&openfiles, &elem->avl, _compactor_cmp);
@@ -700,7 +697,7 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
         elem->daemon_compact_in_progress = true;
         elem->removal_activated = false;
         elem->log_callback = log_callback;
-        gettimeofday(&elem->last_compaction_timestamp, NULL);
+        elem->last_compaction_timestamp = std::chrono::steady_clock::now();
         // Init the compaction interval using the global param
         elem->interval = sleep_duration;
         avl_insert(&openfiles, &elem->avl, _compactor_cmp);
@@ -922,7 +919,7 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
         elem->compaction_flag = false;
         // As this function is invoked at the end of compaction, set the compaction
         // timestamp to the current time.
-        gettimeofday(&elem->last_compaction_timestamp, NULL);
+        elem->last_compaction_timestamp = std::chrono::steady_clock::now();
         avl_insert(&openfiles, &elem->avl, _compactor_cmp);
         comp_mode = elem->config.compaction_mode;
         cpt_guard.unlock(); // Releasing the lock here should be OK as we don't
