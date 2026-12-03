@@ -914,7 +914,11 @@ void long_filename_test()
     TEST_CHK(make_directory(dirname));
 
     // create DB file
-    sprintf(filename, "%s%sdbfile", dirname, separator);
+    TEST_CHK(snprintf(filename,
+                      sizeof(filename),
+                      "%s%sdbfile",
+                      dirname,
+                      separator) < int(sizeof(filename)));
     s = fdb_open(&dbfile, filename, &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open_default(dbfile, &db, &kvs_config);
@@ -1708,7 +1712,8 @@ void *_worker_thread(void *voidargs)
     fdb_doc *rdoc = NULL;
     char temp[1024];
 
-    char cnt_str[IDX_DIGIT+1];
+    // big enough for any int (the body only holds IDX_DIGIT digits of it)
+    char cnt_str[16];
     int cnt_int;
 
     filename_count = *args->filename_count;
@@ -1756,6 +1761,7 @@ void *_worker_thread(void *voidargs)
             // if writer,
             // copy and parse the counter in body
             memcpy(cnt_str, (uint8_t *)rdoc->body + (IDX_DIGIT+1), IDX_DIGIT);
+            cnt_str[IDX_DIGIT] = 0;
             cnt_int = atoi(cnt_str);
 
             // increase and rephrase
@@ -1874,12 +1880,21 @@ void multi_thread_test(
     // insert documents
     for (i = 0; (size_t)i < ndocs; ++i){
         _set_random_string_smallabt(temp, KSIZE - (IDX_DIGIT+1));
-        sprintf(keybuf, "k%0" IDX_DIGIT_STR "d%s", i, temp);
+        TEST_CHK(snprintf(keybuf,
+                          sizeof(keybuf),
+                          "k%0" IDX_DIGIT_STR "d%s",
+                          i,
+                          temp) < int(sizeof(keybuf)));
 
         sprintf(metabuf, "m%0" IDX_DIGIT_STR "d", i);
 
         _set_random_string_smallabt(temp, VSIZE-(IDX_DIGIT*2+1));
-        sprintf(bodybuf, "b%0" IDX_DIGIT_STR "d%0" IDX_DIGIT_STR "d%s", i, 0, temp);
+        TEST_CHK(snprintf(bodybuf,
+                          sizeof(bodybuf),
+                          "b%0" IDX_DIGIT_STR "d%0" IDX_DIGIT_STR "d%s",
+                          i,
+                          0,
+                          temp) < int(sizeof(bodybuf)));
 
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
@@ -2964,7 +2979,8 @@ void doc_compression_test()
     for (i=0;i<n;++i){
         sprintf(keybuf, "key%d", i);
         sprintf(metabuf, "meta%d", i);
-        sprintf(bodybuf, "body%d_%s", i, temp);
+        TEST_CHK(snprintf(bodybuf, sizeof(bodybuf), "body%d_%s", i, temp) <
+                 int(sizeof(bodybuf)));
         fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
             (void*)metabuf, strlen(metabuf), (void*)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
@@ -2999,7 +3015,8 @@ void doc_compression_test()
     // update document #0 and #1
     for (i=0;i<2;++i){
         sprintf(metabuf, "newmeta%d", i);
-        sprintf(bodybuf, "newbody%d_%s", i, temp);
+        TEST_CHK(snprintf(bodybuf, sizeof(bodybuf), "newbody%d_%s", i, temp) <
+                 int(sizeof(bodybuf)));
         fdb_doc_update(&doc[i], (void *)metabuf, strlen(metabuf),
             (void *)bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);

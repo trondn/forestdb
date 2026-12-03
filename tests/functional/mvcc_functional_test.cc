@@ -3547,7 +3547,7 @@ void *parallel_iterator_thread(void *args)
             }
             sprintf(key, "key%05d", i);
             TEST_CMP(doc->key, key, doc->keylen);
-            TEST_CHK(doc->seqnum == i+1);
+            TEST_CHK_EQ(i + 1, doc->seqnum);
             // printf("Got %s seqnum %llu\n", key, doc->seqnum);
             fdb_doc_free(doc);
             doc = NULL;
@@ -3555,14 +3555,14 @@ void *parallel_iterator_thread(void *args)
             status = fdb_iterator_get(fit2, &doc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             TEST_CMP(doc->key, key, doc->keylen);
-            TEST_CHK(doc->seqnum == i+1);
+            TEST_CHK_EQ(i + 1, doc->seqnum);
             fdb_doc_free(doc);
 
             i++;
             status = fdb_iterator_next(fit);
             TEST_CHK(status == fdb_iterator_next(fit2));
         }
-        TEST_CHK(i == snap_seqnum);
+        TEST_CHK_EQ(snap_seqnum, i);
         num_read = snap_seqnum;
 
         status = fdb_iterator_close(fit);
