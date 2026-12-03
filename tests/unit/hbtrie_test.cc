@@ -119,7 +119,7 @@ void basic_test()
     doc.meta = (void*)metabuf;
     doc.body = (void*)bodybuf;
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = blocksize;
     config.ncacheblock = 0;
     config.flag = 0x0;
@@ -231,7 +231,7 @@ void large_test()
     doc.meta = (void*)metabuf;
     doc.body = (void*)bodybuf;
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = blocksize;
     config.ncacheblock = 0 * 1024 * 128;
     config.flag = 0;
@@ -414,7 +414,7 @@ void skew_basic_test()
 
     remove_path("hbtrie_testfile");
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = blocksize;
     config.ncacheblock = 0;
     config.flag = 0x0;
@@ -580,7 +580,7 @@ void hbtrie_reverse_iterator_test()
 
     remove_path("hbtrie_testfile");
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = nodesize;
     config.options = FILEMGR_CREATE;
     config.chunksize = ksize;
@@ -734,7 +734,7 @@ void hbtrie_partial_update_test()
 
     remove_path("hbtrie_testfile");
 
-    memset(&config, 0, sizeof(config));
+    config = filemgr_config{};
     config.blocksize = nodesize;
     config.options = FILEMGR_CREATE;
     config.chunksize = ksize;
