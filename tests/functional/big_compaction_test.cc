@@ -27,11 +27,14 @@
 
 #define TEST_FILENAME "./big_file"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
+#include <mutex>
+#include <thread>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -100,7 +103,6 @@ static void *_compactor_thread(void *voidargs)
         }
         revnum++;
     }
-    thread_exit(0);
     return NULL;
 }
 
@@ -179,7 +181,6 @@ static void *_writer_thread(void *voidargs)
 
     fdb_close(dbfile);
 
-    thread_exit(0);
     return NULL;
 }
 
@@ -195,11 +196,9 @@ void multi_writers(const char *test_name) {
     fdb_status status;
     struct writer_thread_args *wargs = alca(struct writer_thread_args,
                                        num_writers);
-    thread_t *tid = alca(thread_t, num_writers);
-    thread_t *compactor_tid = alca(thread_t, 1);
-    void **compactor_ret = alca(void *, 1);
+    std::vector<std::thread> tid(num_writers);
+    std::thread compactor_tid;
     struct compactor_thread_args *cargs = alca(struct compactor_thread_args, 1);
-    void **thread_ret = alca(void *, num_writers);
     struct timeval ts_begin, ts_cur, ts_gap;
 
     // remove previous test files
@@ -233,19 +232,19 @@ void multi_writers(const char *test_name) {
         sprintf(wargs[i].test_file_name, "%s_%d.0", TEST_FILENAME, i);
         sprintf(wargs[i].kv_store_name, "kv_%d", 0);
 
-        thread_create(&tid[i], _writer_thread, &wargs[i]);
+        tid[i] = std::thread(_writer_thread, &wargs[i]);
     }
 
     cargs->num_files = num_writers;
     cargs->config = fconfig;
-    thread_create(compactor_tid, _compactor_thread, cargs);
+    compactor_tid = std::thread(_compactor_thread, cargs);
 
     // wait for thread termination
     for (int i = 0; i < num_writers; ++i) {
-        thread_join(tid[i], &thread_ret[i]);
+        tid[i].join();
     }
     cargs->num_files = 0; // ask compactor to stop
-    thread_join(*compactor_tid, compactor_ret);
+    compactor_tid.join();
 
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);

@@ -15,11 +15,13 @@
  *   limitations under the License.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
+#include <mutex>
+#include <thread>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -45,7 +47,7 @@
 static size_t num_readers(2);
 static const char *test_filename;
 
-static mutex_t rollback_mutex;
+static std::mutex rollback_mutex;
 static volatile bool rollback_done(false);
 
 typedef enum {
@@ -185,7 +187,6 @@ static void *_reader_thread(void *voidargs)
     }
 
     fdb_close(dbfile);
-    thread_exit(0);
 
     return NULL;
 }
@@ -216,28 +217,30 @@ static void *_rollback_reader_thread(void *voidargs)
         int i = rand() % args->ndocs;
         fdb_doc_create(&rdoc, args->docs->at(i)->key,
                        args->docs->at(i)->keylen, NULL, 0, NULL, 0);
-        mutex_lock(&rollback_mutex);
-        status = fdb_get(db, rdoc);
-        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        if (i < 50000) {
-            TEST_CHK(rdoc->seqnum == args->docs->at(i)->seqnum);
-            TEST_CHK(!memcmp(rdoc->body, args->docs->at(i)->body, rdoc->bodylen));
-        } else {
-            if (rollback_done) {
-                TEST_CHK(rdoc->seqnum != args->docs->at(i)->seqnum);
-            } else {
+        {
+            std::lock_guard<std::mutex> rollback_guard(rollback_mutex);
+            status = fdb_get(db, rdoc);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+            if (i < 50000) {
                 TEST_CHK(rdoc->seqnum == args->docs->at(i)->seqnum);
                 TEST_CHK(!memcmp(rdoc->body, args->docs->at(i)->body, rdoc->bodylen));
+            } else {
+                if (rollback_done) {
+                    TEST_CHK(rdoc->seqnum != args->docs->at(i)->seqnum);
+                } else {
+                    TEST_CHK(rdoc->seqnum == args->docs->at(i)->seqnum);
+                    TEST_CHK(!memcmp(rdoc->body,
+                                     args->docs->at(i)->body,
+                                     rdoc->bodylen));
+                }
             }
         }
-        mutex_unlock(&rollback_mutex);
         fdb_doc_free(rdoc);
         rdoc = NULL;
     }
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
-    thread_exit(0);
 
     return NULL;
 }
@@ -269,7 +272,6 @@ static void *_snapshot_reader_thread(void *voidargs)
     if (status == FDB_RESULT_NO_DB_INSTANCE) {
         fdb_kvs_close(db);
         fdb_close(dbfile);
-        thread_exit(0);
         return NULL;
     }
 
@@ -307,7 +309,6 @@ static void *_snapshot_reader_thread(void *voidargs)
     fdb_kvs_close(snap_db);
     fdb_kvs_close(db);
     fdb_close(dbfile);
-    thread_exit(0);
 
     return NULL;
 }
@@ -335,12 +336,12 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     while (1) {
-        mutex_lock(&rollback_mutex);
+        std::unique_lock<std::mutex> rollback_guard(rollback_mutex);
         if (rollback_done) {
-            mutex_unlock(&rollback_mutex);
+            rollback_guard.unlock();
             break;
         }
-        mutex_unlock(&rollback_mutex);
+        rollback_guard.unlock();
         sleep(1);
     }
 
@@ -388,7 +389,6 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
     fdb_kvs_close(snap_db);
     fdb_kvs_close(db);
     fdb_close(dbfile);
-    thread_exit(0);
 
     return NULL;
 }
@@ -461,7 +461,6 @@ static void *_writer_thread(void *voidargs)
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
-    thread_exit(0);
 
     return NULL;
 }
@@ -496,7 +495,6 @@ static void *_compactor_thread(void *voidargs)
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
-    thread_exit(0);
 
     return NULL;
 }
@@ -534,8 +532,7 @@ static void test_multi_readers(multi_reader_type reader_type,
     fdb_close(dbfile);
 
     // create reader threads.
-    thread_t *tid = alca(thread_t, n_readers);
-    void **thread_ret = alca(void *, n_readers);
+    std::vector<std::thread> tid(n_readers);
     struct reader_thread_args *args = alca(struct reader_thread_args, n_readers);
     for (size_t i = 0; i < n_readers; ++i){
         args[i].tid = i;
@@ -545,21 +542,21 @@ static void test_multi_readers(multi_reader_type reader_type,
         args[i].kvs_config = &kvs_config;
         args[i].check_body = 1;
         if (reader_type == MULTI_READERS) {
-            thread_create(&tid[i], _reader_thread, &args[i]);
+            tid[i] = std::thread(_reader_thread, &args[i]);
         } else if (reader_type == MULTI_SNAPSHOT_READERS) {
-            thread_create(&tid[i], _snapshot_reader_thread, &args[i]);
+            tid[i] = std::thread(_snapshot_reader_thread, &args[i]);
         } else { // mixed
             if (i % 2) {
-                thread_create(&tid[i], _reader_thread, &args[i]);
+                tid[i] = std::thread(_reader_thread, &args[i]);
             } else {
-                thread_create(&tid[i], _snapshot_reader_thread, &args[i]);
+                tid[i] = std::thread(_snapshot_reader_thread, &args[i]);
             }
         }
     }
 
     // wait for thread termination
     for (size_t i = 0; i < n_readers; ++i){
-        thread_join(tid[i], &thread_ret[i]);
+        tid[i].join();
     }
 
     // free all documents
@@ -613,8 +610,7 @@ static void test_writer_multi_readers(writer_type wtype,
     fdb_close(dbfile);
 
     // create one writer thread and multiple reader threads.
-    thread_t *tid = alca(thread_t, num_readers + 1);
-    void **thread_ret = alca(void *, num_readers + 1);
+    std::vector<std::thread> tid(num_readers + 1);
     struct reader_thread_args *args = alca(struct reader_thread_args, num_readers);
     size_t i = 0;
     for (; i < num_readers; ++i){
@@ -625,17 +621,17 @@ static void test_writer_multi_readers(writer_type wtype,
         args[i].kvs_config = &kvs_config;
         if (reader_type == MULTI_READERS) {
             args[i].check_body = 0;
-            thread_create(&tid[i], _reader_thread, &args[i]);
+            tid[i] = std::thread(_reader_thread, &args[i]);
         } else if (reader_type == MULTI_SNAPSHOT_READERS) {
             args[i].check_body = 1;
-            thread_create(&tid[i], _snapshot_reader_thread, &args[i]);
+            tid[i] = std::thread(_snapshot_reader_thread, &args[i]);
         } else { // mixed
             if (i % 2) {
                 args[i].check_body = 0;
-                thread_create(&tid[i], _reader_thread, &args[i]);
+                tid[i] = std::thread(_reader_thread, &args[i]);
             } else {
                 args[i].check_body = 1;
-                thread_create(&tid[i], _snapshot_reader_thread, &args[i]);
+                tid[i] = std::thread(_snapshot_reader_thread, &args[i]);
             }
         }
     }
@@ -649,11 +645,11 @@ static void test_writer_multi_readers(writer_type wtype,
     wargs.kvs_config = &kvs_config;
     wargs.batch_size = 100; // Do commit every 100 updates
     wargs.compact_period = 10000; // Do compaction every 10000 updates
-    thread_create(&tid[i], _writer_thread, &wargs);
+    tid[i] = std::thread(_writer_thread, &wargs);
 
     // wait for thread termination
     for (size_t i = 0; i < (num_readers + 1); ++i) {
-        thread_join(tid[i], &thread_ret[i]);
+        tid[i].join();
     }
 
     // free all documents
@@ -703,11 +699,9 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
     updateDocsWithRandomKeys(dbfile, db, &docs, num_docs/2, num_docs);
 
     // Init the rollback mutex.
-    mutex_init(&rollback_mutex);
 
     // create reader threads.
-    thread_t *tid = alca(thread_t, n_readers);
-    void **thread_ret = alca(void *, n_readers);
+    std::vector<std::thread> tid(n_readers);
     struct reader_thread_args *args = alca(struct reader_thread_args,
                                            n_readers);
     for (size_t i = 0; i < n_readers; ++i){
@@ -718,24 +712,26 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
         args[i].kvs_config = &kvs_config;
         args[i].check_body = 1;
         if (reader_type == MULTI_READERS) {
-            thread_create(&tid[i], _rollback_reader_thread, &args[i]);
+            tid[i] = std::thread(_rollback_reader_thread, &args[i]);
         } else if (reader_type == MULTI_SNAPSHOT_READERS) {
-            thread_create(&tid[i], _rollback_snapshot_reader_thread, &args[i]);
+            tid[i] = std::thread(_rollback_snapshot_reader_thread, &args[i]);
         } else { // mixed
             if (i % 2) {
-                thread_create(&tid[i], _rollback_reader_thread, &args[i]);
+                tid[i] = std::thread(_rollback_reader_thread, &args[i]);
             } else {
-                thread_create(&tid[i], _rollback_snapshot_reader_thread, &args[i]);
+                tid[i] =
+                        std::thread(_rollback_snapshot_reader_thread, &args[i]);
             }
         }
     }
 
     // rollback to a seq num 150000
-    mutex_lock(&rollback_mutex);
-    status = fdb_rollback(&db, 150000);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    rollback_done = true;
-    mutex_unlock(&rollback_mutex);
+    {
+        std::lock_guard<std::mutex> rollback_guard(rollback_mutex);
+        status = fdb_rollback(&db, 150000);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        rollback_done = true;
+    }
 
     status = fdb_kvs_close(db);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -744,14 +740,13 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
 
     // wait for thread termination
     for (size_t i = 0; i < n_readers; ++i){
-        thread_join(tid[i], &thread_ret[i]);
+        tid[i].join();
     }
 
     // free all documents
     for (int i = 0 ; i < num_docs; ++i){
         fdb_doc_free(docs.at(i));
     }
-    mutex_destroy(&rollback_mutex);
 
     // shutdown
     fdb_shutdown();
@@ -794,12 +789,11 @@ static void test_rollback_compaction(const char *test_name) {
     updateDocsWithRandomKeys(dbfile, db, &docs, num_docs/2, num_docs);
 
     // create compaction thread.
-    thread_t tid;
-    void *thread_ret;
+    std::thread tid;
     struct compactor_thread_args args;
     args.config = &fconfig;
     args.kvs_config = &kvs_config;
-    thread_create(&tid, _compactor_thread, &args);
+    tid = std::thread(_compactor_thread, &args);
 
     // Sleep 10 ms for the compaction.
     usleep(10000);
@@ -822,7 +816,7 @@ static void test_rollback_compaction(const char *test_name) {
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // wait for compactor termination
-    thread_join(tid, &thread_ret);
+    tid.join();
 
     // free all documents
     for (int i = 0 ; i < num_docs; ++i){

@@ -18,6 +18,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 #include "test.h"
 #include "atomic.h"
@@ -139,7 +142,6 @@ void * worker(void *voidargs)
         atomic_sub_uint8_t(args->counter_8, delta_8);
     }
 
-    thread_exit(0);
     return NULL;
 }
 
@@ -147,9 +149,8 @@ void multi_thread_test(int num_threads)
 {
     TEST_INIT();
 
-    thread_t *tid = alca(thread_t, num_threads);
+    std::vector<std::thread> tid(num_threads);
     struct worker_args *args = alca(struct worker_args, num_threads);
-    void **ret = alca(void *, num_threads);
 
     int i = 0;
     atomic_uint64_t counter_64;
@@ -171,11 +172,11 @@ void multi_thread_test(int num_threads)
         args[i].counter_32 = &counter_32;
         args[i].counter_16 = &counter_16;
         args[i].counter_8 = &counter_8;
-        thread_create(&tid[i], worker, &args[i]);
+        tid[i] = std::thread(worker, &args[i]);
     }
 
     for (i = 0; i < num_threads; ++i){
-        thread_join(tid[i], &ret[i]);
+        tid[i].join();
     }
 
     TEST_CHK(atomic_get_uint64_t(&counter_64) == 0);

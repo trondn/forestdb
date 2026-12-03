@@ -1825,7 +1825,6 @@ void *_worker_thread(void *voidargs)
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
-    thread_exit(0);
     return NULL;
 }
 
@@ -1838,8 +1837,7 @@ void multi_thread_test(
     size_t nwrites, nreads;
     int i;
     int n = nwriters + nreaders;;
-    thread_t *tid = alca(thread_t, n);
-    void **thread_ret = alca(void *, n);
+    std::vector<std::thread> tid(n);
     struct work_thread_args *args = alca(struct work_thread_args, n);
     struct timeval ts_begin, ts_cur, ts_gap;
     fdb_file_handle *dbfile;
@@ -1929,14 +1927,14 @@ void multi_thread_test(
         args[i].filename_count_lock = &filename_count_lock;
         args[i].config = &fconfig;
         args[i].kvs_config = &kvs_config;
-        thread_create(&tid[i], _worker_thread, &args[i]);
+        tid[i] = std::thread(_worker_thread, &args[i]);
     }
 
     printf("wait for %d seconds..\n", (int)time_sec);
 
     // wait for thread termination
     for (i=0;i<n;++i){
-        thread_join(tid[i], &thread_ret[i]);
+        tid[i].join();
     }
 
     // free all documents
@@ -1981,21 +1979,19 @@ void *multi_thread_client_shutdown(void *args)
     fdb_status status;
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
-    thread_t *tid;
-    void **thread_ret;
+    std::vector<std::thread> tid;
 
     if (args == NULL)
     { // parent
 
         remove_files_with_prefix("dummy");
         nclients = 2;
-        tid = alca(thread_t, nclients);
-        thread_ret = alca(void *, nclients);
+        tid.resize(nclients);
         for (i=0;i<nclients;++i){
-            thread_create(&tid[i], multi_thread_client_shutdown, (void *)&i);
+            tid[i] = std::thread(multi_thread_client_shutdown, (void*)&i);
         }
         for (i=0;i<nclients;++i){
-            thread_join(tid[i], &thread_ret[i]);
+            tid[i].join();
         }
 
         TEST_RESULT("multi thread client shutdown");
@@ -2016,7 +2012,6 @@ void *multi_thread_client_shutdown(void *args)
 
     // shutdown
     fdb_shutdown();
-    thread_exit(0);
     return NULL;
 }
 
@@ -2089,8 +2084,7 @@ void *multi_thread_kvs_client(void *args)
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
     fdb_seqnum_t seqnum;
-    thread_t *tid;
-    void **thread_ret;
+    std::vector<std::thread> tid;
 
     if (args == NULL)
     { // parent
@@ -2106,8 +2100,7 @@ void *multi_thread_kvs_client(void *args)
         status = fdb_open(&dbfile, "./dummy1", &fconfig);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-        tid = alca(thread_t, nclients);
-        thread_ret = alca(void *, nclients);
+        tid.resize(nclients);
         for (i=0;i<nclients;++i){
             sprintf(dbstr, "db%d", i);
             kvs_config = fdb_get_default_kvs_config();
@@ -2118,11 +2111,10 @@ void *multi_thread_kvs_client(void *args)
         }
         for (i=0;i<nclients;++i){
             tid_args[i] = i;
-            thread_create(&tid[i], multi_thread_kvs_client,
-                          (void *)&tid_args[i]);
+            tid[i] = std::thread(multi_thread_kvs_client, (void*)&tid_args[i]);
         }
         for (i=0;i<nclients;++i){
-            thread_join(tid[i], &thread_ret[i]);
+            tid[i].join();
         }
 
         status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
@@ -2216,10 +2208,9 @@ void *multi_thread_fhandle_share(void *args)
     if (args == NULL) { // MAIN THREAD..
         int nthreads = 2; // Half of these are reader and half are writers
         int nwriters = nthreads / 2;
-        thread_t *tid = (thread_t *)malloc(nthreads * sizeof(thread_t *));
+        std::vector<std::thread> tid(nthreads);
         thread_data_t *tdata = (thread_data_t *) malloc(nthreads
                                                * sizeof(thread_data_t));
-        void **thread_ret = (void **)malloc(nthreads * sizeof (void *));
         fdb_kvs_config kvs_config;
         fdb_config fconfig;
 
@@ -2260,16 +2251,16 @@ void *multi_thread_fhandle_share(void *args)
         printf("Creating %d writers+readers over %d docs..\n", nwriters, n);
         for (i=nthreads - 1;i>=0;--i){
             tdata[i].shutdown = false;
-            thread_create(&tid[i], multi_thread_fhandle_share,
-                          reinterpret_cast<void *>(&tdata[i]));
+            tid[i] = std::thread(multi_thread_fhandle_share,
+                                 reinterpret_cast<void*>(&tdata[i]));
         }
         for (i=0; i < nwriters; ++i) { // first wait for writers..
-            thread_join(tid[i], &thread_ret[i]);
+            tid[i].join();
             printf("Writer %d done\n", i);
             tdata[i+nwriters].shutdown = true; // tell reader to shutdown
         }
         for (;i<nthreads;++i){ // now wait for readers..
-            thread_join(tid[i], &thread_ret[i]);
+            tid[i].join();
         }
 
         for (i=0; i<nwriters;++i) {
@@ -2277,9 +2268,7 @@ void *multi_thread_fhandle_share(void *args)
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
 
-        free(tid);
         free(tdata);
-        free(thread_ret);
         fdb_shutdown();
         TEST_RESULT("multi thread file handle share test");
         return NULL;

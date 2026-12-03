@@ -15,11 +15,13 @@
  *   limitations under the License.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
+#include <mutex>
+#include <vector>
 
 #include <atomic>
 #include <thread>
@@ -1826,8 +1828,7 @@ void *db_compact_during_doc_delete(void *args)
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
     fdb_kvs_info kvs_info;
-    thread_t tid;
-    void *thread_ret;
+    std::thread tid;
     fdb_doc **doc = alca(fdb_doc*, n);
     char keybuf[256], metabuf[256], bodybuf[256];
 
@@ -1868,12 +1869,12 @@ void *db_compact_during_doc_delete(void *args)
             fdb_del(db, doc[i]);
             if (i == n/2){
                 // compact half-way
-                thread_create(&tid, db_compact_during_doc_delete, (void *)dbfile);
+                tid = std::thread(db_compact_during_doc_delete, (void*)dbfile);
             }
         }
 
         // join compactor
-        thread_join(tid, &thread_ret);
+        tid.join();
 
         fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
@@ -1912,7 +1913,6 @@ void *db_compact_during_doc_delete(void *args)
     fdb_close(dbfile);
 
     // shutdown
-    thread_exit(0);
     return NULL;
 }
 
@@ -3558,7 +3558,6 @@ void *db_compact_during_compaction_cancellation(void *args)
     fdb_close(dbfile);
 
     // shutdown
-    thread_exit(0);
     return NULL;
 }
 
@@ -3603,11 +3602,10 @@ void compaction_cancellation_test(compaction_test_mode mode)
         }
     }
 
-    thread_t tid;
-    void *thread_ret;
+    std::thread tid;
     bool rollback_failed = false;
 
-    thread_create(&tid, db_compact_during_compaction_cancellation, NULL);
+    tid = std::thread(db_compact_during_compaction_cancellation, nullptr);
 
     // wait until compaction begins
     while (!cancel_test_signal_begin) {
@@ -3649,7 +3647,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
         }
     }
     // join compactor
-    thread_join(tid, &thread_ret);
+    tid.join();
 
     // if rollback failed, we don't need to compact the file again.
     if (!rollback_failed) {

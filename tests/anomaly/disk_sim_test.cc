@@ -16,6 +16,8 @@
  */
 
 #include <stdio.h>
+#include <thread>
+#include <vector>
 
 #include <limits.h>
 #include <stdint.h>
@@ -248,7 +250,6 @@ static void *_writer_thread(void *voidargs)
         }
     }
 
-    thread_exit(0);
     return NULL;
 }
 
@@ -331,7 +332,6 @@ static void *_iterator_thread(void *voidargs)
     fdb_close(fhandle);
     printf("Total docs scanned = %d\n", total_docs_scanned);
 
-    thread_exit(0);
     return NULL;
 }
 
@@ -363,9 +363,8 @@ void indexer_pattern_test()
     //fconfig.block_reusing_threshold = 0;
     //fconfig.num_wal_partitions = 3;
 
-    thread_t *wtid = alca(thread_t, NUM_WRITERS);
-    thread_t *tid = alca(thread_t, NUM_ITERATORS);
-    void **thread_ret = alca(void *, NUM_ITERATORS);
+    std::vector<std::thread> wtid(NUM_WRITERS);
+    std::vector<std::thread> tid(NUM_ITERATORS);
 
     storage_t db{};
     db.keymap = (int8_t *)calloc(NUM_DOCS, sizeof(int8_t));
@@ -394,17 +393,17 @@ void indexer_pattern_test()
     printf("Wal size %" _F64 " Buffercache size %" _F64 "MB\n",
            fconfig.wal_threshold, fconfig.buffercache_size/1024/1024);
     for (r = 0; r < NUM_WRITERS; ++r) {
-        thread_create(&wtid[r], _writer_thread, &db);
+        wtid[r] = std::thread(_writer_thread, &db);
     }
 
     usleep(1);
 
     for (int i = 0; i < NUM_ITERATORS; ++i) {
-        thread_create(&tid[i], _iterator_thread, &db);
+        tid[i] = std::thread(_iterator_thread, &db);
     }
 
     for (int i = 0; i < NUM_WRITERS; ++i) {
-        thread_join(wtid[i], &thread_ret[i]);
+        wtid[i].join();
     }
 
     {
@@ -413,7 +412,7 @@ void indexer_pattern_test()
     }
 
     for (int i = 0; i < NUM_ITERATORS; ++i) {
-        thread_join(tid[i], &thread_ret[i]);
+        tid[i].join();
     }
 
     printf("Done with iterations.. Stats..\n");

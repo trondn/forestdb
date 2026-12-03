@@ -15,10 +15,12 @@
  *   limitations under the License.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
+#include <mutex>
+#include <thread>
 
 #include <atomic>
 #include <chrono>
@@ -90,7 +92,6 @@ public:
             pool_vector.push_back(pe);
         }
 
-        mutex_init(&statlock);
 
         // Set up StatAggregator
         sa = new StatAggregator(_num_stats_, 1);
@@ -126,7 +127,6 @@ public:
         // Delete StatAggregator
         delete sa;
 
-        mutex_destroy(&statlock);
     }
 
     /**
@@ -165,23 +165,21 @@ public:
     }
 
     void addStatToAgg(int index, const char* name) {
-        mutex_lock(&statlock);
+        std::lock_guard<std::mutex> stat_guard(statlock);
         if (sa) {
             sa->t_stats[index][0].name = name;
         }
-        mutex_unlock(&statlock);
     }
 
     /**
      * Collects stats - invoked by concurrent threads, hence the mutex.
      */
     void collectStat(int index, uint64_t diff) {
-        mutex_lock(&statlock);
+        std::lock_guard<std::mutex> stat_guard(statlock);
         if (sa && index < _num_stats_) {
             sa->t_stats[index][0].latencies.push_back(diff);
             ++samples;
         }
-        mutex_unlock(&statlock);
     }
 
     /**
@@ -244,7 +242,7 @@ private:
     std::vector<PoolEntry *> pool_vector;
     int samples;
     StatAggregator *sa;
-    mutex_t statlock;
+    std::mutex statlock;
 };
 
 /**
@@ -256,7 +254,6 @@ public:
     SnapHandlePool(std::vector<std::string> filenames, int count)
         : FileHandlePool(filenames, count) {
         snap_pool_vector.resize(count, nullptr);
-        mutex_init(&snaplock);
 
         addStatToAgg(CLONE_SNAP, "clone snapshot");
         addStatToAgg(ITR_SEEK, "iterator-seek");
@@ -264,7 +261,7 @@ public:
 
     virtual ~SnapHandlePool() {
         fdb_status status;
-        mutex_lock(&snaplock);
+        std::lock_guard<std::mutex> snap_guard(snaplock);
         for (size_t i = 0; i < snap_pool_vector.size(); ++i) {
             PoolEntry *pe = snap_pool_vector.at(i);
             if (pe) {
@@ -275,9 +272,6 @@ public:
             }
         }
         snap_pool_vector.clear();
-        mutex_unlock(&snaplock);
-
-        mutex_destroy(&snaplock);
     }
 
     /**
@@ -296,7 +290,7 @@ public:
 
         collectStat(IN_MEM_SNAP, ts_diff(beginSnap, endSnap));
 
-        mutex_lock(&snaplock);
+        std::lock_guard<std::mutex> snap_guard(snaplock);
         PoolEntry *pe = snap_pool_vector.at(index);
         if (pe) {
             status = fdb_kvs_close(pe->db);
@@ -305,7 +299,6 @@ public:
         }
         snap_pool_vector[index] = new PoolEntry(index, true,
                                                 nullptr, snap_handle);
-        mutex_unlock(&snaplock);
     }
 
     /**
@@ -314,7 +307,7 @@ public:
      */
     fdb_kvs_handle *getCloneOfASnapHandle() {
         fdb_kvs_handle *snapClone = nullptr;
-        mutex_lock(&snaplock);
+        std::lock_guard<std::mutex> snap_guard(snaplock);
         int index = rand() % snap_pool_vector.size();
         PoolEntry *pe = snap_pool_vector.at(index);
         if (pe) {
@@ -326,13 +319,12 @@ public:
 
             collectStat(CLONE_SNAP, ts_diff(beginClone, endClone));
         }
-        mutex_unlock(&snaplock);
         return snapClone;
     }
 
 private:
     std::vector<PoolEntry *> snap_pool_vector;
-    mutex_t snaplock;
+    std::mutex snaplock;
 };
 
 struct ops_args {
@@ -401,7 +393,6 @@ static void *invoke_writer_ops(void *args) {
             break;
         }
     }
-    thread_exit(0);
     return nullptr;
 }
 
@@ -580,7 +571,6 @@ static void *invoke_reader_ops(void *args) {
             break;
         }
     }
-    thread_exit(0);
     return nullptr;
 }
 
@@ -626,29 +616,27 @@ void test_readers_writers_with_handle_pool(int nhandles,
         hp = new SnapHandlePool(files, nhandles);
     }
 
-    thread_t *threads = new thread_t[writers + readers];
+    std::vector<std::thread> threads(writers + readers);
 
     struct ops_args oa{hp, (float)time, useSnapHandlePool};
 
     int threadid = 0;
     // Spawn writer thread(s)
     for (int i = 0; i < writers; ++i) {
-        thread_create(&threads[threadid++], invoke_writer_ops, &oa);
+        threads[threadid++] = std::thread(invoke_writer_ops, &oa);
     }
 
     // Spawn reader thread(s)
     for (int i = 0; i < readers; ++i) {
-        thread_create(&threads[threadid++], invoke_reader_ops, &oa);
+        threads[threadid++] = std::thread(invoke_reader_ops, &oa);
     }
 
     assert(threadid == readers + writers);
 
     // Wait for child threads
     for (int j = 0; j < (readers + writers); ++j) {
-        int r = thread_join(threads[j], nullptr);
-        assert(r == 0);
+        threads[j].join();
     }
-    delete[] threads;
 
     std::string test_title(std::to_string(nhandles) + "H, " +
                            std::to_string(nfiles) + "F, " +

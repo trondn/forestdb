@@ -15,11 +15,14 @@
  *   limitations under the License.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
+#include <mutex>
+#include <thread>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -2299,7 +2302,6 @@ void *_opening_thread(void *args) {
         s = fdb_close(dbfile[i]);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
-    thread_exit(0);
     return NULL;
 }
 
@@ -2309,7 +2311,7 @@ void multi_kv_open_test()
 
     int n = 256;
     int nthreads = 7;
-    thread_t *tid = alca(thread_t, nthreads);
+    std::vector<std::thread> tid(nthreads);
     fdb_file_handle *dbfile;
     fdb_status status;
     fdb_config fconfig;
@@ -2326,7 +2328,7 @@ void multi_kv_open_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     for (int i = 0; i < nthreads; ++i) {
-        thread_create(&tid[i], _opening_thread, NULL);
+        tid[i] = std::thread(_opening_thread, nullptr);
     }
     for (int i = 0; i < n; ++i) {
         fdb_kvs_handle *db;
@@ -2337,8 +2339,7 @@ void multi_kv_open_test()
     }
 
     for (int i = 0; i < nthreads; ++i) {
-        void *thread_ret;
-        thread_join(tid[i], &thread_ret);
+        tid[i].join();
     }
 
     status = fdb_close(dbfile);
