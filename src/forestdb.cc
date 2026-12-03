@@ -586,13 +586,12 @@ INLINE void _fdb_restore_wal(fdb_kvs_handle *handle,
 INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
                                           const char *new_filename)
 {
-    fdb_kvs_handle new_db;
+    fdb_kvs_handle new_db{};
     fdb_config config = handle->config;
     struct filemgr *new_file;
 
     // As partially compacted file may contain various errors,
     // we temporarily disable log callback for compaction recovery.
-    memset(&new_db, 0, sizeof(new_db));
     new_db.log_callback.callback = NULL;
     new_db.log_callback.ctx_data = NULL;
     config.flags |= FDB_OPEN_FLAG_RDONLY;
@@ -968,11 +967,13 @@ fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
     fdb_status fs = FDB_RESULT_SUCCESS;
     filemgr *file;
     file_status_t fstatus = FILE_NORMAL;
-    struct snap_handle dummy_shandle;
     struct _fdb_key_cmp_info cmp_info;
     LATENCY_STAT_START();
 
 fdb_snapshot_open_start:
+    // dummy WAL snapshot handle for in-memory snapshots (a new one for
+    // every attempt)
+    struct snap_handle dummy_shandle{};
     if (!handle_in->shandle) {
         fdb_check_file_reopen(handle_in, &fstatus);
         fdb_sync_db_header(handle_in);
@@ -1041,7 +1042,6 @@ fdb_snapshot_open_start:
             txn = &handle_in->file->global_txn;
         }
         if (seqnum == FDB_SNAPSHOT_INMEM) {
-            memset(&dummy_shandle, 0, sizeof(struct snap_handle));
             // tmp value to denote snapshot & not rollback to _fdb_open
             handle->shandle = &dummy_shandle; // dummy
         } else {
@@ -1301,14 +1301,14 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
 
     fdb_config config;
     fdb_kvs_handle *super_handle;
-    fdb_kvs_handle rhandle;
+    fdb_kvs_handle rhandle{};
     fdb_kvs_handle *handle = &rhandle;
     struct filemgr *file;
     fdb_kvs_config kvs_config;
     fdb_status fs;
     err_log_callback log_callback;
     struct kvs_info *kvs;
-    struct snap_handle shandle; // dummy snap handle
+    struct snap_handle shandle{}; // dummy snap handle
 
     if (!fhandle) {
         return FDB_RESULT_INVALID_HANDLE;
@@ -1369,8 +1369,6 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
         return fs;
     }
 
-    memset(handle, 0, sizeof(fdb_kvs_handle));
-    memset(&shandle, 0, sizeof(struct snap_handle));
     handle->log_callback = log_callback;
     handle->fhandle = fhandle;
     // Fast rewind on open...
@@ -5467,16 +5465,14 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     }
 
     // First, move all the docs belonging to a given marker to the new file.
-    fdb_kvs_handle handle, new_handle;
-    struct snap_handle shandle;
+    fdb_kvs_handle handle{}, new_handle;
+    struct snap_handle shandle{};
     struct kvs_info kvs;
     fdb_kvs_config kvs_config = rhandle->kvs_config;
     fdb_config config = rhandle->config;
     struct filemgr *file = rhandle->file;
     bid_t last_wal_hdr_bid;
 
-    memset(&handle, 0, sizeof(fdb_kvs_handle));
-    memset(&shandle, 0, sizeof(struct snap_handle));
     memset(&kvs, 0, sizeof(struct kvs_info));
     // Setup a temporary handle to look like a snapshot of the old_file
     // at the compaction marker.
