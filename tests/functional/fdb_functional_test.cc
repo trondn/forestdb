@@ -1488,31 +1488,43 @@ void db_destroy_before_init_test() {
     TEST_RESULT("db destroy before init test");
 }
 
+/**
+ * Test fdb_destroy() with an absolute path to a file in a directory other
+ * than the current working directory, in auto compaction mode (MB-16348:
+ * the files found by scanning the directory were removed by their bare
+ * names, i.e. relative to the working directory).
+ */
 void db_destroy_test_full_path()
 {
     TEST_INIT();
 
-    randomize();
-
     fdb_file_handle *dbfile;
     fdb_config config;
     fdb_status s;
-    char path[256];
 
-    sprintf(path, "/tmp/fdb_destroy_test_%d", random(10000));
-
-    remove_files_with_prefix(path);
+    // Use a subdirectory of the test's own directory, so the files aren't
+    // in the working directory (which would hide the bug) and can't
+    // collide with any other test run
+    const auto dir = std::filesystem::absolute("destroy_full_path");
+    std::filesystem::remove_all(dir);
+    TEST_CHK(std::filesystem::create_directory(dir));
+    const auto path = (dir / "fdb_destroy_test").string();
 
     config = fdb_get_default_config();
     config.compaction_mode = FDB_COMPACTION_AUTO;
 
-    fdb_open(&dbfile, path, &config);
-    fdb_close(dbfile);
-
-    s = fdb_destroy(path, &config);
+    s = fdb_open(&dbfile, path.c_str(), &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
+    s = fdb_close(dbfile);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
+    TEST_CHK(!std::filesystem::is_empty(dir));
+
+    s = fdb_destroy(path.c_str(), &config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
+    TEST_CHK(std::filesystem::is_empty(dir));
 
     fdb_shutdown();
+    std::filesystem::remove(dir);
 
     TEST_RESULT("Database destroy (full path) test");
 }
@@ -5437,11 +5449,7 @@ int main(){
     db_drop_test();
     db_destroy_test();
     db_destroy_before_init_test();
-#if !defined(WIN32) && !defined(_WIN32)
-#ifndef _MSC_VER
-    db_destroy_test_full_path(); // only for non-windows
-#endif
-#endif
+    db_destroy_test_full_path();
     doc_compression_test();
     read_doc_by_offset_test();
     api_wrapper_test();
