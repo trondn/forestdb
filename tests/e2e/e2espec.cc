@@ -295,7 +295,7 @@ void e2e_fdb_commit(fdb_file_handle* fhandle, bool walflush){
 }
 
 /*
- * begin a new transaction and update storage state
+ * start a new checkpoint and update storage state
  */
 void start_checkpoint(storage_t *st)
 {
@@ -304,9 +304,6 @@ void start_checkpoint(storage_t *st)
     checkpoint_t *chk;
     fdb_status status;
     fdb_doc* chk_doc = nullptr;
-
-    status = fdb_begin_transaction(st->records, FDB_ISOLATION_READ_COMMITTED);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // create opening checkpoint doc
     chk = create_checkpoint(st, START_CHECKPOINT);
@@ -337,7 +334,7 @@ void start_checkpoint(storage_t *st)
 
 /*
  * save current state of db keeping track of last seqnum for rollback
- * also close open transactions and commit all file handles
+ * also commit the records db
  *
  * returns key of checkpoint doc for verification
  */
@@ -362,13 +359,8 @@ void end_checkpoint(storage_t *st)
     // save checkpoint transaction
     save_tx(st, chk_doc->key, chk_doc->keylen, END_CHECKPOINT);
 
-    // end transaction and commit records db
-    if(st->walflush){
-        status = fdb_end_transaction(st->records, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    } else {
-        status = fdb_end_transaction(st->records, FDB_COMMIT_NORMAL);
-    }
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    // commit records db
+    e2e_fdb_commit(st->records, st->walflush);
 
     // save checkpoint doc
     status = fdb_set(st->chk, chk_doc);
@@ -391,48 +383,6 @@ void end_checkpoint(storage_t *st)
  * requires deleting docs set within this checkpoint
  * from indexes
  */
-void e2e_fdb_cancel_checkpoint(storage_t *st)
-{
-    TEST_INIT();
-
-    fdb_kvs_info info;
-    fdb_doc* doc = nullptr;
-    fdb_status status;
-    checkpoint_t *chk;
-    char rbuf[256];
-
-    status = fdb_get_kvs_info(st->chk, &info);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-
-    // get last stored checkpoint
-    status = fdb_doc_create(&doc, nullptr, 0, nullptr, 0, nullptr, 0);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    doc->seqnum = info.last_seqnum;
-    fdb_get_byseq(st->chk, doc);
-    chk = (checkpoint_t *)doc->body;
-
-    // last check point must be start
-    TEST_CHK(chk->type == START_CHECKPOINT);
-
-    // rollback main kv and indexes
-    status = fdb_rollback(&st->all_docs, chk->seqnum_all);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    status = fdb_rollback(&st->index1, chk->seqnum_idx1);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    status = fdb_rollback(&st->index2, chk->seqnum_idx2);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-
-    // restore checkpoint
-    memcpy(st->v_chk, chk, sizeof(checkpoint_t));
-
-    // cancel
-    status = fdb_abort_transaction(st->records);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-
-    test_format_buf(rbuf, "revert to checkpoint[seqno:{}]\n", chk->seqnum_all);
-    TEST_RESULT(rbuf);
-}
-
 /*
  * creates in-mem snapshots, then iterates over them
  * in-mem snapshot can be passed in for re-use

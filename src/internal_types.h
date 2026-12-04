@@ -300,7 +300,6 @@ struct _fdb_kvs_handle {
         seqnum = kv_handle.seqnum;
         max_seqnum = kv_handle.max_seqnum;
         filename = kv_handle.filename;
-        txn = kv_handle.txn;
         handle_busy.store(kv_handle.handle_busy.load());
         dirty_updates = kv_handle.dirty_updates;
         linked_to_fhandle = kv_handle.linked_to_fhandle;
@@ -427,10 +426,6 @@ struct _fdb_kvs_handle {
      * Virtual filename (DB instance filename given by users).
      */
     char* filename = nullptr;
-    /**
-     * Transaction handle.
-     */
-    fdb_txn* txn = nullptr;
     /**
      * Atomic flag to detect if handles are being shared among threads.
      */
@@ -619,10 +614,6 @@ struct _fdb_transaction {
     _fdb_transaction& operator=(const _fdb_transaction&) = delete;
 
     /**
-     * ForestDB KV store handle.
-     */
-    fdb_kvs_handle* handle = nullptr;
-    /**
      * Unique monotonically increasing transaction id to distinguish
      * items that once belonged to a transaction which has ended.
      */
@@ -639,10 +630,6 @@ struct _fdb_transaction {
      * List of dirty WAL items.
      */
     struct list* items = nullptr;
-    /**
-     * Transaction isolation level.
-     */
-    fdb_isolation_level_t isolation = FDB_ISOLATION_READ_COMMITTED;
 };
 
 /* Global KV store header for each file

@@ -863,7 +863,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     }
 
     // init global transaction for the file
-    file->global_txn.handle = nullptr;
     if (file->pos.load()) {
         file->global_txn.prev_hdr_bid =
                 (file->pos.load() / file->blocksize) - 1;
@@ -873,8 +872,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     file->global_txn.prev_revnum = 0;
     file->global_txn.items = new list{};
     list_init(file->global_txn.items);
-    file->global_txn.isolation = FDB_ISOLATION_READ_COMMITTED;
-    wal_add_transaction(file.get(), &file->global_txn);
 
     filemgr* raw_file = file.get();
     open_files.emplace(raw_file->filename, std::move(file));
@@ -1422,9 +1419,6 @@ filemgr::~filemgr() {
     }
 
     if (wal) {
-        // detach global transaction (items freed by ~_fdb_transaction)
-        wal_remove_transaction(this, &global_txn);
-
         // destroy WAL
         if (wal_is_initialized(this)) {
             wal_shutdown(this, nullptr);

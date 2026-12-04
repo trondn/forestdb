@@ -134,11 +134,15 @@ typedef enum {
      */
     FDB_RESULT_FILE_RENAME_FAIL = -25,
     /**
-     * Transaction operation fails.
+     * Transaction operation fails. No longer returned (transactions were
+     * removed); kept so that existing users of the error codes still
+     * compile.
      */
     FDB_RESULT_TRANSACTION_FAIL = -26,
     /**
-     * Requested FDB operation failed due to active transactions.
+     * Requested FDB operation failed due to active transactions. No longer
+     * returned (transactions were removed); kept so that existing users of
+     * the error codes still compile.
      */
     FDB_RESULT_FAIL_BY_TRANSACTION = -27,
     /**
@@ -222,8 +226,8 @@ typedef enum {
      */
     FDB_RESULT_SB_INIT_FAIL = -46,
     /**
-     * Other writer interfered during superblock is being written. This happens when
-     * write operation is invoked before the initialization of the file.
+     * Other writer interfered during superblock is being written. This happens
+     * when write operation is invoked before the initialization of the file.
      */
     FDB_RESULT_SB_RACE_CONDITION = -47,
     /**
@@ -234,7 +238,6 @@ typedef enum {
      * Fail to read old version database file.
      */
     FDB_RESULT_FILE_VERSION_NOT_SUPPORTED = -49,
-
 
     // All the error codes below correspond to errno values in Linux, OSX,
     // and Windows, which can happen in file opeations.
@@ -306,7 +309,8 @@ typedef enum {
     FDB_RESULT_ENFILE = -62,
     /**
      * EMFILE errno
-     * The per-process limit on the number of open file descriptors has been reached.
+     * The per-process limit on the number of open file descriptors has been
+     * reached.
      */
     FDB_RESULT_EMFILE = -63,
     /**
@@ -331,7 +335,8 @@ typedef enum {
     FDB_RESULT_EOPNOTSUPP = -67,
     /**
      * ENOBUFS errno
-     * Insufficient buffer space was available in the system to perform a operation.
+     * Insufficient buffer space was available in the system to perform a
+     * operation.
      */
     FDB_RESULT_ENOBUFS = -68,
     /**
@@ -368,7 +373,7 @@ typedef enum {
 
     // Any new error codes can be added here.
 
-    FDB_RESULT_LAST = FDB_NONRECOVERABLE_ERR// Last (minimum) fdb_status value
+    FDB_RESULT_LAST = FDB_NONRECOVERABLE_ERR // Last (minimum) fdb_status value
 } fdb_status;
 
 #ifdef __cplusplus

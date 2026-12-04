@@ -49,10 +49,7 @@ static const char *test_filename;
 static std::mutex rollback_mutex;
 static volatile bool rollback_done(false);
 
-typedef enum {
-    REGULAR_WRITER,
-    TRANSACTIONAL_WRITER
-} writer_type;
+typedef enum { REGULAR_WRITER } writer_type;
 
 typedef enum {
     MULTI_READERS, // Normal readers
@@ -434,17 +431,10 @@ static void *_writer_thread(void *voidargs)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     int count = 0;
-    int trans_begin = 0;
     int file_name_rev = 1;
     char bodybuf[1024], temp[1024];
     int num_docs = args->ndocs / 5;
     for (int j = 0; j < num_docs; ++j) {
-        if (!trans_begin && args->wtype == TRANSACTIONAL_WRITER) {
-            status = fdb_begin_transaction(dbfile, FDB_ISOLATION_READ_COMMITTED);
-            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            trans_begin = 1;
-        }
-
         int i = rand() % args->ndocs;
         _set_random_string(bodybuf, VSIZE);
         status = fdb_doc_create(&rdoc, args->docs->at(i)->key,
@@ -459,16 +449,8 @@ static void *_writer_thread(void *voidargs)
 
         ++count;
         if (count % args->batch_size == 0) {
-            if (args->wtype == REGULAR_WRITER) {
-                status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-                TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            } else { // Transactional writer
-                if (trans_begin) {
-                    status = fdb_end_transaction(dbfile, FDB_COMMIT_NORMAL);
-                    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-                    trans_begin = 0;
-                }
-            }
+            status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         if (args->config->compaction_mode == FDB_COMPACTION_MANUAL &&
             count % args->compact_period == 0) {
@@ -875,36 +857,6 @@ void run_tests() {
     test_writer_multi_readers(REGULAR_WRITER, MULTI_MIXED_READERS,
                               DAEMON_COMPACTION,
                               "test a single writer, a compaction daemon, "
-                              "and multi mixed readers");
-
-    // Execute a transactional writer with a manual compaction and
-    // multiple readers together.
-    test_writer_multi_readers(TRANSACTIONAL_WRITER, MULTI_READERS,
-                              MANUAL_COMPACTION,
-                              "test a transactional writer and "
-                              "multi readers");
-    test_writer_multi_readers(TRANSACTIONAL_WRITER, MULTI_SNAPSHOT_READERS,
-                              MANUAL_COMPACTION,
-                              "test a transactional writer and "
-                              "multi snapshot readers");
-    test_writer_multi_readers(TRANSACTIONAL_WRITER, MULTI_MIXED_READERS,
-                              MANUAL_COMPACTION,
-                              "test a transactional writer and "
-                              "multi mixed readers");
-
-    // Execute a transactional writer, a compaction daemon, and
-    // multiple readers together.
-    test_writer_multi_readers(TRANSACTIONAL_WRITER, MULTI_READERS,
-                              DAEMON_COMPACTION,
-                              "test a transactional writer, a compaction daemon, "
-                              "and multi readers");
-    test_writer_multi_readers(TRANSACTIONAL_WRITER, MULTI_SNAPSHOT_READERS,
-                              DAEMON_COMPACTION,
-                              "test a transactional writer, a compaction daemon, "
-                              "and multi snapshot readers");
-    test_writer_multi_readers(TRANSACTIONAL_WRITER, MULTI_MIXED_READERS,
-                              DAEMON_COMPACTION,
-                              "test a transactional writer, a compaction daemon, "
                               "and multi mixed readers");
 
     // Execute a rollback and multiple readers together.
