@@ -18,23 +18,46 @@
 #ifndef _JSAHN_DOCIO_H
 #define _JSAHN_DOCIO_H
 
-#include "filemgr.h"
+#include <expected>
+#include <memory>
+
 #include "common.h"
+#include "filemgr.h"
+#include "raii_utils.h"
 
 typedef uint16_t keylen_t;
 typedef uint32_t timestamp_t;
 
 struct docio_handle {
-    struct filemgr *file;
-    bid_t curblock;
-    uint32_t curpos;
-    uint16_t cur_bmp_revnum_hash;
+    docio_handle() = default;
+    ~docio_handle() = default;
+    docio_handle(const docio_handle&) = delete;
+    docio_handle& operator=(const docio_handle&) = delete;
+
+    /**
+     * Create and initialize a new docio_handle.
+     *
+     * @param file File manager instance backing this handle.
+     * @param compress_document_body Whether to compress document bodies.
+     * @param log_callback Optional error logging callback.
+     * @return Owning pointer to the initialized handle, or
+     *         FDB_RESULT_ALLOC_FAIL.
+     */
+    static std::expected<std::unique_ptr<docio_handle>, fdb_status> create(
+            struct filemgr* file,
+            bool compress_document_body,
+            err_log_callback* log_callback = nullptr);
+
+    struct filemgr* file = nullptr;
+    bid_t curblock = BLK_NOT_FOUND;
+    uint32_t curpos = 0;
+    uint16_t cur_bmp_revnum_hash = 0;
     // for buffer purpose
-    bid_t lastbid;
-    uint64_t lastBmpRevnum;
-    void *readbuffer;
-    err_log_callback *log_callback;
-    bool compress_document_body;
+    bid_t lastbid = BLK_NOT_FOUND;
+    uint64_t lastBmpRevnum = 0;
+    AlignedBufferPtr readbuffer;
+    err_log_callback* log_callback = nullptr;
+    bool compress_document_body = false;
 };
 
 #define DOCIO_NORMAL (0x00)
@@ -66,10 +89,9 @@ struct docio_object {
     void *body;
 };
 
-fdb_status docio_init(struct docio_handle *handle,
-                      struct filemgr *file,
+fdb_status docio_init(struct docio_handle* handle,
+                      struct filemgr* file,
                       bool compress_document_body);
-void docio_free(struct docio_handle *handle);
 
 bid_t docio_append_doc_raw(struct docio_handle *handle,
                            uint64_t size,

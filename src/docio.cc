@@ -27,6 +27,20 @@
 #include "snappy-c.h"
 #endif
 
+std::expected<std::unique_ptr<docio_handle>, fdb_status> docio_handle::create(
+        struct filemgr* file,
+        bool compress_document_body,
+        err_log_callback* log_callback) {
+    auto handle = std::make_unique<docio_handle>();
+    handle->log_callback = log_callback;
+    const fdb_status status =
+            docio_init(handle.get(), file, compress_document_body);
+    if (status != FDB_RESULT_SUCCESS) {
+        return std::unexpected(status);
+    }
+    return handle;
+}
+
 fdb_status docio_init(struct docio_handle *handle,
                       struct filemgr *file,
                       bool compress_document_body)
@@ -38,21 +52,16 @@ fdb_status docio_init(struct docio_handle *handle,
     handle->lastbid = BLK_NOT_FOUND;
     handle->lastBmpRevnum = 0;
     handle->compress_document_body = compress_document_body;
-    malloc_align(handle->readbuffer, FDB_SECTOR_SIZE, file->blocksize);
+    handle->readbuffer = make_aligned_buffer(file->blocksize);
     if (!handle->readbuffer) {
         fdb_log(NULL,
                 FDB_RESULT_ALLOC_FAIL,
-                "(docio_init) malloc_align failed: "
+                "(docio_init) make_aligned_buffer failed: "
                 "database file '%s'\n",
                 handle->file->filename.c_str());
         return FDB_RESULT_ALLOC_FAIL;
     }
     return FDB_RESULT_SUCCESS;
-}
-
-void docio_free(struct docio_handle *handle)
-{
-    free_align(handle->readbuffer);
 }
 
 #define _add_blk_marker(file, bid, blocksize, marker, log_callback) \
@@ -701,8 +710,10 @@ INLINE fdb_status _docio_read_through_buffer(struct docio_handle *handle,
 
     // to reduce the overhead from memcpy the same block
     if (handle->lastbid != bid) {
-        status = handle->file->read(
-                bid, handle->readbuffer, log_callback, read_on_cache_miss);
+        status = handle->file->read(bid,
+                                    handle->readbuffer.get(),
+                                    log_callback,
+                                    read_on_cache_miss);
         if (status != FDB_RESULT_SUCCESS) {
             if (read_on_cache_miss) {
                 fdb_log(log_callback,
@@ -740,11 +751,14 @@ INLINE bool _docio_check_buffer(struct docio_handle *handle, uint64_t bmp_revnum
     if (non_consecutive) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
-        memcpy(&blk_meta, (uint8_t*)handle->readbuffer + blocksize, sizeof(blk_meta));
+        memcpy(&blk_meta,
+               handle->readbuffer.get() + blocksize,
+               sizeof(blk_meta));
     } else {
         // old version: block marker only
         blocksize -= BLK_MARKER_SIZE;
-        memcpy(&blk_meta.marker, (uint8_t*)handle->readbuffer + blocksize,
+        memcpy(&blk_meta.marker,
+               handle->readbuffer.get() + blocksize,
                sizeof(blk_meta.marker));
     }
 
@@ -787,7 +801,7 @@ static int64_t _docio_read_length(struct docio_handle *handle,
 
     bid_t bid = offset / real_blocksize;
     uint32_t pos = offset % real_blocksize;
-    void *buf = handle->readbuffer;
+    void* buf = handle->readbuffer.get();
     uint32_t restsize = 0;
 
     if (blocksize > pos) {
@@ -881,7 +895,7 @@ static int64_t _docio_read_doc_component(struct docio_handle *handle,
     bid_t bid = offset / real_blocksize;
     uint32_t pos = offset % real_blocksize;
     //uint8_t buf[handle->file->blocksize];
-    void *buf = handle->readbuffer;
+    void* buf = handle->readbuffer.get();
     uint32_t restsize;
     fdb_status fs = FDB_RESULT_SUCCESS;
 
