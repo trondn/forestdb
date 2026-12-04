@@ -22,7 +22,9 @@
 #include <stdint.h>
 #include <errno.h>
 
+#include <array>
 #include <expected>
+#include <limits>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -99,10 +101,6 @@ struct filemgr_config {
     const struct sb_ops* sb_ops = nullptr;
 };
 
-#ifndef _LATENCY_STATS
-#define LATENCY_STAT_START()
-#define LATENCY_STAT_END(file, type)
-#else
 #define LATENCY_STAT_START() ts_nsec begin = get_monotonic_ts();
 #define LATENCY_STAT_END(file, type)                            \
     do {                                                        \
@@ -111,13 +109,11 @@ struct filemgr_config {
     } while (0)
 
 struct latency_stat {
-    atomic_uint32_t lat_min;
-    atomic_uint32_t lat_max;
-    atomic_uint64_t lat_sum;
-    atomic_uint64_t lat_num;
+    atomic_uint32_t lat_min{std::numeric_limits<uint32_t>::max()};
+    atomic_uint32_t lat_max{0};
+    atomic_uint64_t lat_sum{0};
+    atomic_uint64_t lat_num{0};
 };
-
-#endif // _LATENCY_STATS
 
 struct filemgr_buffer{
     void *block;
@@ -657,7 +653,6 @@ struct filemgr {
                           err_log_callback* log_callback,
                           bool read_on_cache_miss);
 
-#ifdef _LATENCY_STATS
     /**
      * Copy the latency stats of this file to the destination file.
      *
@@ -680,7 +675,6 @@ struct filemgr {
      * @param stat Pointer to the stats instance to be populated
      */
     void get_latency_stat(fdb_latency_stat_type type, fdb_latency_stat* stat);
-#endif // _LATENCY_STATS
 
     /**
      * Release a reference to the file (taken by open()). When the last
@@ -847,9 +841,7 @@ struct filemgr {
     // superblock
     struct superblock* sb = nullptr;
 
-#ifdef _LATENCY_STATS
-    struct latency_stat lat_stats[FDB_LATENCY_NUM_STATS];
-#endif //_LATENCY_STATS
+    std::array<latency_stat, FDB_LATENCY_NUM_STATS> lat_stats;
 
     // protects the file's state and header (e.g. header, filenames, fflags
     // and status changes) against concurrent updates
@@ -951,22 +943,6 @@ int compare_directory_paths(const char* file1, const char* file2);
  * @param stat The type of the latency stat to be named.
  */
 const char *filemgr_latency_stat_name(fdb_latency_stat_type stat);
-
-#ifdef _LATENCY_STATS
-/**
- * Initialize a latency stats instance
- *
- * @param val Pointer to a latency stats instance to be initialized
- */
-void filemgr_init_latency_stat(struct latency_stat *val);
-
-/**
- * Destroy a latency stats instance
- *
- * @param val Pointer to a latency stats instance to be destroyed
- */
-void filemgr_destroy_latency_stat(struct latency_stat *val);
-#endif // _LATENCY_STATS
 
 /**
  * The node structure of fhandle index.
