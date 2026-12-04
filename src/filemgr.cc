@@ -916,8 +916,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     }
 
     // init global transaction for the file
-    file->global_txn.wrapper = (struct wal_txn_wrapper*)
-                               malloc(sizeof(struct wal_txn_wrapper));
+    file->global_txn.wrapper = new wal_txn_wrapper{};
     file->global_txn.wrapper->txn = &file->global_txn;
     file->global_txn.handle = NULL;
     if (atomic_get_uint64_t(&file->pos)) {
@@ -927,7 +926,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         file->global_txn.prev_hdr_bid = BLK_NOT_FOUND;
     }
     file->global_txn.prev_revnum = 0;
-    file->global_txn.items = (struct list *)malloc(sizeof(struct list));
+    file->global_txn.items = new list{};
     list_init(file->global_txn.items);
     file->global_txn.isolation = FDB_ISOLATION_READ_COMMITTED;
     wal_add_transaction(file, &file->global_txn);
@@ -1481,11 +1480,9 @@ filemgr::~filemgr() {
     }
 
     if (wal) {
-        // free global transaction
+        // detach global transaction (items/wrapper freed by ~_fdb_transaction)
         if (global_txn.wrapper) {
             wal_remove_transaction(this, &global_txn);
-            free(global_txn.items);
-            free(global_txn.wrapper);
         }
 
         // destroy WAL

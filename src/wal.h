@@ -239,13 +239,7 @@ struct wal_iterator {
     struct wal_cursor *cursors; // cursor to item from each shard's tree
 };
 
-struct wal_txn_wrapper {
-    struct list_elem le;
-    union {
-        fdb_txn *txn; // when used in wal's transaction list
-        uint64_t txn_id; // when used in snapshot's active_txn_list
-    };
-};
+/* struct wal_txn_wrapper is defined in internal_types.h */
 
 union wal_flush_items {
     struct avl_tree tree; // if WAL items are to be sorted by offset
