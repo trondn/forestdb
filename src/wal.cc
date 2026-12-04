@@ -413,7 +413,7 @@ INLINE fdb_status _wal_insert(fdb_txn *txn,
     } else {
         kv_id = 0;
     }
-    shandle = _wal_fetch_snapshot(file->wal, kv_id);
+    shandle = _wal_fetch_snapshot(file->wal.get(), kv_id);
     snap_tag = shandle->snap_tag_idx;
     query.key = key;
     query.keylen = keylen;
@@ -1209,8 +1209,9 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                     break;
                 }
                 e2 = list_prev(e2);
-                can_overwrite = (item->shandle == _item->shandle ||
-                                 _wal_can_discard(file->wal, _item, item));
+                can_overwrite =
+                        (item->shandle == _item->shandle ||
+                         _wal_can_discard(file->wal.get(), _item, item));
                 if (!can_overwrite) {
                     item = _item; // new covering item found
                     continue;
@@ -1252,7 +1253,7 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                         _wal_update_stat(file, kv_id, _WAL_DROP_DELETE);
                     }
                     mem_overhead += sizeof(struct wal_item);
-                    _wal_free_item(_item, file->wal);
+                    _wal_free_item(_item, file->wal.get());
                 } else {
                     fdb_log(log_callback,
                             status,
@@ -1338,7 +1339,7 @@ INLINE void _wal_release_item(struct filemgr *file, size_t shard_num,
         atomic_sub_uint64_t(&file->wal->datasize, item->doc_size,
                             std::memory_order_relaxed);
     }
-    _wal_free_item(item, file->wal);
+    _wal_free_item(item, file->wal.get());
 }
 
 INLINE list_elem *_wal_release_items(struct filemgr *file, size_t shard_num,
@@ -1355,7 +1356,7 @@ INLINE list_elem *_wal_release_items(struct filemgr *file, size_t shard_num,
         kv_id = 0;
     }
     le = list_prev(le);
-    if (_wal_can_discard(file->wal, item, NULL)) {
+    if (_wal_can_discard(file->wal.get(), item, NULL)) {
         _wal_release_item(file, shard_num, kv_id, item);
         mem_overhead += sizeof(struct wal_item);
         item = NULL;
@@ -1371,7 +1372,7 @@ INLINE list_elem *_wal_release_items(struct filemgr *file, size_t shard_num,
             break;
         }
         le = list_prev(le);
-        if (_wal_can_discard(file->wal, sitem, item)) {
+        if (_wal_can_discard(file->wal.get(), sitem, item)) {
             _wal_release_item(file, shard_num, kv_id, sitem);
             mem_overhead += sizeof(struct wal_item);
         } else {
@@ -1422,7 +1423,8 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
     struct wal_item *item;
     size_t shard_num;
 
-    _wal_snap_mark_flushed(file->wal); // Read-write barrier: items are in trie
+    _wal_snap_mark_flushed(
+            file->wal.get()); // Read-write barrier: items are in trie
 
     if (_wal_are_items_sorted(flush_items)) {
         struct avl_tree *tree = &flush_items->tree;
@@ -2030,7 +2032,7 @@ fdb_status wal_itr_init(struct filemgr *file,
         wal_itr->cursors = NULL;
     }
     wal_itr->shandle = shandle;
-    wal_itr->_wal = file->wal;
+    wal_itr->_wal = file->wal.get();
     wal_itr->direction = FDB_ITR_DIR_NONE;
     *wal_iterator = wal_itr;
     return FDB_RESULT_SUCCESS;
