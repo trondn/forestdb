@@ -18,6 +18,8 @@
 #ifndef _JSAHN_BLOCKCACHE_H
 #define _JSAHN_BLOCKCACHE_H
 
+#include <span>
+
 #include "filemgr.h"
 
 typedef enum {
@@ -26,12 +28,18 @@ typedef enum {
 } bcache_dirty_t;
 
 void bcache_init(int nblock, int blocksize);
-int bcache_read(struct filemgr *file, bid_t bid, void *buf);
+int bcache_read(struct filemgr* file, bid_t bid, std::span<uint8_t> buf);
 bool bcache_invalidate_block(struct filemgr *file, bid_t bid);
-int bcache_write(struct filemgr *file, bid_t bid, void *buf,
-                 bcache_dirty_t dirty, bool final_write);
-int bcache_write_partial(struct filemgr *file, bid_t bid, void *buf,
-                         size_t offset, size_t len, bool final_write);
+int bcache_write(struct filemgr* file,
+                 bid_t bid,
+                 std::span<const uint8_t> buf,
+                 bcache_dirty_t dirty,
+                 bool final_write);
+int bcache_write_partial(struct filemgr* file,
+                         bid_t bid,
+                         std::span<const uint8_t> buf,
+                         size_t offset,
+                         bool final_write);
 void bcache_remove_dirty_blocks(struct filemgr *file);
 void bcache_remove_clean_blocks(struct filemgr *file);
 bool bcache_remove_file(struct filemgr *file);

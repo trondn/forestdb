@@ -1711,7 +1711,10 @@ fdb_status filemgr::read(bid_t bid,
             block_guard = block_locks.lock_shared(bid);
         }
 
-        r = bcache_read(this, bid, buf);
+        r = bcache_read(
+                this,
+                bid,
+                std::span<uint8_t>(static_cast<uint8_t*>(buf), blocksize));
         if (r == 0) {
             // cache miss
             if (!read_on_cache_miss) {
@@ -1756,7 +1759,13 @@ fdb_status filemgr::read(bid_t bid,
                 }
                 return status;
             }
-            r = bcache_write(this, bid, buf, BCACHE_REQ_CLEAN, false);
+            r = bcache_write(
+                    this,
+                    bid,
+                    std::span<const uint8_t>(static_cast<const uint8_t*>(buf),
+                                             blocksize),
+                    BCACHE_REQ_CLEAN,
+                    false);
             if (r != global_config.blocksize) {
                 _log_errno_str(
                         log_callback, (fdb_status)r, "WRITE", filename.c_str());
@@ -1876,8 +1885,7 @@ fdb_status filemgr::write_offset(bid_t bid,
 
         if (len == blocksize) {
             // write entire block .. we don't need to read previous block
-            r = bcache_write(
-                    this, bid, buf.data(), BCACHE_REQ_DIRTY, final_write);
+            r = bcache_write(this, bid, buf, BCACHE_REQ_DIRTY, final_write);
             if (r != global_config.blocksize) {
                 _log_errno_str(
                         log_callback, (fdb_status)r, "WRITE", filename.c_str());
@@ -1885,8 +1893,7 @@ fdb_status filemgr::write_offset(bid_t bid,
             }
         } else {
             // partially write buffer cache first
-            r = bcache_write_partial(
-                    this, bid, buf.data(), offset, len, final_write);
+            r = bcache_write_partial(this, bid, buf, offset, final_write);
             if (r == 0) {
                 // cache miss
                 // write partially .. we have to read previous contents of the block
@@ -1920,7 +1927,12 @@ fdb_status filemgr::write_offset(bid_t bid,
                 }
                 memcpy((uint8_t*)_buf + offset, buf.data(), len);
                 r = bcache_write(
-                        this, bid, _buf, BCACHE_REQ_DIRTY, final_write);
+                        this,
+                        bid,
+                        std::span<const uint8_t>(static_cast<uint8_t*>(_buf),
+                                                 blocksize),
+                        BCACHE_REQ_DIRTY,
+                        final_write);
                 if (r != global_config.blocksize) {
                     _log_errno_str(log_callback,
                                    (fdb_status)r,
