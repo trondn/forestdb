@@ -424,10 +424,11 @@ static void compactor_thread() {
 
                 // Get the list of custom compare functions.
                 auto cmp_func_list = fdb_cmp_func_list_from_filemgr(elem->file);
-                fs = fdb_open_for_compactor(
-                        &fhandle, vfilename, &elem->config, &cmp_func_list);
+                auto opened = fdb_open_for_compactor(
+                        vfilename, &elem->config, &cmp_func_list);
 
-                if (fs == FDB_RESULT_SUCCESS) {
+                if (opened) {
+                    fhandle = *opened;
                     const std::string new_filename =
                             compactor_get_next_filename(elem->filename);
                     fdb_compact_file(
@@ -439,6 +440,7 @@ static void compactor_thread() {
                     // Search the next file for compaction.
                     a = avl_search_greater(&openfiles, &query.avl, _compactor_cmp);
                 } else {
+                    fs = opened.error();
                     // As a workaround for MB-17009, call fprintf instead of fdb_log
                     // until c->cgo->go callback trace issue is resolved.
                     fprintf(stderr,

@@ -18,14 +18,15 @@
 #ifndef _FDB_INTERNAL_H
 #define _FDB_INTERNAL_H
 
-#include <stdint.h>
-#include "common.h"
-#include "internal_types.h"
 #include "avltree.h"
 #include "btreeblock.h"
-#include "hbtrie.h"
+#include "common.h"
 #include "docio.h"
+#include "hbtrie.h"
+#include "internal_types.h"
 #include "staleblock.h"
+#include <stdint.h>
+#include <expected>
 
 /* If non-NULL, callback invoked when handling a fatal error. */
 extern fdb_fatal_error_callback fatal_error_callback;
@@ -76,8 +77,7 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum);
 
 void _fdb_invalidate_dbheader(fdb_kvs_handle *handle);
 
-fdb_status fdb_open_for_compactor(
-        fdb_file_handle** ptr_fhandle,
+std::expected<fdb_file_handle*, fdb_status> fdb_open_for_compactor(
         const char* filename,
         fdb_config* fconfig,
         const std::vector<cmp_func_node>* cmp_func_list);
