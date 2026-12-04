@@ -141,7 +141,7 @@ void fdb_file_handle_init(fdb_file_handle *fhandle,
     fhandle->root = root;
     fhandle->flags = 0x0;
     root->fhandle = fhandle;
-    fhandle->handles = (struct list*)calloc(1, sizeof(struct list));
+    fhandle->handles = new list{};
     fhandle->cmp_func_list = NULL;
 }
 
@@ -173,7 +173,7 @@ void fdb_file_handle_parse_cmp_func(fdb_file_handle *fhandle,
         return;
     }
 
-    fhandle->cmp_func_list = (struct list*)calloc(1, sizeof(struct list));
+    fhandle->cmp_func_list = new list{};
     list_init(fhandle->cmp_func_list);
 
     for (i=0;i<n_func;++i){
@@ -202,7 +202,7 @@ void fdb_file_handle_clone_cmp_func_list(fdb_file_handle *fhandle,
         return;
     }
 
-    fhandle->cmp_func_list = (struct list*)calloc(1, sizeof(struct list));
+    fhandle->cmp_func_list = new list{};
     list_init(fhandle->cmp_func_list);
 
     e = list_begin(cmp_func_list);
@@ -307,14 +307,16 @@ static void _free_cmp_func_list(fdb_file_handle *fhandle)
 
         delete cmp_node;
     }
-    free(fhandle->cmp_func_list);
+    delete fhandle->cmp_func_list;
     fhandle->cmp_func_list = NULL;
 }
 
-void fdb_file_handle_free(fdb_file_handle *fhandle)
-{
-    free(fhandle->handles);
-    _free_cmp_func_list(fhandle);
+_fdb_file_handle::~_fdb_file_handle() {
+    delete handles;
+    _free_cmp_func_list(this);
+}
+
+void fdb_file_handle_free(fdb_file_handle* fhandle) {
     delete fhandle;
 }
 

@@ -222,23 +222,28 @@ struct kvs_ops_stat {
  * ForestDB file handle definition.
  */
 struct _fdb_file_handle {
+    _fdb_file_handle() = default;
+    ~_fdb_file_handle();
+    _fdb_file_handle(const _fdb_file_handle&) = delete;
+    _fdb_file_handle& operator=(const _fdb_file_handle&) = delete;
+
     /**
      * The root KV store handle.
      */
-    fdb_kvs_handle *root;
+    fdb_kvs_handle* root = nullptr;
     /**
      * List of opened default KV store handles
      * (except for the root handle).
      */
-    struct list *handles;
+    struct list* handles = nullptr;
     /**
      * List of custom compare functions assigned by user
      */
-    struct list *cmp_func_list;
+    struct list* cmp_func_list = nullptr;
     /**
      * Flags for the file handle.
      */
-    uint64_t flags;
+    uint64_t flags = 0;
     /**
      * Protects the list of open KV store handles and the custom compare
      * function list.

@@ -803,9 +803,7 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
                     const char *filename,
                     fdb_config *fconfig)
 {
-
     fdb_config config;
-    fdb_file_handle *fhandle;
     fdb_kvs_handle *handle;
     LATENCY_STAT_START();
 
@@ -819,14 +817,10 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
         config = get_default_config();
     }
 
-    fhandle = new fdb_file_handle{};
-    if (!fhandle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto fhandle = std::make_unique<fdb_file_handle>();
 
     handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
     if (!handle) { // LCOV_EXCL_START
-        delete fhandle;
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
@@ -839,20 +833,18 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
     fdb_status fs = fdb_init(fconfig);
     if (fs != FDB_RESULT_SUCCESS) {
         free(handle);
-        delete fhandle;
         return fs;
     }
-    fdb_file_handle_init(fhandle, handle);
+    fdb_file_handle_init(fhandle.get(), handle);
 
     fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
     if (fs == FDB_RESULT_SUCCESS) {
-        *ptr_fhandle = fhandle;
-        handle->file->fhandle_add(fhandle);
+        handle->file->fhandle_add(fhandle.get());
+        *ptr_fhandle = fhandle.release();
         LATENCY_STAT_END(handle->file, FDB_LATENCY_OPEN);
     } else {
         *ptr_fhandle = NULL;
         free(handle);
-        fdb_file_handle_free(fhandle);
     }
     return fs;
 }
@@ -865,9 +857,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
                                char **kvs_names,
                                fdb_custom_cmp_variable *functions)
 {
-
     fdb_config config;
-    fdb_file_handle *fhandle;
     fdb_kvs_handle *handle;
 
     if (fconfig) {
@@ -885,14 +875,10 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
         return FDB_RESULT_INVALID_CONFIG;
     }
 
-    fhandle = new fdb_file_handle{};
-    if (!fhandle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto fhandle = std::make_unique<fdb_file_handle>();
 
     handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
     if (!handle) { // LCOV_EXCL_START
-        delete fhandle;
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
@@ -905,23 +891,21 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     fdb_status fs = fdb_init(fconfig);
     if (fs != FDB_RESULT_SUCCESS) {
         free(handle);
-        delete fhandle;
         return fs;
     }
-    fdb_file_handle_init(fhandle, handle);
+    fdb_file_handle_init(fhandle.get(), handle);
 
     // insert kvs_names and functions into fhandle's list
-    fdb_file_handle_parse_cmp_func(fhandle, num_functions,
-                                   kvs_names, functions);
+    fdb_file_handle_parse_cmp_func(
+            fhandle.get(), num_functions, kvs_names, functions);
 
     fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
     if (fs == FDB_RESULT_SUCCESS) {
-        *ptr_fhandle = fhandle;
-        handle->file->fhandle_add(fhandle);
+        handle->file->fhandle_add(fhandle.get());
+        *ptr_fhandle = fhandle.release();
     } else {
         *ptr_fhandle = NULL;
         free(handle);
-        fdb_file_handle_free(fhandle);
     }
     return fs;
 }
@@ -931,36 +915,29 @@ fdb_status fdb_open_for_compactor(fdb_file_handle **ptr_fhandle,
                                   fdb_config *fconfig,
                                   struct list *cmp_func_list)
 {
-
-    fdb_file_handle *fhandle;
     fdb_kvs_handle *handle;
 
-    fhandle = new fdb_file_handle{};
-    if (!fhandle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto fhandle = std::make_unique<fdb_file_handle>();
 
     handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
     if (!handle) { // LCOV_EXCL_START
-        delete fhandle;
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
     handle->shandle = NULL;
 
-    fdb_file_handle_init(fhandle, handle);
+    fdb_file_handle_init(fhandle.get(), handle);
     if (cmp_func_list && list_begin(cmp_func_list)) {
-        fdb_file_handle_clone_cmp_func_list(fhandle, cmp_func_list);
+        fdb_file_handle_clone_cmp_func_list(fhandle.get(), cmp_func_list);
     }
     fdb_status fs = _fdb_open(handle, filename, FDB_VFILENAME, fconfig);
     if (fs == FDB_RESULT_SUCCESS) {
-        *ptr_fhandle = fhandle;
-        handle->file->fhandle_add(fhandle);
+        handle->file->fhandle_add(fhandle.get());
+        *ptr_fhandle = fhandle.release();
     } else {
         *ptr_fhandle = NULL;
         free(handle);
-        fdb_file_handle_free(fhandle);
     }
     return fs;
 }
