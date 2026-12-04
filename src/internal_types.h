@@ -19,6 +19,7 @@
 #define _INTERNAL_TYPES_H
 
 #include <stdint.h>
+#include <cstddef>
 #include <mutex>
 #include <type_traits>
 
@@ -269,8 +270,15 @@ struct _fdb_key_cmp_info {
  * ForestDB KV store handle definition.
  */
 struct _fdb_kvs_handle {
+    _fdb_kvs_handle() = default;
+    _fdb_kvs_handle(const _fdb_kvs_handle&) = delete;
+    _fdb_kvs_handle& operator=(const _fdb_kvs_handle&) = delete;
 
-    _fdb_kvs_handle& operator=(const _fdb_kvs_handle& kv_handle) {
+    /**
+     * Shallow-copy handle state into a temporary/reopened handle without
+     * transferring ownership of pointed-to resources.
+     */
+    void shallow_copy_from(const _fdb_kvs_handle& kv_handle) {
         kvs_config = kv_handle.kvs_config;
         kvs = kv_handle.kvs;
         op_stats = kv_handle.op_stats;
@@ -303,7 +311,6 @@ struct _fdb_kvs_handle {
         dirty_updates = kv_handle.dirty_updates;
         node = kv_handle.node;
         num_iterators = kv_handle.num_iterators;
-        return *this;
     }
 
     // TODO: Move these variables to private members as we refactor the code in C++.
@@ -311,71 +318,71 @@ struct _fdb_kvs_handle {
     /**
      * ForestDB KV store level config. (Please retain as first struct member)
      */
-    fdb_kvs_config kvs_config;
+    fdb_kvs_config kvs_config{};
     /**
      * KV store information. (Please retain as second struct member)
      */
-    struct kvs_info *kvs;
+    struct kvs_info* kvs = nullptr;
     /**
      * Operational statistics for this kv store.
      */
-    struct kvs_ops_stat *op_stats;
+    struct kvs_ops_stat* op_stats = nullptr;
     /**
      * Pointer to the corresponding file handle.
      */
-    fdb_file_handle *fhandle;
+    fdb_file_handle* fhandle = nullptr;
     /**
      * HB+-Tree Trie instance.
      */
-    struct hbtrie *trie;
+    struct hbtrie* trie = nullptr;
     /**
      * Stale block B+-Tree instance.
      * Maps from 'commit revision number' to 'stale block info' system document.
      */
-    struct btree *staletree;
+    struct btree* staletree = nullptr;
     /**
      * Sequence B+-Tree instance.
      */
     union {
-        struct btree *seqtree; // single KV instance mode
+        struct btree* seqtree = nullptr; // single KV instance mode
         struct hbtrie *seqtrie; // multi KV instance mode
     };
     /**
      * File manager instance.
      */
-    struct filemgr *file;
+    struct filemgr* file = nullptr;
     /**
      * Doc IO handle instance.
      */
-    struct docio_handle *dhandle;
+    struct docio_handle* dhandle = nullptr;
     /**
      * B+-Tree handle instance.
      */
-    struct btreeblk_handle *bhandle;
+    struct btreeblk_handle* bhandle = nullptr;
     /**
      * B+-Tree block operation handle.
      */
-    struct btree_blk_ops *btreeblkops;
+    struct btree_blk_ops* btreeblkops = nullptr;
     /**
      * File manager IO operation handle.
      */
-    FileOps* fileops;
+    FileOps* fileops = nullptr;
     /**
      * ForestDB file level config.
      */
-    fdb_config config;
+    fdb_config config{};
     /**
      * Error logging callback.
      */
-    err_log_callback log_callback;
+    err_log_callback log_callback{};
     /**
      * File header revision number.
      */
-    atomic_uint64_t cur_header_revnum;
+    atomic_uint64_t cur_header_revnum{0};
     /**
      * Header revision number of rollback point.
      */
-    uint64_t rollback_revnum;
+    uint64_t rollback_revnum = 0;
     /**
      * Last header's block ID.
      * Why Atomic?
@@ -383,52 +390,61 @@ struct _fdb_kvs_handle {
      * writer thread sharing same file handle can get_oldest_active_header()
      * as part of its sb_reclaim_reusable_blocks()
      */
-    atomic_uint64_t last_hdr_bid;
+    atomic_uint64_t last_hdr_bid{0};
     /**
      * Block ID of a header created with most recent WAL flush.
      */
-    uint64_t last_wal_flush_hdr_bid;
+    uint64_t last_wal_flush_hdr_bid = 0;
     /**
      * File offset of a document containing KV instance info.
      */
-    uint64_t kv_info_offset;
+    uint64_t kv_info_offset = 0;
     /**
      * Snapshot Information.
      */
-    struct snap_handle *shandle;
+    struct snap_handle* shandle = nullptr;
     /**
      * KV store's current sequence number.
      */
-    fdb_seqnum_t seqnum;
+    fdb_seqnum_t seqnum = 0;
     /**
      * KV store's max sequence number for snapshot or rollback.
      */
-    fdb_seqnum_t max_seqnum;
+    fdb_seqnum_t max_seqnum = 0;
     /**
      * Virtual filename (DB instance filename given by users).
      */
-    char *filename;
+    char* filename = nullptr;
     /**
      * Transaction handle.
      */
-    fdb_txn *txn;
+    fdb_txn* txn = nullptr;
     /**
      * Atomic flag to detect if handles are being shared among threads.
      */
-    atomic_uint8_t handle_busy;
+    atomic_uint8_t handle_busy{0};
     /**
      * Flag that indicates whether this handle made dirty updates or not.
      */
-    uint8_t dirty_updates;
+    uint8_t dirty_updates = 0;
     /**
      * List element that will be inserted into 'handles' list in the root handle.
      */
-    struct kvs_opened_node *node;
+    struct kvs_opened_node* node = nullptr;
     /**
      * Number of active iterator instances created from this handle
      */
-    uint32_t num_iterators;
+    uint32_t num_iterators = 0;
 };
+static_assert(std::is_standard_layout_v<_fdb_kvs_handle>,
+              "_fdb_kvs_handle must remain standard layout for "
+              "_fdb_key_cmp_info aliasing");
+static_assert(offsetof(_fdb_kvs_handle, kvs_config) ==
+                      offsetof(_fdb_key_cmp_info, kvs_config),
+              "kvs_config offset must match _fdb_key_cmp_info");
+static_assert(offsetof(_fdb_kvs_handle, kvs) ==
+                      offsetof(_fdb_key_cmp_info, kvs),
+              "kvs offset must match _fdb_key_cmp_info");
 
 struct hbtrie_iterator;
 struct avl_tree;
