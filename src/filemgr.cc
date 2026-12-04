@@ -27,10 +27,12 @@
 #endif
 #include <time.h>
 
+#include <fmt/format.h>
 #include <chrono>
 #include <mutex>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
-#include <fmt/format.h>
 
 #include "blockcache.h"
 #include "fdb_internal.h"
@@ -63,10 +65,10 @@ static std::mutex initial_lock;
 
 static atomic_uint8_t filemgr_initialized(0);
 static struct filemgr_config global_config;
-static struct hash hash;
+static std::unordered_map<std::string, std::unique_ptr<filemgr>> open_files;
 /**
- * Serializes opening, closing and removing files, and protects the file
- * hash.
+ * Serializes opening, closing and removing files, and protects the open_files
+ * map.
  */
 static std::mutex filemgr_openlock;
 
@@ -208,22 +210,6 @@ static void _log_errno_str(err_log_callback* log_callback,
     _log_errno_str(log_callback, error.status, what, filename, error.error);
 }
 
-static uint32_t _file_hash(struct hash *hash, struct hash_elem *e)
-{
-    struct filemgr *file = _get_entry(e, struct filemgr, e);
-    return get_checksum(reinterpret_cast<const uint8_t*>(file->filename.data()),
-                        file->filename.size()) &
-           ((unsigned)(NBUCKET - 1));
-}
-
-static int _file_cmp(struct hash_elem *a, struct hash_elem *b)
-{
-    struct filemgr *aa, *bb;
-    aa = _get_entry(a, struct filemgr, e);
-    bb = _get_entry(b, struct filemgr, e);
-    return aa->filename.compare(bb->filename);
-}
-
 void filemgr::init(struct filemgr_config* config) {
     // global initialization
     // initialized only once at first time
@@ -239,8 +225,6 @@ void filemgr::init(struct filemgr_config* config) {
 
             if (global_config.ncacheblock > 0)
                 bcache_init(global_config.ncacheblock, global_config.blocksize);
-
-            hash_init(&hash, NBUCKET, _file_hash, _file_cmp);
 
             // set the initialize flag
             filemgr_initialized = 1;
@@ -656,26 +640,6 @@ static fdb_status _filemgr_load_sb(struct filemgr *file,
     return status;
 }
 
-/**
- * A filemgr used as the key to search a hash of files by name.
- */
-class FileNameKey {
-public:
-    explicit FileNameKey(const char* filename) {
-        key.filename = filename;
-    }
-    FileNameKey(const FileNameKey&) = delete;
-    FileNameKey& operator=(const FileNameKey&) = delete;
-
-    /** The hash element to search for (or insert). */
-    struct hash_elem* elem() {
-        return &key.e;
-    }
-
-private:
-    struct filemgr key;
-};
-
 static filemgr* get_instance_UNLOCKED(const char *filename)
 {
     if (!filename || !*filename) {
@@ -683,15 +647,8 @@ static filemgr* get_instance_UNLOCKED(const char *filename)
         return NULL;
     }
 
-    FileNameKey query(filename);
-    struct hash_elem *e = NULL;
-    struct filemgr *file = NULL;
-
-    e = hash_find(&hash, query.elem());
-    if (e) {
-        file = _get_entry(e, struct filemgr, e);
-    }
-    return file;
+    auto it = open_files.find(filename);
+    return it != open_files.end() ? it->second.get() : nullptr;
 }
 
 struct filemgr* filemgr::get_instance(const char* filename) {
@@ -722,8 +679,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         FileOps* ops,
         struct filemgr_config* config,
         err_log_callback* log_callback) {
-    struct filemgr *file = NULL;
-    struct hash_elem *e = NULL;
     bool create = config->options & FILEMGR_CREATE;
     int file_flag = 0x0;
     int fd = -1;
@@ -733,11 +688,11 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     // check whether file is already opened or not
     std::unique_lock<std::mutex> open_guard(filemgr_openlock);
-    e = hash_find(&hash, FileNameKey(filename).elem());
+    auto it = open_files.find(filename);
 
-    if (e) {
+    if (it != open_files.end()) {
         // already opened (return existing structure)
-        file = _get_entry(e, struct filemgr, e);
+        struct filemgr* file = it->second.get();
 
         if (atomic_incr_uint32_t(&file->ref_count) > 1 &&
             atomic_get_uint8_t(&file->status) != FILE_CLOSED) {
@@ -768,11 +723,8 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                     // Clean up global hash table, WAL index, and buffer cache.
                     // Then, retry it with a create option below IFF it is not
                     // a read-only open attempt
-                    struct hash_elem *ret;
                     file->file_lock.unlock();
-                    ret = hash_remove(&hash, &file->e);
-                    fdb_assert(ret, 0, 0);
-                    delete file;
+                    open_files.erase(it);
                     if (!create) {
                         _log_errno_str(log_callback,
                                        FDB_RESULT_NO_SUCH_FILE,
@@ -829,7 +781,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         return std::unexpected(open_status);
     }
     fd = *opened;
-    file = new filemgr();
+    auto file = std::make_unique<filemgr>();
     file->filename = filename;
 
     atomic_init_uint32_t(&file->ref_count, 1);
@@ -854,7 +806,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         _log_errno_str(
                 log_callback, seek_status, "SEEK_END", filename, eof.error());
         file->ops->close(file->fd);
-        delete file;
         return std::unexpected(seek_status);
     }
     const cs_off_t offset = *eof;
@@ -876,19 +827,18 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     do { // repeat until both superblock and DB header are correctly read
         // init or load superblock
-        status = _filemgr_load_sb(file, log_callback);
+        status = _filemgr_load_sb(file.get(), log_callback);
         // we can tolerate SB_READ_FAIL for old version file
         if (status != FDB_RESULT_SB_READ_FAIL &&
             status != FDB_RESULT_SUCCESS) {
             _log_errno_str(
                     log_callback, status, "READ", file->filename.c_str());
             file->ops->close(file->fd);
-            delete file;
             return std::unexpected(status);
         }
 
         // read header
-        status = _filemgr_read_header(file, log_callback);
+        status = _filemgr_read_header(file.get(), log_callback);
         if (file->sb && status == FDB_RESULT_NO_DB_HEADERS) {
             // this happens when user created & closed a file without any mutations,
             // thus there is no other data but superblocks.
@@ -896,7 +846,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         } else if (status != FDB_RESULT_SUCCESS) {
             _log_errno_str(log_callback, status, "READ", filename);
             file->ops->close(file->fd);
-            delete file;
             return std::unexpected(status);
         }
 
@@ -911,8 +860,8 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     } while (true);
 
     // initialize WAL
-    if (!wal_is_initialized(file)) {
-        wal_init(file, FDB_WAL_NBUCKET);
+    if (!wal_is_initialized(file.get())) {
+        wal_init(file.get(), FDB_WAL_NBUCKET);
     }
 
     // init global transaction for the file
@@ -929,22 +878,23 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     file->global_txn.items = new list{};
     list_init(file->global_txn.items);
     file->global_txn.isolation = FDB_ISOLATION_READ_COMMITTED;
-    wal_add_transaction(file, &file->global_txn);
+    wal_add_transaction(file.get(), &file->global_txn);
 
-    hash_insert(&hash, &file->e);
+    filemgr* raw_file = file.get();
+    open_files.emplace(raw_file->filename, std::move(file));
 
     open_guard.unlock();
 
     if (config->options & FILEMGR_SYNC) {
-        file->fflags |= FILEMGR_SYNC;
+        raw_file->fflags |= FILEMGR_SYNC;
     } else {
-        file->fflags &= ~FILEMGR_SYNC;
+        raw_file->fflags &= ~FILEMGR_SYNC;
     }
 
     fdb_log(log_callback, FDB_RESULT_SUCCESS, "Forestdb opened database file %s",
             filename);
 
-    return file;
+    return raw_file;
 }
 
 uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
@@ -1374,17 +1324,19 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
 
             // we can release lock becuase no one will open this file
             file_lock.unlock();
-            struct hash_elem* ret = hash_remove(&hash, &e);
-            fdb_assert(ret, 0, 0);
+            auto it = open_files.find(filename);
+            fdb_assert(it != open_files.end(), 0, 0);
+            std::unique_ptr<filemgr> owned = std::move(it->second);
+            open_files.erase(it);
 
             if (foreground_deletion) {
                 // Keep the open lock until the file is freed, as shutdown()
                 // must not tear down the block cache (which the destructor
                 // uses) in between
-                delete this;
+                owned.reset();
             } else {
                 open_guard.unlock();
-                register_file_removal(this, log_callback);
+                register_file_removal(owned.release(), log_callback);
             }
             return (fdb_status) rv;
         } else {
@@ -1392,8 +1344,8 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             if (cleanup_cache_onclose) {
                 if (in_place_compaction && orig_file_name) {
                     uint32_t old_file_refcount = 0;
-                    struct hash_elem* elem = hash_find(
-                            &hash, FileNameKey(orig_file_name).elem());
+                    const bool orig_exists =
+                            open_files.find(orig_file_name) != open_files.end();
 
                     // get old file's ref count if exists
                     struct filemgr* old_file =
@@ -1406,7 +1358,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                     // If old file is opened by other handle, renaming should be
                     // postponed. It will be renamed later by the handle referring
                     // to the old file.
-                    if (!elem && old_file_refcount == 0 &&
+                    if (!orig_exists && old_file_refcount == 0 &&
                         (!is_file_removed || is_file_removed(orig_file_name))) {
                         // If background file removal is not done yet, we postpone
                         // file renaming at this time.
@@ -1423,13 +1375,13 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                 }
                 file_lock.unlock();
                 // Clean up global hash table, WAL index, and buffer cache.
-                struct hash_elem* ret = hash_remove(&hash, &e);
-                fdb_assert(ret, this, 0);
+                auto it = open_files.find(filename);
+                fdb_assert(it != open_files.end(), this, 0);
 
                 // Keep the open lock until the file is freed, as shutdown()
                 // must not tear down the block cache (which the destructor
                 // uses) in between
-                delete this;
+                open_files.erase(it);
                 return (fdb_status) rv;
             } else {
                 atomic_store_uint8_t(&status, FILE_CLOSED);
@@ -1519,54 +1471,37 @@ filemgr::~filemgr() {
     clear_mergetree();
 }
 
-/** Delete the file in a hash element (the callback for hash_free_active()). */
-static void filemgr_free_func(struct hash_elem* h) {
-    delete _get_entry(h, struct filemgr, e);
-}
-
 // permanently remove file from cache (not just close)
 // LCOV_EXCL_START
 void filemgr::remove_file(err_log_callback* log_callback) {
-    struct hash_elem *ret;
-
     if (atomic_get_uint32_t(&ref_count) > 0) {
         return;
     }
 
-    // remove from global hash table
+    // remove from global open_files map
+    std::unique_ptr<filemgr> owned;
     {
         std::lock_guard<std::mutex> guard(filemgr_openlock);
-        ret = hash_remove(&hash, &e);
-        fdb_assert(ret, ret, NULL);
+        auto it = open_files.find(filename);
+        fdb_assert(it != open_files.end(), this, NULL);
+        owned = std::move(it->second);
+        open_files.erase(it);
     }
 
     struct filemgr* new_file = filemgr::get_instance(new_filename.c_str());
 
     if (!background_file_removal() ||
         (new_file && new_file->in_place_compaction)) {
-        delete this;
+        owned.reset();
     } else {
-        register_file_removal(this, log_callback);
+        register_file_removal(owned.release(), log_callback);
     }
 }
 // LCOV_EXCL_STOP
 
-static
-void *_filemgr_is_closed(struct hash_elem *h, void *ctx) {
-    struct filemgr *file = _get_entry(h, struct filemgr, e);
-    void *ret;
-    std::lock_guard<std::mutex> file_guard(file->file_lock);
-    if (atomic_get_uint32_t(&file->ref_count) != 0) {
-        ret = (void *)file;
-    } else {
-        ret = NULL;
-    }
-    return ret;
-}
-
 fdb_status filemgr::shutdown() {
     fdb_status ret = FDB_RESULT_SUCCESS;
-    void *open_file;
+    bool has_open_file = false;
     if (filemgr_initialized) {
         std::lock_guard<std::mutex> guard(initial_lock);
 
@@ -1578,13 +1513,19 @@ fdb_status filemgr::shutdown() {
         {
             // Hold the open lock until the files are freed, so no file can
             // be opened (or start being closed) in between
-            std::lock_guard<std::mutex> guard(filemgr_openlock);
-            open_file = hash_scan(&hash, _filemgr_is_closed, NULL);
-            if (!open_file) {
-                hash_free_active(&hash, filemgr_free_func);
+            std::lock_guard<std::mutex> open_guard(filemgr_openlock);
+            for (auto& [name, file_ptr] : open_files) {
+                std::lock_guard<std::mutex> file_guard(file_ptr->file_lock);
+                if (atomic_get_uint32_t(&file_ptr->ref_count) != 0) {
+                    has_open_file = true;
+                    break;
+                }
+            }
+            if (!has_open_file) {
+                open_files.clear();
             }
         }
-        if (!open_file) {
+        if (!has_open_file) {
             if (global_config.ncacheblock > 0) {
                 bcache_shutdown();
             }
@@ -2371,27 +2312,21 @@ struct kvs_header* filemgr::get_kv_header() {
 
 // Check if there is a file that still points to the old_file that is being
 // compacted away. If so open the file and return its pointer.
-static
-void *_filemgr_check_stale_link(struct hash_elem *h, void *ctx) {
-    struct filemgr *cur_file = (struct filemgr *)ctx;
-    struct filemgr *file = _get_entry(h, struct filemgr, e);
-    file->file_lock.lock();
-    if (atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING &&
-        !strcmp(file->new_filename.c_str(), cur_file->filename.c_str())) {
-        // Incrementing reference counter below is the same as filemgr::open()
-        // We need to do this to ensure that the pointer returned does not
-        // get freed outside the filemgr::open() lock
-        atomic_incr_uint32_t(&file->ref_count);
-        file->file_lock.unlock();
-        return (void *)file;
-    }
-    file->file_lock.unlock();
-    return (void *)NULL;
-}
-
 struct filemgr* filemgr::search_stale_links() {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
-    return (struct filemgr*)hash_scan(&hash, _filemgr_check_stale_link, this);
+    for (auto& [name, file_ptr] : open_files) {
+        struct filemgr* file = file_ptr.get();
+        std::lock_guard<std::mutex> file_guard(file->file_lock);
+        if (atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING &&
+            file->new_filename == filename) {
+            // Incrementing reference counter below is the same as
+            // filemgr::open() We need to do this to ensure that the pointer
+            // returned does not get freed outside the filemgr::open() lock
+            atomic_incr_uint32_t(&file->ref_count);
+            return file;
+        }
+    }
+    return nullptr;
 }
 
 char* filemgr::redirect_old_file(
@@ -2542,65 +2477,48 @@ struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
 }
 
 // Note: the open lock (see lock_open()) must be held when calling this.
-fdb_status filemgr::destroy_file(const char* filename,
-                                 struct filemgr_config* config,
-                                 struct hash* destroy_file_set) {
+fdb_status filemgr::destroy_file(
+        const char* filename,
+        struct filemgr_config* config,
+        std::unordered_set<std::string>* destroy_file_set) {
     struct filemgr *file = NULL;
-    struct hash to_destroy_files;
-    struct hash *destroy_set = (destroy_file_set ? destroy_file_set :
-                                                  &to_destroy_files);
-    FileNameKey query(filename);
-    struct hash_elem *e = NULL;
+    std::unordered_set<std::string> to_destroy_files;
+    std::unordered_set<std::string>* destroy_set =
+            destroy_file_set ? destroy_file_set : &to_destroy_files;
     fdb_status status = FDB_RESULT_SUCCESS;
     char *old_filename = NULL;
 
-    if (!destroy_file_set) { // top level or non-recursive call
-        hash_init(destroy_set, NBUCKET, _file_hash, _file_cmp);
-    }
-
     // check whether file is already being destroyed in parent recursive call
-    e = hash_find(destroy_set, query.elem());
-    if (e) { // Duplicate filename found, nothing to be done in this call
-        if (!destroy_file_set) { // top level or non-recursive call
-            hash_free(destroy_set);
-        }
+    if (!destroy_set->insert(filename).second) {
+        // Duplicate filename found, nothing to be done in this call
         return status;
-    } else {
-        // Remember file. Stack value ok IFF single direction recursion
-        hash_insert(destroy_set, query.elem());
     }
 
     // check global list of known files to see if it is already opened or not
-    e = hash_find(&hash, query.elem());
-    if (e) {
+    auto it = open_files.find(filename);
+    if (it != open_files.end()) {
         // already opened (return existing structure)
-        file = _get_entry(e, struct filemgr, e);
+        file = it->second.get();
 
         file->file_lock.lock();
         if (atomic_get_uint32_t(&file->ref_count)) {
             file->file_lock.unlock();
-            status = FDB_RESULT_FILE_IS_BUSY;
-            if (!destroy_file_set) { // top level or non-recursive call
-                hash_free(destroy_set);
-            }
-            return status;
+            return FDB_RESULT_FILE_IS_BUSY;
         }
         file->file_lock.unlock();
         if (!file->old_filename.empty()) {
             status = filemgr::destroy_file(
                     file->old_filename.c_str(), config, destroy_set);
             if (status != FDB_RESULT_SUCCESS) {
-                if (!destroy_file_set) { // top level or non-recursive call
-                    hash_free(destroy_set);
-                }
                 return status;
             }
         }
 
         // Cleanup file from in-memory as well as on-disk
-        e = hash_remove(&hash, &file->e);
-        fdb_assert(e, e, 0);
-        delete file;
+        // Re-lookup in case recursive destroy_file modified open_files
+        it = open_files.find(filename);
+        fdb_assert(it != open_files.end(), 0, 0);
+        open_files.erase(it);
         if (filemgr_does_file_exist(filename) == FDB_RESULT_SUCCESS) {
             if (remove(filename)) {
                 status = FDB_RESULT_FILE_REMOVE_FAIL;
@@ -2620,17 +2538,11 @@ fdb_status filemgr::destroy_file(const char* filename,
             const fdb_status open_status =
                     to_fdb_status(opened.error(), FDB_RESULT_OPEN_FAIL);
             if (open_status != FDB_RESULT_NO_SUCH_FILE) {
-                if (!destroy_file_set) { // top level or non-recursive call
-                    hash_free(destroy_set);
-                }
                 return open_status;
             }
         } else { // file successfully opened, seek to end to get DB header
             auto offset = file->ops->goto_eof(file->fd);
             if (!offset) {
-                if (!destroy_file_set) { // top level or non-recursive call
-                    hash_free(destroy_set);
-                }
                 (void)file->ops->close(file->fd);
                 return to_fdb_status(offset.error(), FDB_RESULT_SEEK_FAIL);
             } else { // Need to read DB header which contains old filename
@@ -2644,18 +2556,12 @@ fdb_status filemgr::destroy_file(const char* filename,
 
                 status = _filemgr_load_sb(file, NULL);
                 if (status != FDB_RESULT_SUCCESS) {
-                    if (!destroy_file_set) { // top level or non-recursive call
-                        hash_free(destroy_set);
-                    }
                     file->ops->close(file->fd);
                     return status;
                 }
 
                 status = _filemgr_read_header(file, NULL);
                 if (status != FDB_RESULT_SUCCESS) {
-                    if (!destroy_file_set) { // top level or non-recursive call
-                        hash_free(destroy_set);
-                    }
                     file->ops->close(file->fd);
                     return status;
                 }
@@ -2691,10 +2597,6 @@ fdb_status filemgr::destroy_file(const char* filename,
                 }
             }
         }
-    }
-
-    if (!destroy_file_set) { // top level or non-recursive call
-        hash_free(destroy_set);
     }
 
     return status;
