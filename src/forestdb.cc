@@ -79,35 +79,11 @@ static timestamp_t _fdb_get_timestamp() {
                     .count());
 }
 
-static std::atomic<uint8_t> fdb_initialized(0);
+static std::atomic<bool> fdb_initialized{false};
 /**
- * Serializes the initialization and the shutdown of ForestDB, and protects
- * fdb_open_inprog.
+ * Serializes initialization, open, destroy, and shutdown of ForestDB.
  */
 static std::mutex initial_lock;
-// Number of fdb_open() calls in progress, protected by initial_lock
-static uint32_t fdb_open_inprog = 0;
-
-namespace {
-/**
- * Counts an fdb_open() call as in progress (see fdb_open_inprog) for as
- * long as the object lives, so fdb_shutdown() doesn't shut ForestDB down
- * underneath it.
- */
-class OpenInProgress {
-public:
-    OpenInProgress() {
-        std::lock_guard<std::mutex> guard(initial_lock);
-        ++fdb_open_inprog;
-    }
-    ~OpenInProgress() {
-        std::lock_guard<std::mutex> guard(initial_lock);
-        --fdb_open_inprog;
-    }
-    OpenInProgress(const OpenInProgress&) = delete;
-    OpenInProgress& operator=(const OpenInProgress&) = delete;
-};
-} // namespace
 
 inline int _cmp_uint64_t_endian_safe(void* key1, void* key2, void* aux) {
     (void) aux;
@@ -720,12 +696,68 @@ static const struct sb_ops* _fdb_get_sb_ops() {
     return nullptr;
 }
 
+/**
+ * Perform one-time global ForestDB initialization. Caller must hold
+ * initial_lock.
+ *
+ * @param config Validated ForestDB configuration.
+ * @return FDB_RESULT_SUCCESS or an error status.
+ */
+static fdb_status fdb_init_locked(const fdb_config& config) {
+    if (fdb_initialized) {
+        return FDB_RESULT_SUCCESS;
+    }
+
+    compactor_config c_config;
+    struct filemgr_config f_config{};
+    double ram_size = (double)get_memory_size();
+
+#if defined(__linux__)
+    /* handle the control group case if needed */
+    uint64_t mem_limit_size = 0;
+    FILE* mem_limit_file;
+    char cgroup_file[] = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
+
+    mem_limit_file = fopen(cgroup_file, "r");
+    if (mem_limit_file) {
+        if (fscanf(mem_limit_file, "%" _F64, &mem_limit_size) == 1 &&
+            ram_size > mem_limit_size) {
+            ram_size = mem_limit_size;
+        }
+        fclose(mem_limit_file);
+    }
+#endif /* __linux__ */
+
+    if (ram_size * BCACHE_MEMORY_THRESHOLD < (double)config.buffercache_size) {
+        return FDB_RESULT_TOO_BIG_BUFFER_CACHE;
+    }
+    // initialize file manager and block cache
+    f_config.blocksize = config.blocksize;
+    f_config.ncacheblock = config.buffercache_size / config.blocksize;
+    f_config.seqtree_opt = config.seqtree_opt;
+    f_config.sb_ops = _fdb_get_sb_ops();
+    filemgr::init(&f_config);
+    filemgr::set_file_removal_callbacks(compactor_register_file_removing,
+                                        compactor_is_file_removed);
+    // initialize compaction daemon
+    c_config.sleep_duration = config.compactor_sleep_duration;
+    c_config.num_threads = config.num_compactor_threads;
+    compactor_init(&c_config);
+    // initialize background flusher daemon
+    // Temporarily disable background flushers until blockcache contention
+    // issue is resolved.
+
+    // Initialize breakpad
+    _dbg_handle_crashes(config.breakpad_minidump_dir);
+
+    fdb_initialized = true;
+    return FDB_RESULT_SUCCESS;
+}
+
 LIBFDB_API
 fdb_status fdb_init(fdb_config *config)
 {
     fdb_config _config;
-    compactor_config c_config;
-    struct filemgr_config f_config{};
 
     if (config) {
         if (validate_fdb_config(config)) {
@@ -740,51 +772,7 @@ fdb_status fdb_init(fdb_config *config)
     // global initialization
     // initialized only once at first time
     std::lock_guard<std::mutex> guard(initial_lock);
-    if (!fdb_initialized) {
-        double ram_size = (double) get_memory_size();
-
-#if defined(__linux__)
-        /* handle the control group case if needed */
-        uint64_t mem_limit_size=0;
-        FILE *mem_limit_file;
-        char cgroup_file[] = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
-
-        mem_limit_file = fopen(cgroup_file, "r");
-        if (mem_limit_file) {
-            if (fscanf(mem_limit_file, "%" _F64, &mem_limit_size) == 1 &&
-                ram_size > mem_limit_size) {
-                ram_size = mem_limit_size;
-            }
-            fclose(mem_limit_file);
-        }
-#endif /* __linux__ */
-
-        if (ram_size * BCACHE_MEMORY_THRESHOLD < (double) _config.buffercache_size) {
-            return FDB_RESULT_TOO_BIG_BUFFER_CACHE;
-        }
-        // initialize file manager and block cache
-        f_config.blocksize = _config.blocksize;
-        f_config.ncacheblock = _config.buffercache_size / _config.blocksize;
-        f_config.seqtree_opt = _config.seqtree_opt;
-        f_config.sb_ops = _fdb_get_sb_ops();
-        filemgr::init(&f_config);
-        filemgr::set_file_removal_callbacks(compactor_register_file_removing,
-                                            compactor_is_file_removed);
-        // initialize compaction daemon
-        c_config.sleep_duration = _config.compactor_sleep_duration;
-        c_config.num_threads = _config.num_compactor_threads;
-        compactor_init(&c_config);
-        // initialize background flusher daemon
-        // Temporarily disable background flushers until blockcache contention
-        // issue is resolved.
-
-        // Initialize breakpad
-        _dbg_handle_crashes(_config.breakpad_minidump_dir);
-
-        fdb_initialized = 1;
-    }
-
-    return FDB_RESULT_SUCCESS;
+    return fdb_init_locked(_config);
 }
 
 LIBFDB_API
@@ -818,13 +806,13 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
     auto fhandle = std::make_unique<fdb_file_handle>();
     auto handle = std::make_unique<fdb_kvs_handle>();
 
-    OpenInProgress open_in_progress;
+    std::lock_guard<std::mutex> guard(initial_lock);
 
     handle->handle_busy.store(0);
     handle->shandle = nullptr;
     handle->kvs_config = get_default_kvs_config();
 
-    fdb_status fs = fdb_init(fconfig);
+    fdb_status fs = fdb_init_locked(config);
     if (fs != FDB_RESULT_SUCCESS) {
         return fs;
     }
@@ -870,13 +858,13 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     auto fhandle = std::make_unique<fdb_file_handle>();
     auto handle = std::make_unique<fdb_kvs_handle>();
 
-    OpenInProgress open_in_progress;
+    std::lock_guard<std::mutex> guard(initial_lock);
 
     handle->handle_busy.store(0);
     handle->shandle = nullptr;
     handle->kvs_config = get_default_kvs_config();
 
-    fdb_status fs = fdb_init(fconfig);
+    fdb_status fs = fdb_init_locked(config);
     if (fs != FDB_RESULT_SUCCESS) {
         return fs;
     }
@@ -7376,6 +7364,7 @@ fdb_status fdb_destroy(const char *fname,
 
     _fdb_init_file_config(&config, &fconfig);
 
+    std::lock_guard<std::mutex> init_guard(initial_lock);
     auto open_guard = filemgr::lock_open(&fconfig);
 
     // Destroy file whose name is exactly matched.
@@ -7878,26 +7867,20 @@ LIBFDB_API
 fdb_status fdb_shutdown()
 {
     fdb_status ret = FDB_RESULT_SUCCESS;
-    if (fdb_initialized) {
-        {
-            std::lock_guard<std::mutex> guard(initial_lock);
-
-            if (!fdb_initialized) {
-                // ForestDB is already shut down
-                return ret;
-            }
-            if (fdb_open_inprog) {
-                return FDB_RESULT_FILE_IS_BUSY;
-            }
-            compactor_shutdown();
-            ret = filemgr::shutdown();
-            if (ret == FDB_RESULT_SUCCESS) {
-                fdb_initialized = 0;
-            }
-            // else: some file may be still open...
+    {
+        std::lock_guard<std::mutex> guard(initial_lock);
+        if (!fdb_initialized) {
+            // ForestDB is already shut down
+            return ret;
         }
-        _dbg_destroy_altstack();
+        compactor_shutdown();
+        ret = filemgr::shutdown();
+        if (ret == FDB_RESULT_SUCCESS) {
+            fdb_initialized = false;
+        }
+        // else: some file may be still open...
     }
+    _dbg_destroy_altstack();
     return ret;
 }
 
