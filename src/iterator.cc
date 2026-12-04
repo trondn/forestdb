@@ -15,10 +15,11 @@
  *   limitations under the License.
  */
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <fcntl.h>
+#include <memory>
 
 #include "libforestdb/forestdb.h"
 #include "fdb_internal.h"
@@ -131,13 +132,14 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
         fdb_sync_db_header(handle);
     }
 
-    fdb_iterator *iterator = (fdb_iterator *)calloc(1, sizeof(fdb_iterator));
+    auto iterator = std::make_unique<fdb_iterator>();
 
     if (!handle->shandle) {
         // snapshot handle doesn't exist
         // open a new handle to make the iterator handle as a snapshot
         fs = fdb_snapshot_open(handle, &iterator->handle, FDB_SNAPSHOT_INMEM);
         if (fs != FDB_RESULT_SUCCESS) {
+            iterator->handle = nullptr;
             fdb_log(&handle->log_callback,
                     fs,
                     "Failed to create an iterator instance due to the failure "
@@ -262,12 +264,12 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     iterator->status = FDB_ITR_IDX;
     iterator->_dhandle = NULL; // populated at the first iterator movement
 
-    *ptr_iterator = iterator;
-
     ++iterator->handle->num_iterators; // Increment the iterator counter of the KV handle
-    fdb_iterator_next(iterator); // position cursor at first key
+    fdb_iterator_next(iterator.get()); // position cursor at first key
 
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_INIT);
+
+    *ptr_iterator = iterator.release();
 
     return FDB_RESULT_SUCCESS;
 }
@@ -312,13 +314,14 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
 
     size_id = sizeof(fdb_kvs_id_t);
     size_seq = sizeof(fdb_seqnum_t);
-    fdb_iterator *iterator = (fdb_iterator *)calloc(1, sizeof(fdb_iterator));
+    auto iterator = std::make_unique<fdb_iterator>();
 
     if (!handle->shandle) {
         // snapshot handle doesn't exist
         // open a new handle to make the iterator handle as a snapshot
         fs = fdb_snapshot_open(handle, &iterator->handle, FDB_SNAPSHOT_INMEM);
         if (fs != FDB_RESULT_SUCCESS) {
+            iterator->handle = nullptr;
             fdb_log(&handle->log_callback,
                     fs,
                     "Failed to create an sequence iterator instance due to the "
@@ -386,8 +389,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
                                                        &query);
     } else {
         // create an iterator handle for b-tree
-        iterator->seqtree_iterator = (struct btree_iterator *)
-                                     calloc(1, sizeof(struct btree_iterator));
+        iterator->seqtree_iterator = new btree_iterator{};
         btree_iterator_init(iterator->handle->seqtree,
                             iterator->seqtree_iterator,
                             (void *)(start_seq ? &_start_seq : NULL));
@@ -407,12 +409,12 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     iterator->status = FDB_ITR_IDX;
     iterator->_dhandle = NULL; // populated at the first iterator movement
 
-    *ptr_iterator = iterator;
-
     ++iterator->handle->num_iterators; // Increment the iterator counter of the KV handle
-    fdb_iterator_next(iterator); // position cursor at first key
+    fdb_iterator_next(iterator.get()); // position cursor at first key
 
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_SEQ_INIT);
+
+    *ptr_iterator = iterator.release();
 
     return FDB_RESULT_SUCCESS;
 }
@@ -2193,53 +2195,44 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
     return ret;
 }
 
+_fdb_iterator::~_fdb_iterator() {
+    delete hbtrie_iterator;
+    if (seqtree_iterator) {
+        btree_iterator_free(seqtree_iterator);
+        delete seqtree_iterator;
+    }
+    delete seqtrie_iterator;
+    free(start_key);
+    free(end_key);
+    wal_itr_close(wal_itr);
+
+    if (handle && !snapshot_handle) {
+        // Close the opened handle in the iterator,
+        // if the handle is not for snapshot.
+        fdb_status fs = fdb_kvs_close(handle);
+        if (fs != FDB_RESULT_SUCCESS) {
+            fdb_log(&handle->log_callback,
+                    fs,
+                    "Failed to close the KV Store from a database file '%s' as "
+                    "part of closing the iterator",
+                    handle->file->filename.c_str());
+        }
+    }
+
+    free(_key);
+}
+
 LIBFDB_API
-fdb_status fdb_iterator_close(fdb_iterator *iterator)
-{
+fdb_status fdb_iterator_close(fdb_iterator* iterator) {
     if (!iterator || !iterator->handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
 
     LATENCY_STAT_START();
-    if (iterator->hbtrie_iterator) {
-        delete iterator->hbtrie_iterator;
-    }
+    std::unique_ptr<fdb_iterator> owned(iterator);
+    --owned->handle->num_iterators; // Decrement the iterator counter of the KV
+                                    // handle
 
-    if (iterator->seqtree_iterator) {
-        btree_iterator_free(iterator->seqtree_iterator);
-        free(iterator->seqtree_iterator);
-    }
-    if (iterator->seqtrie_iterator) {
-        delete iterator->seqtrie_iterator;
-    }
-
-    if (iterator->start_key) {
-        free(iterator->start_key);
-    }
-
-    if (iterator->end_key) {
-        free(iterator->end_key);
-    }
-
-    --iterator->handle->num_iterators; // Decrement the iterator counter of the KV handle
-    wal_itr_close(iterator->wal_itr);
-
-    LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_CLOSE);
-
-    if (!iterator->snapshot_handle) {
-        // Close the opened handle in the iterator,
-        // if the handle is not for snapshot.
-        fdb_status fs = fdb_kvs_close(iterator->handle);
-        if (fs != FDB_RESULT_SUCCESS) {
-            fdb_log(&iterator->handle->log_callback,
-                    fs,
-                    "Failed to close the KV Store from a database file '%s' as "
-                    "part of closing the iterator",
-                    iterator->handle->file->filename.c_str());
-        }
-    }
-
-    free(iterator->_key);
-    free(iterator);
+    LATENCY_STAT_END(owned->handle->file, FDB_LATENCY_ITR_CLOSE);
     return FDB_RESULT_SUCCESS;
 }

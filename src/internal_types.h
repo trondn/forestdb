@@ -466,52 +466,57 @@ enum {
  * ForestDB iterator structure definition.
  */
 struct _fdb_iterator {
+    _fdb_iterator() = default;
+    ~_fdb_iterator();
+    _fdb_iterator(const _fdb_iterator&) = delete;
+    _fdb_iterator& operator=(const _fdb_iterator&) = delete;
+
     /**
      * ForestDB KV store handle.
      */
-    fdb_kvs_handle *handle;
+    fdb_kvs_handle* handle = nullptr;
     /**
      * HB+Trie iterator instance.
      */
-    struct hbtrie_iterator *hbtrie_iterator;
+    struct hbtrie_iterator* hbtrie_iterator = nullptr;
     /**
      * B+Tree iterator for sequence number iteration
      */
-    struct btree_iterator *seqtree_iterator;
+    struct btree_iterator* seqtree_iterator = nullptr;
     /**
      * HB+Trie iterator for sequence number iteration
      * (for multiple KV instance mode)
      */
-    struct hbtrie_iterator *seqtrie_iterator;
+    struct hbtrie_iterator* seqtrie_iterator = nullptr;
     /**
      * Current seqnum pointed by the iterator.
      */
-    fdb_seqnum_t _seqnum;
+    fdb_seqnum_t _seqnum = 0;
     /**
      * WAL Iterator to iterate over the shared sharded global WAL
      */
-    struct wal_iterator *wal_itr;
+    struct wal_iterator* wal_itr = nullptr;
     /**
      * Cursor instance of WAL iterator.
      */
-    struct wal_item *tree_cursor;
+    struct wal_item* tree_cursor = nullptr;
     /**
      * Unique starting AVL node indicating the WAL iterator's start node.
      */
-    struct wal_item *tree_cursor_start;
+    struct wal_item* tree_cursor_start = nullptr;
     /**
      * Previous position of WAL cursor.
      */
-    struct wal_item *tree_cursor_prev;
+    struct wal_item* tree_cursor_prev = nullptr;
     /**
      * Iterator start key.
      */
-    void *start_key;
+    void* start_key = nullptr;
     union {
         /**
          * Iterator start seqnum.
          */
-        fdb_seqnum_t start_seqnum;
+        fdb_seqnum_t start_seqnum = 0;
         /**
          * Start key length.
          */
@@ -520,12 +525,12 @@ struct _fdb_iterator {
     /**
      * Iterator end key.
      */
-    void *end_key;
+    void* end_key = nullptr;
     union {
         /**
          * Iterator end seqnum.
          */
-        fdb_seqnum_t end_seqnum;
+        fdb_seqnum_t end_seqnum = 0;
         /**
          * End key length.
          */
@@ -534,39 +539,39 @@ struct _fdb_iterator {
     /**
      * Iterator option.
      */
-    fdb_iterator_opt_t opt;
+    fdb_iterator_opt_t opt = FDB_ITR_NONE;
     /**
      * Iterator cursor direction status.
      */
-    fdb_iterator_dir_t direction;
+    fdb_iterator_dir_t direction = FDB_ITR_DIR_NONE;
     /**
      * The last returned document info.
      */
-    fdb_iterator_status_t status;
+    fdb_iterator_status_t status = FDB_ITR_IDX;
     /**
      * Was this iterator created on an pre-existing snapshot handle
      */
-    bool snapshot_handle;
+    bool snapshot_handle = false;
     /**
      * Current key pointed by the iterator.
      */
-    void *_key;
+    void* _key = nullptr;
     /**
      * Length of key pointed by the iterator.
      */
-    size_t _keylen;
+    size_t _keylen = 0;
     /**
      * Key offset.
      */
-    uint64_t _offset;
+    uint64_t _offset = BLK_NOT_FOUND;
     /**
      * Doc IO handle instance to the correct file.
      */
-    struct docio_handle *_dhandle;
+    struct docio_handle* _dhandle = nullptr;
     /**
      * Cursor offset to key, meta and value on disk
      */
-    uint64_t _get_offset;
+    uint64_t _get_offset = 0;
 };
 
 struct wal_txn_wrapper;
