@@ -1000,10 +1000,7 @@ fdb_snapshot_open_start:
     cmp_info.kvs = handle_in->kvs;
 
     if (!handle->shandle) {
-        txn = handle_in->fhandle->root->txn;
-        if (!txn) {
-            txn = &handle_in->file->global_txn;
-        }
+        txn = &handle_in->file->global_txn;
         if (seqnum == FDB_SNAPSHOT_INMEM) {
             // tmp value to denote snapshot & not rollback to _fdb_open
             handle->shandle = &dummy_shandle; // dummy
@@ -1163,14 +1160,6 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
 
     handle_in->file->lock_writer();
     handle_in->file->set_rollback(1); // disallow writes operations
-    // All transactions should be closed before rollback
-    if (wal_txn_exists(handle_in->file)) {
-        handle_in->file->set_rollback(0);
-        handle_in->file->unlock_writer();
-        handle_in->release_busy();
-        return FDB_RESULT_FAIL_BY_TRANSACTION;
-    }
-
     // If compaction is running, wait until it is aborted.
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
@@ -1226,10 +1215,6 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         fs = _fdb_commit(handle, FDB_COMMIT_MANUAL_WAL_FLUSH,
                 !(handle_in->config.durability_opt & FDB_DRB_ASYNC));
         if (fs == FDB_RESULT_SUCCESS) {
-            if (handle_in->txn) {
-                handle->txn = handle_in->txn;
-                handle_in->txn = nullptr;
-            }
             // Close, unlink and free the caller's rollback handle.
             _fdb_kvs_close(handle_in);
             delete handle_in;
@@ -1297,13 +1282,6 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
 
     super_handle->file->lock_writer();
     super_handle->file->set_rollback(1); // disallow writes operations
-    // All transactions should be closed before rollback
-    if (wal_txn_exists(super_handle->file)) {
-        super_handle->file->set_rollback(0);
-        super_handle->file->unlock_writer();
-        return FDB_RESULT_FAIL_BY_TRANSACTION;
-    }
-
     // If compaction is running, wait until it is aborted.
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
@@ -3134,10 +3112,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
 
     if (!handle->shandle) {
         fdb_check_file_reopen(handle);
-        txn = handle->fhandle->root->txn;
-        if (!txn) {
-            txn = &handle->file->global_txn;
-        }
+        txn = &handle->file->global_txn;
     } else {
         txn = handle->shandle->snap_txn;
     }
@@ -3281,10 +3256,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
 
     if (!handle->shandle) {
         fdb_check_file_reopen(handle);
-        txn = handle->fhandle->root->txn;
-        if (!txn) {
-            txn = &handle->file->global_txn;
-        }
+        txn = &handle->file->global_txn;
     } else {
         txn = handle->shandle->snap_txn;
     }
@@ -3412,10 +3384,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     if (!handle->shandle) {
         fdb_check_file_reopen(handle);
 
-        txn = handle->fhandle->root->txn;
-        if (!txn) {
-            txn = &handle->file->global_txn;
-        }
+        txn = &handle->file->global_txn;
     } else {
         txn = handle->shandle->snap_txn;
     }
@@ -3576,10 +3545,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     if (!handle->shandle) {
         fdb_check_file_reopen(handle);
 
-        txn = handle->fhandle->root->txn;
-        if (!txn) {
-            txn = &handle->file->global_txn;
-        }
+        txn = &handle->file->global_txn;
     } else {
         txn = handle->shandle->snap_txn;
     }
@@ -3829,11 +3795,9 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
     struct docio_object _doc;
     struct filemgr *file;
     struct docio_handle *dhandle;
-    bool txn_enabled = false;
     bool sub_handle = false;
     bool wal_flushed = false;
     bool immediate_remove = false;
-    fdb_txn *txn = handle->fhandle->root->txn;
     struct _fdb_key_cmp_info cmp_info;
     fdb_status wr = FDB_RESULT_SUCCESS;
     LATENCY_STAT_START();
@@ -3958,11 +3922,7 @@ fdb_set_start:
         _doc.timestamp = 0;
     }
 
-    if (txn) {
-        txn_enabled = true;
-    }
-
-    offset = docio_append_doc(dhandle, &_doc, doc->deleted, txn_enabled);
+    offset = docio_append_doc(dhandle, &_doc, doc->deleted, false);
     if (offset == BLK_NOT_FOUND) {
         file->unlock_writer();
         handle->release_busy();
@@ -3976,9 +3936,7 @@ fdb_set_start:
 
     doc->size_ondisk = _fdb_get_docsize(_doc.length);
     doc->offset = offset;
-    if (!txn) {
-        txn = &file->global_txn;
-    }
+    fdb_txn* txn = &file->global_txn;
     if (handle->kvs) {
         // multi KV instance mode
         fdb_doc kv_ins_doc = *doc;
@@ -4032,9 +3990,7 @@ fdb_set_start:
         bid_t dirty_idtree_root = BLK_NOT_FOUND;
         bid_t dirty_seqtree_root = BLK_NOT_FOUND;
 
-        if (!txn_enabled) {
-            handle->dirty_updates = 1;
-        }
+        handle->dirty_updates = 1;
 
         if (wal_get_num_flushable(file) > _fdb_get_wal_threshold(handle)) {
             union wal_flush_items flush_items;
@@ -4344,26 +4300,6 @@ char *_fdb_redirect_header(struct filemgr *old_file, uint8_t *buf,
     return old_compact_filename_len ? old_filename : nullptr;
 }
 
-static fdb_status _fdb_append_commit_mark(fdb_kvs_handle* handle,
-                                          uint64_t offset) {
-    uint64_t marker_offset;
-    struct docio_handle *dhandle;
-
-    dhandle = handle->dhandle;
-    marker_offset = docio_append_commit_mark(dhandle, offset);
-    if (marker_offset == BLK_NOT_FOUND) {
-        return FDB_RESULT_WRITE_FAIL;
-    }
-    // Note: Since transaction commit marker is used only for crash recovery
-    // (or WAL reconstruction), we can mark it as stale immediately. Stale regions
-    // by those markers will be inserted into stale-tree at the next WAL flushing
-    // commit, thus will be reclaimed when the corresponding commit header
-    // becomes unreachable. After that, those commit markers becomes unnecessary
-    // for both crash recovery and WAL restore.
-    handle->file->mark_stale(marker_offset, DOCIO_COMMIT_MARK_SIZE);
-    return FDB_RESULT_SUCCESS;
-}
-
 LIBFDB_API
 fdb_status fdb_commit(fdb_file_handle *fhandle, fdb_commit_opt_t opt)
 {
@@ -4384,8 +4320,6 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
     }
 
     uint64_t cur_bmp_revnum;
-    fdb_txn *txn = handle->fhandle->root->txn;
-    fdb_txn* earliest_txn;
     fdb_status fs = FDB_RESULT_SUCCESS;
     bool wal_flushed = false;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
@@ -4439,25 +4373,10 @@ fdb_commit_start:
     }
 
     // commit wal
-    if (txn) {
-        // transactional updates
-        wr = wal_commit(txn, handle->file, _fdb_append_commit_mark,
-                        &handle->log_callback);
-        if (wr != FDB_RESULT_SUCCESS) {
-            handle->file->unlock_writer();
-            handle->release_busy();
-            return wr;
-        }
-        if (wal_get_dirty_status(handle->file)== FDB_WAL_CLEAN) {
-            wal_set_dirty_status(handle->file, FDB_WAL_DIRTY);
-        }
-    } else {
-        // non-transactional updates
-        wal_commit(&handle->file->global_txn,
-                   handle->file,
-                   nullptr,
-                   &handle->log_callback);
-    }
+    wal_commit(&handle->file->global_txn,
+               handle->file,
+               nullptr,
+               &handle->log_callback);
 
     if (wal_get_num_flushable(handle->file) > _fdb_get_wal_threshold(handle) ||
         wal_get_dirty_status(handle->file) == FDB_WAL_PENDING ||
@@ -4533,30 +4452,17 @@ fdb_commit_start:
     cur_bmp_revnum = sb_get_bmp_revnum(handle->file);
 
     if (wal_get_dirty_status(handle->file) == FDB_WAL_CLEAN) {
-        earliest_txn = wal_earliest_txn(handle->file,
-                                        (txn)?(txn):(&handle->file->global_txn));
-        if (earliest_txn) {
-            filemgr_header_revnum_t last_revnum;
-            last_revnum = _fdb_get_header_revnum(handle, handle->last_wal_flush_hdr_bid);
-            // there exists other transaction that is not committed yet
-            if (last_revnum < earliest_txn->prev_revnum) {
-                handle->last_wal_flush_hdr_bid = earliest_txn->prev_hdr_bid;
-            }
-        } else {
-            // there is no other transaction .. now WAL is empty
-            handle->last_wal_flush_hdr_bid = last_hdr_bid;
-        }
+        // the WAL is empty
+        handle->last_wal_flush_hdr_bid = last_hdr_bid;
     }
 
     // file header should be set after stale-block tree is updated.
     handle->cur_header_revnum = fdb_set_file_header(handle, true);
 
-    if (txn == nullptr) {
-        // update global_txn's previous header BID
-        handle->file->global_txn.prev_hdr_bid = handle->last_hdr_bid;
-        // reset TID (this is thread-safe as filemgr_mutex is grabbed)
-        handle->file->global_txn.prev_revnum = handle->cur_header_revnum;
-    }
+    // update global_txn's previous header BID
+    handle->file->global_txn.prev_hdr_bid = handle->last_hdr_bid;
+    // reset TID (this is thread-safe as filemgr_mutex is grabbed)
+    handle->file->global_txn.prev_revnum = handle->cur_header_revnum;
 
     if (handle->file->sb) {
         // sync superblock
@@ -4633,7 +4539,6 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
 {
     // Note: new_file == handle->file
 
-    fdb_txn *earliest_txn;
     bool wal_flushed = false;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
@@ -4688,17 +4593,8 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
                             false);
     handle->last_hdr_bid = new_file->get_next_alloc_block();
     if (wal_get_dirty_status(new_file) == FDB_WAL_CLEAN) {
-        earliest_txn = wal_earliest_txn(new_file,
-                                        &new_file->global_txn);
-        if (earliest_txn) {
-            // there exists other transaction that is not committed yet
-            if (handle->last_wal_flush_hdr_bid < earliest_txn->prev_hdr_bid) {
-                handle->last_wal_flush_hdr_bid = earliest_txn->prev_hdr_bid;
-            }
-        } else {
-            // there is no other transaction .. now WAL is empty
-            handle->last_wal_flush_hdr_bid = handle->last_hdr_bid;
-        }
+        // the WAL is empty
+        handle->last_wal_flush_hdr_bid = handle->last_hdr_bid;
     }
 
     // update global_txn's previous header BID
@@ -6265,41 +6161,6 @@ move_delta_next_loop:
     return fs;
 }
 
-static int64_t _fdb_doc_move(fdb_kvs_handle* handle,
-                             struct docio_handle* new_dhandle,
-                             struct wal_item* item,
-                             fdb_doc* fdoc) {
-    uint8_t deleted;
-    uint64_t new_offset;
-    int64_t _offset;
-    struct docio_object doc;
-
-    // read doc from old file
-    doc.key = nullptr;
-    doc.meta = nullptr;
-    doc.body = nullptr;
-    _offset = docio_read_doc(handle->dhandle, item->offset, &doc, true);
-    if (_offset <= 0) {
-        return _offset;
-    }
-
-    // append doc into new file
-    deleted = doc.length.flag & DOCIO_DELETED;
-    fdoc->keylen = doc.length.keylen;
-    fdoc->metalen = doc.length.metalen;
-    fdoc->bodylen = doc.length.bodylen;
-    fdoc->key = doc.key;
-    fdoc->seqnum = doc.seqnum;
-
-    fdoc->meta = doc.meta;
-    fdoc->body = doc.body;
-    fdoc->size_ondisk= _fdb_get_docsize(doc.length);
-    fdoc->deleted = deleted;
-
-    new_offset = docio_append_doc(new_dhandle, &doc, deleted, 1);
-    return new_offset;
-}
-
 fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
                                     const char *new_filename)
 {
@@ -6994,10 +6855,6 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         fdb_kvs_header_copy(handle, new_file, new_dhandle, nullptr, false);
     }
 
-    // migrate uncommitted transactional items to new file
-    wal_txn_migration(
-            handle, new_dhandle, handle->file, new_file, _fdb_doc_move);
-
     // last commit of the old file
     // (we must do this due to potential dirty WAL flush
     //  during the last loop of delta move; new index root node
@@ -7335,10 +7192,6 @@ fdb_status _fdb_close_root(fdb_kvs_handle *handle)
             }
         }
     }
-    if (handle->txn) {
-        _fdb_abort_transaction(handle);
-    }
-
     if (handle->file->sb &&
         !(handle->config.flags & FDB_OPEN_FLAG_RDONLY)) {
         // sync superblock before close (only for writable handles)
@@ -8114,8 +7967,6 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
             (void *)h->file->global_txn.handle);
     fprintf(stderr, "file: global_txn: prev_hdr_bid %" _F64 "\n",
            h->file->global_txn.prev_hdr_bid);
-    fprintf(stderr, "file: global_txn: isolation %d\n",
-           h->file->global_txn.isolation);
     fprintf(stderr, "file: in_place_compaction: %d\n",
            h->file->in_place_compaction);
     fprintf(stderr, "file: kvs_header: %" _F64 "\n",
@@ -8173,11 +8024,5 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
     fprintf(stderr, "seqnum: %" _F64 "\n", h->seqnum);
     fprintf(stderr, "max_seqnum: %" _F64 "\n", h->max_seqnum);
 
-    fprintf(stderr, "txn: %p\n", (void *)h->txn);
-    if (h->txn) {
-        fprintf(stderr, "txn: handle %p\n", (void *)h->txn->handle);
-        fprintf(stderr, "txn: prev_hdr_bid %" _F64" \n", h->txn->prev_hdr_bid);
-        fprintf(stderr, "txn: isolation %d\n", h->txn->isolation);
-    }
     fprintf(stderr, "dirty_updates %d\n", h->dirty_updates);
 }

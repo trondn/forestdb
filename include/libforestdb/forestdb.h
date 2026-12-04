@@ -397,8 +397,10 @@ fdb_status fdb_commit(fdb_file_handle *fhandle, fdb_commit_opt_t opt);
 /**
  * Create a snapshot of a KV store.
  *
- * @param handle_in ForestDB KV store handle pointer from which snapshot is to be made
- * @param handle_out Pointer to KV store snapshot handle, close with fdb_kvs_close()
+ * @param handle_in ForestDB KV store handle pointer from which snapshot is to
+ * be made
+ * @param handle_out Pointer to KV store snapshot handle, close with
+ * fdb_kvs_close()
  * @param snapshot_seqnum The sequence number or snapshot marker of snapshot.
  *        Note that this seq number should correspond to one of the commits
  *        that have been persisted for a given KV store instance.
@@ -406,7 +408,7 @@ fdb_status fdb_commit(fdb_file_handle *fhandle, fdb_commit_opt_t opt);
  *        FDB_SNAPSHOT_INMEM as the sequence number.
  *        In-memory snapshot is a non-durable consistent copy of the KV store
  *        instance and carries the latest version of all the keys at the point
- *        of the snapshot and can even be taken out of uncommitted transaction.
+ *        of the snapshot, including updates which aren't committed yet.
  * @return FDB_RESULT_SUCCESS on success.
  *         FDB_RESULT_INVALID_ARGS if any input param is NULL, or,
  *                                 if sequence number tree is not enabled
@@ -943,46 +945,6 @@ fdb_status fdb_destroy(const char *filename,
  */
 LIBFDB_API
 fdb_status fdb_shutdown();
-
-/**
- * Begin a transaction with a given ForestDB file handle and isolation level.
- * The transaction should be closed with fdb_end_transaction API call.
- * The isolation levels supported are "read committed" or "read uncommitted".
- * We plan to support both serializable and repeatable read isolation levels
- * in the upcoming releases. For more information about database isolation levels,
- * please refer to the following link:
- * http://en.wikipedia.org/wiki/Isolation_level
- *
- * @param fhandle Pointer to ForestDB file handle.
- * @param isolation_level Isolation level (i.e., read_committed or read_uncommitted)
- *        of the transaction.
- * @return FDB_RESULT_SUCCESS on success.
- */
-LIBFDB_API
-fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
-                                 fdb_isolation_level_t isolation_level);
-
-/**
- * End a transaction for a given ForestDB file handle by commiting all the dirty
- * updates and releasing all the resouces allocated for that transaction.
- *
- * @param fhandle Pointer to ForestDB file handle.
- * @param opt Commit option.
- * @return FDB_RESULT_SUCCESS on success.
- */
-LIBFDB_API
-fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
-                               fdb_commit_opt_t opt);
-
-/**
- * Abort the transaction for a given ForestDB file handle.
- * All uncommitted dirty updates in the handle will be discarded.
- *
- * @param fhandle Pointer to ForestDB file handle.
- * @return FDB_RESULT_SUCCESS on success.
- */
-LIBFDB_API
-fdb_status fdb_abort_transaction(fdb_file_handle *fhandle);
 
 /**
  * Open the KV store with a given instance name.

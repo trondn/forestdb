@@ -88,7 +88,6 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             bool in_place_compaction,
                             bid_t marker_bid);
 
-fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle);
 
 enum class fdb_restore_mode_t : uint8_t {
     FDB_RESTORE_NORMAL,

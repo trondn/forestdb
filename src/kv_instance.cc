@@ -1983,13 +1983,6 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
 
     handle_in->file->lock_writer();
     handle_in->file->set_rollback(1); // disallow writes operations
-    // All transactions should be closed before rollback
-    if (wal_txn_exists(handle_in->file)) {
-        handle_in->file->set_rollback(0);
-        handle_in->file->unlock_writer();
-        return FDB_RESULT_FAIL_BY_TRANSACTION;
-    }
-
     // If compaction is running, wait until it is aborted.
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.

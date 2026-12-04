@@ -300,7 +300,6 @@ struct _fdb_kvs_handle {
         seqnum = kv_handle.seqnum;
         max_seqnum = kv_handle.max_seqnum;
         filename = kv_handle.filename;
-        txn = kv_handle.txn;
         handle_busy.store(kv_handle.handle_busy.load());
         dirty_updates = kv_handle.dirty_updates;
         linked_to_fhandle = kv_handle.linked_to_fhandle;
@@ -427,10 +426,6 @@ struct _fdb_kvs_handle {
      * Virtual filename (DB instance filename given by users).
      */
     char* filename = nullptr;
-    /**
-     * Transaction handle.
-     */
-    fdb_txn* txn = nullptr;
     /**
      * Atomic flag to detect if handles are being shared among threads.
      */
