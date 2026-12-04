@@ -64,12 +64,11 @@ fdb_status docio_init(struct docio_handle *handle,
     return FDB_RESULT_SUCCESS;
 }
 
-#define _add_blk_marker(file, bid, blocksize, marker, log_callback) \
-    (file)->write_offset((bid),                                     \
-                         (blocksize),                               \
-                         BLK_MARKER_SIZE,                           \
-                         (marker),                                  \
-                         (false),                                   \
+#define _add_blk_marker(file, bid, blocksize, marker, log_callback)     \
+    (file)->write_offset((bid),                                         \
+                         (blocksize),                                   \
+                         std::span<uint8_t>((marker), BLK_MARKER_SIZE), \
+                         (false),                                       \
                          (log_callback))
 
 inline fdb_status _docio_fill_zero(struct docio_handle* handle,
@@ -94,8 +93,11 @@ inline fdb_status _docio_fill_zero(struct docio_handle* handle,
     if (pos + len_size <= blocksize) {
         // enough space in the block
         memset(zerobuf, 0x0, len_size);
-        return handle->file->write_offset(
-                bid, pos, len_size, zerobuf, false, handle->log_callback);
+        return handle->file->write_offset(bid,
+                                          pos,
+                                          std::span<uint8_t>(zerobuf, len_size),
+                                          false,
+                                          handle->log_callback);
     } else {
         // lack of space .. we don't need to fill zero bytes.
         return FDB_RESULT_SUCCESS;
@@ -159,12 +161,13 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
             // set next BID
             blk_meta.next_bid = BLK_NOT_FOUND;
             // write meta
-            fs = handle->file->write_offset(handle->curblock,
-                                            blocksize,
-                                            sizeof(blk_meta),
-                                            &blk_meta,
-                                            false,
-                                            log_callback);
+            fs = handle->file->write_offset(
+                    handle->curblock,
+                    blocksize,
+                    std::span<uint8_t>(reinterpret_cast<uint8_t*>(&blk_meta),
+                                       sizeof(blk_meta)),
+                    false,
+                    log_callback);
         } else {
             fs = _add_blk_marker(handle->file, handle->curblock, blocksize, marker,
                                  log_callback);
@@ -180,12 +183,12 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                     handle->file->filename.c_str());
             return BLK_NOT_FOUND;
         }
-        fs = handle->file->write_offset(handle->curblock,
-                                        offset,
-                                        size,
-                                        buf,
-                                        (size == remaining_space),
-                                        log_callback);
+        fs = handle->file->write_offset(
+                handle->curblock,
+                offset,
+                std::span<uint8_t>(static_cast<uint8_t*>(buf), size),
+                (size == remaining_space),
+                log_callback);
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
@@ -264,12 +267,14 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                 // set next BID
                 blk_meta.next_bid = _endian_encode(block_list[0]);
                 // write meta
-                fs = handle->file->write_offset(handle->curblock,
-                                                blocksize,
-                                                sizeof(blk_meta),
-                                                &blk_meta,
-                                                false,
-                                                log_callback);
+                fs = handle->file->write_offset(
+                        handle->curblock,
+                        blocksize,
+                        std::span<uint8_t>(
+                                reinterpret_cast<uint8_t*>(&blk_meta),
+                                sizeof(blk_meta)),
+                        false,
+                        log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,
@@ -285,8 +290,8 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                     fs = handle->file->write_offset(
                             handle->curblock,
                             handle->curpos,
-                            offset,
-                            buf,
+                            std::span<uint8_t>(static_cast<uint8_t*>(buf),
+                                               offset),
                             true, // mark block as immutable
                             log_callback);
                     if (fs != FDB_RESULT_SUCCESS) {
@@ -352,8 +357,8 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                     fs = handle->file->write_offset(
                             handle->curblock,
                             handle->curpos,
-                            offset,
-                            buf,
+                            std::span<uint8_t>(static_cast<uint8_t*>(buf),
+                                               offset),
                             true, // mark block as immutable
                             log_callback);
                     if (fs != FDB_RESULT_SUCCESS) {
@@ -414,12 +419,14 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
 
             // write meta (new) or block marker (old)
             if (non_consecutive) {
-                fs = handle->file->write_offset(handle->curblock,
-                                                blocksize,
-                                                sizeof(blk_meta),
-                                                &blk_meta,
-                                                false,
-                                                log_callback);
+                fs = handle->file->write_offset(
+                        handle->curblock,
+                        blocksize,
+                        std::span<uint8_t>(
+                                reinterpret_cast<uint8_t*>(&blk_meta),
+                                sizeof(blk_meta)),
+                        false,
+                        log_callback);
             } else {
                 fs = _add_blk_marker(handle->file, block_list[i], blocksize, marker,
                                      log_callback);
@@ -437,12 +444,13 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
             if (remainsize >= blocksize) {
                 // write entire block
 
-                fs = handle->file->write_offset(block_list[i],
-                                                0,
-                                                blocksize,
-                                                (uint8_t*)buf + offset,
-                                                true, // mark block as immutable
-                                                log_callback);
+                fs = handle->file->write_offset(
+                        block_list[i],
+                        0,
+                        std::span<uint8_t>(static_cast<uint8_t*>(buf) + offset,
+                                           blocksize),
+                        true, // mark block as immutable
+                        log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,
@@ -461,12 +469,13 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
                 // write rest of document
                 fdb_assert(i==block_list_size-1, i, block_list_size-1);
 
-                fs = handle->file->write_offset(block_list[i],
-                                                0,
-                                                remainsize,
-                                                (uint8_t*)buf + offset,
-                                                (remainsize == blocksize),
-                                                log_callback);
+                fs = handle->file->write_offset(
+                        block_list[i],
+                        0,
+                        std::span<uint8_t>(static_cast<uint8_t*>(buf) + offset,
+                                           remainsize),
+                        (remainsize == blocksize),
+                        log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,

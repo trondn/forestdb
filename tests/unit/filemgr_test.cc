@@ -49,7 +49,10 @@ void basic_test() {
                          nullptr)
                    .value();
 
-    file->update_header((void*)dbheader, strlen(dbheader) + 1, true);
+    file->update_header(
+            std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(dbheader),
+                                     strlen(dbheader) + 1),
+            true);
 
     file->close(true, nullptr, nullptr);
     file = filemgr::open((char*)"./filemgr_testfile",
@@ -61,7 +64,10 @@ void basic_test() {
     memcpy(buf, file->header.data, file->header.size);
     printf("%s\n", buf);
 
-    file->update_header((void*)dbheader2, strlen(dbheader2) + 1, true);
+    file->update_header(std::span<const uint8_t>(
+                                reinterpret_cast<const uint8_t*>(dbheader2),
+                                strlen(dbheader2) + 1),
+                        true);
 
     file->close(true, nullptr, nullptr);
 
