@@ -541,7 +541,7 @@ sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle)
         return SBD_NONE;
     }
 
-    if (handle->file->get_file_status() != FILE_NORMAL) {
+    if (handle->file->get_file_status() != file_status_t::FILE_NORMAL) {
         // being compacted file does not allow block reusing
         return SBD_NONE;
     }

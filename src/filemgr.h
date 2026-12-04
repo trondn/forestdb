@@ -817,7 +817,7 @@ struct filemgr {
     std::unique_ptr<struct wal> wal;
     struct filemgr_header header{};
     FileOps* ops = nullptr;
-    std::atomic<uint8_t> status{0};
+    std::atomic<file_status_t> status{file_status_t::FILE_NORMAL};
     std::unique_ptr<struct filemgr_config> config;
 
     // Old file name before compaction (empty if none)

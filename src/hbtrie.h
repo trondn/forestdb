@@ -33,7 +33,7 @@ typedef int hbtrie_cmp_func(void *key1, void *key2, void* aux);
 // a function pointer to a routine that returns a function pointer
 typedef fdb_custom_cmp_variable hbtrie_cmp_map(void* chunk, void* aux);
 
-typedef enum {
+enum class hbtrie_result : uint8_t {
     /**
      * HB+trie operation success.
      */
@@ -55,7 +55,7 @@ typedef enum {
      */
     HBTRIE_CORRUPTED_RECOVERING_ERR
 
-} hbtrie_result;
+};
 
 #define HBTRIE_FLAG_COMPACT (0x01)
 struct btree_blk_ops;

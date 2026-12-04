@@ -209,7 +209,8 @@ void iterator_test()
     btree_iterator_init(&btree, &bi, nullptr);
     for (i=0;i<30;++i){
         br = btree_next(&bi, (void*)&k, (void*)&v);
-        if (br == BTREE_RESULT_FAIL) break;
+        if (br == btree_result::BTREE_RESULT_FAIL)
+            break;
         DBG("%" _F64 " , %" _F64 "\n", k, v);
     }
     btree_iterator_free(&bi);
@@ -476,7 +477,7 @@ void subblock_test()
                     sizeof(uint64_t),
                     0x0,
                     &meta);
-    TEST_CHK(br == BTREE_RESULT_FAIL);
+    TEST_CHK(br == btree_result::BTREE_RESULT_FAIL);
 
     btreeblk_free(&bhandle);
     file->close(true, nullptr, nullptr);
@@ -727,7 +728,8 @@ void btree_reverse_iterator_test()
 
     c = 0;
     btree_iterator_init(&btree, &bi, nullptr);
-    while ((br=btree_next(&bi, &k, &v)) == BTREE_RESULT_SUCCESS) {
+    while ((br = btree_next(&bi, &k, &v)) ==
+           btree_result::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -743,7 +745,8 @@ void btree_reverse_iterator_test()
     i=10000;
     k = _endian_encode(i);
     btree_iterator_init(&btree, &bi, &k);
-    while ((br=btree_next(&bi, &k, &v)) == BTREE_RESULT_SUCCESS) {
+    while ((br = btree_next(&bi, &k, &v)) ==
+           btree_result::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -755,7 +758,8 @@ void btree_reverse_iterator_test()
     // reverse iteration with NULL initial key
     c = 0;
     btree_iterator_init(&btree, &bi, nullptr);
-    while ((br=btree_prev(&bi, &k, &v)) == BTREE_RESULT_SUCCESS) {
+    while ((br = btree_prev(&bi, &k, &v)) ==
+           btree_result::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -768,7 +772,8 @@ void btree_reverse_iterator_test()
     i=10000;
     k = _endian_encode(i);
     btree_iterator_init(&btree, &bi, &k);
-    while ((br=btree_prev(&bi, &k, &v)) == BTREE_RESULT_SUCCESS) {
+    while ((br = btree_prev(&bi, &k, &v)) ==
+           btree_result::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -784,7 +789,8 @@ void btree_reverse_iterator_test()
     i=0x175;
     k = _endian_encode(i);
     btree_iterator_init(&btree, &bi, &k);
-    while ((br=btree_prev(&bi, &k, &v)) == BTREE_RESULT_SUCCESS) {
+    while ((br = btree_prev(&bi, &k, &v)) ==
+           btree_result::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -801,7 +807,7 @@ void btree_reverse_iterator_test()
     for (i=0;i<15;++i){
         c += 0x10;
         br = btree_next(&bi, &k, &v);
-        TEST_CHK(br == BTREE_RESULT_SUCCESS);
+        TEST_CHK(br == btree_result::BTREE_RESULT_SUCCESS);
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -811,7 +817,7 @@ void btree_reverse_iterator_test()
     for (i=0;i<7;++i){
         c -= 0x10;
         br = btree_prev(&bi, &k, &v);
-        TEST_CHK(br == BTREE_RESULT_SUCCESS);
+        TEST_CHK(br == btree_result::BTREE_RESULT_SUCCESS);
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -821,7 +827,7 @@ void btree_reverse_iterator_test()
     for (i=0;i<10;++i){
         c += 0x10;
         br = btree_next(&bi, &k, &v);
-        TEST_CHK(br == BTREE_RESULT_SUCCESS);
+        TEST_CHK(br == btree_result::BTREE_RESULT_SUCCESS);
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -831,7 +837,7 @@ void btree_reverse_iterator_test()
     for (i=0;i<17;++i){
         c -= 0x10;
         br = btree_prev(&bi, &k, &v);
-        TEST_CHK(br == BTREE_RESULT_SUCCESS);
+        TEST_CHK(br == btree_result::BTREE_RESULT_SUCCESS);
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -840,7 +846,7 @@ void btree_reverse_iterator_test()
     }
     br = btree_prev(&bi, &k, &v);
     btreeblk_end(&bhandle);
-    TEST_CHK(br == BTREE_RESULT_FAIL);
+    TEST_CHK(br == btree_result::BTREE_RESULT_FAIL);
 
     btree_iterator_free(&bi);
 

@@ -74,18 +74,18 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
 
         file = handle->file;
         fstatus = file->get_file_status();
-        if (fstatus == FILE_REMOVED_PENDING) {
+        if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
             // we must not create transaction on this file
             // file status was changed by other thread .. start over
             file->unlock_writer();
         }
-    } while (fstatus == FILE_REMOVED_PENDING);
+    } while (fstatus == file_status_t::FILE_REMOVED_PENDING);
 
     auto txn = std::make_unique<fdb_txn>();
     txn->handle = handle;
     txn->txn_id = ++transaction_id;
 
-    if (handle->file->get_file_status() != FILE_COMPACT_OLD) {
+    if (handle->file->get_file_status() != file_status_t::FILE_COMPACT_OLD) {
         // keep previous header's BID
         txn->prev_hdr_bid = handle->last_hdr_bid;
     } else {
@@ -149,12 +149,12 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
         fdb_sync_db_header(handle);
 
         fstatus = file->get_file_status();
-        if (fstatus == FILE_REMOVED_PENDING) {
+        if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
             // we must not abort transaction on this file
             // file status was changed by other thread .. start over
             file->unlock_writer();
         }
-    } while (fstatus == FILE_REMOVED_PENDING);
+    } while (fstatus == file_status_t::FILE_REMOVED_PENDING);
 
     wal_discard(file, handle->txn);
     wal_remove_transaction(file, handle->txn);
@@ -207,12 +207,12 @@ fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
             fdb_sync_db_header(handle);
 
             fstatus = file->get_file_status();
-            if (fstatus == FILE_REMOVED_PENDING) {
+            if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
                 // we must not commit transaction on this file
                 // file status was changed by other thread .. start over
                 file->unlock_writer();
             }
-        } while (fstatus == FILE_REMOVED_PENDING);
+        } while (fstatus == file_status_t::FILE_REMOVED_PENDING);
 
         wal_remove_transaction(file, handle->txn);
 

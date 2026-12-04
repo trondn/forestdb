@@ -616,8 +616,8 @@ fdb_status compactor_register_file(struct filemgr *file,
     // Ignore files whose status is COMPACT_OLD or REMOVED_PENDING.
     // Those files do not need to be compacted again.
     fstatus = file->get_file_status();
-    if (fstatus == FILE_COMPACT_OLD ||
-        fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_COMPACT_OLD ||
+        fstatus == file_status_t::FILE_REMOVED_PENDING) {
         return fs;
     }
 
