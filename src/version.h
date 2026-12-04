@@ -1,4 +1,3 @@
-/* -*- Mode: C++; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
 /*
  *     Copyright 2015 Couchbase, Inc
  *
@@ -15,16 +14,12 @@
  *   limitations under the License.
  */
 
-#ifndef _FDB_VERSION_H
-#define _FDB_VERSION_H
-
-#include "libforestdb/fdb_types.h"
-#include "libforestdb/fdb_errors.h"
-#include "common.h"
+#pragma once
 
 #include "filemgr.h"
+#include <cstdint>
 
-inline filemgr_magic_t ver_get_latest_magic() {
+constexpr filemgr_magic_t ver_get_latest_magic() {
     return FILEMGR_MAGIC_002;
 }
 bool ver_is_valid_magic(filemgr_magic_t magic);
@@ -41,6 +36,4 @@ size_t ver_get_new_filename_off(filemgr_magic_t magic);
  * @return Version of a given file's magic value
  */
 const char* ver_get_version_string(filemgr_magic_t magic);
-
-#endif /* _FDB_VERSION_H */
 
