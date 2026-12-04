@@ -29,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <unordered_set>
@@ -341,7 +342,7 @@ struct filemgr {
         return pos.load();
     }
 
-    uint64_t update_header(void* buf, size_t len, bool inc_revnum);
+    uint64_t update_header(std::span<const uint8_t> buf, bool inc_revnum);
 
     filemgr_header_revnum_t get_header_revnum();
 
@@ -427,8 +428,7 @@ struct filemgr {
 
     fdb_status write_offset(bid_t bid,
                             uint64_t offset,
-                            uint64_t len,
-                            void* buf,
+                            std::span<uint8_t> buf,
                             bool final_write,
                             err_log_callback* log_callback);
 
@@ -798,7 +798,7 @@ struct filemgr {
      * @param blocksize The size of the block.
      * @return True if the block is a DB header.
      */
-    static bool is_commit_header(void* head_buffer, size_t blocksize);
+    static bool is_commit_header(std::span<const uint8_t> head_buffer);
 
     // The data members are public, as the other modules use them directly.
     std::string filename; // Current file name.

@@ -4255,7 +4255,8 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
     crc = _endian_encode(crc);
     seq_memcpy(buf + offset, &crc, sizeof(crc), offset);
 
-    return handle->file->update_header(buf, offset, inc_revnum);
+    return handle->file->update_header(std::span<const uint8_t>(buf, offset),
+                                       inc_revnum);
 }
 
 static
@@ -5867,8 +5868,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
         if (!docio_check_buffer(handle->dhandle, offset / blocksize,
                                 cur_bmp_revnum)) {
             if (compact_upto &&
-                filemgr::is_commit_header(handle->dhandle->readbuffer.get(),
-                                          blocksize)) {
+                filemgr::is_commit_header(std::span<const uint8_t>(
+                        handle->dhandle->readbuffer.get(), blocksize))) {
                 // Read the KV sequence numbers from the old file's commit header
                 // and copy them into the new_file.
                 auto header = handle->file->fetch_header(

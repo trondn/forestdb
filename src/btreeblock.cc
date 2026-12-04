@@ -139,8 +139,7 @@ inline void* _btreeblk_alloc(struct btreeblk_handle* handle,
     uint8_t marker = BLK_MARKER_BNODE;
     handle->file->write_offset(block->bid,
                                handle->file->blocksize - 1,
-                               1,
-                               &marker,
+                               std::span<uint8_t>(&marker, 1),
                                false,
                                handle->log_callback);
 

@@ -891,7 +891,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     return raw_file;
 }
 
-uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
+uint64_t filemgr::update_header(std::span<const uint8_t> buf, bool inc_revnum) {
     uint64_t ret;
 
     std::lock_guard<std::mutex> file_guard(file_lock);
@@ -899,8 +899,8 @@ uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
     if (header.data == nullptr) {
         header.data = (void*)malloc(blocksize);
     }
-    memcpy(header.data, buf, len);
-    header.size = len;
+    memcpy(header.data, buf.data(), buf.size());
+    header.size = buf.size();
     if (inc_revnum) {
         ++(header.revnum);
     }
@@ -1819,11 +1819,11 @@ fdb_status filemgr::read(bid_t bid,
 
 fdb_status filemgr::write_offset(bid_t bid,
                                  uint64_t offset,
-                                 uint64_t len,
-                                 void* buf,
+                                 std::span<uint8_t> buf,
                                  bool final_write,
                                  err_log_callback* log_callback) {
     ssize_t r = 0;
+    const uint64_t len = buf.size();
     uint64_t pos = bid * blocksize + offset;
     uint64_t curr_commit_pos = last_commit.load();
 
@@ -1876,7 +1876,8 @@ fdb_status filemgr::write_offset(bid_t bid,
 
         if (len == blocksize) {
             // write entire block .. we don't need to read previous block
-            r = bcache_write(this, bid, buf, BCACHE_REQ_DIRTY, final_write);
+            r = bcache_write(
+                    this, bid, buf.data(), BCACHE_REQ_DIRTY, final_write);
             if (r != global_config.blocksize) {
                 _log_errno_str(
                         log_callback, (fdb_status)r, "WRITE", filename.c_str());
@@ -1884,7 +1885,8 @@ fdb_status filemgr::write_offset(bid_t bid,
             }
         } else {
             // partially write buffer cache first
-            r = bcache_write_partial(this, bid, buf, offset, len, final_write);
+            r = bcache_write_partial(
+                    this, bid, buf.data(), offset, len, final_write);
             if (r == 0) {
                 // cache miss
                 // write partially .. we have to read previous contents of the block
@@ -1916,7 +1918,7 @@ fdb_status filemgr::write_offset(bid_t bid,
                         return read.error().status;
                     }
                 }
-                memcpy((uint8_t *)_buf + offset, buf, len);
+                memcpy((uint8_t*)_buf + offset, buf.data(), len);
                 r = bcache_write(
                         this, bid, _buf, BCACHE_REQ_DIRTY, final_write);
                 if (r != global_config.blocksize) {
@@ -1933,19 +1935,18 @@ fdb_status filemgr::write_offset(bid_t bid,
     } else { // block cache disabled
 
         if (len == blocksize) {
-            uint8_t marker = *((uint8_t*)buf + blocksize - 1);
+            uint8_t marker = buf[blocksize - 1];
             if (marker == BLK_MARKER_BNODE) {
-                memset((uint8_t *)buf + BTREE_CRC_OFFSET, 0xff, BTREE_CRC_FIELD_LEN);
-                uint32_t crc32 =
-                        get_checksum(reinterpret_cast<const uint8_t*>(buf),
-                                     blocksize,
-                                     crc_mode);
+                memset(buf.data() + BTREE_CRC_OFFSET,
+                       0xff,
+                       BTREE_CRC_FIELD_LEN);
+                uint32_t crc32 = get_checksum(buf.data(), blocksize, crc_mode);
                 crc32 = _endian_encode(crc32);
-                memcpy((uint8_t *)buf + BTREE_CRC_OFFSET, &crc32, sizeof(crc32));
+                memcpy(buf.data() + BTREE_CRC_OFFSET, &crc32, sizeof(crc32));
             }
         }
 
-        auto written = ops->pwrite(fd, buf, len, pos);
+        auto written = ops->pwrite(fd, buf.data(), len, pos);
         if (!written) {
             const fdb_status write_status =
                     to_fdb_status(written.error(), FDB_RESULT_WRITE_FAIL);
@@ -1970,12 +1971,12 @@ fdb_status filemgr::write_offset(bid_t bid,
 fdb_status filemgr::write(bid_t bid,
                           void* buf,
                           err_log_callback* log_callback) {
-    return write_offset(bid,
-                        0,
-                        blocksize,
-                        buf,
-                        false, // TODO: track immutability of index blk
-                        log_callback);
+    return write_offset(
+            bid,
+            0,
+            std::span<uint8_t>(static_cast<uint8_t*>(buf), blocksize),
+            false, // TODO: track immutability of index blk
+            log_callback);
 }
 
 /**
@@ -2648,17 +2649,17 @@ void filemgr::unlock_writer() {
     }
 }
 
-bool filemgr::is_commit_header(void* head_buffer, size_t blocksize) {
-    uint8_t marker[BLK_MARKER_SIZE];
-    filemgr_magic_t magic;
-    marker[0] = *(((uint8_t *)head_buffer)
-                 + blocksize - BLK_MARKER_SIZE);
-    if (marker[0] != BLK_MARKER_DBHEADER) {
+bool filemgr::is_commit_header(std::span<const uint8_t> head_buffer) {
+    const size_t blocksize = head_buffer.size();
+    uint8_t marker = head_buffer[blocksize - BLK_MARKER_SIZE];
+    if (marker != BLK_MARKER_DBHEADER) {
         return false;
     }
 
-    memcpy(&magic, (uint8_t *) head_buffer
-            + blocksize - BLK_MARKER_SIZE - sizeof(magic), sizeof(magic));
+    filemgr_magic_t magic;
+    memcpy(&magic,
+           head_buffer.data() + blocksize - BLK_MARKER_SIZE - sizeof(magic),
+           sizeof(magic));
     magic = _endian_decode(magic);
 
     return ver_is_valid_magic(magic);
