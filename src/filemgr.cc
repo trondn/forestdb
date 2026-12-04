@@ -39,6 +39,7 @@
 #include "hash_functions.h"
 #include "kvs_stat.h"
 #include "list.h"
+#include "raii_utils.h"
 #include "version.h"
 #include "wal.h"
 
@@ -273,26 +274,26 @@ public:
      * Take a buffer from the pool, or allocate a new one if the pool is
      * empty. Give it back with release().
      */
-    uint8_t* acquire() {
+    AlignedBufferPtr acquire() {
         {
             std::lock_guard<std::mutex> guard(mutex);
             if (!free_buffers.empty()) {
-                uint8_t* buffer = free_buffers.back();
+                AlignedBufferPtr buffer = std::move(free_buffers.back());
                 free_buffers.pop_back();
                 return buffer;
             }
         }
 
         // The pool is empty: allocate a new buffer without the lock held
-        void* buffer = nullptr;
-        malloc_align(buffer, FDB_SECTOR_SIZE, global_config.blocksize);
-        return static_cast<uint8_t*>(buffer);
+        return make_aligned_buffer(global_config.blocksize);
     }
 
     /** Return a buffer obtained from acquire() to the pool. */
-    void release(uint8_t* buffer) {
-        std::lock_guard<std::mutex> guard(mutex);
-        free_buffers.push_back(buffer);
+    void release(AlignedBufferPtr buffer) {
+        if (buffer) {
+            std::lock_guard<std::mutex> guard(mutex);
+            free_buffers.push_back(std::move(buffer));
+        }
     }
 
     /**
@@ -301,9 +302,6 @@ public:
      */
     void clear() {
         std::lock_guard<std::mutex> guard(mutex);
-        for (uint8_t* buffer : free_buffers) {
-            free_align(buffer);
-        }
         free_buffers.clear();
     }
 
@@ -312,7 +310,7 @@ private:
 
     std::mutex mutex;
     /** The buffers which aren't in use (protected by mutex). */
-    std::vector<uint8_t*> free_buffers;
+    std::vector<AlignedBufferPtr> free_buffers;
 };
 
 /**
@@ -324,18 +322,18 @@ public:
     TempBuffer() : buffer(TempBufferPool::instance().acquire()) {
     }
     ~TempBuffer() {
-        TempBufferPool::instance().release(buffer);
+        TempBufferPool::instance().release(std::move(buffer));
     }
     TempBuffer(const TempBuffer&) = delete;
     TempBuffer& operator=(const TempBuffer&) = delete;
 
     /** The buffer (global_config.blocksize bytes). */
     uint8_t* data() const {
-        return buffer;
+        return buffer.get();
     }
 
 private:
-    uint8_t* buffer;
+    AlignedBufferPtr buffer;
 };
 } // namespace
 
