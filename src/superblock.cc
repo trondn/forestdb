@@ -289,25 +289,20 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
     struct superblock *sb = handle->file->sb;
 
     // mark stale if previous doc offset exists
-    if (sb->bmp_doc_offset) {
+    if (!sb->bmp_doc_offset.empty()) {
         for (i=0; i<sb->num_bmp_docs; ++i) {
             handle->file->mark_stale(sb->bmp_doc_offset[i],
                                      _fdb_get_docsize(sb->bmp_docs[i].length));
         }
 
-        free(sb->bmp_doc_offset);
-        free(sb->bmp_docs);
-        sb->bmp_doc_offset = NULL;
-        sb->bmp_docs = NULL;
+        sb->bmp_doc_offset.clear();
+        sb->bmp_docs.clear();
     }
 
     uint64_t sb_bmp_size = atomic_get_uint64_t(&sb->bmp_size);
     sb->num_bmp_docs = num_docs = _bmp_size_to_num_docs(sb_bmp_size);
-    if (num_docs) {
-        sb->bmp_doc_offset = (bid_t*)calloc(num_docs, sizeof(bid_t));
-        sb->bmp_docs = (struct docio_object*)
-                       calloc(num_docs, sizeof(struct docio_object));
-    }
+    sb->bmp_doc_offset.assign(num_docs, 0);
+    sb->bmp_docs.assign(num_docs, docio_object{});
 
     // bitmap doc offsets
     for (i=0; i<num_docs; ++i) {
@@ -344,24 +339,21 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
     size_t i;
     uint64_t num_docs;
     struct superblock *sb = handle->file->sb;
-    struct sb_rsv_bmp *rsv = NULL;
+    struct sb_rsv_bmp* rsv = nullptr;
 
     if (!sb) {
         return FDB_RESULT_SUCCESS;
     }
 
-    rsv = sb->rsv_bmp;
+    rsv = sb->rsv_bmp.get();
     if (!rsv ||
         atomic_get_uint32_t(&rsv->status) != SB_RSV_INITIALIZING) {
         return FDB_RESULT_SUCCESS;
     }
 
     rsv->num_bmp_docs = num_docs = _bmp_size_to_num_docs(rsv->bmp_size);
-    if (num_docs) {
-        rsv->bmp_doc_offset = (bid_t*)calloc(num_docs, sizeof(bid_t));
-        rsv->bmp_docs = (struct docio_object*)
-                        calloc(num_docs, sizeof(struct docio_object));
-    }
+    rsv->bmp_doc_offset.assign(num_docs, 0);
+    rsv->bmp_docs.assign(num_docs, docio_object{});
 
     // bitmap doc offsets
     for (i=0; i<num_docs; ++i) {
@@ -403,7 +395,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
     int64_t r_offset;
     char doc_key[64];
     struct superblock *sb = handle->file->sb;
-    struct sb_rsv_bmp *rsv = NULL;
+    struct sb_rsv_bmp* rsv = nullptr;
 
     // skip if previous bitmap exists OR
     // there is no bitmap to be fetched (fast screening)
@@ -450,7 +442,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
     _construct_bmp_idx(&sb->bmp_idx, sb->bmp, sb_bmp_size,
                        atomic_get_uint64_t(&sb->cur_alloc_bid));
 
-    rsv = sb->rsv_bmp;
+    rsv = sb->rsv_bmp.get();
     if (rsv && atomic_get_uint32_t(&rsv->status) == SB_RSV_INITIALIZING) {
         // reserved bitmap exists
         rsv->num_bmp_docs = num_docs = _bmp_size_to_num_docs(rsv->bmp_size);
@@ -687,8 +679,7 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
     uint64_t num_blocks, bmp_size_byte;
     stale_header_info sheader;
     reusable_block_list blist;
-    struct superblock *sb = handle->file->sb;
-    struct sb_rsv_bmp *rsv = NULL;
+    struct superblock* sb = handle->file->sb;
 
     if (sb->rsv_bmp) {
         // next bitmap already reclaimed
@@ -711,36 +702,38 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
     num_blocks = handle->file->get_pos() / handle->file->blocksize;
     bmp_size_byte = (num_blocks+7) / 8;
     if (num_blocks) {
-        rsv = (struct sb_rsv_bmp*)calloc(1, sizeof(struct sb_rsv_bmp));
-        rsv->bmp = (uint8_t*)calloc(1, bmp_size_byte);
-        rsv->cur_alloc_bid = BLK_NOT_FOUND;
+        auto rsv_owned = std::make_unique<sb_rsv_bmp>();
+        rsv_owned->bmp = (uint8_t*)calloc(1, bmp_size_byte);
+        rsv_owned->cur_alloc_bid = BLK_NOT_FOUND;
 
         // the initial status is 'INITIALIZING' so that 'rsv_bmp' is not
         // available until executing sb_rsv_append_doc().
-        atomic_init_uint32_t(&rsv->status, SB_RSV_INITIALIZING);
-        avl_init(&rsv->bmp_idx, NULL);
-        rsv->bmp_size = num_blocks;
+        atomic_init_uint32_t(&rsv_owned->status, SB_RSV_INITIALIZING);
+        avl_init(&rsv_owned->bmp_idx, NULL);
+        rsv_owned->bmp_size = num_blocks;
 
         for (i=0; i<blist.n_blocks; ++i) {
-            sb_bmp_set(rsv->bmp, blist.blocks[i].bid, blist.blocks[i].count);
-            if (i==0 && rsv->cur_alloc_bid == BLK_NOT_FOUND) {
-                rsv->cur_alloc_bid = blist.blocks[i].bid;
+            sb_bmp_set(
+                    rsv_owned->bmp, blist.blocks[i].bid, blist.blocks[i].count);
+            if (i == 0 && rsv_owned->cur_alloc_bid == BLK_NOT_FOUND) {
+                rsv_owned->cur_alloc_bid = blist.blocks[i].bid;
             }
-            rsv->num_free_blocks += blist.blocks[i].count;
-            _add_bmp_idx(&rsv->bmp_idx, blist.blocks[i].bid, blist.blocks[i].count);
+            rsv_owned->num_free_blocks += blist.blocks[i].count;
+            _add_bmp_idx(&rsv_owned->bmp_idx,
+                         blist.blocks[i].bid,
+                         blist.blocks[i].count);
         }
 
-        rsv->min_live_hdr_revnum = sheader.revnum;
-        rsv->min_live_hdr_bid = sheader.bid;
-        rsv->bmp_revnum = atomic_get_uint64_t(&sb->bmp_revnum)+1;
-        sb->rsv_bmp = rsv;
+        rsv_owned->min_live_hdr_revnum = sheader.revnum;
+        rsv_owned->min_live_hdr_bid = sheader.bid;
+        rsv_owned->bmp_revnum = atomic_get_uint64_t(&sb->bmp_revnum) + 1;
+        sb->rsv_bmp = std::move(rsv_owned);
     }
     free(blist.blocks);
 
     return true;
 }
 
-static void _rsv_free(struct sb_rsv_bmp *rsv);
 void sb_return_reusable_blocks(fdb_kvs_handle *handle)
 {
     uint64_t node_id;
@@ -798,7 +791,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
     atomic_store_uint64_t(&sb->cur_alloc_bid, BLK_NOT_FOUND);
 
     // do the same work for the reserved blocks if exist
-    rsv = sb->rsv_bmp;
+    rsv = sb->rsv_bmp.get();
     if (rsv &&
         atomic_cas_uint32_t(&rsv->status, SB_RSV_READY, SB_RSV_VOID)) {
 
@@ -842,10 +835,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
         rsv->num_free_blocks = 0;
         rsv->cur_alloc_bid = BLK_NOT_FOUND;
 
-        _free_bmp_idx(&rsv->bmp_idx);
-        _rsv_free(rsv);
-        free(rsv);
-        sb->rsv_bmp = NULL;
+        sb->rsv_bmp.reset();
     }
 
     // re-store into stale tree using next header's revnum
@@ -924,7 +914,7 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
 {
     size_t i;
     struct superblock *sb = file->sb;
-    struct sb_rsv_bmp *rsv = sb->rsv_bmp;
+    struct sb_rsv_bmp* rsv = sb->rsv_bmp.get();
 
     // reserved block should exist
     if (!rsv) {
@@ -937,16 +927,14 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
     // now status becomes 'VOID' so that rsv_bmp is not available.
 
     // mark stale previous system docs
-    if (sb->bmp_doc_offset) {
+    if (!sb->bmp_doc_offset.empty()) {
         for (i=0; i<sb->num_bmp_docs; ++i) {
             file->mark_stale(sb->bmp_doc_offset[i],
                              _fdb_get_docsize(sb->bmp_docs[i].length));
         }
 
-        free(sb->bmp_doc_offset);
-        free(sb->bmp_docs);
-        sb->bmp_doc_offset = NULL;
-        sb->bmp_docs = NULL;
+        sb->bmp_doc_offset.clear();
+        sb->bmp_docs.clear();
     }
 
     // should flush all dirty blocks in cache
@@ -964,13 +952,15 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
     sb->bmp_prev = sb->bmp;
     sb->bmp_prev_size = atomic_get_uint64_t(&sb->bmp_size);
 
-    // copy all pointers from rsv to sb
+    // transfer ownership from rsv to sb
     atomic_store(&sb->bmp_revnum, rsv->bmp_revnum);
     atomic_store_uint64_t(&sb->bmp_size, rsv->bmp_size);
     sb->bmp = rsv->bmp;
+    rsv->bmp = nullptr;
     sb->bmp_idx = rsv->bmp_idx;
-    sb->bmp_doc_offset = rsv->bmp_doc_offset;
-    sb->bmp_docs = rsv->bmp_docs;
+    avl_init(&rsv->bmp_idx, nullptr);
+    sb->bmp_doc_offset = std::move(rsv->bmp_doc_offset);
+    sb->bmp_docs = std::move(rsv->bmp_docs);
     sb->num_bmp_docs = rsv->num_bmp_docs;
     sb->num_free_blocks = sb->num_init_free_blocks = rsv->num_free_blocks;
     atomic_store_uint64_t(&sb->cur_alloc_bid, rsv->cur_alloc_bid);
@@ -979,8 +969,7 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
     sb_bmp_change_end(sb);
 
     free(old_prev_bmp);
-    free(sb->rsv_bmp);
-    sb->rsv_bmp = NULL;
+    sb->rsv_bmp.reset();
 
     return true;
 }
@@ -1342,11 +1331,15 @@ fdb_status sb_write(struct filemgr *file, size_t sb_no,
     return FDB_RESULT_SUCCESS;
 }
 
-static void _rsv_free(struct sb_rsv_bmp *rsv)
-{
-    free(rsv->bmp);
-    free(rsv->bmp_doc_offset);
-    free(rsv->bmp_docs);
+sb_rsv_bmp::sb_rsv_bmp() {
+    avl_init(&bmp_idx, nullptr);
+}
+
+sb_rsv_bmp::~sb_rsv_bmp() {
+    atomic_store_uint32_t(&status, SB_RSV_VOID);
+    _free_bmp_idx(&bmp_idx);
+    free(bmp);
+    bmp = nullptr;
 }
 
 static fdb_status _sb_read_given_no(struct filemgr *file,
@@ -1361,7 +1354,7 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
     uint32_t crc_file, crc, _crc;
     uint64_t enc_u64, version, offset, dummy64;
     fdb_status fs;
-    struct sb_rsv_bmp *rsv = NULL;
+    std::unique_ptr<struct sb_rsv_bmp> rsv;
 
     memset(buf, 0x0, real_blocksize);
     offset = 0;
@@ -1486,8 +1479,8 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
 
     if (dummy64) {
         // reserved bitmap array exists
-        rsv = (struct sb_rsv_bmp*)calloc(1, sizeof(struct sb_rsv_bmp));
-        rsv->bmp = NULL;
+        rsv = std::make_unique<sb_rsv_bmp>();
+        rsv->bmp = nullptr;
         rsv->bmp_size = dummy64;
         rsv->cur_alloc_bid = BLK_NOT_FOUND;
         atomic_init_uint32_t(&rsv->status, SB_RSV_INITIALIZING);
@@ -1499,11 +1492,8 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
     sb->bmp = NULL;
 
     sb->num_bmp_docs = num_docs = _bmp_size_to_num_docs(sb_bmp_size);
-    if (num_docs) {
-        sb->bmp_doc_offset = (bid_t*)calloc(num_docs, sizeof(bid_t));
-        sb->bmp_docs = (struct docio_object*)
-                       calloc(num_docs, sizeof(struct docio_object));
-    }
+    sb->bmp_doc_offset.assign(num_docs, 0);
+    sb->bmp_docs.assign(num_docs, docio_object{});
 
     // read doc offsets
     for (i=0; i<num_docs; ++i) {
@@ -1515,11 +1505,8 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
     // read reserved bmp docs if exist
     if (rsv) {
         rsv->num_bmp_docs = num_docs = _bmp_size_to_num_docs(rsv->bmp_size);
-        if (rsv->num_bmp_docs) {
-            rsv->bmp_doc_offset = (bid_t*)calloc(num_docs, sizeof(bid_t));
-            rsv->bmp_docs = (struct docio_object*)
-                            calloc(num_docs, sizeof(struct docio_object));
-        }
+        rsv->bmp_doc_offset.assign(num_docs, 0);
+        rsv->bmp_docs.assign(num_docs, docio_object{});
 
         // read doc offsets
         for (i=0; i<num_docs; ++i) {
@@ -1527,7 +1514,7 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
             offset += sizeof(enc_u64);
             rsv->bmp_doc_offset[i] = _endian_decode(enc_u64);
         }
-        sb->rsv_bmp = rsv;
+        sb->rsv_bmp = std::move(rsv);
     }
 
     // CRC
@@ -1535,10 +1522,8 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
     memcpy(&_crc, buf + offset, sizeof(_crc));
     crc_file = _endian_decode(_crc);
     if (crc != crc_file) {
-        free(sb->bmp_doc_offset);
-        free(sb->bmp_docs);
-        sb->bmp_doc_offset = NULL;
-        sb->bmp_docs = NULL;
+        sb->bmp_doc_offset.clear();
+        sb->bmp_docs.clear();
 
         fs = FDB_RESULT_SB_READ_FAIL;
         fdb_log(log_callback,
@@ -1554,41 +1539,44 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
 
 static void _sb_free(struct superblock *sb)
 {
-    if (sb->rsv_bmp) {
-        atomic_store_uint32_t(&sb->rsv_bmp->status, SB_RSV_VOID);
-        _free_bmp_idx(&sb->rsv_bmp->bmp_idx);
-        _rsv_free(sb->rsv_bmp);
-        free(sb->rsv_bmp);
-    }
+    sb->rsv_bmp.reset();
     _free_bmp_idx(&sb->bmp_idx);
 
     free(sb->bmp);
     free(sb->bmp_prev);
-    free(sb->bmp_doc_offset);
+    sb->bmp = nullptr;
+    sb->bmp_prev = nullptr;
+    sb->bmp_doc_offset.clear();
     // note that each docio object doesn't need to be freed
     // as key/body fields point to static memory regions.
-    free(sb->bmp_docs);
-    free(sb->config);
+    sb->bmp_docs.clear();
+    sb->config.reset();
+}
 
-    sb->bmp = NULL;
-    sb->bmp_doc_offset = NULL;
-    sb->bmp_docs = NULL;
-    sb->config = NULL;
+superblock::superblock() {
+    avl_init(&bmp_idx, nullptr);
+}
+
+superblock::~superblock() {
+    _sb_free(this);
 }
 
 void _sb_init(struct superblock *sb, struct sb_config sconfig)
 {
+    if (!sb->config) {
+        sb->config = std::make_unique<sb_config>();
+    }
     *sb->config = sconfig;
     atomic_init_uint64_t(&sb->revnum, 0);
     atomic_init_uint64_t(&sb->bmp_revnum, 0);
     atomic_init_uint64_t(&sb->bmp_size, 0);
-    sb->bmp = NULL;
+    sb->bmp = nullptr;
     atomic_init_uint64_t(&sb->bmp_rcount, 0);
     atomic_init_uint64_t(&sb->bmp_wcount, 0);
     sb->bmp_prev_size = 0;
-    sb->bmp_prev = NULL;
-    sb->bmp_doc_offset = NULL;
-    sb->bmp_docs = NULL;
+    sb->bmp_prev = nullptr;
+    sb->bmp_doc_offset.clear();
+    sb->bmp_docs.clear();
     sb->num_bmp_docs = 0;
     sb->num_init_free_blocks = 0;
     sb->num_free_blocks = 0;
@@ -1598,29 +1586,30 @@ void _sb_init(struct superblock *sb, struct sb_config sconfig)
     sb->min_live_hdr_bid = BLK_NOT_FOUND;
     atomic_init_uint64_t(&sb->last_hdr_revnum, 0);
     sb->num_alloc = 0;
-    sb->rsv_bmp = NULL;
+    sb->rsv_bmp.reset();
     avl_init(&sb->bmp_idx, NULL);
 }
 
-INLINE void _sb_copy(struct superblock *dst, struct superblock *src)
-{
-    // since variables in 'src' won't be freed, just copy its pointers
-    dst->config = src->config;
+INLINE void _sb_move(struct superblock* dst, struct superblock* src) {
+    dst->config = std::move(src->config);
     atomic_store_uint64_t(&dst->revnum, atomic_get_uint64_t(&src->revnum));
     atomic_store_uint64_t(&dst->bmp_revnum, atomic_get_uint64_t(&src->bmp_revnum));
     atomic_store_uint64_t(&dst->bmp_size, atomic_get_uint64_t(&src->bmp_size));
-    dst->bmp.store(src->bmp.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    dst->bmp.store(src->bmp.exchange(nullptr, std::memory_order_relaxed),
+                   std::memory_order_relaxed);
     atomic_store_uint64_t(&dst->bmp_rcount, atomic_get_uint64_t(&src->bmp_rcount));
     atomic_store_uint64_t(&dst->bmp_wcount, atomic_get_uint64_t(&src->bmp_wcount));
     dst->bmp_prev_size = src->bmp_prev_size;
     dst->bmp_prev = src->bmp_prev;
+    src->bmp_prev = nullptr;
     dst->bmp_idx = src->bmp_idx;
-    dst->bmp_doc_offset = src->bmp_doc_offset;
-    dst->bmp_docs = src->bmp_docs;
+    avl_init(&src->bmp_idx, nullptr);
+    dst->bmp_doc_offset = std::move(src->bmp_doc_offset);
+    dst->bmp_docs = std::move(src->bmp_docs);
     dst->num_bmp_docs = src->num_bmp_docs;
     dst->num_init_free_blocks = src->num_init_free_blocks;
     dst->num_free_blocks = src->num_free_blocks;
-    dst->rsv_bmp = src->rsv_bmp;
+    dst->rsv_bmp = std::move(src->rsv_bmp);
     atomic_store_uint64_t(&dst->cur_alloc_bid, atomic_get_uint64_t(&src->cur_alloc_bid));
     atomic_store_uint64_t(&dst->last_hdr_bid, atomic_get_uint64_t(&src->last_hdr_bid));
     dst->min_live_hdr_revnum = src->min_live_hdr_revnum;
@@ -1654,8 +1643,7 @@ fdb_status sb_read_latest(struct filemgr *file,
     std::vector<superblock> sb_arr(sconfig.num_sb);
 
     // read all superblocks
-    for (i=0; i<sconfig.num_sb; ++i) {
-        sb_arr[i].config = (struct sb_config*)calloc(1, sizeof(struct sb_config));
+    for (i = 0; i < sconfig.num_sb; ++i) {
         _sb_init(&sb_arr[i], sconfig);
         fs = _sb_read_given_no(file, i, &sb_arr[i], log_callback);
 
@@ -1670,17 +1658,12 @@ fdb_status sb_read_latest(struct filemgr *file,
 
     if (max_sb_no == sconfig.num_sb) {
         // all superblocks are broken
-        fs = FDB_RESULT_SB_READ_FAIL;
-        for (i=0; i<sconfig.num_sb; ++i) {
-            _sb_free(&sb_arr[i]);
-        }
-        // no readable superblock
         // (if not corrupted, it may be a normal old version file)
-        return fs;
+        return FDB_RESULT_SB_READ_FAIL;
     }
 
     file->sb = new superblock{};
-    _sb_copy(file->sb, &sb_arr[max_sb_no]);
+    _sb_move(file->sb, &sb_arr[max_sb_no]);
 
     // set last commit position
     if (atomic_get_uint64_t(&file->sb->cur_alloc_bid) != BLK_NOT_FOUND) {
@@ -1694,13 +1677,6 @@ fdb_status sb_read_latest(struct filemgr *file,
 
     atomic_incr_uint64_t(&file->sb->revnum);
     avl_init(&file->sb->bmp_idx, NULL);
-
-    // free the other superblocks
-    for (i=0; i<sconfig.num_sb; ++i) {
-        if (i != max_sb_no) {
-            _sb_free(&sb_arr[i]);
-        }
-    }
 
     return FDB_RESULT_SUCCESS;
 }
@@ -1747,7 +1723,6 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
     }
 
     file->sb = new superblock{};
-    file->sb->config = (struct sb_config*)calloc(1, sizeof(struct sb_config));
     file->version = ver_get_latest_magic();
     _sb_init(file->sb, sconfig);
 
@@ -1758,10 +1733,11 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
         if (sb_bid != i) {
             // other data was written during sb_write .. error
             fs = FDB_RESULT_SB_RACE_CONDITION;
-            fdb_log(log_callback, fs,
-                    "Other writer interfered during sb_write (number: %" _F64 ")",
+            fdb_log(log_callback,
+                    fs,
+                    "Other writer interfered during sb_write (number: %" _F64
+                    ")",
                     i);
-            free(file->sb->config);
             delete file->sb;
             // don't leave a dangling pointer: the caller deletes the file,
             // which frees file->sb again (through sb_free())
@@ -1780,11 +1756,8 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
 
 fdb_status sb_free(struct filemgr *file)
 {
-    if (file->sb) {
-        _sb_free(file->sb);
-        delete file->sb;
-        file->sb = NULL;
-    }
+    delete file->sb;
+    file->sb = nullptr;
 
     return FDB_RESULT_SUCCESS;
 }
