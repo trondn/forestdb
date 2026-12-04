@@ -841,7 +841,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     file->ops = ops;
     file->blocksize = global_config.blocksize;
     atomic_init_uint8_t(&file->status, FILE_NORMAL);
-    file->config = new filemgr_config();
+    file->config = std::make_unique<filemgr_config>();
     *file->config = *config;
     file->config->blocksize = global_config.blocksize;
     file->config->ncacheblock = global_config.ncacheblock;
@@ -863,8 +863,8 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     kvs_ops_stat_init(&file->header.op_stat);
 
-    file->stale_list = (struct list*)calloc(1, sizeof(struct list));
-    list_init(file->stale_list);
+    file->stale_list = std::make_unique<list>();
+    list_init(file->stale_list.get());
 
     // Note: CRC must be initialized before superblock loading
     // initialize CRC mode
@@ -1514,12 +1514,9 @@ filemgr::~filemgr() {
     _free_fhandle_idx(&fhandle_idx);
 
     // free the stale block structures
-    struct list* list = get_stale_list();
     clear_stale_list();
     clear_stale_info_tree();
     clear_mergetree();
-    free(list);
-    delete config;
 }
 
 /** Delete the file in a hash element (the callback for hash_free_active()). */
@@ -2617,7 +2614,7 @@ fdb_status filemgr::destroy_file(const char* filename,
         auto opened = file->ops->open(file->filename.c_str(), O_RDWR, 0666);
         file->fd = opened.value_or(-1);
         file->blocksize = global_config.blocksize;
-        file->config = new filemgr_config();
+        file->config = std::make_unique<filemgr_config>();
         *file->config = *config;
         if (!opened) {
             const fdb_status open_status =
@@ -2806,16 +2803,16 @@ uint32_t filemgr::get_throttling_delay() {
 void filemgr::clear_stale_list() {
     if (stale_list) {
         // if the items in the list are not freed yet, release them first.
-        struct list_elem *e;
-        struct stale_data *item;
+        struct list_elem* e;
+        struct stale_data* item;
 
-        e = list_begin(stale_list);
+        e = list_begin(stale_list.get());
         while (e) {
             item = _get_entry(e, struct stale_data, le);
-            e = list_remove(stale_list, e);
+            e = list_remove(stale_list.get(), e);
             free(item);
         }
-        stale_list = NULL;
+        stale_list.reset();
     }
 }
 
@@ -2861,7 +2858,7 @@ void filemgr::add_stale_block(bid_t pos, size_t len) {
         struct stale_data *item;
         struct list_elem *e;
 
-        e = list_end(stale_list);
+        e = list_end(stale_list.get());
 
         if (e) {
             item = _get_entry(e, struct stale_data, le);
@@ -2875,7 +2872,7 @@ void filemgr::add_stale_block(bid_t pos, size_t len) {
         item = (struct stale_data*)calloc(1, sizeof(struct stale_data));
         item->pos = pos;
         item->len = len;
-        list_push_back(stale_list, &item->le);
+        list_push_back(stale_list.get(), &item->le);
     }
 }
 
@@ -3155,7 +3152,7 @@ INLINE void filemgr_dirty_update_flush(struct filemgr *file,
         block = _get_entry(a, struct filemgr_dirty_update_block, avl);
         a = avl_next(a);
         if (file->is_writable(block->bid) && !block->immutable) {
-            file->write(block->bid, block->addr, log_callback);
+            file->write(block->bid, block->addr.get(), log_callback);
         }
     }
     node->expired = true;
@@ -3264,14 +3261,13 @@ void filemgr::dirty_update_set_immutable(
                     block_copy = block;
                 } else {
                     // copy
-                    block_copy = (struct filemgr_dirty_update_block *)
-                                 calloc(1, sizeof(struct filemgr_dirty_update_block));
-                    void *addr;
-                    malloc_align(addr, FDB_SECTOR_SIZE, blocksize);
-                    block_copy->addr = addr;
+                    block_copy = new filemgr_dirty_update_block();
+                    block_copy->addr = make_aligned_buffer(blocksize);
                     block_copy->bid = block->bid;
                     block_copy->immutable = block->immutable;
-                    memcpy(block_copy->addr, block->addr, blocksize);
+                    memcpy(block_copy->addr.get(),
+                           block->addr.get(),
+                           blocksize);
                 }
                 avl_insert(&node->dirty_blocks, &block_copy->avl, _dirty_blocks_cmp);
             }
@@ -3327,8 +3323,7 @@ static void _filemgr_dirty_update_remove_node(struct filemgr *file,
         block = _get_entry(a, struct filemgr_dirty_update_block, avl);
         a = avl_next(a);
         avl_remove(&node->dirty_blocks, &block->avl);
-        free_align(block->addr);
-        free(block);
+        delete block;
     }
 
     free(node);
@@ -3369,17 +3364,14 @@ fdb_status filemgr::write_dirty(bid_t bid,
         block = _get_entry(a, struct filemgr_dirty_update_block, avl);
     } else {
         // not exist .. create a new block for this update node
-        block = (struct filemgr_dirty_update_block *)
-                calloc(1, sizeof(struct filemgr_dirty_update_block));
-        void *addr = NULL;
-        malloc_align(addr, FDB_SECTOR_SIZE, blocksize);
-        block->addr = addr;
+        block = new filemgr_dirty_update_block();
+        block->addr = make_aligned_buffer(blocksize);
         block->bid = bid;
         block->immutable = false;
         avl_insert(&node->dirty_blocks, &block->avl, _dirty_blocks_cmp);
     }
 
-    memcpy(block->addr, buf, blocksize);
+    memcpy(block->addr.get(), buf, blocksize);
     return FDB_RESULT_SUCCESS;
 }
 
@@ -3399,7 +3391,7 @@ fdb_status filemgr::read_dirty(bid_t bid,
         if (a) {
             // exist .. directly read the dirty block
             block = _get_entry(a, struct filemgr_dirty_update_block, avl);
-            memcpy(buf, block->addr, blocksize);
+            memcpy(buf, block->addr.get(), blocksize);
             return FDB_RESULT_SUCCESS;
         }
         // not exist .. search the latest immutable dirty update next
@@ -3411,7 +3403,7 @@ fdb_status filemgr::read_dirty(bid_t bid,
         if (a) {
             // exist .. directly read the dirty block
             block = _get_entry(a, struct filemgr_dirty_update_block, avl);
-            memcpy(buf, block->addr, blocksize);
+            memcpy(buf, block->addr.get(), blocksize);
             return FDB_RESULT_SUCCESS;
         }
     }

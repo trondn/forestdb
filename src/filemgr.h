@@ -23,6 +23,7 @@
 #include <errno.h>
 
 #include <expected>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -37,6 +38,7 @@
 #include "filemgr_ops.h"
 #include "hash.h"
 #include "internal_types.h"
+#include "raii_utils.h"
 #include "superblock.h"
 
 #define FILEMGR_SYNC 0x01
@@ -188,14 +190,18 @@ struct filemgr_dirty_update_node {
 
 struct filemgr_dirty_update_block {
     // AVL-tree element
-    struct avl_node avl;
+    struct avl_node avl{};
     // contents of the block
-    void* addr;
+    AlignedBufferPtr addr;
     // Block ID
-    bid_t bid;
+    bid_t bid = BLK_NOT_FOUND;
     // flag indicating if this block is immutable
-    bool immutable;
+    bool immutable = false;
 };
+
+static_assert(std::is_standard_layout_v<filemgr_dirty_update_block>,
+              "_get_entry() requires filemgr_dirty_update_block to be "
+              "standard layout");
 
 typedef fdb_status (*register_file_removal_func)(
         struct filemgr* file, err_log_callback* log_callback);
@@ -485,7 +491,7 @@ struct filemgr {
     void unlock_writer();
 
     struct list* get_stale_list() {
-        return stale_list;
+        return stale_list.get();
     }
 
     /**
@@ -825,7 +831,7 @@ struct filemgr {
     FileOps* ops = nullptr;
     struct hash_elem e{};
     atomic_uint8_t status{0};
-    struct filemgr_config* config = nullptr;
+    std::unique_ptr<struct filemgr_config> config;
 
     // Old file name before compaction (empty if none)
     std::string old_filename;
@@ -864,7 +870,7 @@ struct filemgr {
     crc_mode_e crc_mode = CRC_DEFAULT;
 
     // temporary in-memory list of stale blocks
-    struct list* stale_list = nullptr;
+    std::unique_ptr<struct list> stale_list;
     // in-memory clone of system docs for reusable block info
     // (they are pointed to by stale-block-tree)
     struct avl_tree stale_info_tree{};
