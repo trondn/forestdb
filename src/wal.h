@@ -56,76 +56,88 @@ struct wal_item_header{
 typedef uint64_t wal_snapid_t;
 #define OPEN_SNAPSHOT_TAG ((wal_snapid_t)(-1)) // any latest snapshot item
 struct snap_handle {
+    snap_handle() {
+        list_init(&active_txn_list);
+        avl_init(&key_tree, nullptr);
+        avl_init(&seq_tree, nullptr);
+    }
+    ~snap_handle();
+    snap_handle(const snap_handle&) = delete;
+    snap_handle& operator=(const snap_handle&) = delete;
+
     /**
      * Link to the tree of snapshots indexed by (kvs_id, snap_id) pair.
      */
-    struct avl_node avl_id;
+    struct avl_node avl_id{};
     /**
      * Unique KV Store ID (keep as second member).
      */
-    fdb_kvs_id_t id;
+    fdb_kvs_id_t id = 0;
     /**
      * Back pointer to index into the global WAL snapshot array
      */
-    wal_snapid_t snap_tag_idx;
+    wal_snapid_t snap_tag_idx = 0;
     /**
      * Snapshot stop index that denotes a WAL flush
      */
-    wal_snapid_t snap_stop_idx;
+    wal_snapid_t snap_stop_idx = 0;
     /**
      * Incremented on snapshot_open, decremented on snapshot_close(Write Barrier)
      * Reference count to avoid copy if same KV store WAL snapshot is cloned.
      */
-    atomic_uint16_t ref_cnt_kvs;
+    atomic_uint16_t ref_cnt_kvs{0};
     /**
      * Did wal_flush make me inaccessible to later snapshots, (Read-Write Barrier)
      */
-    bool is_flushed;
+    bool is_flushed = false;
     /**
      * Is this a persistent snapshot completely separate from WAL.
      */
-    bool is_persisted_snapshot;
+    bool is_persisted_snapshot = false;
     /**
      * Number of WAL items put into this snapshot before it became immutable.
      */
-    atomic_uint64_t wal_ndocs;
+    atomic_uint64_t wal_ndocs{0};
     /**
      * Highest sequence number seen in this KV store snapshot.
      */
-    fdb_seqnum_t seqnum;
+    fdb_seqnum_t seqnum = 0;
     /**
      * Transaction that the handle was in at the time of snapshot creation.
      */
-    fdb_txn *snap_txn;
+    fdb_txn* snap_txn = nullptr;
     /**
      * Global transaction pointer to distinguish from local transactions
      * for partially committed items.
      */
-    fdb_txn *global_txn;
+    fdb_txn* global_txn = nullptr;
     /**
      * Active transaction list to hide partially committed items whose
      * transaction is still being ended.
      */
-    struct list active_txn_list;
+    struct list active_txn_list{};
     /**
      * Local DB stats for cloned snapshots
      */
-    struct kvs_stat stat;
+    struct kvs_stat stat{};
     /**
      * Custom compare function context and callback set by user.
      * TODO: Store original pointer on which snapshot was taken & use to clone
      * index nodes as well!
      */
-    struct _fdb_key_cmp_info cmp_info;
+    struct _fdb_key_cmp_info cmp_info{};
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by key range
      */
-    struct avl_tree key_tree;
+    struct avl_tree key_tree{};
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by sequence number
      */
-    struct avl_tree seq_tree;
+    struct avl_tree seq_tree{};
 };
+
+static_assert(std::is_standard_layout_v<snap_handle>,
+              "_get_entry() requires snap_handle to be standard layout");
 
 #define WAL_ITEM_COMMITTED (0x01)
 #define WAL_ITEM_FLUSH_READY (0x02)
@@ -226,17 +238,21 @@ struct wal_cursor {
 };
 
 struct wal_iterator {
-    struct wal *_wal; // Pointer to global WAL
-    struct snap_handle *shandle; // Pointer to KVS snapshot handle.
-    struct wal_shard *map_shards; // pointer to the shared WAL key/seq shards
-    size_t num_shards; // number of shards in the global shared WAL key/seq
-    bool by_key; // if not set means iteration is by sequence number range
-    bool multi_kvs; // single kv mode vs multi kv instance mode
-    uint8_t direction; // forward/backward/none to avoid grabbing all locks
-    struct avl_tree merge_tree; // AVL tree to perform merge-sort over cursors
-    struct avl_node *cursor_pos; // points to shard that returns current item
-    struct wal_item *item_prev; // points to previous iterator item returned
-    struct wal_cursor *cursors; // cursor to item from each shard's tree
+    struct wal* _wal = nullptr; // Pointer to global WAL
+    struct snap_handle* shandle = nullptr; // Pointer to KVS snapshot handle.
+    struct wal_shard* map_shards =
+            nullptr; // pointer to the shared WAL key/seq shards
+    size_t num_shards = 0; // number of shards in the global shared WAL key/seq
+    bool by_key =
+            false; // if not set means iteration is by sequence number range
+    bool multi_kvs = false; // single kv mode vs multi kv instance mode
+    uint8_t direction = 0; // forward/backward/none to avoid grabbing all locks
+    struct avl_tree merge_tree{}; // AVL tree to perform merge-sort over cursors
+    struct avl_node* cursor_pos =
+            nullptr; // points to shard that returns current item
+    struct wal_item* item_prev =
+            nullptr; // points to previous iterator item returned
+    std::vector<wal_cursor> cursors; // cursor to item from each shard's tree
 };
 
 /* struct wal_txn_wrapper is defined in internal_types.h */

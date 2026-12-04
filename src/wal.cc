@@ -239,21 +239,26 @@ INLINE struct snap_handle * _wal_get_latest_snapshot(struct wal *_wal,
     return NULL;
 }
 
-INLINE struct snap_handle *_wal_snapshot_create(fdb_kvs_id_t kv_id,
+snap_handle::~snap_handle() {
+    for (struct list_elem* elem = list_begin(&active_txn_list); elem;) {
+        struct list_elem* next = list_next(elem);
+        auto* active_txn = _get_entry(elem, struct wal_txn_wrapper, le);
+        delete active_txn;
+        elem = next;
+    }
+    list_init(&active_txn_list);
+}
+
+INLINE struct snap_handle* _wal_snapshot_create(fdb_kvs_id_t kv_id,
                                                 wal_snapid_t snap_tag,
-                                                wal_snapid_t snap_flush_tag)
-{
-   struct snap_handle *shandle = (struct snap_handle *)
-                                   calloc(1, sizeof(struct snap_handle));
-   if (shandle) {
-       shandle->id = kv_id;
-       shandle->snap_tag_idx = snap_tag;
-       shandle->snap_stop_idx = snap_flush_tag;
-       atomic_init_uint16_t(&shandle->ref_cnt_kvs, 0);
-       atomic_init_uint64_t(&shandle->wal_ndocs, 0);
-       return shandle;
-   }
-   return NULL;
+                                                wal_snapid_t snap_flush_tag) {
+    auto shandle = std::make_unique<snap_handle>();
+    shandle->id = kv_id;
+    shandle->snap_tag_idx = snap_tag;
+    shandle->snap_stop_idx = snap_flush_tag;
+    atomic_init_uint16_t(&shandle->ref_cnt_kvs, 0);
+    atomic_init_uint64_t(&shandle->wal_ndocs, 0);
+    return shandle.release();
 }
 
 // When a snapshot reader has opened the snapshot, the ref count on the
@@ -338,8 +343,7 @@ INLINE fdb_status _wal_snapshot_init(struct snap_handle *shandle,
         active_txn = txn_wrapper->txn;
         // except for global_txn
         if (active_txn != &file->global_txn) {
-            txn_wrapper = (struct wal_txn_wrapper *)
-                calloc(1, sizeof(struct wal_txn_wrapper));
+            txn_wrapper = new wal_txn_wrapper{};
             txn_wrapper->txn_id = active_txn->txn_id;
             list_push_front(&shandle->active_txn_list, &txn_wrapper->le);
         }
@@ -998,14 +1002,7 @@ INLINE void _wal_free_item(struct wal_item *item, struct wal *_wal) {
             shandle->seqnum,
             shandle->id);
         avl_remove(&_wal->wal_snapshot_tree, &shandle->avl_id);
-        for (struct list_elem *e = list_begin(&shandle->active_txn_list); e;) {
-            struct list_elem *e_next = list_next(e);
-            struct wal_txn_wrapper *active_txn = _get_entry(e,
-                                                 struct wal_txn_wrapper, le);
-            free(active_txn);
-            e = e_next;
-        }
-        free(shandle);
+        delete shandle;
     }
     free(item);
 }
@@ -1978,14 +1975,7 @@ fdb_status wal_snapshot_close(struct snap_handle *shandle,
             free(item->header);
             free(item);
         }
-        for (struct list_elem *e = list_begin(&shandle->active_txn_list); e;) {
-            struct list_elem *e_next = list_next(e);
-            struct wal_txn_wrapper *active_txn = _get_entry(e,
-                                                   struct wal_txn_wrapper, le);
-            free(active_txn);
-            e = e_next;
-        }
-        free(shandle);
+        delete shandle;
     }
     return FDB_RESULT_SUCCESS;
 }
@@ -1995,11 +1985,7 @@ fdb_status wal_itr_init(struct filemgr *file,
                         bool by_key,
                         struct wal_iterator **wal_iterator)
 {
-    struct wal_iterator *wal_itr = (struct wal_iterator *)
-                      malloc(sizeof(struct wal_iterator));
-    if (!wal_itr) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto wal_itr = std::make_unique<struct wal_iterator>();
 
     // If key_cmp_info is non-null it implies key-range iteration
     if (by_key) {
@@ -2026,15 +2012,14 @@ fdb_status wal_itr_init(struct filemgr *file,
 
     wal_itr->num_shards = file->wal->num_shards;
     if (!shandle->is_persisted_snapshot) {
-        wal_itr->cursors = (struct wal_cursor *)calloc(wal_itr->num_shards,
-                           sizeof(struct wal_cursor));
+        wal_itr->cursors.assign(wal_itr->num_shards, wal_cursor{});
     } else {
-        wal_itr->cursors = NULL;
+        wal_itr->cursors.clear();
     }
     wal_itr->shandle = shandle;
     wal_itr->_wal = file->wal.get();
     wal_itr->direction = FDB_ITR_DIR_NONE;
-    *wal_iterator = wal_itr;
+    *wal_iterator = wal_itr.release();
     return FDB_RESULT_SUCCESS;
 }
 
@@ -2338,7 +2323,7 @@ struct wal_item *_wal_itr_next_bykey(struct wal_iterator *wal_itr)
                                            struct wal_cursor, avl_merge);
     struct wal_cursor cur_item = *cursor; // save cur item for merge sort
     struct wal_item_header *header = cur_item.item->header;
-    size_t cur_shard_num = cursor - wal_itr->cursors;
+    size_t cur_shard_num = cursor - wal_itr->cursors.data();
     struct wal_item *item = NULL;
 
     wal_itr->item_prev = cursor->item; // save for direction change
@@ -2386,7 +2371,7 @@ struct wal_item *_wal_itr_next_byseq(struct wal_iterator *wal_itr)
     struct wal_cursor *cursor = _get_entry(wal_itr->cursor_pos,
                                            struct wal_cursor, avl_merge);
     struct wal_cursor cur_item = *cursor; // save cur item for merge sort
-    size_t cur_shard_num = cursor - wal_itr->cursors;
+    size_t cur_shard_num = cursor - wal_itr->cursors.data();
     struct wal_item *item = NULL, *_item;
 
     wal_itr->item_prev = cursor->item; // save for direction change
@@ -2480,7 +2465,7 @@ struct wal_item *_wal_itr_prev_bykey(struct wal_iterator *wal_itr)
                                            struct wal_cursor, avl_merge);
     struct wal_cursor cur_item = *cursor; // save cur item for merge sort
     struct wal_item_header *header = cur_item.item->header;
-    size_t cur_shard_num = cursor - wal_itr->cursors;
+    size_t cur_shard_num = cursor - wal_itr->cursors.data();
     struct wal_item *item = NULL;
 
     wal_itr->item_prev = cursor->item; // save for direction change
@@ -2528,7 +2513,7 @@ struct wal_item *_wal_itr_prev_byseq(struct wal_iterator *wal_itr)
     struct wal_cursor *cursor = _get_entry(wal_itr->cursor_pos,
                                            struct wal_cursor, avl_merge);
     struct wal_cursor cur_item = *cursor; // save cur item for merge sort
-    size_t cur_shard_num = cursor - wal_itr->cursors;
+    size_t cur_shard_num = cursor - wal_itr->cursors.data();
     struct wal_item *item = NULL, *_item;
 
     wal_itr->item_prev = cursor->item; // save for direction change
@@ -2704,8 +2689,7 @@ struct wal_item* wal_itr_last(struct wal_iterator *wal_itr) {
 
 fdb_status wal_itr_close(struct wal_iterator *wal_itr)
 {
-    free(wal_itr->cursors);
-    free(wal_itr);
+    delete wal_itr;
     return FDB_RESULT_SUCCESS;
 }
 
@@ -2827,15 +2811,7 @@ static fdb_status _wal_close(struct filemgr *file,
             }
             next_a = avl_next(a);
             avl_remove(&file->wal->wal_snapshot_tree, a);
-            for (struct list_elem *e = list_begin(&shandle->active_txn_list);
-                 e;) {
-                struct list_elem *e_next = list_next(e);
-                struct wal_txn_wrapper *active_txn = _get_entry(e,
-                        struct wal_txn_wrapper, le);
-                free(active_txn);
-                e = e_next;
-            }
-            free(shandle);
+            delete shandle;
         }
     } else {
         // cleanup all snapshot handles not reclaimed by wal_flush
@@ -2853,15 +2829,7 @@ static fdb_status _wal_close(struct filemgr *file,
             }
             next_a = avl_next(a);
             avl_remove(&file->wal->wal_snapshot_tree, a);
-            for (struct list_elem *e = list_begin(&shandle->active_txn_list);
-                 e;) {
-                struct list_elem *e_next = list_next(e);
-                struct wal_txn_wrapper *active_txn = _get_entry(e,
-                        struct wal_txn_wrapper, le);
-                free(active_txn);
-                e = e_next;
-            }
-            free(shandle);
+            delete shandle;
         }
     }
 
