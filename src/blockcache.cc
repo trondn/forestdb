@@ -875,8 +875,7 @@ inline void _bcache_set_score(struct bcache_item* item) {
     }
 }
 
-int bcache_read(struct filemgr *file, bid_t bid, void *buf)
-{
+int bcache_read(struct filemgr* file, bid_t bid, std::span<uint8_t> buf) {
     struct hash_elem *h;
     struct bcache_item *item;
     struct bcache_item query;
@@ -919,7 +918,7 @@ int bcache_read(struct filemgr *file, bid_t bid, void *buf)
                 list_push_front(&fname->shards[shard_num].cleanlist, &item->list_elem);
             }
 
-            memcpy(buf, item->addr, bcache_blocksize);
+            memcpy(buf.data(), item->addr, bcache_blocksize);
             _bcache_set_score(item);
 
             return bcache_blocksize;
@@ -994,12 +993,11 @@ bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
     return ret;
 }
 
-int bcache_write(struct filemgr *file,
+int bcache_write(struct filemgr* file,
                  bid_t bid,
-                 void *buf,
+                 std::span<const uint8_t> buf,
                  bcache_dirty_t dirty,
-                 bool final_write)
-{
+                 bool final_write) {
     struct hash_elem* h = nullptr;
     struct bcache_item *item;
     struct bcache_item query;
@@ -1081,7 +1079,7 @@ int bcache_write(struct filemgr *file,
                     mempool_alloc(sizeof(struct dirty_item));
             ditem->item = item;
 
-            marker = *((uint8_t*)buf + bcache_blocksize-1);
+            marker = buf[bcache_blocksize - 1];
             if (marker == BLK_MARKER_BNODE) {
                 // b-tree node
                 avl_insert(&fname_new->shards[shard_num].tree_idx, &ditem->avl, _dirty_cmp);
@@ -1104,7 +1102,7 @@ int bcache_write(struct filemgr *file,
         }
     }
 
-    memcpy(item->addr, buf, bcache_blocksize);
+    memcpy(item->addr, buf.data(), bcache_blocksize);
     _bcache_set_score(item);
 
     shard_guard.unlock();
@@ -1112,13 +1110,12 @@ int bcache_write(struct filemgr *file,
     return bcache_blocksize;
 }
 
-int bcache_write_partial(struct filemgr *file,
+int bcache_write_partial(struct filemgr* file,
                          bid_t bid,
-                         void *buf,
+                         std::span<const uint8_t> buf,
                          size_t offset,
-                         size_t len,
-                         bool final_write)
-{
+                         bool final_write) {
+    const size_t len = buf.size();
     struct hash_elem *h;
     struct bcache_item *item;
     struct bcache_item query;
@@ -1198,7 +1195,7 @@ int bcache_write_partial(struct filemgr *file,
     // always set this block as dirty
     item->flag |= BCACHE_DIRTY;
 
-    memcpy((uint8_t *)(item->addr) + offset, buf, len);
+    memcpy((uint8_t*)(item->addr) + offset, buf.data(), len);
     _bcache_set_score(item);
 
     return len;
