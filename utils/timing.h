@@ -1,4 +1,3 @@
-/* -*- Mode: C++; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
 /*
  *     Copyright 2010 Couchbase, Inc
  *
@@ -14,19 +13,14 @@
  *   See the License for the specific language governing permissions and
  *   limitations under the License.
  */
+#pragma once
 
-//#define __DEBUG_E2E
-#include <stdio.h>
+#include "libforestdb/fdb_types.h"
+
 #include <stdlib.h>
-#include <string.h>
-#include <stdint.h>
-#include <time.h>
-#if !defined(WIN32) && !defined(_WIN32)
-#include <unistd.h>
-#endif
 
-typedef int64_t ts_nsec;
-static const ts_nsec ERR_NS = 0xFFFFFFFF;
+using ts_nsec = int64_t;
+static constexpr ts_nsec ERR_NS = 0xFFFFFFFF;
 ts_nsec get_monotonic_ts();
 ts_nsec ts_diff(ts_nsec start, ts_nsec end);
 ts_nsec timed_fdb_iterator_init(fdb_kvs_handle *kv, fdb_iterator **it);
