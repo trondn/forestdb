@@ -104,7 +104,6 @@ void gen_person(person_t *p);
 // fdb wrappers
 void e2e_fdb_set_person(storage_t *st, person_t *p);
 void e2e_fdb_del_person(storage_t *st, person_t *p);
-void e2e_fdb_cancel_checkpoint(storage_t *st);
 void e2e_fdb_commit(fdb_file_handle* fhandle, bool walflush);
 void e2e_fdb_close(storage_t *st);
 void e2e_fdb_shutdown(storage_t *st);

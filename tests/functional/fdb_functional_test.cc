@@ -500,13 +500,10 @@ void delete_reopen_test()
     status = fdb_kvs_open_default(fh, &db, nullptr);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    status = fdb_begin_transaction(fh, FDB_ISOLATION_READ_COMMITTED);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-
     status = fdb_set_kv(db, (void *) "foo", 3, (void *)"value", 5);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    status = fdb_end_transaction(fh, FDB_COMMIT_NORMAL);
+    status = fdb_commit(fh, FDB_COMMIT_NORMAL);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     void *value;
@@ -518,13 +515,10 @@ void delete_reopen_test()
     TEST_CMP(value, "value", 5);
     fdb_free_block(value);
 
-    status = fdb_begin_transaction(fh, FDB_ISOLATION_READ_COMMITTED);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-
     status = fdb_del_kv(db, "foo", 3);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    status = fdb_end_transaction(fh, FDB_COMMIT_NORMAL);
+    status = fdb_commit(fh, FDB_COMMIT_NORMAL);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_get_kv(db, "foo", 3, &value, &valueSize);
@@ -3501,139 +3495,6 @@ void api_wrapper_test()
 }
 
 
-void flush_before_commit_test()
-{
-    TEST_INIT();
-
-    int i;
-    int n = 30;
-    fdb_file_handle *dbfile, *dbfile_txn;
-    fdb_kvs_handle *db, *db_txn;
-    fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_status status;
-
-    char keybuf[256], metabuf[256], bodybuf[256];
-
-    // remove previous dummy files
-    remove_files_with_prefix("dummy");
-
-    fdb_config fconfig = fdb_get_default_config();
-    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    fconfig.buffercache_size = 0;
-    fconfig.wal_threshold = 5;
-    fconfig.flags = FDB_OPEN_FLAG_CREATE;
-    fconfig.purging_interval = 0;
-    fconfig.compaction_threshold = 0;
-    fconfig.wal_flush_before_commit = true;
-
-    // open db
-    fdb_open(&dbfile, "dummy1", &fconfig);
-    fdb_open(&dbfile_txn, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    fdb_kvs_open_default(dbfile_txn, &db_txn, &kvs_config);
-    status = fdb_set_log_callback(db_txn, logCallbackFunc,
-                                  (void *) "flush_before_commit_test");
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-
-    // create docs
-    for (i=0;i<n;++i){
-        test_format_buf(keybuf, "key{}", i);
-        test_format_buf(metabuf, "meta{}", i);
-        test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-                                (void*)metabuf, strlen(metabuf),
-                                (void*)bodybuf, strlen(bodybuf));
-    }
-
-    // non-transactional commit first, transactional commit next
-    fdb_begin_transaction(dbfile_txn, FDB_ISOLATION_READ_COMMITTED);
-    for (i=0;i<2;++i){
-        fdb_set(db, doc[i]);
-    }
-    fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    for (i=0;i<2;++i){
-        fdb_set(db_txn, doc[i]);
-    }
-    fdb_end_transaction(dbfile_txn, FDB_COMMIT_NORMAL);
-    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    // transactional commit first, non-transactional commit next
-    fdb_begin_transaction(dbfile_txn, FDB_ISOLATION_READ_COMMITTED);
-    for (i=0;i<2;++i){
-        fdb_set(db_txn, doc[i]);
-    }
-    fdb_end_transaction(dbfile_txn, FDB_COMMIT_NORMAL);
-    for (i=0;i<2;++i){
-        fdb_set(db, doc[i]);
-    }
-    fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    // concurrent update (non-txn commit first, txn commit next)
-    fdb_begin_transaction(dbfile_txn, FDB_ISOLATION_READ_COMMITTED);
-    for (i=0;i<2;++i){
-        fdb_set(db_txn, doc[i]);
-    }
-    for (i=0;i<2;++i){
-        fdb_set(db, doc[i]);
-    }
-    fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    fdb_end_transaction(dbfile_txn, FDB_COMMIT_NORMAL);
-    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    // concurrent update (txn commit first, non-txn commit next)
-    fdb_begin_transaction(dbfile_txn, FDB_ISOLATION_READ_COMMITTED);
-    for (i=0;i<2;++i){
-        fdb_set(db, doc[i]);
-    }
-    for (i=0;i<2;++i){
-        fdb_set(db_txn, doc[i]);
-    }
-    fdb_end_transaction(dbfile_txn, FDB_COMMIT_NORMAL);
-    fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    // begin transaction
-    fdb_begin_transaction(dbfile_txn, FDB_ISOLATION_READ_COMMITTED);
-
-    // insert docs using transaction
-    for (i=0;i<10;++i){
-        fdb_set(db_txn, doc[i]);
-    }
-
-    // insert docs without transaction
-    for (i=10;i<20;++i){
-        fdb_set(db, doc[i]);
-    }
-
-    // do compaction
-    fdb_compact(dbfile, "dummy2");
-
-    for (i=20;i<25;++i){
-        fdb_set(db_txn, doc[i]);
-    }
-    // end transaction
-    fdb_end_transaction(dbfile_txn, FDB_COMMIT_NORMAL);
-
-    for (i=25;i<30;++i){
-        fdb_set(db, doc[i]);
-    }
-
-    // close db file
-    fdb_close(dbfile);
-    fdb_close(dbfile_txn);
-
-    // free all documents
-    for (i=0;i<n;++i){
-        fdb_doc_free(doc[i]);
-    }
-
-    // free all resources
-    fdb_shutdown();
-
-    TEST_RESULT("flush before commit test");
-}
-
 void flush_before_commit_multi_writers_test()
 {
     TEST_INIT();
@@ -3897,216 +3758,6 @@ void auto_commit_space_used_test()
     fdb_shutdown();
 
     TEST_RESULT("auto_commit space used on close test");
-}
-
-void last_wal_flush_header_test()
-{
-    TEST_INIT();
-
-    int i;
-    int n = 30;
-    fdb_file_handle *dbfile, *dbfile_txn1, *dbfile_txn2;
-    fdb_kvs_handle *db, *db_txn1, *db_txn2;
-    fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc* rdoc = nullptr;
-    fdb_status status;
-
-    char keybuf[256], metabuf[256], bodybuf[256];
-
-    // remove previous dummy files
-    remove_files_with_prefix("dummy");
-
-    fdb_config fconfig = fdb_get_default_config();
-    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    fconfig.buffercache_size = 0;
-    fconfig.flags = FDB_OPEN_FLAG_CREATE;
-    fconfig.purging_interval = 0;
-    fconfig.compaction_threshold = 0;
-
-    // open db
-    fdb_open(&dbfile, "dummy1", &fconfig);
-    fdb_open(&dbfile_txn1, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    fdb_kvs_open_default(dbfile_txn1, &db_txn1, &kvs_config);
-
-    // create docs
-    for (i=0;i<n;++i){
-        test_format_buf(keybuf, "key{}", i);
-        test_format_buf(metabuf, "meta{}", i);
-        test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-                                (void*)metabuf, strlen(metabuf),
-                                (void*)bodybuf, strlen(bodybuf));
-    }
-
-    // insert docs without transaction
-    for (i=0;i<2;++i) {
-        fdb_set(db, doc[i]);
-    }
-    // insert docs using transaction
-    fdb_begin_transaction(dbfile_txn1, FDB_ISOLATION_READ_COMMITTED);
-    for (i=2;i<4;++i){
-        fdb_set(db_txn1, doc[i]);
-    }
-    // commit without transaction
-    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    // close & reopen db
-    fdb_close(dbfile);
-    fdb_close(dbfile_txn1);
-    fdb_open(&dbfile, "dummy1", &fconfig);
-    fdb_open(&dbfile_txn1, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    fdb_kvs_open_default(dbfile_txn1, &db_txn1, &kvs_config);
-
-    // retrieve check
-    for (i=0;i<4;++i){
-        fdb_doc_create(
-                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
-        status = fdb_get(db, rdoc);
-        if (i<2) {
-            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        } else {
-            TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
-        }
-        fdb_doc_free(rdoc);
-        rdoc = nullptr;
-    }
-
-    // insert docs using transaction
-    fdb_begin_transaction(dbfile_txn1, FDB_ISOLATION_READ_COMMITTED);
-    for (i=2;i<4;++i){
-        fdb_set(db_txn1, doc[i]);
-    }
-    // insert docs without transaction
-    for (i=4;i<6;++i){
-        fdb_set(db, doc[i]);
-    }
-    fdb_end_transaction(dbfile_txn1, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    // close & reopen db
-    fdb_close(dbfile);
-    fdb_close(dbfile_txn1);
-    fdb_open(&dbfile, "dummy1", &fconfig);
-    fdb_open(&dbfile_txn1, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile, &db, &kvs_config);
-    fdb_kvs_open_default(dbfile_txn1, &db_txn1, &kvs_config);
-
-    // retrieve check
-    for (i=0;i<6;++i){
-        fdb_doc_create(
-                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
-        status = fdb_get(db, rdoc);
-        if (i<4) {
-            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        } else {
-            // doesn't matter
-        }
-        fdb_doc_free(rdoc);
-        rdoc = nullptr;
-    }
-
-    // insert docs without transaction
-    for (i=4;i<6;++i) {
-        fdb_set(db, doc[i]);
-    }
-    fdb_begin_transaction(dbfile_txn1, FDB_ISOLATION_READ_COMMITTED);
-    for (i=6;i<8;++i) {
-        fdb_set(db_txn1, doc[i]);
-    }
-    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    // begin another transaction
-    fdb_open(&dbfile_txn2, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile_txn2, &db_txn2, &kvs_config);
-    fdb_begin_transaction(dbfile_txn2, FDB_ISOLATION_READ_COMMITTED);
-    for (i=8;i<10;++i){
-        fdb_set(db_txn2, doc[i]);
-    }
-    fdb_end_transaction(dbfile_txn2, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    // close & reopen db
-    fdb_close(dbfile);
-    fdb_close(dbfile_txn1);
-    fdb_close(dbfile_txn2);
-    fdb_open(&dbfile, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile, &db, &kvs_config);
-
-    // retrieve check
-    for (i=0;i<10;++i){
-        fdb_doc_create(
-                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
-        status = fdb_get(db, rdoc);
-        if (i<6 || i>=8) {
-            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        } else {
-            TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
-        }
-        fdb_doc_free(rdoc);
-        rdoc = nullptr;
-    }
-
-    fdb_open(&dbfile_txn1, "dummy1", &fconfig);
-    fdb_open(&dbfile_txn2, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile_txn1, &db_txn1, &kvs_config);
-    fdb_kvs_open_default(dbfile_txn2, &db_txn2, &kvs_config);
-    fdb_begin_transaction(dbfile_txn1, FDB_ISOLATION_READ_COMMITTED);
-
-    fdb_set(db, doc[10]);
-    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    fdb_set(db, doc[11]);
-    fdb_set(db_txn1, doc[12]);
-    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    fdb_set(db_txn1, doc[13]);
-    fdb_begin_transaction(dbfile_txn2, FDB_ISOLATION_READ_COMMITTED);
-    fdb_set(db_txn2, doc[14]);
-    fdb_end_transaction(dbfile_txn1, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    fdb_set(db_txn2, doc[15]);
-    fdb_set(db, doc[16]);
-    fdb_end_transaction(dbfile_txn2, FDB_COMMIT_MANUAL_WAL_FLUSH);
-
-    fdb_set(db, doc[17]);
-    fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-
-    fdb_close(dbfile);
-    fdb_close(dbfile_txn1);
-    fdb_close(dbfile_txn2);
-    fdb_open(&dbfile, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile, &db, &kvs_config);
-
-    // retrieve check
-    for (i=10;i<18;++i){
-        fdb_doc_create(
-                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
-        status = fdb_get(db, rdoc);
-        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        fdb_doc_free(rdoc);
-        rdoc = nullptr;
-    }
-
-    fdb_open(&dbfile_txn1, "dummy1", &fconfig);
-    fdb_kvs_open_default(dbfile_txn1, &db_txn1, &kvs_config);
-    fdb_begin_transaction(dbfile_txn1, FDB_ISOLATION_READ_COMMITTED);
-    fdb_set(db_txn1, doc[20]);
-
-    fdb_compact(dbfile, "dummy2");
-
-    fdb_end_transaction(dbfile_txn1, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    fdb_close(dbfile);
-    fdb_close(dbfile_txn1);
-
-    // free all documents
-    for (i=0;i<n;++i){
-        fdb_doc_free(doc[i]);
-    }
-
-    // free all resources
-    fdb_shutdown();
-
-    TEST_RESULT("last wal flush header test");
 }
 
 void long_key_test()
@@ -4744,30 +4395,6 @@ void invalid_get_byoffset_test()
         fdb_doc_free(rdoc);
     }
 
-    /* Scenario 5: Fetch invalid offset that points to a transaction commit marker
-       on same file */
-    {
-        size_t i;
-
-        // insert 100 docs using transaction
-        fdb_begin_transaction(dbfile, FDB_ISOLATION_READ_COMMITTED);
-        for (i=0;i<100;++i) {
-            test_format_buf(keybuf, "k{:06d}", (int)i);
-            test_format_buf(bodybuf, "v{:06d}", (int)i);
-            fdb_set_kv(db, keybuf, 8, bodybuf, 8);
-        }
-        fdb_end_transaction(dbfile, FDB_COMMIT_NORMAL);
-
-        // try to retrieve all possible offsets
-        for (i=0;i<100000;++i) {
-            test_format_buf(keybuf, "k{:06d}", (int)i);
-            fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
-            rdoc->offset = i;
-            fdb_get_byoffset(db, rdoc);
-            fdb_doc_free(rdoc);
-        }
-    }
-
     // close db file
     fdb_kvs_close(db);
     fdb_close(dbfile);
@@ -4925,11 +4552,6 @@ void apis_with_invalid_handles_test() {
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
                 fdb_kvs_open(nullptr, nullptr, nullptr, &kvs_config));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_kvs_close(nullptr));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_begin_transaction(nullptr, FDB_ISOLATION_READ_COMMITTED));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_abort_transaction(nullptr));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_end_transaction(nullptr, FDB_COMMIT_NORMAL));
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
@@ -5620,11 +5242,9 @@ int main(){
     doc_compression_test();
     read_doc_by_offset_test();
     api_wrapper_test();
-    flush_before_commit_test();
     flush_before_commit_multi_writers_test();
     auto_commit_test();
     auto_commit_space_used_test();
-    last_wal_flush_header_test();
     long_key_test();
     multi_thread_client_shutdown(nullptr);
     multi_thread_close_shutdown_test();

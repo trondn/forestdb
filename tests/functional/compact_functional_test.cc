@@ -2494,128 +2494,6 @@ void auto_compaction_with_custom_cmp_function()
     TEST_RESULT("auto compaction with custom comparison function");
 }
 
-struct cb_txn_args {
-    fdb_file_handle *file;
-    fdb_kvs_handle *handle;
-    int ndocs;
-    int nupdates;
-    int done;
-};
-
-static int cb_txn(fdb_file_handle *fhandle,
-                  fdb_compaction_status status, const char *kv_name,
-                  fdb_doc *doc, uint64_t old_offset, uint64_t new_offset,
-                  void *ctx)
-{
-    struct cb_txn_args *args = (struct cb_txn_args *)ctx;
-    (void) fhandle;
-    (void) doc;
-    (void) old_offset;
-    (void) new_offset;
-
-    if (status == FDB_CS_END && !args->done) {
-        int i;
-        int n = 10;
-        char keybuf[256], bodybuf[256];
-        fdb_status s;
-
-        // begin transaction
-        fdb_begin_transaction(args->file, FDB_ISOLATION_READ_COMMITTED);
-        // insert new docs, but do not end transaction
-        for (i=0;i<n/2;++i){
-            test_format_buf(keybuf, "txn{:04d}", i);
-            test_format_buf(bodybuf, "txn_body{:04d}", i);
-            s = fdb_set_kv(args->handle, keybuf, strlen(keybuf)+1,
-                                         bodybuf, strlen(bodybuf)+1);
-            (void)s;
-        }
-        args->done = 1;
-    }
-
-    return 0;
-}
-
-void compaction_with_concurrent_transaction_test()
-{
-    TEST_INIT();
-
-    int i;
-    int n = 10;
-    size_t valuelen;
-    char keybuf[256], bodybuf[256];
-    fdb_file_handle *dbfile, *txn_file;
-    fdb_kvs_handle *db, *txn;
-    fdb_status s;
-    fdb_config fconfig = fdb_get_default_config();
-    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    void *value;
-    struct cb_txn_args cb_args;
-
-    memset(&cb_args, 0x0, sizeof(struct cb_txn_args));
-    fconfig.flags = FDB_OPEN_FLAG_CREATE;
-    fconfig.compaction_cb = cb_txn;
-    fconfig.compaction_cb_ctx = &cb_args;
-    fconfig.compaction_cb_mask = FDB_CS_BEGIN |
-                                 FDB_CS_END;
-
-    // remove previous compact_test files
-    remove_files_with_prefix("compact_test");
-
-    // open db
-    fdb_open(&dbfile, "./compact_test1", &fconfig);
-    fdb_kvs_open(dbfile, &db, "db", &kvs_config);
-
-    fdb_open(&txn_file, "./compact_test1", &fconfig);
-    fdb_kvs_open(txn_file, &txn, "db", &kvs_config);
-    cb_args.file = txn_file;
-    cb_args.handle = txn;
-
-    // write docs & commit
-    for (i=0;i<n;++i){
-        test_format_buf(keybuf, "key{:04d}", i);
-        test_format_buf(bodybuf, "body{:04d}", i);
-        s = fdb_set_kv(db, keybuf, strlen(keybuf)+1,
-                           bodybuf, strlen(bodybuf)+1);
-        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-    }
-    s = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-    cb_args.ndocs = n;
-    cb_args.nupdates = 2;
-
-    s = fdb_compact(dbfile, "./compact_test2");
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-
-    // insert new docs through transaction
-    for (i=n/2;i<n;++i){
-        test_format_buf(keybuf, "txn{:04d}", i);
-        test_format_buf(bodybuf, "txn_body{:04d}", i);
-        s = fdb_set_kv(txn, keybuf, strlen(keybuf)+1,
-                            bodybuf, strlen(bodybuf)+1);
-        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-    }
-    // all txn docs should be retrieved
-    for (i=0;i<n;++i){
-        test_format_buf(keybuf, "txn{:04d}", i);
-        test_format_buf(bodybuf, "txn_body{:04d}", i);
-        s = fdb_get_kv(txn, keybuf, strlen(keybuf)+1,
-                            &value, &valuelen);
-        TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        TEST_CMP(value, bodybuf, valuelen);
-        fdb_free_block(value);
-    }
-    s = fdb_end_transaction(txn_file, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-    fdb_close(txn_file);
-
-    s = fdb_compact(dbfile, "./compact_test3");
-    TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-
-    fdb_close(dbfile);
-    fdb_shutdown();
-    TEST_RESULT("compaction with concurrent transaction test");
-}
-
 struct cb_upt_args {
     fdb_file_handle *file;
     fdb_kvs_handle *handle;
@@ -4028,7 +3906,6 @@ int main(){
     unlink_after_compaction_test();
     db_compact_overwrite();
     db_compact_during_doc_delete(nullptr);
-    compaction_with_concurrent_transaction_test();
     compaction_with_concurrent_update_test();
     snapshot_of_last_commit_during_compaction_test();
     auto_compaction_with_custom_cmp_function();

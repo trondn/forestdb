@@ -348,10 +348,6 @@ static void *invoke_writer_ops(void *args) {
 
         char keybuf[256], bodybuf[256];
 
-        // Start transaction
-        status = fdb_begin_transaction(dbfile, FDB_ISOLATION_READ_COMMITTED);
-        fdb_assert(status == FDB_RESULT_SUCCESS, status, FDB_RESULT_SUCCESS);
-
         // Issue a batch of 10 sets
         j = 10;
         while (--j != 0) {
@@ -368,9 +364,9 @@ static void *invoke_writer_ops(void *args) {
             ++i;
         }
 
-        // End transaction (Commit)
+        // Commit the batch
         ts_nsec beginCommit = get_monotonic_ts();
-        status = fdb_end_transaction(dbfile, FDB_COMMIT_NORMAL);
+        status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
         ts_nsec endCommit = get_monotonic_ts();
         fdb_assert(status == FDB_RESULT_SUCCESS, status, FDB_RESULT_SUCCESS);
 
