@@ -5555,13 +5555,12 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     // First, move all the docs belonging to a given marker to the new file.
     fdb_kvs_handle handle{}, new_handle;
     struct snap_handle shandle{};
-    struct kvs_info kvs;
+    struct kvs_info kvs{};
     fdb_kvs_config kvs_config = rhandle->kvs_config;
     fdb_config config = rhandle->config;
     struct filemgr *file = rhandle->file;
     bid_t last_wal_hdr_bid;
 
-    memset(&kvs, 0, sizeof(struct kvs_info));
     // Setup a temporary handle to look like a snapshot of the old_file
     // at the compaction marker.
     handle.last_hdr_bid = old_hdr_bid; // Fast rewind on open
