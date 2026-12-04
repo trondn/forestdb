@@ -23,6 +23,7 @@
 
 #include <chrono>
 #include <mutex>
+#include <new>
 #include <thread>
 #include <vector>
 
@@ -5104,12 +5105,10 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     uint64_t window_size;
     uint64_t offset;
     uint64_t old_offset, new_offset;
-    uint64_t *offset_array;
     uint64_t n_moved_docs;
     size_t i, j, c, count, rv;
     size_t offset_array_max;
     hbtrie_result hr;
-    struct docio_object *doc;
     struct hbtrie_iterator it;
     struct _fdb_key_cmp_info cmp_info;
     fdb_doc wal_doc;
@@ -5170,8 +5169,9 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     }
 
     offset_array_max = window_size / sizeof(uint64_t);
+    std::unique_ptr<uint64_t[]> offset_array;
     do {
-        offset_array = (uint64_t*)malloc(sizeof(uint64_t) * offset_array_max);
+        offset_array.reset(new (std::nothrow) uint64_t[offset_array_max]);
         if (!offset_array) {
             // Allocation failed.
             if (offset_array_max > FDB_COMP_WINDOW_MINSIZE) {
@@ -5185,9 +5185,9 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     } while (!offset_array);
 
     uint64_t doc_array_size = FDB_COMP_BATCHSIZE;
+    std::unique_ptr<docio_object[]> doc;
     do {
-        doc = (struct docio_object *)
-              calloc(doc_array_size, sizeof(struct docio_object));
+        doc.reset(new (std::nothrow) docio_object[doc_array_size]{});
         if (!doc) {
             // Allocation failed.
             if (doc_array_size > FDB_COMP_BATCHSIZE_MIN) {
@@ -5195,7 +5195,6 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                 doc_array_size /= 2;
             } else {
                 // Cannot reduce more.
-                free(offset_array);
                 return FDB_RESULT_ALLOC_FAIL;
             }
         }
@@ -5230,7 +5229,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
         if (c >= offset_array_max ||
             (c > 0 && hr != HBTRIE_RESULT_SUCCESS)) {
             // Sort offsets to minimize random accesses.
-            qsort(offset_array, c, sizeof(uint64_t), _fdb_cmp_uint64_t);
+            qsort(offset_array.get(), c, sizeof(uint64_t), _fdb_cmp_uint64_t);
 
             // 1) read all documents in offset_array, and
             // 2) move them into the new file.
@@ -5242,7 +5241,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                 size_t num_batch_reads =
                         docio_batch_read_docs(handle->dhandle,
                                               &offset_array[start_idx],
-                                              doc,
+                                              doc.get(),
                                               c - start_idx,
                                               FDB_COMP_MOVE_UNIT,
                                               doc_array_size,
@@ -5412,8 +5411,6 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     }
 
     hbtrie_iterator_free(&it);
-    free(offset_array);
-    free(doc);
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_END) {
@@ -5773,14 +5770,12 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
     uint64_t offset, offset_end;
     uint64_t old_offset, new_offset;
     uint64_t sum_docsize, n_moved_docs;
-    uint64_t *old_offset_array;
     uint64_t file_limit = end_hdr * handle->file->blocksize;
     uint64_t doc_scan_limit;
     uint64_t start_bmp_revnum, stop_bmp_revnum;
     uint64_t cur_bmp_revnum = (uint64_t)-1;
     size_t c;
     size_t blocksize = handle->file->config->blocksize;
-    struct docio_object *doc;
     fdb_kvs_handle new_handle;
     fdb_status fs = FDB_RESULT_SUCCESS;
     err_log_callback *log_callback;
@@ -5817,9 +5812,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
     new_handle.bhandle = new_bhandle;
     new_handle.kv_info_offset = BLK_NOT_FOUND;
 
-    doc = (struct docio_object *)
-          malloc(sizeof(struct docio_object) * FDB_COMP_BATCHSIZE);
-    old_offset_array = (uint64_t*)malloc(sizeof(uint64_t) * FDB_COMP_BATCHSIZE);
+    std::vector<docio_object> doc(FDB_COMP_BATCHSIZE);
+    std::vector<uint64_t> old_offset_array(FDB_COMP_BATCHSIZE);
     c = old_offset = new_offset = sum_docsize = n_moved_docs = 0;
     offset = (begin_hdr+1) * blocksize;
     offset_end = (end_hdr+1) * blocksize;
@@ -5866,8 +5860,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                 if (!header) {
                     fs = header.error();
                     // Invalid and corrupted header.
-                    free(doc);
-                    free(old_offset_array);
                     fdb_log(log_callback,
                             fs,
                             "A commit header with block id (%" _F64
@@ -5911,8 +5903,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                     // TODO: return error code from this function...
                     _fdb_append_batched_delta(handle,
                                               &new_handle,
-                                              doc,
-                                              old_offset_array,
+                                              doc.data(),
+                                              old_offset_array.data(),
                                               c,
                                               got_lock,
                                               prob,
@@ -5945,8 +5937,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                 // during the compaction.
                 fs = new_file->commit(false, log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
-                    free(doc);
-                    free(old_offset_array);
                     fdb_log(log_callback,
                             fs,
                             "Commit failure on a new file '%s' during the "
@@ -6023,8 +6013,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                             free(doc[i].meta);
                             free(doc[i].body);
                         }
-                        free(doc);
-                        free(old_offset_array);
                         return (fdb_status) offset;
                     } else {
                         // MAGIC_000, 001: due to garbage (allocated but not written)
@@ -6061,8 +6049,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                                     free(doc[i].meta);
                                     free(doc[i].body);
                                 }
-                                free(doc);
-                                free(old_offset_array);
                                 return _offset < 0 ?
                                     (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
                             }
@@ -6085,8 +6071,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                             // TODO: return error code from this function
                             _fdb_append_batched_delta(handle,
                                                       &new_handle,
-                                                      doc,
-                                                      old_offset_array,
+                                                      doc.data(),
+                                                      old_offset_array.data(),
                                                       c,
                                                       got_lock,
                                                       prob,
@@ -6139,8 +6125,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                     free(doc[i].meta);
                     free(doc[i].body);
                 }
-                free(doc);
-                free(old_offset_array);
                 return fs;
             }
 
@@ -6169,8 +6153,8 @@ move_delta_next_loop:
 
         _fdb_append_batched_delta(handle,
                                   &new_handle,
-                                  doc,
-                                  old_offset_array,
+                                  doc.data(),
+                                  old_offset_array.data(),
                                   c,
                                   got_lock,
                                   prob,
@@ -6196,9 +6180,6 @@ move_delta_next_loop:
     }
 
     handle->dhandle->log_callback = log_callback;
-
-    free(doc);
-    free(old_offset_array);
 
     return fs;
 }
