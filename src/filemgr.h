@@ -826,7 +826,7 @@ struct filemgr {
     atomic_uint64_t last_commit{0};
     atomic_uint64_t last_writable_bmp_revnum{0};
     atomic_uint8_t io_in_prog{0};
-    struct wal* wal = nullptr;
+    std::unique_ptr<struct wal> wal;
     struct filemgr_header header{};
     FileOps* ops = nullptr;
     struct hash_elem e{};
