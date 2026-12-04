@@ -30,7 +30,7 @@ int64_t get_memory_size(void)
     int mib[2] = {CTL_HW, HW_MEMSIZE};
     int64_t size = 0;
     size_t len = sizeof(size);
-    if ( sysctl( mib, 2, &size, &len, NULL, 0 ) == 0 ) {
+    if (sysctl(mib, 2, &size, &len, nullptr, 0) == 0) {
         return size;
     }
     return 0; /* Failed? */

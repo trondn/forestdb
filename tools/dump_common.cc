@@ -43,8 +43,8 @@ void print_header(fdb_kvs_handle *db)
     uint64_t version;
     size_t header_len;
     size_t subblock_no, idx;
-    char *compacted_filename = NULL;
-    char *prev_filename = NULL;
+    char* compacted_filename = nullptr;
+    char* prev_filename = nullptr;
     bid_t bid;
     bid_t trie_root_bid;
     bid_t seq_root_bid;

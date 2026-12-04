@@ -74,7 +74,7 @@ struct docblk_meta {
     uint8_t marker;
 };
 
-#define randomize() srand((unsigned)time(NULL))
+#define randomize() srand((unsigned)time(nullptr))
 #define random(num) ((rand())%(num))
 
 #define random_custom(prev, num) (prev) = ((prev)+811)&((num)-1)

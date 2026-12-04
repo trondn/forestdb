@@ -300,7 +300,7 @@ static void _free_str_kv_var(struct btree *tree, void *key, void *value)
     memcpy(&key_ptr, key, sizeof(void *));
     if (key_ptr) {
         free(key_ptr);
-        key_ptr = NULL;
+        key_ptr = nullptr;
         memcpy(key, &key_ptr, sizeof(void *));
     }
 }
@@ -350,7 +350,7 @@ inline void _get_str_nth_splitter(struct bnode* prev_node,
                                   struct bnode* node,
                                   void* key) {
     // always return the smallest key of 'node'
-    _get_str_kv(node, 0, key, NULL);
+    _get_str_kv(node, 0, key, nullptr);
 }
 
 void btree_str_kv_set_key(void *key, void *str, size_t len)
@@ -391,7 +391,7 @@ void btree_str_kv_free_key(void *key)
     void *key_ptr;
     memcpy(&key_ptr, key, sizeof(void *));
     if (key_ptr) free(key_ptr);
-    key_ptr = NULL;
+    key_ptr = nullptr;
     memcpy(key, &key_ptr, sizeof(void *));
 }
 
@@ -413,11 +413,11 @@ int _cmp_str64(void *key1, void *key2, void* aux)
     memcpy(&key_ptr1, key1, sizeof(void *));
     memcpy(&key_ptr2, key2, sizeof(void *));
 
-    if (key_ptr1 == NULL && key_ptr2 == NULL) {
+    if (key_ptr1 == nullptr && key_ptr2 == nullptr) {
         return 0;
-    } else if (key_ptr1 == NULL) {
+    } else if (key_ptr1 == nullptr) {
         return -1;
-    } else if (key_ptr2 == NULL) {
+    } else if (key_ptr2 == nullptr) {
         return 1;
     }
 

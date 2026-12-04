@@ -139,7 +139,7 @@ void save_tx(storage_t *st, void *key, size_t keylen, tx_type_t type){
 
     TEST_INIT();
     char txkey[12];
-    transaction_t *tx = NULL;
+    transaction_t* tx = nullptr;
     fdb_status status;
 
     gen_random(txkey, 12);
@@ -153,8 +153,7 @@ void save_tx(storage_t *st, void *key, size_t keylen, tx_type_t type){
                         tx, sizeof(transaction_t));
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     free(tx);
-    tx=NULL;
-
+    tx = nullptr;
 }
 
 /*
@@ -182,13 +181,18 @@ void e2e_fdb_set_person(storage_t *st, person_t *p){
 
     TEST_INIT();
     fdb_status status;
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     bool indexed;
     bool existed;
 
     strcpy(p->keyspace, st->keyspace);
-    fdb_doc_create(&doc, p->key, strlen(p->key),
-                   NULL, 0, (void *)p, sizeof(person_t));
+    fdb_doc_create(&doc,
+                   p->key,
+                   strlen(p->key),
+                   nullptr,
+                   0,
+                   (void*)p,
+                   sizeof(person_t));
     status = fdb_get(st->all_docs, doc);
     existed = (status == FDB_RESULT_SUCCESS);
 
@@ -215,7 +219,7 @@ void e2e_fdb_set_person(storage_t *st, person_t *p){
             st->v_chk->num_indexed++;
             st->v_chk->sum_age_indexed+=p->age;
             free(doc->body);
-            doc->body = NULL;
+            doc->body = nullptr;
             if (st->verify_set) {
                 status = fdb_get(st->all_docs, doc);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -225,8 +229,7 @@ void e2e_fdb_set_person(storage_t *st, person_t *p){
     }
 
     fdb_doc_free(doc);
-    doc=NULL;
-
+    doc = nullptr;
 }
 
 /*
@@ -238,11 +241,11 @@ void e2e_fdb_del_person(storage_t *st, person_t *p){
     TEST_INIT();
 
     fdb_status status;
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     bool indexed;
     bool existed;
 
-    fdb_doc_create(&doc, p->key, strlen(p->key), NULL, 0, NULL, 0);
+    fdb_doc_create(&doc, p->key, strlen(p->key), nullptr, 0, nullptr, 0);
 
     status = fdb_get(st->all_docs, doc);
     existed = (status == FDB_RESULT_SUCCESS);
@@ -273,8 +276,7 @@ void e2e_fdb_del_person(storage_t *st, person_t *p){
     }
 
     fdb_doc_free(doc);
-    doc=NULL;
-
+    doc = nullptr;
 }
 
 void e2e_fdb_commit(fdb_file_handle* fhandle, bool walflush){
@@ -301,15 +303,20 @@ void start_checkpoint(storage_t *st)
 
     checkpoint_t *chk;
     fdb_status status;
-    fdb_doc *chk_doc = NULL;
+    fdb_doc* chk_doc = nullptr;
 
     status = fdb_begin_transaction(st->records, FDB_ISOLATION_READ_COMMITTED);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // create opening checkpoint doc
     chk = create_checkpoint(st, START_CHECKPOINT);
-    fdb_doc_create(&chk_doc, chk->key, strlen(chk->key),
-                   NULL, 0, chk, sizeof(checkpoint_t));
+    fdb_doc_create(&chk_doc,
+                   chk->key,
+                   strlen(chk->key),
+                   nullptr,
+                   0,
+                   chk,
+                   sizeof(checkpoint_t));
 
     // save checkpoint transaction
     save_tx(st, chk_doc->key, chk_doc->keylen, START_CHECKPOINT);
@@ -324,10 +331,8 @@ void start_checkpoint(storage_t *st)
 
     free(chk);
     fdb_doc_free(chk_doc);
-    chk_doc=NULL;
-    chk=NULL;
-
-
+    chk_doc = nullptr;
+    chk = nullptr;
 }
 
 /*
@@ -341,13 +346,18 @@ void end_checkpoint(storage_t *st)
     TEST_INIT();
 
     fdb_status status;
-    fdb_doc *chk_doc = NULL;
+    fdb_doc* chk_doc = nullptr;
     checkpoint_t *chk;
 
     // create closing checkpoint doc
     chk = create_checkpoint(st, END_CHECKPOINT);
-    fdb_doc_create(&chk_doc, chk->key, strlen(chk->key),
-                   NULL, 0, chk, sizeof(checkpoint_t));
+    fdb_doc_create(&chk_doc,
+                   chk->key,
+                   strlen(chk->key),
+                   nullptr,
+                   0,
+                   chk,
+                   sizeof(checkpoint_t));
 
     // save checkpoint transaction
     save_tx(st, chk_doc->key, chk_doc->keylen, END_CHECKPOINT);
@@ -372,9 +382,8 @@ void end_checkpoint(storage_t *st)
 
     free(chk);
     fdb_doc_free(chk_doc);
-    chk_doc=NULL;
-    chk=NULL;
-
+    chk_doc = nullptr;
+    chk = nullptr;
 }
 
 /*
@@ -387,7 +396,7 @@ void e2e_fdb_cancel_checkpoint(storage_t *st)
     TEST_INIT();
 
     fdb_kvs_info info;
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     fdb_status status;
     checkpoint_t *chk;
     char rbuf[256];
@@ -396,7 +405,7 @@ void e2e_fdb_cancel_checkpoint(storage_t *st)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // get last stored checkpoint
-    status = fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
+    status = fdb_doc_create(&doc, nullptr, 0, nullptr, 0, nullptr, 0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     doc->seqnum = info.last_seqnum;
     fdb_get_byseq(st->chk, doc);
@@ -438,7 +447,7 @@ fdb_kvs_handle * scan(storage_t *st, fdb_kvs_handle *reuse_kv)
     idx_prams_t params;
     fdb_status status;
     fdb_iterator *it;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
 
     // generate params
     gen_index_params(&params);
@@ -464,7 +473,7 @@ fdb_kvs_handle * scan(storage_t *st, fdb_kvs_handle *reuse_kv)
                 TEST_CHK(((strcmp((char *)rdoc->key,params.min) >= 0) &&
                        (strcmp((char *)rdoc->key, params.max) <= 0)));
                 fdb_doc_free(rdoc);
-                rdoc=NULL;
+                rdoc = nullptr;
             }
         } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
     }
@@ -529,12 +538,12 @@ checkpoint_t* create_checkpoint(storage_t *st, tx_type_t type)
     fdb_status status;
     fdb_kvs_info info;
     fdb_iterator *it;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_kvs_handle *snap_kv1, *snap_kv2, *snap_all;
     char *mink = st->index_params->min;
     char *maxk = st->index_params->max;
     size_t vallen;
-    person_t *p = NULL;
+    person_t* p = nullptr;
     checkpoint_t *chk = (checkpoint_t *)malloc(sizeof(checkpoint_t));
     memset(chk, 0, sizeof(checkpoint_t));
     status = fdb_get_kvs_info(st->chk, &info);
@@ -591,10 +600,10 @@ checkpoint_t* create_checkpoint(storage_t *st, tx_type_t type)
                         chk->sum_age_indexed+= *((int *)rdoc->body);
                     }
                     free(p);
-                    p=NULL;
+                    p = nullptr;
                 }
                 fdb_doc_free(rdoc);
-                rdoc = NULL;
+                rdoc = nullptr;
             }
 
         } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
@@ -605,7 +614,7 @@ checkpoint_t* create_checkpoint(storage_t *st, tx_type_t type)
 #endif
 
     fdb_doc_free(rdoc);
-    rdoc=NULL;
+    rdoc = nullptr;
     fdb_iterator_close(it);
     fdb_kvs_close(snap_all);
     fdb_kvs_close(snap_kv1);

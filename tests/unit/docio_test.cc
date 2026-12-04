@@ -52,7 +52,7 @@ void basic_test()
     struct filemgr_config config;
     char *fname = (char *) "./docio_testfile";
 
-    handle.log_callback = NULL;
+    handle.log_callback = nullptr;
 
     doc.key = (void*)keybuf;
     doc.meta = (void*)metabuf;
@@ -64,7 +64,7 @@ void basic_test()
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
     remove_path("docio_testfile");
-    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
+    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
     docio_init(&handle, file, false);
 
     docsize = _set_doc(&doc, (char *) "this_is_key", (char *) "this_is_metadata",
@@ -112,8 +112,8 @@ void basic_test()
     docio_read_doc_key(&handle, 81, &keylen, (void*)keybuf);
     DBG("keylen %d %s\n", keylen, keybuf);
 
-    file->commit(true, NULL);
-    file->close(true, NULL, NULL);
+    file->commit(true, nullptr);
+    file->close(true, nullptr, nullptr);
 
     TEST_RESULT("basic test");
 }

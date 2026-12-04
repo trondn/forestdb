@@ -54,7 +54,7 @@ fdb_status docio_init(struct docio_handle *handle,
     handle->compress_document_body = compress_document_body;
     handle->readbuffer = make_aligned_buffer(file->blocksize);
     if (!handle->readbuffer) {
-        fdb_log(NULL,
+        fdb_log(nullptr,
                 FDB_RESULT_ALLOC_FAIL,
                 "(docio_init) make_aligned_buffer failed: "
                 "database file '%s'\n",
@@ -526,7 +526,7 @@ inline bid_t _docio_append_doc(struct docio_handle* handle,
     uint32_t offset = 0;
     uint32_t crc;
     uint64_t docsize;
-    void *buf = NULL;
+    void* buf = nullptr;
     bid_t ret_offset;
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
@@ -538,7 +538,7 @@ inline bid_t _docio_append_doc(struct docio_handle* handle,
 
 #ifdef _DOC_COMP
     int ret;
-    void *compbuf = NULL;
+    void* compbuf = nullptr;
     uint32_t compbuf_len = 0;
     if (doc->length.bodylen > 0 && handle->compress_document_body) {
         compbuf_len = snappy_max_compressed_length(length.bodylen);
@@ -780,7 +780,7 @@ static int64_t _docio_read_length(struct docio_handle *handle,
                                   err_log_callback *log_callback,
                                   bool read_on_cache_miss)
 {
-    if (handle == NULL || handle->file == NULL){
+    if (handle == nullptr || handle->file == nullptr) {
         fdb_log(log_callback, FDB_RESULT_INVALID_ARGS, "Error in reading a doc length");
         return FDB_RESULT_INVALID_ARGS;
     }
@@ -1154,15 +1154,15 @@ void free_docio_object(struct docio_object *doc, uint8_t key_alloc,
 
     if (key_alloc) {
         free(doc->key);
-        doc->key = NULL;
+        doc->key = nullptr;
     }
     if (meta_alloc) {
         free(doc->meta);
-        doc->meta = NULL;
+        doc->meta = nullptr;
     }
     if (body_alloc) {
         free(doc->body);
-        doc->body = NULL;
+        doc->body = nullptr;
     }
 }
 
@@ -1235,11 +1235,11 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
         return (int64_t) FDB_RESULT_FILE_CORRUPTION;
     }
 
-    if (doc->key == NULL) {
+    if (doc->key == nullptr) {
         doc->key = (void *)malloc(doc->length.keylen);
         key_alloc = 1;
     }
-    if (doc->meta == NULL && doc->length.metalen) {
+    if (doc->meta == nullptr && doc->length.metalen) {
         doc->meta = (void *)malloc(doc->length.metalen);
         meta_alloc = 1;
     }
@@ -1326,7 +1326,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
     int body_alloc = 0;
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
-    void *comp_body = NULL;
+    void* comp_body = nullptr;
     struct docio_length _length, zero_length;
     err_log_callback *log_callback = handle->log_callback;
 
@@ -1439,15 +1439,15 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
         return (int64_t) FDB_RESULT_FILE_CORRUPTION;
     }
 
-    if (doc->key == NULL) {
+    if (doc->key == nullptr) {
         doc->key = (void *)malloc(doc->length.keylen);
         key_alloc = 1;
     }
-    if (doc->meta == NULL && doc->length.metalen) {
+    if (doc->meta == nullptr && doc->length.metalen) {
         doc->meta = (void *)malloc(doc->length.metalen);
         meta_alloc = 1;
     }
-    if (doc->body == NULL && doc->length.bodylen) {
+    if (doc->body == nullptr && doc->length.bodylen) {
         doc->body = (void *)malloc(doc->length.bodylen);
         body_alloc = 1;
     }

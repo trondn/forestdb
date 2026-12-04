@@ -127,8 +127,10 @@ void basic_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    file = filemgr::open(
-                   (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL)
+    file = filemgr::open((char*)"./hbtrie_testfile",
+                         get_filemgr_ops(),
+                         &config,
+                         nullptr)
                    .value();
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
@@ -159,7 +161,7 @@ void basic_test()
     hbtrie_remove(&trie, (void*)key[0], strlen(key[0]));
     btreeblk_end(&bhandle);
 
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
 
     for (i=0;i<n;++i) {
         if (i!=2) {
@@ -183,7 +185,7 @@ void basic_test()
 
     DBG("trie root bid %" _F64 "\n", trie.root_bid);
 
-    hbtrie_iterator_init(&trie, &it, NULL, 0);
+    hbtrie_iterator_init(&trie, &it, nullptr, 0);
     while(1){
         r = hbtrie_next(&it, (void*)keybuf, &keylen, (void*)&offset);
         if (r==HBTRIE_RESULT_FAIL) break;
@@ -196,7 +198,7 @@ void basic_test()
 
     hbtrie_free(&trie);
     btreeblk_free(&bhandle);
-    file->close(true, NULL, NULL);
+    file->close(true, nullptr, nullptr);
     filemgr::shutdown();
 
     TEST_RESULT("basic test");
@@ -250,8 +252,10 @@ void large_test()
 
     DBG("filemgr, bcache init .. \n");
     remove_path("hbtrie_testfile");
-    file = filemgr::open(
-                   (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL)
+    file = filemgr::open((char*)"./hbtrie_testfile",
+                         get_filemgr_ops(),
+                         &config,
+                         nullptr)
                    .value();
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
@@ -292,7 +296,7 @@ void large_test()
         TEST_TIME();
 
         DBG("filemgr commit .. \n");
-        file->commit(true, NULL);
+        file->commit(true, nullptr);
         TEST_TIME();
     }
 
@@ -317,7 +321,7 @@ void large_test()
         TEST_TIME();
 
         DBG("filemgr commit .. \n");
-        file->commit(true, NULL);
+        file->commit(true, nullptr);
         TEST_TIME();
     }
 
@@ -344,7 +348,7 @@ void large_test()
 
     DBG("hbtrie iterator ..\n");
     struct hbtrie_iterator it;
-    hbtrie_iterator_init(&trie, &it, NULL, 0);
+    hbtrie_iterator_init(&trie, &it, nullptr, 0);
     for (i=0;i<n;++i){
         r = hbtrie_next(&it, (void*)keybuf, &keylen, (void*)&_offset);
         TEST_CHK(r != HBTRIE_RESULT_FAIL);
@@ -361,7 +365,7 @@ void large_test()
 
     DBG("trie root bid %" _F64 "\n", trie.root_bid);
 
-    file->close(true, NULL, NULL);
+    file->close(true, nullptr, nullptr);
     filemgr::shutdown();
 
     TEST_RESULT("large test");
@@ -438,8 +442,10 @@ void skew_basic_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    file = filemgr::open(
-                   (char*)"./hbtrie_testfile", get_filemgr_ops(), &config, NULL)
+    file = filemgr::open((char*)"./hbtrie_testfile",
+                         get_filemgr_ops(),
+                         &config,
+                         nullptr)
                    .value();
     docio_init(&dhandle, file, false);
     btreeblk_init(&bhandle, file, blocksize);
@@ -475,7 +481,7 @@ void skew_basic_test()
 
     // range scan from the beginning
     printf("\n");
-    hr = hbtrie_iterator_init(&trie, &it, NULL, 0);
+    hr = hbtrie_iterator_init(&trie, &it, nullptr, 0);
     while (hr == HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next(&it, (void *)key_buf, &keylen, (void *)&offset);
         btreeblk_end(&bhandle);
@@ -541,7 +547,7 @@ void skew_basic_test()
 
     // range scan from the beginning
     printf("\n");
-    hr = hbtrie_iterator_init(&trie, &it, NULL, 0);
+    hr = hbtrie_iterator_init(&trie, &it, nullptr, 0);
     while (hr == HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next(&it, (void*)key_buf, &keylen, (void*)&offset);
         btreeblk_end(&bhandle);
@@ -553,7 +559,7 @@ void skew_basic_test()
 
     // range scan from the beginning (using wo key API)
     printf("\n");
-    hr = hbtrie_iterator_init(&trie, &it, NULL, 0);
+    hr = hbtrie_iterator_init(&trie, &it, nullptr, 0);
     while (hr == HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next_value_only(&it, (void*)&offset);
         btreeblk_end(&bhandle);
@@ -564,11 +570,11 @@ void skew_basic_test()
     }
     hbtrie_iterator_free(&it);
 
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
 
     hbtrie_free(&trie);
     btreeblk_free(&bhandle);
-    file->close(true, NULL, NULL);
+    file->close(true, nullptr, nullptr);
     filemgr::shutdown();
 
     TEST_RESULT("skew basic test");
@@ -608,11 +614,18 @@ void hbtrie_reverse_iterator_test()
     config.chunksize = ksize;
     config.num_wal_shards = 8;
 
-    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
+    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     btreeblk_init(&bhandle, file, nodesize);
-    hbtrie_init(&trie, ksize, vsize, nodesize, BLK_NOT_FOUND,
-        &bhandle, btreeblk_get_ops(), NULL, _readkey_wrap_memory_itr);
+    hbtrie_init(&trie,
+                ksize,
+                vsize,
+                nodesize,
+                BLK_NOT_FOUND,
+                &bhandle,
+                btreeblk_get_ops(),
+                nullptr,
+                _readkey_wrap_memory_itr);
 
     for (i=0;i<(uint64_t)n;++i){
         v = _endian_encode(i);
@@ -622,7 +635,7 @@ void hbtrie_reverse_iterator_test()
     }
 
     c = 0;
-    hbtrie_iterator_init(&trie, &hit, NULL, 0);
+    hbtrie_iterator_init(&trie, &hit, nullptr, 0);
     while( (hr=hbtrie_next(&hit, key, &keylen, &v)) == HBTRIE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
@@ -636,7 +649,7 @@ void hbtrie_reverse_iterator_test()
     TEST_CHK(c == n);
 
     c = 0;
-    hbtrie_iterator_init(&trie, &hit, NULL, 0);
+    hbtrie_iterator_init(&trie, &hit, nullptr, 0);
     while(1) {
         hr=hbtrie_prev(&hit, key, &keylen, &v);
         btreeblk_end(&bhandle);
@@ -683,7 +696,7 @@ void hbtrie_reverse_iterator_test()
     TEST_CHK(c == (n/2)+1);
 
     c = -1;
-    hbtrie_iterator_init(&trie, &hit, NULL, 0);
+    hbtrie_iterator_init(&trie, &hit, nullptr, 0);
     for (i=0;i<21;++i){
         c++;
         hr=hbtrie_next(&hit, key, &keylen, &v);
@@ -721,7 +734,7 @@ void hbtrie_reverse_iterator_test()
 
     hbtrie_free(&trie);
     btreeblk_free(&bhandle);
-    file->close(true, NULL, NULL);
+    file->close(true, nullptr, nullptr);
     filemgr::shutdown();
 
     TEST_RESULT("HB+trie reverse iterator test");
@@ -766,11 +779,18 @@ void hbtrie_partial_update_test()
     config.chunksize = ksize;
     config.num_wal_shards = 8;
 
-    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
+    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     btreeblk_init(&bhandle, file, nodesize);
-    hbtrie_init(&trie, ksize, vsize, nodesize, BLK_NOT_FOUND,
-        &bhandle, btreeblk_get_ops(), NULL, _key_wrap_partial_update);
+    hbtrie_init(&trie,
+                ksize,
+                vsize,
+                nodesize,
+                BLK_NOT_FOUND,
+                &bhandle,
+                btreeblk_get_ops(),
+                nullptr,
+                _key_wrap_partial_update);
 
     for (i=0;i<(uint64_t)n;++i) {
         v = _endian_encode(i);
@@ -779,7 +799,7 @@ void hbtrie_partial_update_test()
         hbtrie_insert(&trie, key, strlen(key), &v, &v_out);
         btreeblk_end(&bhandle);
     }
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
     //printf("root: %lx\n", trie.root_bid);
 
     // retrieve check
@@ -816,7 +836,7 @@ void hbtrie_partial_update_test()
         hbtrie_insert(&trie, key, strlen(key), &v, &v_out);
         btreeblk_end(&bhandle);
     }
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
 
     // replace the first-level chunks by old values
     for (i=0;i<3;++i){
@@ -824,7 +844,7 @@ void hbtrie_partial_update_test()
         hbtrie_insert_partial(&trie, key, strlen(key), &v1[i], &v_out);
         btreeblk_end(&bhandle);
     }
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
 
     // retrieve check
     for (i=0;i<(uint64_t)n;++i) {
@@ -844,7 +864,7 @@ void hbtrie_partial_update_test()
         hbtrie_insert(&trie, key, strlen(key), &v, &v_out);
         btreeblk_end(&bhandle);
     }
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
 
     // replace the second-level chunks by old values
     for (i=0;i<9;++i){
@@ -852,7 +872,7 @@ void hbtrie_partial_update_test()
         hbtrie_insert_partial(&trie, key, strlen(key), &v2[i], &v_out);
         btreeblk_end(&bhandle);
     }
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
 
     // retrieve check
     for (i=0;i<(uint64_t)n;++i) {
@@ -874,7 +894,7 @@ void hbtrie_partial_update_test()
     test_format_buf(key, "key{:05d}", (int)i);
     hbtrie_remove_partial(&trie, key, strlen(key));
     btreeblk_end(&bhandle);
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
 
     // retrieve check
     for (i=0;i<(uint64_t)n;++i) {
@@ -894,7 +914,7 @@ void hbtrie_partial_update_test()
 
     hbtrie_free(&trie);
     btreeblk_free(&bhandle);
-    file->close(true, NULL, NULL);
+    file->close(true, nullptr, nullptr);
     filemgr::shutdown();
 
     TEST_RESULT("HB+trie partial update test");

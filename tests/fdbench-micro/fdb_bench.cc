@@ -108,7 +108,7 @@ void permute(fdb_kvs_handle *kv, char *a, int l, int r) {
 
     int i;
     char keybuf[256], metabuf[256], bodybuf[1024];
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     str_gen(bodybuf, 1024);
 
     if (l == r) {
@@ -132,7 +132,7 @@ void sequential(fdb_kvs_handle *kv, int pos) {
 
     int i;
     char keybuf[256], metabuf[256], bodybuf[512];
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     str_gen(bodybuf, 512);
 
     // load flat keys
@@ -161,7 +161,7 @@ void reader(reader_context *ctx) {
     bool is_err;
     fdb_kvs_handle *db = ctx->handle;
     fdb_iterator *iterator;
-    fdb_doc *doc = NULL, *rdoc = NULL;
+    fdb_doc *doc = nullptr, *rdoc = nullptr;
     fdb_status status;
 
     track_stat(ctx->stat_itr_init,
@@ -173,16 +173,16 @@ void reader(reader_context *ctx) {
         track_stat(ctx->stat_itr_get, timed_fdb_iterator_get(iterator, &rdoc));
 
         // get from kv
-        fdb_doc_create(&doc, rdoc->key, rdoc->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(&doc, rdoc->key, rdoc->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, doc);
         assert(status == FDB_RESULT_SUCCESS);
 
         fdb_doc_free(doc);
-        doc = NULL;
+        doc = nullptr;
 
         // kv get
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
 
         is_err = track_stat(ctx->stat_itr_next,
                             timed_fdb_iterator_next(iterator));
@@ -195,12 +195,13 @@ void deletes(fdb_kvs_handle *db, int pos) {
 
     int i;
     char keybuf[256];
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
 
     // deletes sequential docs
     for (i = 0; i < 1000; i++){
         test_format_buf(keybuf, "{}_{}seqkey", pos, i);
-        fdb_doc_create(&doc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &doc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         fdb_del(db, doc);
         fdb_doc_free(doc);
     }
@@ -357,7 +358,7 @@ void do_bench() {
     }
     // compact all
     for (i = 0; i < n_kvs; i++){
-        status = fdb_compact(dbfile[i], NULL);
+        status = fdb_compact(dbfile[i], nullptr);
         assert(status == FDB_RESULT_SUCCESS);
     }
 

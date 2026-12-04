@@ -307,7 +307,7 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
         const auto doc_key = fmt::format(
                 "bitmap_{}_{}", atomic_get_uint64_t(&sb->bmp_revnum), i);
         sb->bmp_docs[i].key = const_cast<char*>(doc_key.c_str());
-        sb->bmp_docs[i].meta = NULL;
+        sb->bmp_docs[i].meta = nullptr;
         sb->bmp_docs[i].body = sb->bmp + (i * SB_MAX_BITMAP_DOC_SIZE);
 
         sb->bmp_docs[i].length.keylen = doc_key.size() + 1;
@@ -357,7 +357,7 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
         memset(&rsv->bmp_docs[i], 0x0, sizeof(struct docio_object));
         const auto doc_key = fmt::format("bitmap_{}_{}", rsv->bmp_revnum, i);
         rsv->bmp_docs[i].key = const_cast<char*>(doc_key.c_str());
-        rsv->bmp_docs[i].meta = NULL;
+        rsv->bmp_docs[i].meta = nullptr;
         rsv->bmp_docs[i].body = rsv->bmp + (i * SB_MAX_BITMAP_DOC_SIZE);
 
         rsv->bmp_docs[i].length.keylen = doc_key.size() + 1;
@@ -429,7 +429,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
         if (r_offset <= 0) {
             // read fail
             free(sb->bmp);
-            sb->bmp = NULL;
+            sb->bmp = nullptr;
 
             return r_offset < 0 ? (fdb_status) r_offset : FDB_RESULT_SB_READ_FAIL;
         }
@@ -462,7 +462,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
                 // read fail
                 free(rsv->bmp);
                 free(sb->bmp);
-                rsv->bmp = sb->bmp = NULL;
+                rsv->bmp = sb->bmp = nullptr;
 
                 return r_offset < 0 ? (fdb_status) r_offset : FDB_RESULT_SB_READ_FAIL;
             }
@@ -501,7 +501,7 @@ bool sb_update_header(fdb_kvs_handle *handle)
         if (lw_revnum == atomic_get_uint64_t(&sb->bmp_revnum) &&
             sb->bmp_prev) {
             free(sb->bmp_prev);
-            sb->bmp_prev = NULL;
+            sb->bmp_prev = nullptr;
         }
         ret = true;
     }
@@ -632,7 +632,7 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
     }
 
     // update superblock's bitmap
-    uint8_t *new_bmp = NULL, *old_bmp = NULL;
+    uint8_t *new_bmp = nullptr, *old_bmp = nullptr;
     num_blocks = handle->file->get_pos() / handle->file->blocksize;
     // 8 bitmaps per byte
     bmp_size_byte = (num_blocks+7) / 8;
@@ -705,7 +705,7 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
         // the initial status is 'INITIALIZING' so that 'rsv_bmp' is not
         // available until executing sb_rsv_append_doc().
         atomic_init_uint32_t(&rsv_owned->status, SB_RSV_INITIALIZING);
-        avl_init(&rsv_owned->bmp_idx, NULL);
+        avl_init(&rsv_owned->bmp_idx, nullptr);
         rsv_owned->bmp_size = num_blocks;
 
         for (i=0; i<blist.n_blocks; ++i) {
@@ -939,14 +939,14 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
     }
 
     // should flush all dirty blocks in cache
-    file->sync(false, NULL);
+    file->sync(false, nullptr);
 
     // free current bitmap idx
     _free_bmp_idx(&sb->bmp_idx);
 
     // temporarily keep current bitmap
     sb_bmp_change_begin(sb);
-    uint8_t *old_prev_bmp = NULL;
+    uint8_t* old_prev_bmp = nullptr;
     if (sb->bmp_prev) {
         old_prev_bmp = sb->bmp_prev;
     }
@@ -1490,7 +1490,7 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
 
     // temporarily set bitmap array to NULL
     // (it will be allocated by fetching function)
-    sb->bmp = NULL;
+    sb->bmp = nullptr;
 
     sb->num_bmp_docs = num_docs = _bmp_size_to_num_docs(sb_bmp_size);
     sb->bmp_doc_offset.assign(num_docs, 0);
@@ -1588,7 +1588,7 @@ void _sb_init(struct superblock *sb, struct sb_config sconfig)
     atomic_init_uint64_t(&sb->last_hdr_revnum, 0);
     sb->num_alloc = 0;
     sb->rsv_bmp.reset();
-    avl_init(&sb->bmp_idx, NULL);
+    avl_init(&sb->bmp_idx, nullptr);
 }
 
 inline void _sb_move(struct superblock* dst, struct superblock* src) {
@@ -1677,7 +1677,7 @@ fdb_status sb_read_latest(struct filemgr *file,
     }
 
     atomic_incr_uint64_t(&file->sb->revnum);
-    avl_init(&file->sb->bmp_idx, NULL);
+    avl_init(&file->sb->bmp_idx, nullptr);
 
     return FDB_RESULT_SUCCESS;
 }
@@ -1742,7 +1742,7 @@ fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
             delete file->sb;
             // don't leave a dangling pointer: the caller deletes the file,
             // which frees file->sb again (through sb_free())
-            file->sb = NULL;
+            file->sb = nullptr;
             return fs;
         }
 

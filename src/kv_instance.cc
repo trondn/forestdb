@@ -87,7 +87,8 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
         std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
         for (fdb_kvs_handle* opened_handle : file_handle->handles) {
             if ((opened_handle->kvs && opened_handle->kvs->id == kv_id) ||
-                (kv_id == 0 && opened_handle->kvs == NULL)) // single KVS mode
+                (kv_id == 0 &&
+                 opened_handle->kvs == nullptr)) // single KVS mode
             {
                 // there is an opened handle
                 fhandle_guard.unlock();
@@ -210,7 +211,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
     ori_custom_cmp = file->kv_header->default_kvs_cmp;
 
     if (!fhandle->cmp_func_list.empty()) {
-        handle->kvs_config.custom_cmp = NULL;
+        handle->kvs_config.custom_cmp = nullptr;
 
         for (const auto& cmp_node : fhandle->cmp_func_list) {
             if (!cmp_node.kvs_name.has_value() ||
@@ -240,7 +241,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
     // 2. root handle was opened before: must match the flag
     if (fhandle->flags & FHANDLE_ROOT_INITIALIZED) {
         if (fhandle->flags & FHANDLE_ROOT_CUSTOM_CMP &&
-            handle->kvs_config.custom_cmp == NULL) {
+            handle->kvs_config.custom_cmp == nullptr) {
             // custom cmp function was assigned before,
             // but no custom cmp function is assigned
             file->kv_header->custom_cmp_enabled = ori_flag;
@@ -279,8 +280,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
         kvs = _get_entry(a, struct kvs_node, avl_name);
         a = avl_next(a);
 
-        if (kvs->flags & KVS_FLAG_CUSTOM_CMP &&
-            kvs->custom_cmp == NULL) {
+        if (kvs->flags & KVS_FLAG_CUSTOM_CMP && kvs->custom_cmp == nullptr) {
             // custom cmp function was assigned before,
             // but no custom cmp function is assigned
             file->kv_header->custom_cmp_enabled = ori_flag;
@@ -322,7 +322,7 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_name(fdb_kvs_handle *handle,
 {
     fdb_file_handle* fhandle = handle->fhandle;
     for (const auto& cmp_node : fhandle->cmp_func_list) {
-        if (kvs_name == NULL || !strcmp(kvs_name, default_kvs_name)) {
+        if (kvs_name == nullptr || !strcmp(kvs_name, default_kvs_name)) {
             if (!cmp_node.kvs_name.has_value() ||
                 *cmp_node.kvs_name == default_kvs_name) { // default KVS
                 return cmp_node.func;
@@ -332,7 +332,7 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_name(fdb_kvs_handle *handle,
             return cmp_node.func;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
@@ -347,7 +347,7 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
     file = bhandle->file;
 
     if (!file->kv_header->custom_cmp_enabled) {
-        return NULL;
+        return nullptr;
     }
 
     buf2kvid(trie->chunksize, chunk, &kv_id);
@@ -368,7 +368,7 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
         // root handle
         return file->kv_header->default_kvs_cmp;
     }
-    return NULL;
+    return nullptr;
 }
 
 void _fdb_kvs_init_root(fdb_kvs_handle *handle, struct filemgr *file) {
@@ -391,7 +391,7 @@ void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
 
     handle->kvs = new kvs_info{};
 
-    if (root_handle == NULL) {
+    if (root_handle == nullptr) {
         // 'handle' is a super handle
         _fdb_kvs_init_root(handle, file);
     } else {
@@ -405,10 +405,10 @@ void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
             query.kvs_name = (char*)kvs_name;
             a = avl_search(file->kv_header->idx_name, &query.avl_name,
                            _kvs_cmp_name);
-            if (a == NULL) {
+            if (a == nullptr) {
                 // KV instance name is not found
                 delete handle->kvs;
-                handle->kvs = NULL;
+                handle->kvs = nullptr;
                 kv_header_guard.unlock();
                 return;
             }
@@ -430,12 +430,12 @@ void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
 
 void fdb_kvs_info_free(fdb_kvs_handle *handle)
 {
-    if (handle->kvs == NULL) {
+    if (handle->kvs == nullptr) {
         return;
     }
 
     delete handle->kvs;
-    handle->kvs = NULL;
+    handle->kvs = nullptr;
 }
 
 kvs_header::kvs_header() : idx_name(new avl_tree{}), idx_id(new avl_tree{}) {
@@ -586,7 +586,7 @@ static std::vector<uint8_t> _fdb_kvs_header_export(struct kvs_header* kv_header,
     struct kvs_node *node;
     struct avl_node *a;
 
-    if (kv_header == NULL) {
+    if (kv_header == nullptr) {
         return {};
     }
 
@@ -795,7 +795,7 @@ void _fdb_kvs_header_import(struct kvs_header *kv_header,
             node->stat.deltasize = _endian_decode(_deltasize);
             node->stat.ndeletes = _endian_decode(_ndeletes);
             node->flags = flags;
-            node->custom_cmp = NULL;
+            node->custom_cmp = nullptr;
         }
 
         if (!a) { // Insert a new KV header node if not exist.
@@ -965,7 +965,7 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
 
     memset(&doc, 0, sizeof(struct docio_object));
     doc.key = const_cast<char*>(doc_key);
-    doc.meta = NULL;
+    doc.meta = nullptr;
     doc.body = data.empty() ? nullptr : data.data();
     doc.length.keylen = sizeof(doc_key);
     doc.length.metalen = 0;
@@ -1021,7 +1021,7 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
     bid_t hdr_bid;
     fdb_seqnum_t seqnum = SEQNUM_NOT_USED;
     fdb_kvs_id_t id = 0;
-    char *compacted_filename = NULL;
+    char* compacted_filename = nullptr;
     struct filemgr *file = handle->file;
 
     buf = alca(uint8_t, file->config->blocksize);
@@ -1046,11 +1046,20 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
     version = header->version;
     if (id > 0) { // non-default KVS
         // read last KVS header
-        fdb_fetch_header(version, buf, &dummy64, &dummy64,
-                         &dummy64, &dummy64, &dummy64, &dummy64,
-                         &dummy64, &dummy64,
-                         &kv_info_offset, &dummy64,
-                         &compacted_filename, NULL);
+        fdb_fetch_header(version,
+                         buf,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &dummy64,
+                         &kv_info_offset,
+                         &dummy64,
+                         &compacted_filename,
+                         nullptr);
 
         int64_t doc_offset;
         struct kvs_header *kv_header;
@@ -1099,14 +1108,13 @@ fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle *handle, fdb_seqnum_t *seqnum)
         // return MAX_SEQNUM instead of the file's sequence number
         *seqnum = handle->max_seqnum;
     } else {
-        fdb_check_file_reopen(handle, NULL);
+        fdb_check_file_reopen(handle, nullptr);
         fdb_sync_db_header(handle);
 
         struct filemgr *file;
         file = handle->file;
 
-        if (handle->kvs == NULL ||
-            handle->kvs->id == 0) {
+        if (handle->kvs == nullptr || handle->kvs->id == 0) {
             file->lock_writer();
             *seqnum = file->get_seqnum();
             file->unlock_writer();
@@ -1145,12 +1153,12 @@ void _fdb_kvs_header_free(struct kvs_header* kv_header) {
 
 void fdb_kvs_header_free(struct filemgr *file)
 {
-    if (file->kv_header == NULL) {
+    if (file->kv_header == nullptr) {
         return;
     }
 
     _fdb_kvs_header_free(file->kv_header);
-    file->kv_header = NULL;
+    file->kv_header = nullptr;
 }
 
 static fdb_status _fdb_kvs_create(fdb_kvs_handle *root_handle,
@@ -1179,7 +1187,7 @@ static fdb_status _fdb_kvs_create(fdb_kvs_handle *root_handle,
     }
 
 fdb_kvs_create_start:
-    fdb_check_file_reopen(root_handle, NULL);
+    fdb_check_file_reopen(root_handle, nullptr);
     root_handle->file->lock_writer();
     fdb_sync_db_header(root_handle);
 
@@ -1222,7 +1230,7 @@ fdb_kvs_create_start:
     // search fhandle's custom cmp func list first
     node->custom_cmp = fdb_kvs_find_cmp_name(root_handle,
                                              (char *)kvs_name);
-    if (node->custom_cmp == NULL && kvs_config->custom_cmp) {
+    if (node->custom_cmp == nullptr && kvs_config->custom_cmp) {
         // follow kvs_config's custom cmp next
         node->custom_cmp = kvs_config->custom_cmp;
         // if custom cmp function is given by user but
@@ -1271,7 +1279,7 @@ fdb_kvs_create_start:
             avl_insert(kv_header_new->idx_id, &node_new->avl_id, _kvs_cmp_id);
         } else {
             // new_file should have been found if compaction is in progress
-            fdb_assert(new_file, new_file, NULL);
+            fdb_assert(new_file, new_file, nullptr);
         }
     }
 
@@ -1279,8 +1287,8 @@ fdb_kvs_create_start:
     // we should finalize & flush the previous dirty update before commit.
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-    struct filemgr_dirty_update_node *prev_node = NULL;
-    struct filemgr_dirty_update_node *new_node = NULL;
+    struct filemgr_dirty_update_node* prev_node = nullptr;
+    struct filemgr_dirty_update_node* new_node = nullptr;
 
     _fdb_dirty_update_ready(root_handle, &prev_node, &new_node,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
@@ -1315,14 +1323,14 @@ char* _fdb_kvs_get_name(fdb_kvs_handle *handle, struct filemgr *file)
     struct kvs_node *node, query;
     struct avl_node *a;
 
-    if (handle->kvs == NULL) {
+    if (handle->kvs == nullptr) {
         // single KV instance mode
-        return NULL;
+        return nullptr;
     }
 
     query.id = handle->kvs->id;
     if (query.id == 0) { // default KV instance
-        return NULL;
+        return nullptr;
     }
     std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
     a = avl_search(file->kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
@@ -1332,7 +1340,7 @@ char* _fdb_kvs_get_name(fdb_kvs_handle *handle, struct filemgr *file)
         return node->kvs_name;
     }
     kv_header_guard.unlock();
-    return NULL;
+    return nullptr;
 }
 
 // this function just returns pointer to kvs_name & offset to user key
@@ -1364,7 +1372,7 @@ const char* _fdb_kvs_extract_name_off(fdb_kvs_handle *handle, void *keybuf,
         return kvs_name;
     }
     kv_header_guard.unlock();
-    return NULL;
+    return nullptr;
 }
 
 fdb_status _fdb_kvs_clone_snapshot(fdb_kvs_handle *handle_in,
@@ -1416,12 +1424,12 @@ fdb_status _fdb_kvs_open(fdb_kvs_handle *root_handle,
 {
     fdb_status fs;
 
-    if (handle->kvs == NULL) {
+    if (handle->kvs == nullptr) {
         // create kvs_info
         fdb_kvs_info_create(root_handle, handle, file, kvs_name);
     }
 
-    if (handle->kvs == NULL) {
+    if (handle->kvs == nullptr) {
         // KV instance name is not found
         if (!kvs_config->create_if_missing) {
             return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_KV_INSTANCE_NAME,
@@ -1441,7 +1449,7 @@ fdb_status _fdb_kvs_open(fdb_kvs_handle *root_handle,
         }
         // create kvs_info again
         fdb_kvs_info_create(root_handle, handle, file, kvs_name);
-        if (handle->kvs == NULL) { // fail again
+        if (handle->kvs == nullptr) { // fail again
             return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_KV_INSTANCE_NAME,
                            "Failed to create KV store '%s' because the KV store's handle "
                            "is read-only.", kvs_name ? kvs_name : DEFAULT_KVS_NAME);
@@ -1481,8 +1489,8 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
     fdb_status fs;
     fdb_kvs_handle *root_handle;
     fdb_kvs_config config_local;
-    struct filemgr *file = NULL;
-    struct filemgr *latest_file = NULL;
+    struct filemgr* file = nullptr;
+    struct filemgr* latest_file = nullptr;
     LATENCY_STAT_START();
 
     if (!fhandle || !fhandle->root) {
@@ -1502,13 +1510,13 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         config_local = get_default_kvs_config();
     }
 
-    fdb_check_file_reopen(root_handle, NULL);
+    fdb_check_file_reopen(root_handle, nullptr);
     fdb_sync_db_header(root_handle);
 
     file = root_handle->file;
     latest_file = root_handle->file;
 
-    if (kvs_name == NULL || !strcmp(kvs_name, default_kvs_name)) {
+    if (kvs_name == nullptr || !strcmp(kvs_name, default_kvs_name)) {
         // return the default KV store handle
         std::unique_lock<std::mutex> fhandle_guard(fhandle->mutex);
         if (!(fhandle->flags & FHANDLE_ROOT_OPENED)) {
@@ -1526,13 +1534,15 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
                         root_handle->file->kv_header->mutex);
                 root_handle->file->kv_header->default_kvs_cmp = default_kvs_cmp;
 
-                if (root_handle->file->kv_header->default_kvs_cmp == NULL &&
+                if (root_handle->file->kv_header->default_kvs_cmp == nullptr &&
                     root_handle->kvs_config.custom_cmp) {
                     // follow kvs_config's custom cmp next
                     root_handle->file->kv_header->default_kvs_cmp =
                         root_handle->kvs_config.custom_cmp;
-                    fdb_file_handle_add_cmp_func(fhandle, NULL,
-                                                 root_handle->kvs_config.custom_cmp);
+                    fdb_file_handle_add_cmp_func(
+                            fhandle,
+                            nullptr,
+                            root_handle->kvs_config.custom_cmp);
                 }
 
                 if (root_handle->file->kv_header->default_kvs_cmp) {
@@ -1555,7 +1565,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         handle->fhandle = fhandle;
         fs = _fdb_open(handle, file->filename.c_str(), FDB_AFILENAME, &config);
         if (fs != FDB_RESULT_SUCCESS) {
-            *ptr_handle = NULL;
+            *ptr_handle = nullptr;
         } else {
             // insert into fhandle's list
             _fdb_kvs_createNLinkKVHandle(fhandle, handle);
@@ -1601,7 +1611,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
     if (fs == FDB_RESULT_SUCCESS) {
         *ptr_handle = handle_owner.release();
     } else {
-        *ptr_handle = NULL;
+        *ptr_handle = nullptr;
     }
     LATENCY_STAT_END(file, FDB_LATENCY_KVS_OPEN);
     return fs;
@@ -1612,7 +1622,7 @@ fdb_status fdb_kvs_open_default(fdb_file_handle *fhandle,
                                 fdb_kvs_handle **ptr_handle,
                                 fdb_kvs_config *config)
 {
-    return fdb_kvs_open(fhandle, ptr_handle, NULL, config);
+    return fdb_kvs_open(fhandle, ptr_handle, nullptr, config);
 }
 
 // 1) remove corresponding node from fhandle->handles list.
@@ -1681,7 +1691,7 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
         return FDB_RESULT_KV_STORE_BUSY;
     }
 
-    if (handle->shandle && handle->kvs == NULL) {
+    if (handle->shandle && handle->kvs == nullptr) {
         // snapshot of the default KV store + single KV store mode
         // directly close handle
         // (snapshot of the other KV stores will be closed
@@ -1693,11 +1703,10 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
         return fs;
     }
 
-    if (handle->kvs == NULL ||
-        handle->kvs->type == KVS_ROOT) {
+    if (handle->kvs == nullptr || handle->kvs->type == KVS_ROOT) {
         // the default KV store handle
 
-        fdb_assert(handle->fhandle->root != handle, handle, NULL);
+        fdb_assert(handle->fhandle->root != handle, handle, nullptr);
         // the default KV store but not the root handle .. normally close
         std::unique_lock<std::mutex> fhandle_guard(handle->fhandle->mutex);
         fs = _fdb_close(handle);
@@ -1716,7 +1725,7 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
         return fs;
     }
 
-    if (handle->kvs && handle->kvs->root == NULL) {
+    if (handle->kvs && handle->kvs->root == nullptr) {
         return FDB_RESULT_INVALID_ARGS;
     }
     fs = _fdb_kvs_close(handle);
@@ -1737,7 +1746,7 @@ fdb_status _fdb_kvs_remove(fdb_file_handle *fhandle,
     fdb_status fs = FDB_RESULT_SUCCESS;
     fdb_kvs_id_t kv_id = 0;
     fdb_kvs_handle *root_handle;
-    struct avl_node *a = NULL;
+    struct avl_node* a = nullptr;
     struct filemgr *file;
     struct kvs_node *node, query;
     struct kvs_header *kv_header;
@@ -1758,7 +1767,7 @@ fdb_status _fdb_kvs_remove(fdb_file_handle *fhandle,
     }
 
 fdb_kvs_remove_start:
-    fdb_check_file_reopen(root_handle, NULL);
+    fdb_check_file_reopen(root_handle, nullptr);
     root_handle->file->lock_writer();
     fdb_sync_db_header(root_handle);
 
@@ -1790,7 +1799,7 @@ fdb_kvs_remove_start:
     // find the kvs_node and remove
 
     // search by name to get ID
-    if (kvs_name == NULL || !strcmp(kvs_name, default_kvs_name)) {
+    if (kvs_name == nullptr || !strcmp(kvs_name, default_kvs_name)) {
         if (!rollback_recreate) {
             // default KV store .. KV ID = 0
             kv_id = 0;
@@ -1813,7 +1822,7 @@ fdb_kvs_remove_start:
         std::unique_lock<std::mutex> kv_header_guard(kv_header->mutex);
         query.kvs_name = (char*)kvs_name;
         a = avl_search(kv_header->idx_name, &query.avl_name, _kvs_cmp_name);
-        if (a == NULL) { // KV name doesn't exist
+        if (a == nullptr) { // KV name doesn't exist
             kv_header_guard.unlock();
             file->unlock_writer();
             return FDB_RESULT_KV_STORE_NOT_FOUND;
@@ -1855,7 +1864,7 @@ fdb_kvs_remove_start:
 
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-    struct filemgr_dirty_update_node *prev_node = NULL, *new_node = NULL;
+    struct filemgr_dirty_update_node *prev_node = nullptr, *new_node = nullptr;
 
     _fdb_dirty_update_ready(root_handle, &prev_node, &new_node,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
@@ -1993,7 +2002,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     }
     if (fstatus == FILE_REMOVED_PENDING) {
         handle_in->file->unlock_writer();
-        fdb_check_file_reopen(handle_in, NULL);
+        fdb_check_file_reopen(handle_in, nullptr);
     } else {
         handle_in->file->unlock_writer();
     }
@@ -2192,13 +2201,13 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
     }
 
     if (!handle->shandle) { // snapshot handle should be immutable
-        fdb_check_file_reopen(handle, NULL);
+        fdb_check_file_reopen(handle, nullptr);
         fdb_sync_db_header(handle);
     }
 
     file = handle->file;
 
-    if (handle->kvs == NULL) {
+    if (handle->kvs == nullptr) {
         info->name = default_kvs_name;
         kv_id = 0;
 
@@ -2283,13 +2292,13 @@ fdb_status fdb_get_kvs_ops_info(fdb_kvs_handle *handle, fdb_kvs_ops_info *info)
     // reader stats from the old file
     if (!handle->shandle) {
         // always get stats from the latest file
-        fdb_check_file_reopen(handle, NULL);
+        fdb_check_file_reopen(handle, nullptr);
         fdb_sync_db_header(handle);
     }
 
     file = handle->file;
 
-    if (handle->kvs == NULL) {
+    if (handle->kvs == nullptr) {
         kv_id = 0;
     } else {
         kv_id = handle->kvs->id;
@@ -2396,7 +2405,7 @@ fdb_status fdb_free_kvs_name_list(fdb_kvs_name_list *kvs_name_list)
     }
 
     free(kvs_name_list->kvs_names);
-    kvs_name_list->kvs_names = NULL;
+    kvs_name_list->kvs_names = nullptr;
     kvs_name_list->num_kvs_names = 0;
 
     return FDB_RESULT_SUCCESS;
@@ -2410,7 +2419,7 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
     bid_t hdr_bid, last_wal_bid;
     filemgr_header_revnum_t hdr_revnum;
     filemgr_header_revnum_t cur_revnum;
-    fdb_file_handle *fhandle = NULL;
+    fdb_file_handle* fhandle = nullptr;
     stale_header_info ret;
     struct avl_node *a;
     struct filemgr_fhandle_idx_node* fhandle_node;
@@ -2515,7 +2524,7 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
                          &dummy64,
                          &dummy64,
                          &new_filename,
-                         NULL);
+                         nullptr);
     }
 
     if (last_wal_bid != BLK_NOT_FOUND) {

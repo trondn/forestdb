@@ -60,7 +60,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
     }
 
     do { // repeat until file status is not REMOVED_PENDING
-        fdb_check_file_reopen(handle, NULL);
+        fdb_check_file_reopen(handle, nullptr);
         handle->file->lock_writer();
         fdb_sync_db_header(handle);
 
@@ -125,7 +125,7 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
     file_status_t fstatus;
     struct filemgr *file;
 
-    if (handle->txn == NULL) {
+    if (handle->txn == nullptr) {
         // there is no transaction started
         return FDB_RESULT_TRANSACTION_FAIL;
     }
@@ -141,7 +141,7 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
     }
 
     do { // repeat until file status is not REMOVED_PENDING
-        fdb_check_file_reopen(handle, NULL);
+        fdb_check_file_reopen(handle, nullptr);
 
         file = handle->file;
         file->lock_writer();
@@ -179,7 +179,7 @@ fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
     fdb_kvs_handle *handle = fhandle->root;
     struct filemgr *file;
 
-    if (handle->txn == NULL) {
+    if (handle->txn == nullptr) {
         // there is no transaction started
         return FDB_RESULT_TRANSACTION_FAIL;
     }
@@ -199,7 +199,7 @@ fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
     if (fs == FDB_RESULT_SUCCESS) {
 
         do { // repeat until file status is not REMOVED_PENDING
-            fdb_check_file_reopen(handle, NULL);
+            fdb_check_file_reopen(handle, nullptr);
 
             file = handle->file;
             file->lock_writer();

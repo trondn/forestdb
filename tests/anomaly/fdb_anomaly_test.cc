@@ -169,7 +169,8 @@ void write_failure_test()
 
     // retrieval check
     for (i=0;i<n*m;++i){
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         if (status != FDB_RESULT_SUCCESS) {
             fdb_doc_free(rdoc);
@@ -298,7 +299,7 @@ void read_failure_test()
 
     fail_ctx.start_failing_after = fail_ctx.num_ops; // immediately fail
     i = 0;
-    fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
 
     TEST_CHK_EQ(FDB_RESULT_READ_FAIL, status);
@@ -309,7 +310,8 @@ void read_failure_test()
     // retrieve documents
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -391,7 +393,7 @@ void *bad_thread(void *voidargs) {
         TEST_CHK_EQ(FDB_RESULT_HANDLE_BUSY, s);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 /**
@@ -471,8 +473,7 @@ void handle_busy_test()
     status = fdb_commit(data.dbfile, FDB_COMMIT_NORMAL);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    status = fdb_iterator_init(db, &itr, NULL, 0, NULL, 0,
-                               FDB_ITR_NONE);
+    status = fdb_iterator_init(db, &itr, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Set callback context to call bad_thread() and do a set invoking callback
@@ -523,13 +524,13 @@ void read_old_file()
     s = fdb_open(&dbfile, "anomaly_test1", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    s = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (i=0; i<n; ++i) {
         test_format_buf(keybuf, "k{:06d}", i);
         test_format_buf(valuebuf, "v{:06d}", i);
-        fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
+        fdb_doc_create(&doc, keybuf, 8, nullptr, 0, valuebuf, 8);
         s = fdb_set(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
@@ -585,14 +586,14 @@ void corrupted_header_correct_superblock_test()
     s = fdb_open(&dbfile, "anomaly_test1", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    s = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     for (j=0; j<n_commits; ++j) {
         for (i=0; i<n; ++i) {
             test_format_buf(keybuf, "k{:06d}", i);
             test_format_buf(valuebuf, "v{}_{:04d}", j, i);
-            fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
+            fdb_doc_create(&doc, keybuf, 8, nullptr, 0, valuebuf, 8);
             s = fdb_set(db, doc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             fdb_doc_free(doc);
@@ -621,7 +622,7 @@ void corrupted_header_correct_superblock_test()
     s = fdb_open(&dbfile, "anomaly_test2", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    s = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // data at the 3rd commit should be read
@@ -629,7 +630,7 @@ void corrupted_header_correct_superblock_test()
     for (i=0; i<n; ++i) {
         test_format_buf(keybuf, "k{:06d}", i);
         test_format_buf(valuebuf, "v{}_{:04d}", j, i);
-        fdb_doc_create(&doc, keybuf, 8, NULL, 0, NULL, 0);
+        fdb_doc_create(&doc, keybuf, 8, nullptr, 0, nullptr, 0);
         s = fdb_get(db, doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->body, valuebuf, doc->bodylen);
@@ -674,12 +675,12 @@ void corrupted_superblock_bitmap_size_test() {
     TEST_CHK_EQ(FDB_RESULT_SUCCESS,
                 fdb_open(&dbfile, "anomaly_test_sb", &config));
     TEST_CHK_EQ(FDB_RESULT_SUCCESS,
-                fdb_kvs_open(dbfile, &db, NULL, &kvs_config));
+                fdb_kvs_open(dbfile, &db, nullptr, &kvs_config));
     for (int commit = 0; commit < 3; ++commit) {
         for (int index = 0; index < num_docs; ++index) {
             test_format_buf(keybuf, "k{:06d}", index);
             test_format_buf(valuebuf, "v{}_{:04d}", commit, index);
-            fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 8);
+            fdb_doc_create(&doc, keybuf, 8, nullptr, 0, valuebuf, 8);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_set(db, doc));
             fdb_doc_free(doc);
         }
@@ -719,11 +720,11 @@ void corrupted_superblock_bitmap_size_test() {
     TEST_CHK_EQ(FDB_RESULT_SUCCESS,
                 fdb_open(&dbfile, "anomaly_test_sb", &config));
     TEST_CHK_EQ(FDB_RESULT_SUCCESS,
-                fdb_kvs_open(dbfile, &db, NULL, &kvs_config));
+                fdb_kvs_open(dbfile, &db, nullptr, &kvs_config));
     for (int index = 0; index < num_docs; ++index) {
         test_format_buf(keybuf, "k{:06d}", index);
         test_format_buf(valuebuf, "v{}_{:04d}", 1, index);
-        fdb_doc_create(&doc, keybuf, 8, NULL, 0, NULL, 0);
+        fdb_doc_create(&doc, keybuf, 8, nullptr, 0, nullptr, 0);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_get(db, doc));
         TEST_CMP(doc->body, valuebuf, doc->bodylen);
         fdb_doc_free(doc);

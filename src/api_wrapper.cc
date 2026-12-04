@@ -41,17 +41,17 @@ fdb_status fdb_get_kv(fdb_kvs_handle *handle,
                       const void *key, size_t keylen,
                       void **value_out, size_t *valuelen_out)
 {
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     fdb_status fs;
 
-    if (key == NULL || keylen == 0 || keylen > FDB_MAX_KEYLEN ||
-        value_out == NULL || valuelen_out == NULL ||
+    if (key == nullptr || keylen == 0 || keylen > FDB_MAX_KEYLEN ||
+        value_out == nullptr || valuelen_out == nullptr ||
         (handle->kvs_config.custom_cmp &&
-            keylen > handle->config.blocksize - HBTRIE_HEADROOM)) {
+         keylen > handle->config.blocksize - HBTRIE_HEADROOM)) {
         return FDB_RESULT_INVALID_ARGS;
     }
 
-    fs = fdb_doc_create(&doc, key, keylen, NULL, 0, NULL, 0);
+    fs = fdb_doc_create(&doc, key, keylen, nullptr, 0, nullptr, 0);
     if (fs != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
         if (doc) {
             fdb_doc_free(doc);
@@ -87,13 +87,13 @@ fdb_status fdb_set_kv(fdb_kvs_handle *handle,
     fdb_doc *doc;
     fdb_status fs;
 
-    if (key == NULL || keylen == 0 || keylen > FDB_MAX_KEYLEN ||
+    if (key == nullptr || keylen == 0 || keylen > FDB_MAX_KEYLEN ||
         (handle->kvs_config.custom_cmp &&
-            keylen > handle->config.blocksize - HBTRIE_HEADROOM)) {
+         keylen > handle->config.blocksize - HBTRIE_HEADROOM)) {
         return FDB_RESULT_INVALID_ARGS;
     }
 
-    fs = fdb_doc_create(&doc, key, keylen, NULL, 0, value, valuelen);
+    fs = fdb_doc_create(&doc, key, keylen, nullptr, 0, value, valuelen);
     if (fs != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
         if (doc) {
             fdb_doc_free(doc);
@@ -123,13 +123,13 @@ fdb_status fdb_del_kv(fdb_kvs_handle *handle,
     fdb_doc *doc;
     fdb_status fs;
 
-    if (key == NULL || keylen == 0 || keylen > FDB_MAX_KEYLEN ||
+    if (key == nullptr || keylen == 0 || keylen > FDB_MAX_KEYLEN ||
         (handle->kvs_config.custom_cmp &&
-            keylen > handle->config.blocksize - HBTRIE_HEADROOM)) {
+         keylen > handle->config.blocksize - HBTRIE_HEADROOM)) {
         return FDB_RESULT_INVALID_ARGS;
     }
 
-    fs = fdb_doc_create(&doc, key, keylen, NULL, 0, NULL, 0);
+    fs = fdb_doc_create(&doc, key, keylen, nullptr, 0, nullptr, 0);
     if (fs != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
         if (doc) {
             fdb_doc_free(doc);

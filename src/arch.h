@@ -71,7 +71,7 @@ typedef SSIZE_T ssize_t;
 #define malloc_align(addr, align, size)                      \
     {                                                        \
         if (0 != posix_memalign(&(addr), (align), (size))) { \
-            (addr) = NULL;                                   \
+            (addr) = nullptr;                                \
         }                                                    \
     }
 #define free_align(addr) free(addr)

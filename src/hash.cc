@@ -45,7 +45,7 @@ void hash_insert(struct hash *hash, struct hash_elem *e)
 static struct hash_elem * _hash_find(struct hash *ht, struct hash_elem *e,
                                      int bucket)
 {
-    struct hash_elem *elem = NULL;
+    struct hash_elem* elem = nullptr;
 
     struct avl_node *node;
     node = avl_search(ht->buckets + bucket, &e->avl, _hash_cmp_wrap);
@@ -54,7 +54,7 @@ static struct hash_elem * _hash_find(struct hash *ht, struct hash_elem *e,
         return elem;
     }
 
-    return NULL;
+    return nullptr;
 }
 
 struct hash_elem * hash_find(struct hash *ht, struct hash_elem *e)
@@ -65,7 +65,7 @@ struct hash_elem * hash_find(struct hash *ht, struct hash_elem *e)
 void *hash_scan(struct hash *hash, hash_check_func *check_func, void *ctx)
 {
     size_t i;
-    void *ret = NULL;
+    void* ret = nullptr;
 
     struct avl_node *node;
 
@@ -99,7 +99,7 @@ struct hash_elem * hash_remove(struct hash *hash, struct hash_elem *e)
         return h_elem;
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void hash_free(struct hash *hash)

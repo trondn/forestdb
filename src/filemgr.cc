@@ -76,8 +76,8 @@ static std::mutex filemgr_openlock;
  * The callbacks for removing compacted files in the background (set by
  * fdb_init()). If they aren't set, the files are removed in the foreground.
  */
-static register_file_removal_func register_file_removal = NULL;
-static check_file_removal_func is_file_removed = NULL;
+static register_file_removal_func register_file_removal = nullptr;
+static check_file_removal_func is_file_removed = nullptr;
 
 /**
  * Return true if compacted files are removed in the background.
@@ -584,7 +584,7 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
     file->header.seqnum = 0;
     // free the buffer of a candidate header read before (see above)
     free(file->header.data);
-    file->header.data = NULL;
+    file->header.data = nullptr;
     atomic_store_uint64_t(&file->header.bid, 0);
     memset(&file->header.stat, 0x0, sizeof(file->header.stat));
     file->version = magic;
@@ -644,7 +644,7 @@ static filemgr* get_instance_UNLOCKED(const char *filename)
 {
     if (!filename || !*filename) {
         // no file name (an empty std::string member)
-        return NULL;
+        return nullptr;
     }
 
     auto it = open_files.find(filename);
@@ -864,7 +864,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     }
 
     // init global transaction for the file
-    file->global_txn.handle = NULL;
+    file->global_txn.handle = nullptr;
     if (atomic_get_uint64_t(&file->pos)) {
         file->global_txn.prev_hdr_bid =
             (atomic_get_uint64_t(&file->pos) / file->blocksize) - 1;
@@ -899,7 +899,7 @@ uint64_t filemgr::update_header(void* buf, size_t len, bool inc_revnum) {
 
     std::lock_guard<std::mutex> file_guard(file_lock);
 
-    if (header.data == NULL) {
+    if (header.data == nullptr) {
         header.data = (void*)malloc(blocksize);
     }
     memcpy(header.data, buf, len);
@@ -1397,7 +1397,7 @@ void filemgr::remove_all_buffer_blocks() {
         bcache_remove_dirty_blocks(this);
         bcache_remove_clean_blocks(this);
         bcache_remove_file(this);
-        bcache.store(NULL, std::memory_order_relaxed);
+        bcache.store(nullptr, std::memory_order_relaxed);
     }
 }
 
@@ -1414,7 +1414,7 @@ filemgr::~filemgr() {
         bcache_remove_dirty_blocks(this);
         bcache_remove_clean_blocks(this);
         bcache_remove_file(this);
-        bcache.store(NULL, std::memory_order_relaxed);
+        bcache.store(nullptr, std::memory_order_relaxed);
     }
 
     if (kv_header) {
@@ -1428,7 +1428,7 @@ filemgr::~filemgr() {
 
         // destroy WAL
         if (wal_is_initialized(this)) {
-            wal_shutdown(this, NULL);
+            wal_shutdown(this, nullptr);
             wal_destroy(this);
         }
         wal.reset();
@@ -1466,7 +1466,7 @@ void filemgr::remove_file(err_log_callback* log_callback) {
     {
         std::lock_guard<std::mutex> guard(filemgr_openlock);
         auto it = open_files.find(filename);
-        fdb_assert(it != open_files.end(), this, NULL);
+        fdb_assert(it != open_files.end(), this, nullptr);
         owned = std::move(it->second);
         open_files.erase(it);
     }
@@ -1862,7 +1862,7 @@ fdb_status filemgr::write_offset(bid_t bid,
         }
     } else if (pos < curr_commit_pos) {
         // stale blocks are not reused yet
-        if (sb == NULL || (sb && pos >= sb->config->num_sb * blocksize)) {
+        if (sb == nullptr || (sb && pos >= sb->config->num_sb * blocksize)) {
             // (non-sequential update is exceptionally allowed for superblocks)
             const char *msg = "Write error: trying to write at the offset %" _F64 " that is "
                               "smaller than the current commit offset %" _F64 " in "
@@ -2286,7 +2286,7 @@ bool filemgr::set_kv_header(struct kvs_header* kv_header,
 }
 
 struct kvs_header* filemgr::get_kv_header() {
-    struct kvs_header *kv_header = NULL;
+    struct kvs_header* kv_header = nullptr;
     std::lock_guard<std::mutex> file_guard(file_lock);
     kv_header = this->kv_header;
     return kv_header;
@@ -2315,7 +2315,7 @@ char* filemgr::redirect_old_file(
         struct filemgr* new_file,
         filemgr_redirect_hdr_func redirect_header_func) {
     if (!new_file) {
-        return NULL;
+        return nullptr;
     }
 
     size_t old_header_len, new_header_len;
@@ -2333,7 +2333,7 @@ char* filemgr::redirect_old_file(
 
     if (header.size == 0 || !new_file_of_very_old_file) {
         file_lock.unlock();
-        return NULL;
+        return nullptr;
     }
 
     old_header_len = header.size;
@@ -2393,7 +2393,7 @@ int compare_directory_paths(const char* file1, const char* file2) {
 
 void filemgr::remove_pending(struct filemgr* new_file,
                              err_log_callback* log_callback) {
-    if (new_file == NULL) {
+    if (new_file == nullptr) {
         return;
     }
 
@@ -2447,9 +2447,9 @@ void filemgr::remove_pending(struct filemgr* new_file,
 // migrate default kv store stats over to new_file
 struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
                                                struct kvs_info* kvs) {
-    kvs_ops_stat *ret = NULL;
-    if (new_file == NULL) {
-        return NULL;
+    kvs_ops_stat* ret = nullptr;
+    if (new_file == nullptr) {
+        return nullptr;
     }
 
     std::lock_guard<std::mutex> file_guard(file_lock);
@@ -2463,12 +2463,12 @@ fdb_status filemgr::destroy_file(
         const char* filename,
         struct filemgr_config* config,
         std::unordered_set<std::string>* destroy_file_set) {
-    struct filemgr *file = NULL;
+    struct filemgr* file = nullptr;
     std::unordered_set<std::string> to_destroy_files;
     std::unordered_set<std::string>* destroy_set =
             destroy_file_set ? destroy_file_set : &to_destroy_files;
     fdb_status status = FDB_RESULT_SUCCESS;
-    char *old_filename = NULL;
+    char* old_filename = nullptr;
 
     // check whether file is already being destroyed in parent recursive call
     if (!destroy_set->insert(filename).second) {
@@ -2536,13 +2536,13 @@ fdb_status filemgr::destroy_file(
                     file->crc_mode = CRC_DEFAULT;
                 }
 
-                status = _filemgr_load_sb(file, NULL);
+                status = _filemgr_load_sb(file, nullptr);
                 if (status != FDB_RESULT_SUCCESS) {
                     file->ops->close(file->fd);
                     return status;
                 }
 
-                status = _filemgr_read_header(file, NULL);
+                status = _filemgr_read_header(file, nullptr);
                 if (status != FDB_RESULT_SUCCESS) {
                     file->ops->close(file->fd);
                     return status;
@@ -2764,7 +2764,7 @@ struct stale_regions filemgr::actual_stale_regions(bid_t offset,
     bool non_consecutive = ver_non_consecutive_doc(version);
     struct docblk_meta blk_meta;
     struct stale_regions ret;
-    struct stale_data *arr = NULL, *cur_region;
+    struct stale_data *arr = nullptr, *cur_region;
 
     if (non_consecutive) {
         blocksize -= DOCBLK_META_SIZE;
@@ -2806,7 +2806,7 @@ struct stale_regions filemgr::actual_stale_regions(bid_t offset,
 
             if (remaining) {
                 // get next BID
-                read(cur_bid, (void*)buf, NULL, true);
+                read(cur_bid, (void*)buf, nullptr, true);
                 memcpy(&blk_meta, buf + blocksize, sizeof(blk_meta));
                 cur_bid = _endian_decode(blk_meta.next_bid);
                 cur_pos = 0; // beginning of the block
@@ -2915,9 +2915,9 @@ static void _filemgr_dirty_update_remove_node(struct filemgr *file,
                                               struct filemgr_dirty_update_node *node);
 
 void filemgr::dirty_update_init() {
-    avl_init(&dirty_update_idx, NULL);
+    avl_init(&dirty_update_idx, nullptr);
     atomic_init_uint64_t(&dirty_update_counter, 0);
-    latest_dirty_update = NULL;
+    latest_dirty_update = nullptr;
 }
 
 void filemgr::dirty_update_free() {
@@ -2962,7 +2962,7 @@ struct filemgr_dirty_update_node* filemgr::dirty_update_new_node() {
     node->expired = false;
     atomic_init_uint32_t(&node->ref_count, 0);
     node->idtree_root = node->seqtree_root = BLK_NOT_FOUND;
-    avl_init(&node->dirty_blocks, NULL);
+    avl_init(&node->dirty_blocks, nullptr);
 
     std::lock_guard<std::mutex> dirty_update_guard(dirty_update_lock);
     avl_insert(&dirty_update_idx, &node->avl, _dirty_update_idx_cmp);
@@ -2971,7 +2971,7 @@ struct filemgr_dirty_update_node* filemgr::dirty_update_new_node() {
 }
 
 struct filemgr_dirty_update_node* filemgr::dirty_update_get_latest() {
-    struct filemgr_dirty_update_node *node = NULL;
+    struct filemgr_dirty_update_node* node = nullptr;
 
     // find the first immutable node from the end
     std::lock_guard<std::mutex> dirty_update_guard(dirty_update_lock);
@@ -3028,7 +3028,7 @@ void filemgr::dirty_update_commit(struct filemgr_dirty_update_node* commit_node,
 
     {
         std::lock_guard<std::mutex> dirty_update_guard(dirty_update_lock);
-        latest_dirty_update = NULL;
+        latest_dirty_update = nullptr;
 
         a = avl_first(&dirty_update_idx);
         while (a) {
@@ -3078,7 +3078,7 @@ void filemgr::dirty_update_set_immutable(
         if (prev_node->expired) {
             // skip already copied node as its blocks are already in
             // the new node or DB file
-            aa = NULL;
+            aa = nullptr;
         } else {
             aa = avl_first(&prev_node->dirty_blocks);
         }
@@ -3175,7 +3175,8 @@ static void _filemgr_dirty_update_remove_node(struct filemgr *file,
 }
 
 void filemgr::dirty_update_remove_node(struct filemgr_dirty_update_node* node) {
-    if (node == NULL) return;
+    if (node == nullptr)
+        return;
 
     {
         std::lock_guard<std::mutex> dirty_update_guard(dirty_update_lock);
@@ -3292,7 +3293,7 @@ fdb_seqnum_t fdb_kvs_get_seqnum(struct filemgr *file,
 }
 
 struct kvs_ops_stat* filemgr::get_ops_stats(struct kvs_info* kvs) {
-    struct kvs_ops_stat *stat = NULL;
+    struct kvs_ops_stat* stat = nullptr;
     if (!kvs || (kvs && kvs->id == 0)) {
         return &header.op_stat;
     } else {
@@ -3333,7 +3334,7 @@ const char *filemgr_latency_stat_name(fdb_latency_stat_type stat)
         case FDB_LATENCY_KVS_OPEN:      return "fdb_kvs_open    ";
         case FDB_LATENCY_SNAP_CLONE:    return "clone-snapshot  ";
     }
-    return NULL;
+    return nullptr;
 }
 
 void filemgr::migrate_latency_stats(struct filemgr* dst) {

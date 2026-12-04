@@ -190,7 +190,7 @@ void gdb_sleep(void) {
 
 int process_file(struct input_option *opt)
 {
-    fdb_file_handle *dbfile = NULL;
+    fdb_file_handle* dbfile = nullptr;
     fdb_config config;
     char *filename = opt->filename;
     uint64_t file_size;

@@ -150,7 +150,8 @@ void multi_version_test()
     // retrieve documents using the old handle
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -164,7 +165,8 @@ void multi_version_test()
     // retrieve documents using the new handle
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db_new, rdoc);
 
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -186,7 +188,8 @@ void multi_version_test()
     // retrieve documents using the new handle
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db_new, rdoc);
 
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -298,7 +301,8 @@ void crash_recovery_test(bool walflush)
     // retrieve documents
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -312,7 +316,7 @@ void crash_recovery_test(bool walflush)
     // retrieve documents by sequence number
     for (i=0;i<n;++i){
         // search by seq
-        fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
+        fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
         rdoc->seqnum = i + 1;
         status = fdb_get_byseq(db, rdoc);
 
@@ -353,7 +357,7 @@ void snapshot_test()
     fdb_kvs_handle *snap_db;
     fdb_seqnum_t snap_seq;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_kvs_info kvs_info;
     fdb_status status;
     fdb_iterator *iterator;
@@ -386,7 +390,7 @@ void snapshot_test()
     fdb_get_kvs_info(snap_db, &kvs_info);
     TEST_CHK(kvs_info.last_seqnum == 0);
     // create an iterator on the snapshot for full range
-    fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     // Iterator should not return any items.
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL, status);
@@ -485,7 +489,7 @@ void snapshot_test()
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // create an iterator on the snapshot for full range
-    fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // repeat until fail
     i=0;
@@ -499,7 +503,7 @@ void snapshot_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i ++;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -523,7 +527,7 @@ void snapshot_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i ++;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -751,7 +755,7 @@ void snapshot_with_uncomitted_data_test()
 
     s = fdb_open(&db_file, "./mvcc_test9", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-    s = fdb_kvs_open(db_file, &db0, NULL, &kvs_config);
+    s = fdb_kvs_open(db_file, &db0, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_kvs_open(db_file, &db1, "db1", &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -905,7 +909,7 @@ void in_memory_snapshot_test()
     fdb_get_kvs_info(snap_db, &kvs_info);
     TEST_CHK(kvs_info.last_seqnum == 0);
     // create an iterator on the snapshot for full range
-    fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     // Iterator should not return any items.
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL, status);
@@ -1008,12 +1012,12 @@ void in_memory_snapshot_test()
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // create an iterator on the snapshot for full range
-    fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // repeat until fail
     i=0;
     count=0;
-    rdoc = NULL;
+    rdoc = nullptr;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1023,7 +1027,7 @@ void in_memory_snapshot_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -1059,7 +1063,7 @@ void in_memory_snapshot_cleanup_test()
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db1, *snap_db2, *snap_db3;
     fdb_kvs_handle *psnap_db1, *psnap_db2, *psnap_db3;
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -1137,7 +1141,8 @@ void in_memory_snapshot_cleanup_test()
     status = fdb_snapshot_open(db, &snap_db3, FDB_SNAPSHOT_INMEM);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+    fdb_doc_create(
+            &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
 
     status = fdb_get(snap_db1, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1275,11 +1280,11 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     s = fdb_snapshot_open(db, &snap, FDB_SNAPSHOT_INMEM);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    s = fdb_iterator_init(snap, &fit, NULL, 0, NULL, 0, 0x0);
+    s = fdb_iterator_init(snap, &fit, nullptr, 0, nullptr, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     c = 0;
     do {
-        doc = NULL;
+        doc = nullptr;
         s = fdb_iterator_get(fit, &doc);
         if (s != FDB_RESULT_SUCCESS) break;
 
@@ -1303,18 +1308,18 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // create iterators on snapshot and its clone
-    s = fdb_iterator_init(snap, &fit, NULL, 0, NULL, 0, 0x0);
+    s = fdb_iterator_init(snap, &fit, nullptr, 0, nullptr, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-    s = fdb_iterator_init(snap_clone, &fit_clone, NULL, 0, NULL, 0, 0x0);
+    s = fdb_iterator_init(snap_clone, &fit_clone, nullptr, 0, nullptr, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // also create an iterator on a normal handle
-    s = fdb_iterator_init(db, &fit_normal, NULL, 0, NULL, 0, 0x0);
+    s = fdb_iterator_init(db, &fit_normal, nullptr, 0, nullptr, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     c = 0;
     do {
-        doc = NULL;
+        doc = nullptr;
         s = fdb_iterator_get(fit, &doc);
         if (s != FDB_RESULT_SUCCESS) break;
 
@@ -1328,7 +1333,7 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
         c++;
         fdb_doc_free(doc);
 
-        doc = NULL;
+        doc = nullptr;
         s = fdb_iterator_get(fit, &doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         TEST_CMP(doc->key, key, doc->keylen);
@@ -1369,7 +1374,7 @@ void in_memory_snapshot_on_dirty_hbtrie_test()
     // the results should be same in the normal iterator
     c = 0;
     do {
-        doc = NULL;
+        doc = nullptr;
         s = fdb_iterator_get(fit_normal, &doc);
         if (s != FDB_RESULT_SUCCESS) break;
 
@@ -1449,12 +1454,12 @@ static fdb_compact_decision cb_inmem_snap(fdb_file_handle *fhandle,
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             TEST_CHK(info.last_seqnum == (fdb_seqnum_t)args->n);
 
-            s = fdb_iterator_init(snap, &fit, NULL, 0, NULL, 0, 0x0);
+            s = fdb_iterator_init(snap, &fit, nullptr, 0, nullptr, 0, 0x0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
             c = 0;
             do {
-                doc = NULL;
+                doc = nullptr;
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) {
                     break;
@@ -1492,12 +1497,12 @@ static fdb_compact_decision cb_inmem_snap(fdb_file_handle *fhandle,
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             TEST_CHK(info.last_seqnum == (fdb_seqnum_t)args->n+1);
 
-            s = fdb_iterator_init(snap, &fit, NULL, 0, NULL, 0, 0x0);
+            s = fdb_iterator_init(snap, &fit, nullptr, 0, nullptr, 0, 0x0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
             c = 0;
             do {
-                doc = NULL;
+                doc = nullptr;
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) {
                     break;
@@ -1614,12 +1619,12 @@ void in_memory_snapshot_compaction_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     TEST_CHK(info.last_seqnum == (fdb_seqnum_t)n+1);
 
-    s = fdb_iterator_init(snap, &fit, NULL, 0, NULL, 0, 0x0);
+    s = fdb_iterator_init(snap, &fit, nullptr, 0, nullptr, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     c = 0;
     do {
-        doc = NULL;
+        doc = nullptr;
         s = fdb_iterator_get(fit, &doc);
         if (s != FDB_RESULT_SUCCESS) {
             break;
@@ -1710,7 +1715,7 @@ void snapshot_clone_test()
     fdb_get_kvs_info(snap_db, &kvs_info);
     TEST_CHK(kvs_info.last_seqnum == 0);
     // create an iterator on the snapshot for full range
-    fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     // Iterator should not return any items.
     status = fdb_iterator_next(iterator);
     TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL, status);
@@ -1828,13 +1833,13 @@ void snapshot_clone_test()
     // Stable Snapshot Scan Tests..........
     // Retrieve metaonly by key from snapshot
     i = snap_seq + 1;
-    fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get_metaonly(snap_db2, rdoc);
     TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
     fdb_doc_free(rdoc);
 
     i = 5;
-    fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get_metaonly(snap_db2, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CMP(rdoc->key, doc[i]->key, doc[i]->keylen);
@@ -1842,17 +1847,18 @@ void snapshot_clone_test()
     fdb_doc_free(rdoc);
 
     // Retrieve by seq from snapshot
-    fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
     rdoc->seqnum = 6;
     status = fdb_get_byseq(snap_db2, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CMP(rdoc->key, doc[i]->key, rdoc->keylen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // create an iterator on the snapshot for full range
-    fdb_iterator_init(snap_db2, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(
+            snap_db2, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // repeat until fail
     i=0;
@@ -1865,7 +1871,7 @@ void snapshot_clone_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i ++;
         count++;
     } while (fdb_iterator_next(iterator) == FDB_RESULT_SUCCESS);
@@ -1875,7 +1881,8 @@ void snapshot_clone_test()
     fdb_iterator_close(iterator);
 
     // create an iterator on the in-memory snapshot clone for full range
-    fdb_iterator_init(snap_inmem2, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(
+            snap_inmem2, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // repeat until fail
     i=0;
@@ -1888,7 +1895,7 @@ void snapshot_clone_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i ++;
         count++;
     } while(fdb_iterator_next(iterator) == FDB_RESULT_SUCCESS);
@@ -1930,7 +1937,7 @@ void *snap_clone_thread(void *args)
     struct parallel_clone_t *t = (struct parallel_clone_t *)args;
     fdb_kvs_handle *clone_db;
     fdb_iterator *iterator;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_doc **doc = t->doc;
     int i;
     int n = t->num_docs;
@@ -1942,7 +1949,8 @@ void *snap_clone_thread(void *args)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // create an iterator on the in-memory snapshot clone for full range
-    fdb_iterator_init(clone_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(
+            clone_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // repeat until fail
     i=0;
@@ -1954,7 +1962,7 @@ void *snap_clone_thread(void *args)
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i ++;
         count++;
     } while(fdb_iterator_next(iterator) == FDB_RESULT_SUCCESS);
@@ -1964,7 +1972,7 @@ void *snap_clone_thread(void *args)
     fdb_iterator_close(iterator);
 
     fdb_kvs_close(clone_db);
-    return NULL;
+    return nullptr;
 }
 
 void snapshot_parallel_clone_test()
@@ -2009,8 +2017,13 @@ void snapshot_parallel_clone_test()
     for (i=0; i<n/2; i++){
         test_format_buf(keybuf, "key{:5d}", i);
         test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-            NULL, 0, (void*)bodybuf, strlen(bodybuf));
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf));
         fdb_set(db, doc[i]);
     }
 
@@ -2030,8 +2043,13 @@ void snapshot_parallel_clone_test()
     for (; i < n; i++){
         test_format_buf(keybuf, "key{:5d}", i);
         test_format_buf(bodybuf, "BODY{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-            NULL, 0, (void*)bodybuf, strlen(bodybuf));
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf));
         fdb_set(db, doc[i]);
     }
     // commit without a WAL flush (This WAL must not affect snapshot)
@@ -2294,14 +2312,15 @@ void snapshot_without_seqtree(bool multi_kv)
 
     fdb_kvs_handle *snap_db;
     fdb_iterator *iterator;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     // Open the snapshot with the snapshot markers from the second commit
     for (r = 0; r < num_kvs; ++r) {
         status = fdb_snapshot_open(db[r], &snap_db, markers[1].kvs_markers[r].seqnum);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // Verify all the keys in the snapshot
-        status = fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+        status = fdb_iterator_init(
+                snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         i=0;
         do {
@@ -2314,7 +2333,7 @@ void snapshot_without_seqtree(bool multi_kv)
             TEST_CMP(rdoc->meta, metabuf, rdoc->metalen);
             TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
             fdb_doc_free(rdoc);
-            rdoc = NULL;
+            rdoc = nullptr;
             i++;
         } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
         TEST_CHK(i==n);
@@ -2354,7 +2373,7 @@ void snapshot_with_deletes_test()
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_kvs_info kvs_info;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2393,7 +2412,7 @@ void snapshot_with_deletes_test()
 
     i = 7;
     test_format_buf(keybuf, "key{}", i);
-    fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
+    fdb_set_kv(db, keybuf, strlen(keybuf), nullptr, 0);
 
     // commit with a manual WAL flush (these docs go into HB-trie)
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -2413,7 +2432,7 @@ void snapshot_with_deletes_test()
     fdb_del(db, doc[i]);
 
     // Create an iterator on the live DB over full range
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // attempt to seek to the deleted key7
     status = fdb_iterator_seek(iterator, doc[i]->key, doc[i]->keylen,
@@ -2428,7 +2447,7 @@ void snapshot_with_deletes_test()
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     fdb_iterator_close(iterator);
 
@@ -2442,7 +2461,7 @@ void snapshot_with_deletes_test()
     TEST_CHK(kvs_info.deleted_count == 1);
 
     // re-create an iterator on the snapshot for full range
-    fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     i = 7;
     // attempt to seek to the deleted key7
@@ -2458,7 +2477,7 @@ void snapshot_with_deletes_test()
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     fdb_iterator_close(iterator);
 
@@ -2496,7 +2515,7 @@ void rollback_forward_seqnum()
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_doc **doc = alca(fdb_doc*, n+1);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     remove_files_with_prefix("mvcc_test");
 
@@ -2509,14 +2528,13 @@ void rollback_forward_seqnum()
 
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
     fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    fdb_kvs_open(dbfile, &mirror_kv1, NULL, &kvs_config);
-
+    fdb_kvs_open(dbfile, &mirror_kv1, nullptr, &kvs_config);
 
     // set n docs within both dbs
     for(i=0;i<=n;++i){
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-            NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &doc[i], (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         fdb_set(kv1, doc[i]);
         fdb_set_kv(mirror_kv1, keybuf, strlen(keybuf), setop, 3);
     } // last set should have caused a wal flush
@@ -2574,7 +2592,7 @@ void rollback_forward_seqnum()
             TEST_CHK(rdoc->deleted == true);
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while(fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
 
     for (i=0;i<=n;++i){
@@ -2599,7 +2617,7 @@ void rollback_test(bool multi_kv)
     fdb_kvs_handle *db, *db_txn;
     fdb_seqnum_t rollback_seq;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_kvs_info kvs_info;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2626,7 +2644,7 @@ void rollback_test(bool multi_kv)
     if (multi_kv) {
         fdb_kvs_open_default(dbfile, &db, &kvs_config);
     } else {
-        fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+        fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     }
 
    // ------- Setup test ----------------------------------
@@ -2698,7 +2716,7 @@ void rollback_test(bool multi_kv)
     if (multi_kv) {
         fdb_kvs_open_default(dbfile_txn, &db_txn, &kvs_config);
     } else {
-        fdb_kvs_open(dbfile_txn, &db_txn, NULL, &kvs_config);
+        fdb_kvs_open(dbfile_txn, &db_txn, nullptr, &kvs_config);
     }
     fdb_begin_transaction(dbfile_txn, FDB_ISOLATION_READ_COMMITTED);
     // Attempt to rollback while the transaction is active
@@ -2738,7 +2756,7 @@ void rollback_test(bool multi_kv)
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i ++;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -2787,7 +2805,7 @@ void rollback_and_snapshot_test()
     kvs_config = fdb_get_default_kvs_config();
     status = fdb_open(&dbfile, "mvcc_test", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    status = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    status = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // 2. Create Key 'a' and Commit
@@ -2878,16 +2896,15 @@ void rollback_ncommits()
 
     fdb_open(&dbfile, "./mvcc_test1", &fconfig);
     fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
-    fdb_kvs_open(dbfile, &kv2, NULL, &kvs_config);
-
+    fdb_kvs_open(dbfile, &kv2, nullptr, &kvs_config);
 
     for(j=0;j<ncommits;++j){
 
         // set n docs per commit
         for(i=0;i<n;++i){
             test_format_buf(keybuf, "key{:02d}{:03d}", j, i);
-            fdb_set_kv(kv1, keybuf, strlen(keybuf), NULL, 0);
-            fdb_set_kv(kv2, keybuf, strlen(keybuf), NULL, 0);
+            fdb_set_kv(kv1, keybuf, strlen(keybuf), nullptr, 0);
+            fdb_set_kv(kv2, keybuf, strlen(keybuf), nullptr, 0);
         }
         // alternate commit pattern
         if((j % 2) == 0){
@@ -2984,7 +3001,8 @@ void transaction_test()
     // doesn't allow uncommitted reads.
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db_txn1, rdoc);
         if (i<n/2) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3000,7 +3018,8 @@ void transaction_test()
     fdb_begin_transaction(dbfile_txn3, FDB_ISOLATION_READ_UNCOMMITTED);
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db_txn3, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
@@ -3014,7 +3033,8 @@ void transaction_test()
     // uncommitted docs should not be read generally
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         if (i<n/2) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3027,7 +3047,8 @@ void transaction_test()
     // read uncommitted docs using the same transaction
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db_txn2, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
@@ -3047,7 +3068,8 @@ void transaction_test()
     // uncommitted docs should not be read after reopening the file either
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         if (i<n/2) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3066,7 +3088,8 @@ void transaction_test()
     // now all docs can be read generally
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
@@ -3099,14 +3122,16 @@ void transaction_test()
     for (i=0;i<n;++i){
         // general retrieval
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
 
         // get from txn1
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db_txn1, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         test_format_buf(bodybuf, "body{}_txn1", i);
@@ -3114,7 +3139,8 @@ void transaction_test()
         fdb_doc_free(rdoc);
 
         // get from txn2
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db_txn2, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         test_format_buf(bodybuf, "body{}_txn2", i);
@@ -3127,7 +3153,8 @@ void transaction_test()
     for (i=0;i<n;++i){
         // general retrieval
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         test_format_buf(bodybuf, "body{}_txn2", i);
@@ -3135,7 +3162,8 @@ void transaction_test()
         fdb_doc_free(rdoc);
 
         // get from txn1
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db_txn1, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         test_format_buf(bodybuf, "body{}_txn1", i);
@@ -3148,7 +3176,8 @@ void transaction_test()
     for (i=0;i<n;++i){
         // general retrieval
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         test_format_buf(bodybuf, "body{}_txn1", i);
@@ -3174,14 +3203,16 @@ void transaction_test()
 
     // retrieve doc#5
     // using txn1
-    fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+    fdb_doc_create(
+            &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
     status = fdb_get(db_txn1, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
     fdb_doc_free(rdoc);
 
     // general retrieval
-    fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+    fdb_doc_create(
+            &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     test_format_buf(bodybuf, "body{}_txn1", i);
@@ -3194,7 +3225,8 @@ void transaction_test()
     for (i=0;i<n;++i){
         // general get
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i != 5) {
@@ -3217,7 +3249,8 @@ void transaction_test()
     for (i=0;i<n;++i){
         // general get
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i != 5) {
@@ -3395,11 +3428,11 @@ void *in_memory_snapshot_thread(void *args)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Iterate the in-memory snapshot
-    status = fdb_iterator_init(snap_db, &fit, NULL, 0, NULL, 0, 0x0);
+    status = fdb_iterator_init(snap_db, &fit, nullptr, 0, nullptr, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     int i = 0;
     do {
-        doc = NULL;
+        doc = nullptr;
         status = fdb_iterator_get(fit, &doc);
         if (status != FDB_RESULT_SUCCESS) {
             break;
@@ -3419,7 +3452,7 @@ void *in_memory_snapshot_thread(void *args)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // shutdown
-    return NULL;
+    return nullptr;
 }
 
 void transaction_in_memory_snapshot_test()
@@ -3540,7 +3573,7 @@ void *parallel_iterator_thread(void *args)
         }
         int i = 0;
         while (status == FDB_RESULT_SUCCESS) {
-            doc = NULL;
+            doc = nullptr;
             status = fdb_iterator_get(fit, &doc);
             if (status != FDB_RESULT_SUCCESS) {
                 break;
@@ -3550,7 +3583,7 @@ void *parallel_iterator_thread(void *args)
             TEST_CHK_EQ(i + 1, doc->seqnum);
             // printf("Got %s seqnum %llu\n", key, doc->seqnum);
             fdb_doc_free(doc);
-            doc = NULL;
+            doc = nullptr;
 
             status = fdb_iterator_get(fit2, &doc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3578,7 +3611,7 @@ void *parallel_iterator_thread(void *args)
     }
 
     // shutdown
-    return NULL;
+    return nullptr;
 }
 
 void concurrent_writer_iterator_test()
@@ -3630,7 +3663,7 @@ void concurrent_writer_iterator_test()
     for (i=0;i<n;++i){
         ctx.lock.lock();
         test_format_buf(keybuf, "key{:05d}", i);
-        status = fdb_set_kv(db, keybuf, strlen(keybuf)+1, NULL, 0);
+        status = fdb_set_kv(db, keybuf, strlen(keybuf) + 1, nullptr, 0);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3668,7 +3701,7 @@ void rollback_prior_to_ops(bool walflush)
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL, *vdoc;
+    fdb_doc *rdoc = nullptr, *vdoc;
     fdb_status status;
 
     remove_files_with_prefix("mvcc_test");
@@ -3683,7 +3716,7 @@ void rollback_prior_to_ops(bool walflush)
     fdb_kvs_open(dbfile, &kv1, "kv1", &kvs_config);
 
     if(walflush){
-        fdb_kvs_open(dbfile, &mirror_kv1, NULL, &kvs_config);
+        fdb_kvs_open(dbfile, &mirror_kv1, nullptr, &kvs_config);
     } else {
         fdb_kvs_open(dbfile, &mirror_kv1, "mirror", &kvs_config);
     }
@@ -3691,8 +3724,8 @@ void rollback_prior_to_ops(bool walflush)
     // set n docs
     for(i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-            NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &doc[i], (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         fdb_set(kv1, doc[i]);
         fdb_set(mirror_kv1, doc[i]);
         expected_doc_count++;
@@ -3723,8 +3756,13 @@ void rollback_prior_to_ops(bool walflush)
         // load some more docs but stop mirroring
         for(i=0;i<n;++i){
             test_format_buf(keybuf, "key{}", n + i);
-            fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-                NULL, 0, NULL, 0);
+            fdb_doc_create(&doc[i],
+                           (void*)keybuf,
+                           strlen(keybuf),
+                           nullptr,
+                           0,
+                           nullptr,
+                           0);
             fdb_set(kv1, doc[i]);
             if( n%2 == 0){
                 fdb_del(kv1, doc[i]);
@@ -3765,7 +3803,7 @@ void rollback_prior_to_ops(bool walflush)
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         fdb_doc_free(vdoc);
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
 
@@ -4337,7 +4375,7 @@ void rollback_to_wal_test(bool multi_kv)
     status = fdb_rollback(&db[0], n + n/2);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     i = 1; // pick a document in the WAL section upon rollback
-    fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_snapshot_open(db[0], &snap_db, n + n/2);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_get(snap_db, rdoc);
@@ -4638,7 +4676,7 @@ void auto_compaction_snapshots_test()
             status = fdb_snapshot_open(kvs, &snapshot, seqnum);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             // verify last doc set is captured in snapshot..
-            fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
+            fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
             rdoc->seqnum = seqnum;
             status = fdb_get_byseq(snapshot, rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -4652,7 +4690,7 @@ void auto_compaction_snapshots_test()
             status = fdb_snapshot_open(kvs, &snapshot, FDB_SNAPSHOT_INMEM);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             // verify last doc set is captured in snapshot..
-            fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
+            fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
             rdoc->seqnum = seqnum;
             status = fdb_get_byseq(snapshot, rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -4693,8 +4731,7 @@ void *rollback_during_ops_test(void * args)
     int i;
     int n = 10000;
 
-    if (args == NULL)
-    { // parent
+    if (args == nullptr) { // parent
 
         remove_files_with_prefix("mvcc_test");
 
@@ -4775,7 +4812,7 @@ void *rollback_during_ops_test(void * args)
         fdb_shutdown();
 
         TEST_RESULT("rollback during ops test");
-        return NULL;
+        return nullptr;
     }
 
     // open new copy of dbfile and kvs
@@ -4802,8 +4839,7 @@ void *rollback_during_ops_test(void * args)
 
     fdb_close(file);
     // exit
-    return NULL;
-
+    return nullptr;
 }
 
 void in_memory_snapshot_rollback_test()
@@ -4859,14 +4895,14 @@ void in_memory_snapshot_rollback_test()
     status = fdb_snapshot_open(kvs, &snap_db, FDB_SNAPSHOT_INMEM);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
-    rdoc = NULL;
+    fdb_iterator_init(snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
+    rdoc = nullptr;
     c = 0;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         c++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(c==rollback_to);
@@ -5001,12 +5037,13 @@ void rollback_drop_multi_files_kvs_test()
 
 
     // iterate specifically over dbs that have been rolled back but not dropped
-    rdoc = NULL;
+    rdoc = nullptr;
     for(i=0;i<vb;i+=64){
         if((vb%n_kvs)==0){ continue; }
 
         j=0;
-        fdb_iterator_init(kvs[i], &iterator, NULL, 0, NULL, 0, FDB_ITR_NO_DELETES);
+        fdb_iterator_init(
+                kvs[i], &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NO_DELETES);
         do {
             // verify keys
             status = fdb_iterator_get(iterator, &rdoc);
@@ -5101,14 +5138,15 @@ void rollback_without_seqtree(bool multi_kv)
 
     fdb_kvs_handle *snap_db;
     fdb_iterator *iterator;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     // Create an in-memory snapshot for each KV store and verify all the keys.
     for (r = 0; r < num_kvs; ++r) {
         status = fdb_snapshot_open(db[r], &snap_db, FDB_SNAPSHOT_INMEM);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // Verify all the keys in the snapshot
-        status = fdb_iterator_init(snap_db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+        status = fdb_iterator_init(
+                snap_db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         i=0;
         do {
@@ -5127,7 +5165,7 @@ void rollback_without_seqtree(bool multi_kv)
             TEST_CMP(rdoc->meta, metabuf, rdoc->metalen);
             TEST_CMP(rdoc->body, bodybuf, rdoc->bodylen);
             fdb_doc_free(rdoc);
-            rdoc = NULL;
+            rdoc = nullptr;
             i++;
         } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
         TEST_CHK(i==n);
@@ -5276,7 +5314,7 @@ void drop_kv_on_snap_iterator_test(){
     fdb_kvs_handle *kv, *kv2, *snap_kv;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_iterator *iterator;
 
     remove_files_with_prefix("mvcc_test");
@@ -5286,9 +5324,9 @@ void drop_kv_on_snap_iterator_test(){
     fdb_kvs_open(f1, &kv, "kv", &kvs_config);
 
     // write 2 seqno's
-    status = fdb_set_kv(kv, (void *) "a", 1, NULL, 0);
+    status = fdb_set_kv(kv, (void*)"a", 1, nullptr, 0);
     TEST_STATUS(status);
-    status = fdb_set_kv(kv, (void *) "b", 1, NULL, 0);
+    status = fdb_set_kv(kv, (void*)"b", 1, nullptr, 0);
     TEST_STATUS(status);
     fdb_commit(f1, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
@@ -5297,7 +5335,8 @@ void drop_kv_on_snap_iterator_test(){
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // open iterator on snapshot
-    status = fdb_iterator_init(snap_kv, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            snap_kv, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_kvs_close(snap_kv);
@@ -5353,7 +5392,7 @@ int main(){
     snapshot_with_deletes_test();
     snapshot_without_seqtree(true); // multi kv instance mode
     snapshot_without_seqtree(false); // single kv instance mode
-    rollback_during_ops_test(NULL);
+    rollback_during_ops_test(nullptr);
     rollback_forward_seqnum();
     rollback_test(false); // single kv instance mode
     rollback_test(true); // multi kv instance mode

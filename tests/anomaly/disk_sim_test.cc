@@ -149,7 +149,8 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
     int8_t key_ver;
     fdb_doc *rdoc;
     test_format_buf(backkey, "{:08d}", docid);
-    fdb_doc_create(&rdoc, (void *)backkey, strlen(backkey)+1, NULL,0, NULL,0);
+    fdb_doc_create(
+            &rdoc, (void*)backkey, strlen(backkey) + 1, nullptr, 0, nullptr, 0);
     s = fdb_get(st->back, rdoc);
     key_ver = st->keymap[docid];
     bool was_deleted = key_ver < 0 ? true : false;
@@ -184,8 +185,8 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
         s = fdb_set_kv(st->back, (void*)backkey, strlen(backkey)+1,
                 mainkey, strlen(mainkey)+1);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-        s = fdb_set_kv(st->main, (void *) mainkey, strlen(mainkey)+1,
-                       NULL, 0);
+        s = fdb_set_kv(
+                st->main, (void*)mainkey, strlen(mainkey) + 1, nullptr, 0);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
 
@@ -254,7 +255,7 @@ static void *_writer_thread(void *voidargs)
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 static void *_iterator_thread(void *voidargs)
@@ -267,7 +268,7 @@ static void *_iterator_thread(void *voidargs)
     char buf[32];
     int num_keys;
     int end_key;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     int j = 0;
     int total_docs_scanned = 0;
     int snap_idx;
@@ -309,7 +310,12 @@ static void *_iterator_thread(void *voidargs)
         end_key = end_key >= NUM_DOCS ? NUM_DOCS - 1 : end_key;
 
         make_key(buf, start_key, 0);
-        s = fdb_iterator_init(snapdb, &it, buf, strlen(buf) + 1, NULL, 0,
+        s = fdb_iterator_init(snapdb,
+                              &it,
+                              buf,
+                              strlen(buf) + 1,
+                              nullptr,
+                              0,
                               FDB_ITR_NO_DELETES);
         for (int i = start_key; i < end_key; ++i) {
             if (key_snap[i] > 0) { // if the key was non-deleted in snapshot
@@ -322,7 +328,7 @@ static void *_iterator_thread(void *voidargs)
                 make_key(buf, i, key_snap[i]);
                 TEST_CMP(rdoc->key, buf, rdoc->keylen); // validate it
                 fdb_doc_free(rdoc);
-                rdoc = NULL;
+                rdoc = nullptr;
                 s = fdb_iterator_next(it);
                 total_docs_scanned++;
             } else { // this key is not expected to be returned..
@@ -336,7 +342,7 @@ static void *_iterator_thread(void *voidargs)
     fdb_close(fhandle);
     printf("Total docs scanned = %d\n", total_docs_scanned);
 
-    return NULL;
+    return nullptr;
 }
 
 void indexer_pattern_test()

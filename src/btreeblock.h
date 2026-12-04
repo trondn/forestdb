@@ -94,7 +94,7 @@ inline void btreeblk_set_dirty_update_writer(
 }
 
 inline void btreeblk_clear_dirty_update(struct btreeblk_handle* handle) {
-    handle->dirty_update = handle->dirty_update_writer = NULL;
+    handle->dirty_update = handle->dirty_update_writer = nullptr;
 }
 
 inline struct filemgr_dirty_update_node* btreeblk_get_dirty_update(
