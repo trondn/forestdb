@@ -20,13 +20,15 @@
 #include <string.h>
 #include <fcntl.h>
 
+#include <fmt/format.h>
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
-#include <fmt/format.h>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <dirent.h>
 #include <unistd.h>
@@ -87,18 +89,50 @@ static atomic_uint8_t compactor_terminate_signal(0);
 static struct avl_tree openfiles;
 
 struct openfiles_elem {
-    char filename[MAX_FNAMELEN];
-    struct filemgr *file;
-    fdb_config config;
-    uint32_t register_count;
-    bool compaction_flag; // set when the file is being compacted
-    bool daemon_compact_in_progress;
-    bool removal_activated;
-    err_log_callback *log_callback;
-    struct avl_node avl;
-    std::chrono::steady_clock::time_point last_compaction_timestamp;
-    size_t interval;
+    char filename[MAX_FNAMELEN]{};
+    struct filemgr* file = nullptr;
+    fdb_config config{};
+    uint32_t register_count = 0;
+    bool compaction_flag = false; // set when the file is being compacted
+    bool daemon_compact_in_progress = false;
+    bool removal_activated = false;
+    err_log_callback* log_callback = nullptr;
+    struct avl_node avl{};
+    std::chrono::steady_clock::time_point last_compaction_timestamp{};
+    size_t interval = 0;
 };
+static_assert(std::is_standard_layout_v<openfiles_elem>,
+              "openfiles_elem must remain standard layout for _get_entry");
+
+namespace {
+class ScopedFileHandle {
+public:
+    ScopedFileHandle(FileOps* file_ops, int handle)
+        : ops(file_ops), fd(handle) {
+    }
+    ~ScopedFileHandle() {
+        if (open) {
+            (void)ops->close(fd);
+        }
+    }
+    ScopedFileHandle(const ScopedFileHandle&) = delete;
+    ScopedFileHandle& operator=(const ScopedFileHandle&) = delete;
+
+    int get() const {
+        return fd;
+    }
+
+    auto close() {
+        open = false;
+        return ops->close(fd);
+    }
+
+private:
+    FileOps* ops;
+    int fd;
+    bool open = true;
+};
+} // namespace
 
 struct compactor_args_t {
     // void *aux; (reserved for future use)
@@ -377,7 +411,7 @@ static void compactor_thread() {
             if (!elem->file) {
                 a = avl_next(a);
                 avl_remove(&openfiles, &elem->avl);
-                free(elem);
+                delete elem;
                 continue;
             }
 
@@ -468,7 +502,7 @@ static void compactor_thread() {
                 // remove & free elem
                 a = avl_next(a);
                 avl_remove(&openfiles, &elem->avl);
-                free(elem);
+                delete elem;
 
             } else {
 
@@ -566,7 +600,7 @@ void compactor_shutdown()
         }
 
         avl_remove(&openfiles, &elem->avl);
-        free(elem);
+        delete elem;
     }
 
     sleep_duration = FDB_COMPACTOR_SLEEP_DURATION;
@@ -604,7 +638,7 @@ fdb_status compactor_register_file(struct filemgr *file,
         char path[MAX_FNAMELEN];
         struct compactor_meta meta;
 
-        elem = (struct openfiles_elem *)calloc(1, sizeof(struct openfiles_elem));
+        elem = new openfiles_elem{};
         strcpy(elem->filename, file->filename.c_str());
         elem->file = file;
         elem->config = *config;
@@ -662,7 +696,7 @@ void compactor_deregister_file(struct filemgr *file)
             } else {
                 // remove from the tree
                 avl_remove(&openfiles, &elem->avl);
-                free(elem);
+                delete elem;
             }
         }
     }
@@ -682,7 +716,7 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
     if (a == NULL) {
         // doesn't exist
         // create a fake & temporary element for the file to be removed.
-        elem = (struct openfiles_elem *)calloc(1, sizeof(struct openfiles_elem));
+        elem = new openfiles_elem{};
         strcpy(elem->filename, file->filename.c_str());
 
         // set flag
@@ -767,7 +801,7 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
                                                  struct compactor_meta *metadata,
                                                  err_log_callback *log_callback)
 {
-    uint8_t *buf = alca(uint8_t, sizeof(struct compactor_meta));
+    std::array<uint8_t, sizeof(struct compactor_meta)> buf{};
     uint32_t crc;
     char fullpath[MAX_FNAMELEN];
     FileOps* ops;
@@ -777,9 +811,9 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
     auto fd_meta = ops->open(metafile, O_RDONLY, 0644);
 
     if (fd_meta) {
+        ScopedFileHandle meta_guard(ops, *fd_meta);
         // metafile exists .. read metadata
-        auto nread =
-                ops->pread(*fd_meta, buf, sizeof(struct compactor_meta), 0);
+        auto nread = ops->pread(meta_guard.get(), buf.data(), buf.size(), 0);
         if (!nread || *nread < sizeof(struct compactor_meta)) {
             // As a workaround for MB-17009, call fprintf instead of fdb_log
             // until c->cgo->go callback trace issue is resolved.
@@ -790,7 +824,7 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
                           : to_fdb_status(nread.error(), FDB_RESULT_READ_FAIL),
                     metafile,
                     nread ? "short read" : nread.error().message().c_str());
-            auto closed = ops->close(*fd_meta);
+            auto closed = meta_guard.close();
             if (!closed) {
                 fprintf(stderr,
                         "Error status code: %d, Failed to close the meta "
@@ -801,16 +835,17 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
             }
             return NULL;
         }
-        memcpy(&meta, buf, sizeof(struct compactor_meta));
+        memcpy(&meta, buf.data(), sizeof(struct compactor_meta));
         meta.version = _endian_decode(meta.version);
         meta.crc = _endian_decode(meta.crc);
-        (void)ops->close(*fd_meta);
+        (void)meta_guard.close();
 
         // CRC check, mode UNKNOWN means all modes are checked.
-        if (!perform_integrity_check(buf,
-                                     sizeof(struct compactor_meta) - sizeof(crc),
-                                     meta.crc,
-                                     CRC_UNKNOWN)) {
+        if (!perform_integrity_check(
+                    buf.data(),
+                    sizeof(struct compactor_meta) - sizeof(crc),
+                    meta.crc,
+                    CRC_UNKNOWN)) {
             fprintf(stderr,
                     "Error status code: %d, Checksum mismatch in the meta file '%s'\n",
                     FDB_RESULT_CHECKSUM_ERROR, metafile);
@@ -823,7 +858,7 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
             // file doesn't exist
             return NULL;
         }
-        (void)ops->close(*fd_db);
+        ScopedFileHandle db_guard(ops, *fd_db);
     } else {
         // file doesn't exist
         return NULL;
@@ -845,14 +880,15 @@ static fdb_status _compactor_store_metafile(char *metafile,
     auto fd_meta = ops->open(metafile, O_RDWR | O_CREAT, 0644);
 
     if (fd_meta) {
+        ScopedFileHandle meta_guard(ops, *fd_meta);
         meta.version = _endian_encode(COMPACTOR_META_VERSION);
         strcpy(meta.filename, metadata->filename);
         crc = get_checksum(reinterpret_cast<const uint8_t*>(&meta),
                            sizeof(struct compactor_meta) - sizeof(crc));
         meta.crc = _endian_encode(crc);
 
-        auto written =
-                ops->pwrite(*fd_meta, &meta, sizeof(struct compactor_meta), 0);
+        auto written = ops->pwrite(
+                meta_guard.get(), &meta, sizeof(struct compactor_meta), 0);
         if (!written || *written < sizeof(struct compactor_meta)) {
             const fdb_status status =
                     written ? FDB_RESULT_WRITE_FAIL
@@ -868,10 +904,9 @@ static fdb_status _compactor_store_metafile(char *metafile,
                     metafile,
                     written ? "short write"
                             : written.error().message().c_str());
-            (void)ops->close(*fd_meta);
             return status;
         }
-        auto synced = ops->fsync(*fd_meta);
+        auto synced = ops->fsync(meta_guard.get());
         if (!synced) {
             const fdb_status status =
                     to_fdb_status(synced.error(), FDB_RESULT_FSYNC_FAIL);
@@ -882,10 +917,8 @@ static fdb_status _compactor_store_metafile(char *metafile,
                     status,
                     metafile,
                     synced.error().message().c_str());
-            (void)ops->close(*fd_meta);
             return status;
         }
-        (void)ops->close(*fd_meta);
     } else {
         return FDB_RESULT_OPEN_FAIL;
     }
