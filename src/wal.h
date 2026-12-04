@@ -106,16 +106,6 @@ struct snap_handle {
      */
     fdb_txn* snap_txn = nullptr;
     /**
-     * Global transaction pointer to distinguish from local transactions
-     * for partially committed items.
-     */
-    fdb_txn* global_txn = nullptr;
-    /**
-     * Active transaction list to hide partially committed items whose
-     * transaction is still being ended.
-     */
-    std::vector<uint64_t> active_txn_list;
-    /**
      * Local DB stats for cloned snapshots
      */
     struct kvs_stat stat{};
@@ -185,12 +175,6 @@ typedef void wal_flush_kvs_delta_stats_func(struct filemgr *file,
 typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
                                            struct wal_item* item,
                                            uint64_t* old_offset);
-typedef int64_t wal_doc_move_func(fdb_kvs_handle* handle,
-                                  struct docio_handle* new_dhandle,
-                                  struct wal_item* item,
-                                  fdb_doc* doc);
-typedef fdb_status wal_commit_mark_func(fdb_kvs_handle* handle,
-                                        uint64_t offset);
 
 #define WAL_FLAG_INITIALIZED 0x1
 
@@ -217,7 +201,6 @@ struct wal {
             num_flushable; // # flushable entries in WAL (uint32_t)
     std::atomic<uint64_t> datasize; // total data size in WAL (uint64_t)
     std::atomic<uint64_t> mem_overhead; // memory overhead of all WAL entries
-    std::list<fdb_txn*> txn_list; // list of active transactions
     wal_dirty_t wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard
     std::vector<wal_shard> key_shards;
@@ -291,13 +274,9 @@ fdb_status wal_find_kv_id(fdb_txn *txn,
                           fdb_doc *doc,
                           uint64_t *offset);
 
-fdb_status wal_txn_migration(fdb_kvs_handle* handle,
-                             struct docio_handle* new_dhandle,
-                             struct filemgr* old_file,
-                             struct filemgr* new_file,
-                             wal_doc_move_func* move_doc);
-fdb_status wal_commit(fdb_txn *txn, struct filemgr *file, wal_commit_mark_func *func,
-                      err_log_callback *log_callback);
+fdb_status wal_commit(fdb_txn* txn,
+                      struct filemgr* file,
+                      err_log_callback* log_callback);
 fdb_status wal_release_flushed_items(struct filemgr *file,
                                      union wal_flush_items *flush_items);
 
@@ -462,7 +441,6 @@ struct wal_item *wal_itr_last(struct wal_iterator *wal_itr);
  */
 fdb_status wal_itr_close(struct wal_iterator *wal_itr);
 
-fdb_status wal_discard(struct filemgr *file, fdb_txn *txn);
 fdb_status wal_close(struct filemgr *file, err_log_callback *log_callback);
 fdb_status wal_shutdown(struct filemgr *file, err_log_callback *log_callback);
 
@@ -495,9 +473,5 @@ void wal_set_dirty_status(struct filemgr *file,
 
 wal_dirty_t wal_get_dirty_status(struct filemgr *file);
 
-void wal_add_transaction(struct filemgr *file, fdb_txn *txn);
-void wal_remove_transaction(struct filemgr *file, fdb_txn *txn);
-fdb_txn * wal_earliest_txn(struct filemgr *file, fdb_txn *cur_txn);
-bool wal_txn_exists(struct filemgr *file);
 
 #endif

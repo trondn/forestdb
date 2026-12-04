@@ -574,7 +574,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
 
     // wal commit
     if (!handle->shandle) {
-        wal_commit(&file->global_txn, file, nullptr, &handle->log_callback);
+        wal_commit(&file->global_txn, file, &handle->log_callback);
         file->unlock_writer();
     }
     handle->dhandle->log_callback = log_callback;
@@ -3922,7 +3922,7 @@ fdb_set_start:
         _doc.timestamp = 0;
     }
 
-    offset = docio_append_doc(dhandle, &_doc, doc->deleted, false);
+    offset = docio_append_doc(dhandle, &_doc, doc->deleted);
     if (offset == BLK_NOT_FOUND) {
         file->unlock_writer();
         handle->release_busy();
@@ -3996,8 +3996,7 @@ fdb_set_start:
             union wal_flush_items flush_items;
 
             // commit only for non-transactional WAL entries
-            wr = wal_commit(
-                    &file->global_txn, file, nullptr, &handle->log_callback);
+            wr = wal_commit(&file->global_txn, file, &handle->log_callback);
             if (wr != FDB_RESULT_SUCCESS) {
                 file->unlock_writer();
                 handle->release_busy();
@@ -4373,10 +4372,7 @@ fdb_commit_start:
     }
 
     // commit wal
-    wal_commit(&handle->file->global_txn,
-               handle->file,
-               nullptr,
-               &handle->log_callback);
+    wal_commit(&handle->file->global_txn, handle->file, &handle->log_callback);
 
     if (wal_get_num_flushable(handle->file) > _fdb_get_wal_threshold(handle) ||
         wal_get_dirty_status(handle->file) == FDB_WAL_PENDING ||
@@ -4554,7 +4550,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
 
-    wal_commit(&new_file->global_txn, new_file, nullptr, &handle->log_callback);
+    wal_commit(&new_file->global_txn, new_file, &handle->log_callback);
     if (wal_get_num_flushable(new_file)) {
         // flush wal if not empty
         if (wal_flush(new_file,
@@ -4873,7 +4869,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
                 }
                 if (decision == FDB_CS_KEEP_DOC) {
                     // Re-Write Document to new_file based on decision above
-                    new_offset = docio_append_doc(new_dhandle, &doc, deleted, 0);
+                    new_offset = docio_append_doc(new_dhandle, &doc, deleted);
                     if (new_offset == BLK_NOT_FOUND) {
                         free(doc.key);
                         free(doc.meta);
@@ -5239,8 +5235,8 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                         }
                     }
                     if (decision == FDB_CS_KEEP_DOC) {
-                        new_offset = docio_append_doc(new_dhandle, &doc[j],
-                                                      deleted, 0);
+                        new_offset =
+                                docio_append_doc(new_dhandle, &doc[j], deleted);
                         old_offset = offset_array[start_idx + j];
 
                         wal_doc.body = doc[j].body;
@@ -5645,8 +5641,9 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
         }
         if (decision == FDB_CS_KEEP_DOC) {
             // append into the new file
-            doc_offset = docio_append_doc(new_handle->dhandle, &doc[i],
-                                        doc[i].length.flag & DOCIO_DELETED, 0);
+            doc_offset = docio_append_doc(new_handle->dhandle,
+                                          &doc[i],
+                                          doc[i].length.flag & DOCIO_DELETED);
         } else {
             doc_offset = BLK_NOT_FOUND;
         }
@@ -5682,7 +5679,6 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
     union wal_flush_items flush_items;
     wal_commit(&new_handle->file->global_txn,
                new_handle->file,
-               nullptr,
                &handle->log_callback);
     wal_flush(new_handle->file,
               new_handle,
@@ -6614,10 +6610,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
 
     // flush WAL and set DB header
-    wal_commit(&handle->file->global_txn,
-               handle->file,
-               nullptr,
-               &handle->log_callback);
+    wal_commit(&handle->file->global_txn, handle->file, &handle->log_callback);
     if (wal_flush(handle->file,
                   handle,
                   _fdb_wal_flush_func,
@@ -6826,10 +6819,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
 
-    wal_commit(&handle->file->global_txn,
-               handle->file,
-               nullptr,
-               &handle->log_callback);
+    wal_commit(&handle->file->global_txn, handle->file, &handle->log_callback);
     if (wal_flush(handle->file,
                   handle,
                   _fdb_wal_flush_func,
@@ -7963,8 +7953,6 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
                                           : h->file->new_filename.c_str());
     fprintf(stderr, "file: fnamedic_item: bcache %p\n",
             (void *)h->file->bcache);
-    fprintf(stderr, "file: global_txn: handle %p\n",
-            (void *)h->file->global_txn.handle);
     fprintf(stderr, "file: global_txn: prev_hdr_bid %" _F64 "\n",
            h->file->global_txn.prev_hdr_bid);
     fprintf(stderr, "file: in_place_compaction: %d\n",

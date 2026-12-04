@@ -648,49 +648,12 @@ inline bid_t _docio_append_doc(struct docio_handle* handle,
     return ret_offset;
 }
 
-bid_t docio_append_commit_mark(struct docio_handle *handle, uint64_t doc_offset)
-{
-    // Note: should adapt DOCIO_COMMIT_MARK_SIZE if this function is modified.
-    uint32_t offset = 0;
-    uint64_t docsize;
-    uint64_t _doc_offset;
-    void *buf;
-    bid_t ret_offset;
-    struct docio_length length, _length;
-
-    memset(&length, 0, sizeof(struct docio_length));
-    length.flag = DOCIO_TXN_COMMITTED;
-
-    docsize = sizeof(struct docio_length) + sizeof(doc_offset);
-    buf = (void *)malloc(docsize);
-
-    _length = _docio_length_encode(length);
-
-    // calculate checksum of LENGTH using crc
-    _length.checksum = _docio_length_checksum(_length, handle);
-
-    memcpy((uint8_t *)buf + offset, &_length, sizeof(struct docio_length));
-    offset += sizeof(struct docio_length);
-
-    // copy doc_offset
-    _doc_offset = _endian_encode(doc_offset);
-    memcpy((uint8_t *)buf + offset, &_doc_offset, sizeof(_doc_offset));
-
-    ret_offset = docio_append_doc_raw(handle, docsize, buf);
-    free(buf);
-
-    return ret_offset;
-}
-
-bid_t docio_append_doc(struct docio_handle *handle, struct docio_object *doc,
-                       uint8_t deleted, uint8_t txn_enabled)
-{
+bid_t docio_append_doc(struct docio_handle* handle,
+                       struct docio_object* doc,
+                       uint8_t deleted) {
     doc->length.flag = DOCIO_NORMAL;
     if (deleted) {
         doc->length.flag |= DOCIO_DELETED;
-    }
-    if (txn_enabled) {
-        doc->length.flag |= DOCIO_TXN_DIRTY;
     }
     return _docio_append_doc(handle, doc);
 }

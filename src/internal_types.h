@@ -614,10 +614,6 @@ struct _fdb_transaction {
     _fdb_transaction& operator=(const _fdb_transaction&) = delete;
 
     /**
-     * ForestDB KV store handle.
-     */
-    fdb_kvs_handle* handle = nullptr;
-    /**
      * Unique monotonically increasing transaction id to distinguish
      * items that once belonged to a transaction which has ended.
      */
@@ -634,10 +630,6 @@ struct _fdb_transaction {
      * List of dirty WAL items.
      */
     struct list* items = nullptr;
-    /**
-     * Transaction isolation level.
-     */
-    fdb_isolation_level_t isolation = FDB_ISOLATION_READ_COMMITTED;
 };
 
 /* Global KV store header for each file

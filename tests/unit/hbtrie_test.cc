@@ -151,7 +151,7 @@ void basic_test()
         test_format_buf(body, "body_{:03d}", i);
         docsize = _set_doc(&doc, dockey, meta, body);
         TEST_CHK(docsize != 0);
-        offset = docio_append_doc(&dhandle, &doc, 0, 0);
+        offset = docio_append_doc(&dhandle, &doc, 0);
         _offset = _endian_encode(offset);
         hbtrie_insert(&trie, (void*)key[i], strlen(key[i]),
                       (void*)&_offset, (void*)&offset_old);
@@ -284,7 +284,7 @@ void large_test()
             test_format_buf(body, "body_{:3d}", i);
             docsize = _set_doc(&doc, dockey, meta, body);
             TEST_CHK(docsize != 0);
-            offset[i] = docio_append_doc(&dhandle, &doc, 0, 0);
+            offset[i] = docio_append_doc(&dhandle, &doc, 0);
         }
         TEST_TIME();
 
@@ -309,7 +309,7 @@ void large_test()
             test_format_buf(body, "body2_{:3d}", i);
             docsize = _set_doc(&doc, dockey, meta, body);
             TEST_CHK(docsize != 0);
-            offset[i] = docio_append_doc(&dhandle, &doc, 0, 0);
+            offset[i] = docio_append_doc(&dhandle, &doc, 0);
         }
         TEST_TIME();
 
