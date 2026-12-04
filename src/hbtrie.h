@@ -18,6 +18,9 @@
 #ifndef _JSAHN_HBTRIE_H
 #define _JSAHN_HBTRIE_H
 
+#include <memory>
+#include <vector>
+
 #include "common.h"
 #include "btree.h"
 #include "list.h"
@@ -59,31 +62,86 @@ struct btree_blk_ops;
 struct btreeblk_handle;
 struct btree_kv_ops;
 struct hbtrie {
-    uint8_t chunksize;
-    uint8_t valuelen;
-    uint8_t flag;
-    uint8_t leaf_height_limit;
-    uint32_t btree_nodesize;
-    bid_t root_bid;
-    struct btreeblk_handle* btreeblk_handle;
-    void *doc_handle;
-    void *aux;
+    hbtrie() = default;
+    ~hbtrie() = default;
+    hbtrie(const hbtrie& other)
+        : chunksize(other.chunksize),
+          valuelen(other.valuelen),
+          flag(other.flag),
+          leaf_height_limit(other.leaf_height_limit),
+          btree_nodesize(other.btree_nodesize),
+          root_bid(other.root_bid),
+          btreeblk_handle(other.btreeblk_handle),
+          doc_handle(other.doc_handle),
+          aux(&cmp_args),
+          btree_blk_ops(other.btree_blk_ops),
+          btree_kv_ops_owner(other.btree_kv_ops_owner),
+          btree_leaf_kv_ops_owner(other.btree_leaf_kv_ops_owner),
+          btree_kv_ops(other.btree_kv_ops),
+          btree_leaf_kv_ops(other.btree_leaf_kv_ops),
+          readkey(other.readkey),
+          map(other.map),
+          cmp_args(other.cmp_args),
+          last_map_chunk(other.last_map_chunk) {
+    }
+    hbtrie& operator=(const hbtrie& other) {
+        if (this != &other) {
+            chunksize = other.chunksize;
+            valuelen = other.valuelen;
+            flag = other.flag;
+            leaf_height_limit = other.leaf_height_limit;
+            btree_nodesize = other.btree_nodesize;
+            root_bid = other.root_bid;
+            btreeblk_handle = other.btreeblk_handle;
+            doc_handle = other.doc_handle;
+            aux = &cmp_args;
+            btree_blk_ops = other.btree_blk_ops;
+            btree_kv_ops_owner = other.btree_kv_ops_owner;
+            btree_leaf_kv_ops_owner = other.btree_leaf_kv_ops_owner;
+            btree_kv_ops = other.btree_kv_ops;
+            btree_leaf_kv_ops = other.btree_leaf_kv_ops;
+            readkey = other.readkey;
+            map = other.map;
+            cmp_args = other.cmp_args;
+            last_map_chunk = other.last_map_chunk;
+        }
+        return *this;
+    }
 
-    struct btree_blk_ops *btree_blk_ops;
-    struct btree_kv_ops *btree_kv_ops;
-    struct btree_kv_ops *btree_leaf_kv_ops;
-    hbtrie_func_readkey *readkey;
-    hbtrie_cmp_map *map;
-    btree_cmp_args cmp_args;
-    void *last_map_chunk;
+    uint8_t chunksize = 0;
+    uint8_t valuelen = 0;
+    uint8_t flag = 0;
+    uint8_t leaf_height_limit = 0;
+    uint32_t btree_nodesize = 0;
+    bid_t root_bid = BLK_NOT_FOUND;
+    struct btreeblk_handle* btreeblk_handle = nullptr;
+    void* doc_handle = nullptr;
+    void* aux = nullptr;
+
+    struct btree_blk_ops* btree_blk_ops = nullptr;
+    std::shared_ptr<struct btree_kv_ops> btree_kv_ops_owner;
+    std::shared_ptr<struct btree_kv_ops> btree_leaf_kv_ops_owner;
+    struct btree_kv_ops* btree_kv_ops = nullptr;
+    struct btree_kv_ops* btree_leaf_kv_ops = nullptr;
+    hbtrie_func_readkey* readkey = nullptr;
+    hbtrie_cmp_map* map = nullptr;
+    btree_cmp_args cmp_args{};
+    std::vector<uint8_t> last_map_chunk;
 };
 
 struct hbtrie_iterator {
+    hbtrie_iterator() {
+        list_init(&btreeit_list);
+    }
+    ~hbtrie_iterator();
+    hbtrie_iterator(const hbtrie_iterator&) = delete;
+    hbtrie_iterator& operator=(const hbtrie_iterator&) = delete;
+
     struct hbtrie trie;
-    struct list btreeit_list;
-    void *curkey;
-    size_t keylen;
-    uint8_t flags;
+    struct list btreeit_list{};
+    std::vector<uint8_t> curkey;
+    size_t keylen = 0;
+    uint8_t flags = 0;
 #define HBTRIE_ITERATOR_REV    0x01
 #define HBTRIE_ITERATOR_FAILED 0x02
 #define HBTRIE_ITERATOR_MOVED  0x04

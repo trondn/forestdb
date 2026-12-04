@@ -229,8 +229,7 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     }
 
     // create an iterator handle for hb-trie
-    iterator->hbtrie_iterator = (struct hbtrie_iterator *)
-                                malloc(sizeof(struct hbtrie_iterator));
+    iterator->hbtrie_iterator = new hbtrie_iterator();
     hr = hbtrie_iterator_init(iterator->handle->trie,
                               iterator->hbtrie_iterator,
                               (void *)start_key, start_keylen);
@@ -369,8 +368,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
         memcpy(start_seq_kv, &_kv_id, size_id);
         memcpy(start_seq_kv + size_id, &_start_seq, size_seq);
 
-        iterator->seqtrie_iterator = (struct hbtrie_iterator *)
-                                     calloc(1, sizeof(struct hbtrie_iterator));
+        iterator->seqtrie_iterator = new hbtrie_iterator();
         if (hbtrie_iterator_init(iterator->handle->seqtrie,
                              iterator->seqtrie_iterator,
                                   start_seq_kv, size_id + size_seq)
@@ -2204,8 +2202,7 @@ fdb_status fdb_iterator_close(fdb_iterator *iterator)
 
     LATENCY_STAT_START();
     if (iterator->hbtrie_iterator) {
-        hbtrie_iterator_free(iterator->hbtrie_iterator);
-        free(iterator->hbtrie_iterator);
+        delete iterator->hbtrie_iterator;
     }
 
     if (iterator->seqtree_iterator) {
@@ -2213,8 +2210,7 @@ fdb_status fdb_iterator_close(fdb_iterator *iterator)
         free(iterator->seqtree_iterator);
     }
     if (iterator->seqtrie_iterator) {
-        hbtrie_iterator_free(iterator->seqtrie_iterator);
-        free(iterator->seqtrie_iterator);
+        delete iterator->seqtrie_iterator;
     }
 
     if (iterator->start_key) {

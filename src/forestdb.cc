@@ -641,8 +641,7 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
         delete handle->dhandle;
         handle->dhandle = new_db.dhandle;
 
-        hbtrie_free(handle->trie);
-        free(handle->trie);
+        delete handle->trie;
         handle->trie = new_db.trie;
 
         wal_shutdown(handle->file, &handle->log_callback);
@@ -651,8 +650,7 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
         if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
             if (handle->kvs) {
                 // multi KV instance mode
-                hbtrie_free(handle->seqtrie);
-                free(handle->seqtrie);
+                delete handle->seqtrie;
                 if (new_db.config.seqtree_opt == FDB_SEQTREE_USE) {
                     handle->seqtrie = new_db.seqtrie;
                 }
@@ -1535,7 +1533,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     handle_out->op_stats = handle_in->op_stats;
 
     // initialize the trie handle
-    handle_out->trie = (struct hbtrie *)malloc(sizeof(struct hbtrie));
+    handle_out->trie = new hbtrie();
     hbtrie_init(handle_out->trie,
                 handle_out->config.chunksize,
                 OFFSET_SIZE,
@@ -1557,7 +1555,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     if (handle_out->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle_out->config.multi_kv_instances) {
             // multi KV instance mode .. HB+trie
-            handle_out->seqtrie = (struct hbtrie *)malloc(sizeof(struct hbtrie));
+            handle_out->seqtrie = new hbtrie();
             hbtrie_init(
                     handle_out->seqtrie,
                     sizeof(fdb_kvs_id_t),
@@ -1614,8 +1612,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
  */
 static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
     if (handle->trie) {
-        hbtrie_free(handle->trie);
-        free(handle->trie);
+        delete handle->trie;
         handle->trie = NULL;
     }
 
@@ -1623,8 +1620,7 @@ static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
     // KV instance mode
     if (handle->kvs) {
         if (handle->seqtrie) {
-            hbtrie_free(handle->seqtrie);
-            free(handle->seqtrie);
+            delete handle->seqtrie;
         }
     } else if (handle->seqtree) {
         free(handle->seqtree->kv_ops);
@@ -2173,7 +2169,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         return FDB_RESULT_OPEN_FAIL;
     }
 
-    handle->trie = (struct hbtrie *)malloc(sizeof(struct hbtrie));
+    handle->trie = new hbtrie();
     hbtrie_init(handle->trie,
                 config->chunksize,
                 OFFSET_SIZE,
@@ -2195,7 +2191,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->config.multi_kv_instances) {
             // multi KV instance mode .. HB+trie
-            handle->seqtrie = (struct hbtrie *)malloc(sizeof(struct hbtrie));
+            handle->seqtrie = new hbtrie();
             hbtrie_init(handle->seqtrie,
                         sizeof(fdb_kvs_id_t),
                         OFFSET_SIZE,
@@ -6363,12 +6359,10 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle *handle,
     // Free all the resources allocated in this function.
     delete new_bhandle;
     delete new_dhandle;
-    hbtrie_free(new_trie);
-    free(new_trie);
+    delete new_trie;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
-            hbtrie_free(new_seqtrie);
-            free(new_seqtrie);
+            delete new_seqtrie;
         } else {
             free(new_seqtree);
         }
@@ -6410,7 +6404,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     } // LCOV_EXCL_STOP
     auto new_dhandle = std::move(*created_dhandle);
 
-    new_trie = (struct hbtrie *)malloc(sizeof(struct hbtrie));
+    new_trie = new hbtrie();
     if (!new_trie) { // LCOV_EXCL_START
         free(handle->filename);
         return FDB_RESULT_ALLOC_FAIL;
@@ -6434,10 +6428,10 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         // if we use sequence number tree
         if (handle->kvs) { // multi KV instance mode
-            new_seqtrie = (struct hbtrie *)calloc(1, sizeof(struct hbtrie));
+            new_seqtrie = new hbtrie();
             if (!new_seqtrie) { // LCOV_EXCL_START
                 free(handle->filename);
-                free(new_trie);
+                delete new_trie;
                 return FDB_RESULT_ALLOC_FAIL;
             } // LCOV_EXCL_STOP
 
@@ -6458,14 +6452,14 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
             if (!seq_kv_ops) { // LCOV_EXCL_START
                 free(handle->filename);
-                free(new_trie);
+                delete new_trie;
                 return FDB_RESULT_ALLOC_FAIL;
             } // LCOV_EXCL_STOP
 
             new_seqtree = (struct btree *)calloc(1, sizeof(struct btree));
             if (!new_seqtree) { // LCOV_EXCL_START
                 free(handle->filename);
-                free(new_trie);
+                delete new_trie;
                 free(seq_kv_ops);
                 return FDB_RESULT_ALLOC_FAIL;
             } // LCOV_EXCL_STOP
@@ -6489,7 +6483,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
         if (!stale_kv_ops) { // LCOV_EXCL_START
             free(handle->filename);
-            free(new_trie);
+            delete new_trie;
             if (!handle->kvs && new_seqtree) {
                 free(new_seqtree->kv_ops);
             }
@@ -6536,8 +6530,8 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     if (!reopened) { // LCOV_EXCL_START
         handle->file->unlock_writer();
         free(handle->filename);
-        free(new_trie);
-        free(handle->seqtrie);
+        delete new_trie;
+        delete handle->seqtrie;
         return reopened.error();
     } // LCOV_EXCL_STOP
     handle->bhandle = new_bhandle.release();
@@ -6626,7 +6620,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     auto* new_bhandle = created_bhandle.release();
     auto* new_dhandle = created_dhandle->release();
 
-    new_trie = (struct hbtrie *)malloc(sizeof(struct hbtrie));
+    new_trie = new hbtrie();
     hbtrie_init(new_trie,
                 handle->trie->chunksize,
                 handle->trie->valuelen,
@@ -6646,7 +6640,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         // if we use sequence number tree
         if (handle->kvs) { // multi KV instance mode
-            new_seqtrie = (struct hbtrie *)calloc(1, sizeof(struct hbtrie));
+            new_seqtrie = new hbtrie();
 
             hbtrie_init(new_seqtrie,
                         sizeof(fdb_kvs_id_t),
@@ -7030,14 +7024,12 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     delete handle->dhandle;
     handle->dhandle = new_dhandle;
 
-    hbtrie_free(handle->trie);
-    free(handle->trie);
+    delete handle->trie;
     handle->trie = new_trie;
 
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
-            hbtrie_free(handle->seqtrie);
-            free(handle->seqtrie);
+            delete handle->seqtrie;
             handle->seqtrie = new_seqtrie;
         } else {
             free(handle->seqtree);
