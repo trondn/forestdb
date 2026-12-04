@@ -63,7 +63,7 @@
  */
 static std::mutex initial_lock;
 
-static atomic_uint8_t filemgr_initialized(0);
+static std::atomic<uint8_t> filemgr_initialized(0);
 static struct filemgr_config global_config;
 static std::unordered_map<std::string, std::unique_ptr<filemgr>> open_files;
 /**
@@ -372,8 +372,7 @@ bool filemgr::is_writable(bid_t bid) {
         // 1) both file->pos and file->last_commit are only incremented.
         // 2) file->last_commit is updated using the value of file->pos,
         //    and always equal to or smaller than file->pos.
-        return (pos < atomic_get_uint64_t(&this->pos) &&
-                pos >= atomic_get_uint64_t(&last_commit));
+        return (pos < this->pos.load() && pos >= last_commit.load());
     }
 }
 
@@ -401,13 +400,13 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
     TempBuffer temp_buffer;
     uint8_t* buf = temp_buffer.data();
 
-    hdr_bid = atomic_get_uint64_t(&file->pos) / file->blocksize - 1;
+    hdr_bid = file->pos.load() / file->blocksize - 1;
     hdr_bid_local = hdr_bid;
 
     if (file->sb) {
         // superblock exists .. file size does not start from zero.
         min_filesize = file->sb->config->num_sb * file->blocksize;
-        bid_t sb_last_hdr_bid = atomic_get_uint64_t(&file->sb->last_hdr_bid);
+        bid_t sb_last_hdr_bid = file->sb->last_hdr_bid.load();
         if (sb_last_hdr_bid != BLK_NOT_FOUND) {
             hdr_bid = hdr_bid_local = sb_last_hdr_bid;
         }
@@ -415,12 +414,12 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
         // get DB header at the end of the file.
     }
 
-    if (atomic_get_uint64_t(&file->pos) > min_filesize) {
+    if (file->pos.load() > min_filesize) {
         // Crash Recovery Test 1: unaligned last block write
-        uint64_t remain = atomic_get_uint64_t(&file->pos) % file->blocksize;
+        uint64_t remain = file->pos.load() % file->blocksize;
         if (remain) {
-            atomic_sub_uint64_t(&file->pos, remain);
-            atomic_store_uint64_t(&file->last_commit, atomic_get_uint64_t(&file->pos));
+            file->pos.fetch_sub(remain);
+            file->last_commit.store(file->pos.load());
             const char *msg = "Crash Detected: %" _F64 " non-block aligned bytes discarded "
                 "from a database file '%s'\n";
             DBG(msg, remain, file->filename.c_str());
@@ -499,8 +498,7 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                             // last_writable_bmp_revnum should be same with
                             // the current bmp_revnum (since it indicates the
                             // 'bmp_revnum' of 'sb->cur_alloc_bid').
-                            atomic_store_uint64_t(
-                                    &file->last_writable_bmp_revnum,
+                            file->last_writable_bmp_revnum.store(
                                     file->get_sb_bmp_revnum());
                         }
 
@@ -509,7 +507,7 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                         file->header.seqnum =
                                 _endian_decode(file->header.seqnum.load());
                         file->header.size = len;
-                        atomic_store_uint64_t(&file->header.bid, hdr_bid_local);
+                        file->header.bid.store(hdr_bid_local);
                         memset(&file->header.stat,
                                0x0,
                                sizeof(file->header.stat));
@@ -569,12 +567,12 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                 }
             }
 
-            atomic_store_uint64_t(&file->last_commit, hdr_bid_local * file->blocksize);
+            file->last_commit.store(hdr_bid_local * file->blocksize);
             // traverse headers in a circular manner
             if (hdr_bid_local) {
                 hdr_bid_local--;
             } else {
-                hdr_bid_local = atomic_get_uint64_t(&file->pos) / file->blocksize - 1;
+                hdr_bid_local = file->pos.load() / file->blocksize - 1;
             }
         } while (hdr_bid_local != hdr_bid);
     }
@@ -585,7 +583,7 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
     // free the buffer of a candidate header read before (see above)
     free(file->header.data);
     file->header.data = nullptr;
-    atomic_store_uint64_t(&file->header.bid, 0);
+    file->header.bid.store(0);
     memset(&file->header.stat, 0x0, sizeof(file->header.stat));
     file->version = magic;
     if (bad_header_count > 0  && status == FDB_RESULT_NO_DB_HEADERS)
@@ -596,7 +594,7 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
 size_t filemgr::get_ref_count() {
     size_t ret = 0;
     std::lock_guard<std::mutex> file_guard(file_lock);
-    ret = atomic_get_uint32_t(&ref_count);
+    ret = ref_count.load();
     return ret;
 }
 
@@ -659,19 +657,19 @@ struct filemgr* filemgr::get_instance(const char* filename) {
 struct filemgr* filemgr::acquire_if_open(const char* filename) {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
     struct filemgr* file = get_instance_UNLOCKED(filename);
-    if (!file || atomic_get_uint8_t(&file->status) == FILE_CLOSED) {
+    if (!file || file->status.load() == FILE_CLOSED) {
         return nullptr;
     }
     // The same as filemgr::open() does for an open file. close() drops its
     // reference with the open lock held, so the file can't be freed now.
-    atomic_incr_uint32_t(&file->ref_count);
+    file->ref_count.fetch_add(1);
     return file;
 }
 
 bool filemgr::is_removal_pending(const char* filename) {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
     struct filemgr* file = get_instance_UNLOCKED(filename);
-    return file && atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING;
+    return file && file->status.load() == FILE_REMOVED_PENDING;
 }
 
 std::expected<filemgr*, fdb_status> filemgr::open(
@@ -694,14 +692,13 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         // already opened (return existing structure)
         struct filemgr* file = it->second.get();
 
-        if (atomic_incr_uint32_t(&file->ref_count) > 1 &&
-            atomic_get_uint8_t(&file->status) != FILE_CLOSED) {
+        if (++file->ref_count > 1 && file->status.load() != FILE_CLOSED) {
             return file;
         }
 
         file->file_lock.lock();
 
-        if (atomic_get_uint8_t(&file->status) == FILE_CLOSED) { // if file was closed before
+        if (file->status.load() == FILE_CLOSED) { // if file was closed before
             file_flag = O_RDWR;
             if (create) {
                 file_flag |= O_CREAT;
@@ -738,12 +735,12 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                                    "OPEN",
                                    filename,
                                    opened.error());
-                    atomic_decr_uint32_t(&file->ref_count);
+                    file->ref_count.fetch_sub(1);
                     file->file_lock.unlock();
                     return std::unexpected(open_status);
                 }
             } else { // Reopening the closed file is succeed.
-                atomic_store_uint8_t(&file->status, FILE_NORMAL);
+                file->status.store(FILE_NORMAL);
                 if (config->options & FILEMGR_SYNC) {
                     file->fflags |= FILEMGR_SYNC;
                 } else {
@@ -784,7 +781,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     auto file = std::make_unique<filemgr>();
     file->filename = filename;
 
-    atomic_init_uint32_t(&file->ref_count, 1);
+    file->ref_count.store(1);
 
     // (::wal names the type: 'wal' alone is the filemgr member here)
     file->wal = std::make_unique<::wal>();
@@ -792,7 +789,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     file->ops = ops;
     file->blocksize = global_config.blocksize;
-    atomic_init_uint8_t(&file->status, FILE_NORMAL);
+    file->status.store(FILE_NORMAL);
     file->config = std::make_unique<filemgr_config>();
     *file->config = *config;
     file->config->blocksize = global_config.blocksize;
@@ -809,8 +806,8 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         return std::unexpected(seek_status);
     }
     const cs_off_t offset = *eof;
-    atomic_init_uint64_t(&file->last_commit, offset);
-    atomic_init_uint64_t(&file->pos, offset);
+    file->last_commit.store(offset);
+    file->pos.store(offset);
 
     kvs_ops_stat_init(&file->header.op_stat);
 
@@ -849,7 +846,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         }
 
         if (file->sb &&
-            file->header.revnum != atomic_get_uint64_t(&file->sb->last_hdr_revnum)) {
+            file->header.revnum != file->sb->last_hdr_revnum.load()) {
             // superblock exists but the corresponding DB header does not match.
             // read another candidate.
             continue;
@@ -865,9 +862,9 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     // init global transaction for the file
     file->global_txn.handle = nullptr;
-    if (atomic_get_uint64_t(&file->pos)) {
+    if (file->pos.load()) {
         file->global_txn.prev_hdr_bid =
-            (atomic_get_uint64_t(&file->pos) / file->blocksize) - 1;
+                (file->pos.load() / file->blocksize) - 1;
     } else {
         file->global_txn.prev_hdr_bid = BLK_NOT_FOUND;
     }
@@ -1258,7 +1255,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
     // the count reach zero until we are done with the file.
     std::unique_lock<std::mutex> open_guard(filemgr_openlock);
 
-    if (atomic_decr_uint32_t(&ref_count) > 0) {
+    if (--ref_count > 0) {
         // File is still accessed by other readers or writers.
         return FDB_RESULT_SUCCESS;
     }
@@ -1270,9 +1267,9 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
 
     // remove filemgr structure if no thread refers to the file
     file_lock.lock();
-    if (atomic_get_uint32_t(&ref_count) == 0) {
+    if (ref_count.load() == 0) {
         if (global_config.ncacheblock > 0 &&
-            atomic_get_uint8_t(&status) != FILE_REMOVED_PENDING) {
+            status.load() != FILE_REMOVED_PENDING) {
             file_lock.unlock();
             // discard all dirty blocks belonged to this file
             bcache_remove_dirty_blocks(this);
@@ -1292,7 +1289,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
 
         file_lock.lock();
 
-        if (atomic_get_uint8_t(&status) == FILE_REMOVED_PENDING) {
+        if (status.load() == FILE_REMOVED_PENDING) {
             bool foreground_deletion = false;
             struct filemgr* new_file =
                     get_instance_UNLOCKED(new_filename.c_str());
@@ -1348,8 +1345,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                     struct filemgr* old_file =
                             get_instance_UNLOCKED(old_filename.c_str());
                     if (old_file) {
-                        old_file_refcount =
-                                atomic_get_uint32_t(&old_file->ref_count);
+                        old_file_refcount = old_file->ref_count.load();
                     }
 
                     // If old file is opened by other handle, renaming should be
@@ -1381,7 +1377,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                 open_files.erase(it);
                 return (fdb_status) rv;
             } else {
-                atomic_store_uint8_t(&status, FILE_CLOSED);
+                status.store(FILE_CLOSED);
             }
         }
     }
@@ -1457,7 +1453,7 @@ filemgr::~filemgr() {
 // permanently remove file from cache (not just close)
 // LCOV_EXCL_START
 void filemgr::remove_file(err_log_callback* log_callback) {
-    if (atomic_get_uint32_t(&ref_count) > 0) {
+    if (ref_count.load() > 0) {
         return;
     }
 
@@ -1499,7 +1495,7 @@ fdb_status filemgr::shutdown() {
             std::lock_guard<std::mutex> open_guard(filemgr_openlock);
             for (auto& [name, file_ptr] : open_files) {
                 std::lock_guard<std::mutex> file_guard(file_ptr->file_lock);
-                if (atomic_get_uint32_t(&file_ptr->ref_count) != 0) {
+                if (file_ptr->ref_count.load() != 0) {
                     has_open_file = true;
                     break;
                 }
@@ -1549,8 +1545,8 @@ bid_t filemgr::alloc(err_log_callback* log_callback) {
         bid = sb_ops.alloc_block(this);
     }
     if (bid == BLK_NOT_FOUND) {
-        bid = atomic_get_uint64_t(&pos) / blocksize;
-        atomic_add_uint64_t(&pos, blocksize);
+        bid = pos.load() / blocksize;
+        pos.fetch_add(blocksize);
     }
 
     if (global_config.ncacheblock <= 0) {
@@ -1568,14 +1564,13 @@ void filemgr::alloc_multiple(int nblock,
                              bid_t* end,
                              err_log_callback* log_callback) {
     std::lock_guard<std::mutex> file_guard(file_lock);
-    *begin = atomic_get_uint64_t(&pos) / blocksize;
+    *begin = pos.load() / blocksize;
     *end = *begin + nblock - 1;
-    atomic_add_uint64_t(&pos, blocksize * nblock);
+    pos.fetch_add(blocksize * nblock);
 
     if (global_config.ncacheblock <= 0) {
         // if block cache is turned off, write the allocated block before use
-        _filemgr_write_zero_byte(
-                this, atomic_get_uint64_t(&pos) - 1, log_callback);
+        _filemgr_write_zero_byte(this, pos.load() - 1, log_callback);
     }
 }
 
@@ -1587,16 +1582,15 @@ bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
                                    err_log_callback* log_callback) {
     bid_t bid;
     std::lock_guard<std::mutex> file_guard(file_lock);
-    bid = atomic_get_uint64_t(&pos) / blocksize;
+    bid = pos.load() / blocksize;
     if (bid == nextbid) {
-        *begin = atomic_get_uint64_t(&pos) / blocksize;
+        *begin = pos.load() / blocksize;
         *end = *begin + nblock - 1;
-        atomic_add_uint64_t(&pos, blocksize * nblock);
+        pos.fetch_add(blocksize * nblock);
 
         if (global_config.ncacheblock <= 0) {
             // if block cache is turned off, write the allocated block before use
-            _filemgr_write_zero_byte(
-                    this, atomic_get_uint64_t(&pos), log_callback);
+            _filemgr_write_zero_byte(this, pos.load(), log_callback);
         }
     }else{
         *begin = BLK_NOT_FOUND;
@@ -1657,7 +1651,7 @@ bool filemgr::is_fully_resident() {
         //TODO: A better thing to do is to track number of document blocks
         // and only compare those with the cached document block count
         double num_cached_blocks = (double)bcache_get_num_blocks(this);
-        uint64_t num_blocks = atomic_get_uint64_t(&pos) / blocksize;
+        uint64_t num_blocks = pos.load() / blocksize;
         double num_fblocks = (double)num_blocks;
         if (num_cached_blocks > num_fblocks * FILEMGR_RESIDENT_THRESHOLD) {
             ret = true;
@@ -1669,7 +1663,7 @@ bool filemgr::is_fully_resident() {
 uint64_t filemgr::flush_immutable(err_log_callback* log_callback) {
     uint64_t ret = 0;
     if (global_config.ncacheblock > 0) {
-        if (atomic_get_uint8_t(&io_in_prog)) {
+        if (io_in_prog.load()) {
             return 0;
         }
         ret = bcache_get_num_immutable(this);
@@ -1694,7 +1688,7 @@ fdb_status filemgr::read(bid_t bid,
     ssize_t r;
     uint64_t pos = bid * blocksize;
     fdb_status status = FDB_RESULT_SUCCESS;
-    uint64_t curr_pos = atomic_get_uint64_t(&this->pos);
+    uint64_t curr_pos = this->pos.load();
 
     if (pos >= curr_pos) {
         const char *msg = "Read error: read offset %" _F64 " exceeds the file's "
@@ -1831,7 +1825,7 @@ fdb_status filemgr::write_offset(bid_t bid,
                                  err_log_callback* log_callback) {
     ssize_t r = 0;
     uint64_t pos = bid * blocksize + offset;
-    uint64_t curr_commit_pos = atomic_get_uint64_t(&last_commit);
+    uint64_t curr_commit_pos = last_commit.load();
 
     if (offset + len > blocksize) {
         const char *msg = "Write error: trying to write the buffer data "
@@ -2107,7 +2101,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
         }
 
         // prev header bid
-        prev_bid = atomic_get_uint64_t(&header.bid);
+        prev_bid = header.bid.load();
         _prev_bid = _endian_encode(prev_bid);
         memcpy((uint8_t*)buf + (blocksize - sizeof(filemgr_magic_t) -
                                 sizeof(header_len) - sizeof(_prev_bid) -
@@ -2135,7 +2129,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
 
         if (bid == BLK_NOT_FOUND) {
             // append header at the end of file
-            bid = atomic_get_uint64_t(&pos) / blocksize;
+            bid = pos.load() / blocksize;
             block_reusing = false;
         } else {
             // write header in the allocated (reused) block
@@ -2160,19 +2154,16 @@ fdb_status filemgr::commit_bid(bid_t bid,
             add_stale_block(prev_bid * blocksize, blocksize);
         }
 
-        atomic_store_uint64_t(&header.bid, bid);
+        header.bid.store(bid);
         if (!block_reusing) {
-            atomic_add_uint64_t(&pos, blocksize);
+            pos.fetch_add(blocksize);
         }
     }
 
-    if (sb_bmp_exists(sb) &&
-        atomic_get_uint64_t(&sb->cur_alloc_bid) != BLK_NOT_FOUND &&
-        atomic_get_uint8_t(&status) == FILE_NORMAL) {
+    if (sb_bmp_exists(sb) && sb->cur_alloc_bid.load() != BLK_NOT_FOUND &&
+        status.load() == FILE_NORMAL) {
         // block reusing is currently enabled
-        atomic_store_uint64_t(
-                &last_commit,
-                atomic_get_uint64_t(&sb->cur_alloc_bid) * blocksize);
+        last_commit.store(sb->cur_alloc_bid.load() * blocksize);
         // Since some more blocks may be allocated after the header block
         // (for storing BMP data or system docs for stale info)
         // so that the block pointed to by 'cur_alloc_bid' may have
@@ -2188,9 +2179,9 @@ fdb_status filemgr::commit_bid(bid_t bid,
           last_writable_bmp_revnum to current bitmap version only when
           last_commit is not set to end of file.
         */
-        atomic_store_uint64_t(&last_writable_bmp_revnum, get_sb_bmp_revnum());
+        last_writable_bmp_revnum.store(get_sb_bmp_revnum());
     } else {
-        atomic_store_uint64_t(&last_commit, atomic_get_uint64_t(&pos));
+        last_commit.store(pos.load());
     }
     file_lock.unlock();
 
@@ -2222,7 +2213,7 @@ fdb_status filemgr::sync(bool sync_option, err_log_callback* log_callback) {
 
 void filemgr::update_file_status(file_status_t status) {
     std::lock_guard<std::mutex> file_guard(file_lock);
-    atomic_store_uint8_t(&this->status, status);
+    this->status.store(status);
 }
 
 bool filemgr::update_file_linkage(const char* old_filename,
@@ -2234,9 +2225,7 @@ bool filemgr::update_file_linkage(const char* old_filename,
             this->old_filename = old_filename;
         } else {
             ret = false;
-            fdb_assert(atomic_get_uint32_t(&ref_count),
-                       atomic_get_uint32_t(&ref_count),
-                       0);
+            fdb_assert(ref_count.load(), ref_count.load(), 0);
         }
     }
     if (new_filename) {
@@ -2260,7 +2249,7 @@ void filemgr::set_compaction_state(struct filemgr* new_file,
         } else {
             new_filename.clear();
         }
-        atomic_store_uint8_t(&this->status, status);
+        this->status.store(status);
     }
 
     if (new_file) {
@@ -2299,12 +2288,12 @@ struct filemgr* filemgr::search_stale_links() {
     for (auto& [name, file_ptr] : open_files) {
         struct filemgr* file = file_ptr.get();
         std::lock_guard<std::mutex> file_guard(file->file_lock);
-        if (atomic_get_uint8_t(&file->status) == FILE_REMOVED_PENDING &&
+        if (file->status.load() == FILE_REMOVED_PENDING &&
             file->new_filename == filename) {
             // Incrementing reference counter below is the same as
             // filemgr::open() We need to do this to ensure that the pointer
             // returned does not get freed outside the filemgr::open() lock
-            atomic_incr_uint32_t(&file->ref_count);
+            file->ref_count.fetch_add(1);
             return file;
         }
     }
@@ -2400,11 +2389,11 @@ void filemgr::remove_pending(struct filemgr* new_file,
     int diff_dir = compare_directory_paths(filename.c_str(),
                                            new_file->filename.c_str());
     file_lock.lock();
-    if (atomic_get_uint32_t(&ref_count) > 0) {
+    if (ref_count.load() > 0) {
         // delay removing
         new_filename = new_file->filename;
         if (!diff_dir) {
-            atomic_store_uint8_t(&status, FILE_REMOVED_PENDING);
+            status.store(FILE_REMOVED_PENDING);
         }
 #if !(defined(WIN32) || defined(_WIN32))
         // Only for Posix
@@ -2483,7 +2472,7 @@ fdb_status filemgr::destroy_file(
         file = it->second.get();
 
         file->file_lock.lock();
-        if (atomic_get_uint32_t(&file->ref_count)) {
+        if (file->ref_count.load()) {
             file->file_lock.unlock();
             return FDB_RESULT_FILE_IS_BUSY;
         }
@@ -2528,7 +2517,7 @@ fdb_status filemgr::destroy_file(
                 (void)file->ops->close(file->fd);
                 return to_fdb_status(offset.error(), FDB_RESULT_SEEK_FAIL);
             } else { // Need to read DB header which contains old filename
-                atomic_store_uint64_t(&file->pos, *offset);
+                file->pos.store(*offset);
                 // initialize CRC mode
                 if (file->config && file->config->options & FILEMGR_CREATE_CRC32) {
                     file->crc_mode = CRC32;
@@ -2676,12 +2665,11 @@ bool filemgr::is_commit_header(void* head_buffer, size_t blocksize) {
 }
 
 void filemgr::set_throttling_delay(uint64_t delay_us) {
-    atomic_store_uint32_t(
-            &throttling_delay, delay_us, std::memory_order_relaxed);
+    throttling_delay.store(delay_us, std::memory_order_relaxed);
 }
 
 uint32_t filemgr::get_throttling_delay() {
-    return atomic_get_uint32_t(&throttling_delay, std::memory_order_relaxed);
+    return throttling_delay.load(std::memory_order_relaxed);
 }
 
 void filemgr::clear_stale_list() {
@@ -2916,7 +2904,7 @@ static void _filemgr_dirty_update_remove_node(struct filemgr *file,
 
 void filemgr::dirty_update_init() {
     avl_init(&dirty_update_idx, nullptr);
-    atomic_init_uint64_t(&dirty_update_counter, 0);
+    dirty_update_counter.store(0);
     latest_dirty_update = nullptr;
 }
 
@@ -2957,10 +2945,10 @@ struct filemgr_dirty_update_node* filemgr::dirty_update_new_node() {
 
     node = (struct filemgr_dirty_update_node *)
            calloc(1, sizeof(struct filemgr_dirty_update_node));
-    node->id = atomic_incr_uint64_t(&dirty_update_counter);
+    node->id = ++dirty_update_counter;
     node->immutable = false; // currently being written
     node->expired = false;
-    atomic_init_uint32_t(&node->ref_count, 0);
+    node->ref_count.store(0);
     node->idtree_root = node->seqtree_root = BLK_NOT_FOUND;
     avl_init(&node->dirty_blocks, nullptr);
 
@@ -2978,7 +2966,7 @@ struct filemgr_dirty_update_node* filemgr::dirty_update_get_latest() {
 
     node = latest_dirty_update;
     if (node) {
-        atomic_incr_uint32_t(&node->ref_count);
+        node->ref_count.fetch_add(1);
     }
 
     return node;
@@ -2989,7 +2977,7 @@ void filemgr_dirty_update_inc_ref_count(struct filemgr_dirty_update_node *node)
     if (!node) {
         return;
     }
-    atomic_incr_uint32_t(&node->ref_count);
+    node->ref_count.fetch_add(1);
 }
 
 inline void filemgr_dirty_update_flush(struct filemgr* file,
@@ -3035,7 +3023,7 @@ void filemgr::dirty_update_commit(struct filemgr_dirty_update_node* commit_node,
             node = _get_entry(a, struct filemgr_dirty_update_node, avl);
             a = avl_next(a);
 
-            if (node->immutable && atomic_get_uint32_t(&node->ref_count) == 0) {
+            if (node->immutable && node->ref_count.load() == 0) {
                 // detach from tree and insert into remove queue
                 avl_remove(&dirty_update_idx, &node->avl);
                 remove_queue.push_back(node);
@@ -3069,7 +3057,7 @@ void filemgr::dirty_update_set_immutable(
         struct avl_node *aa, *bb;
         struct filemgr_dirty_update_block *block, *block_copy, query;
 
-        if (prev_node->immutable && atomic_get_uint32_t(&prev_node->ref_count) == 1) {
+        if (prev_node->immutable && prev_node->ref_count.load() == 1) {
             // only the current thread is referring this dirty update entry.
             // we don't need to copy blocks; just migrate them directly.
             migration = true;
@@ -3137,7 +3125,7 @@ void filemgr::dirty_update_set_immutable(
             break;
         }
         a = avl_next(a);
-        if (cur_node->immutable && atomic_get_uint32_t(&cur_node->ref_count) == 0 &&
+        if (cur_node->immutable && cur_node->ref_count.load() == 0 &&
             cur_node != node) {
             // detach from tree and insert into remove queue
             avl_remove(&dirty_update_idx, &cur_node->avl);
@@ -3193,7 +3181,7 @@ void filemgr::dirty_update_close_node(struct filemgr_dirty_update_node* node) {
 
     // just decrease the ref count
     // (any nodes whose ref_count==0 will be removed lazily)
-    atomic_decr_uint32_t(&node->ref_count);
+    node->ref_count.fetch_sub(1);
 }
 
 fdb_status filemgr::write_dirty(bid_t bid,
@@ -3339,18 +3327,14 @@ const char *filemgr_latency_stat_name(fdb_latency_stat_type stat)
 
 void filemgr::migrate_latency_stats(struct filemgr* dst) {
     for (int type = 0; type < FDB_LATENCY_NUM_STATS; ++type) {
-        atomic_store_uint32_t(&dst->lat_stats[type].lat_min,
-                              atomic_get_uint32_t(&lat_stats[type].lat_min),
-                              std::memory_order_relaxed);
-        atomic_store_uint32_t(&dst->lat_stats[type].lat_max,
-                              atomic_get_uint32_t(&lat_stats[type].lat_max),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&dst->lat_stats[type].lat_sum,
-                              atomic_get_uint64_t(&lat_stats[type].lat_sum),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&dst->lat_stats[type].lat_num,
-                              atomic_get_uint64_t(&lat_stats[type].lat_num),
-                              std::memory_order_relaxed);
+        dst->lat_stats[type].lat_min.store(lat_stats[type].lat_min.load(),
+                                           std::memory_order_relaxed);
+        dst->lat_stats[type].lat_max.store(lat_stats[type].lat_max.load(),
+                                           std::memory_order_relaxed);
+        dst->lat_stats[type].lat_sum.store(lat_stats[type].lat_sum.load(),
+                                           std::memory_order_relaxed);
+        dst->lat_stats[type].lat_num.store(lat_stats[type].lat_num.load(),
+                                           std::memory_order_relaxed);
     }
 }
 
@@ -3358,10 +3342,11 @@ void filemgr::update_latency_stat(fdb_latency_stat_type type, uint32_t val) {
     static constexpr int MAX_STAT_UPDATE_RETRIES = 5;
     int retry = MAX_STAT_UPDATE_RETRIES;
     do {
-        uint32_t lat_max = atomic_get_uint32_t(&lat_stats[type].lat_max,
-                                               std::memory_order_relaxed);
+        uint32_t lat_max =
+                lat_stats[type].lat_max.load(std::memory_order_relaxed);
         if (lat_max < val) {
-            if (!atomic_cas_uint32_t(&lat_stats[type].lat_max, lat_max, val)) {
+            if (!lat_stats[type].lat_max.compare_exchange_strong(lat_max,
+                                                                 val)) {
                 continue;
             }
         }
@@ -3369,36 +3354,32 @@ void filemgr::update_latency_stat(fdb_latency_stat_type type, uint32_t val) {
     } while (--retry);
     retry = MAX_STAT_UPDATE_RETRIES;
     do {
-        uint32_t lat_min = atomic_get_uint32_t(&lat_stats[type].lat_min,
-                                               std::memory_order_relaxed);
+        uint32_t lat_min =
+                lat_stats[type].lat_min.load(std::memory_order_relaxed);
         if (val < lat_min) {
-            if (!atomic_cas_uint32_t(&lat_stats[type].lat_min, lat_min, val)) {
+            if (!lat_stats[type].lat_min.compare_exchange_strong(lat_min,
+                                                                 val)) {
                 continue;
             }
         }
         break;
     } while (--retry);
-    atomic_add_uint64_t(
-            &lat_stats[type].lat_sum, val, std::memory_order_relaxed);
-    atomic_incr_uint64_t(&lat_stats[type].lat_num, std::memory_order_relaxed);
+    lat_stats[type].lat_sum.fetch_add(val, std::memory_order_relaxed);
+    lat_stats[type].lat_num.fetch_add(1, std::memory_order_relaxed);
 }
 
 void filemgr::get_latency_stat(fdb_latency_stat_type type,
                                fdb_latency_stat* stat) {
-    uint64_t num = atomic_get_uint64_t(&lat_stats[type].lat_num,
-                                       std::memory_order_relaxed);
+    uint64_t num = lat_stats[type].lat_num.load(std::memory_order_relaxed);
     if (!num) {
         memset(stat, 0, sizeof(fdb_latency_stat));
         return;
     }
-    stat->lat_max = atomic_get_uint32_t(&lat_stats[type].lat_max,
-                                        std::memory_order_relaxed);
-    stat->lat_min = atomic_get_uint32_t(&lat_stats[type].lat_min,
-                                        std::memory_order_relaxed);
+    stat->lat_max = lat_stats[type].lat_max.load(std::memory_order_relaxed);
+    stat->lat_min = lat_stats[type].lat_min.load(std::memory_order_relaxed);
     stat->lat_count = num;
-    stat->lat_avg = atomic_get_uint64_t(&lat_stats[type].lat_sum,
-                                        std::memory_order_relaxed) /
-                    num;
+    stat->lat_avg =
+            lat_stats[type].lat_sum.load(std::memory_order_relaxed) / num;
 }
 
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
@@ -3416,22 +3397,17 @@ void filemgr::dump_latency_stat(err_log_callback* log_callback) {
     for (int i = 0; i < FDB_LATENCY_NUM_STATS; ++i) {
         uint32_t avg;
         uint64_t num;
-        num = atomic_get_uint64_t(&lat_stats[i].lat_num,
-                                  std::memory_order_relaxed);
+        num = lat_stats[i].lat_num.load(std::memory_order_relaxed);
         if (!num) {
             continue;
         }
-        avg = atomic_get_uint64_t(&lat_stats[i].lat_sum,
-                                  std::memory_order_relaxed) /
-              num;
+        avg = lat_stats[i].lat_sum.load(std::memory_order_relaxed) / num;
         fprintf(lat_file,
                 "%s:\t\t%u\t\t%u\t\t%u\t\t%" _F64 "\n",
                 filemgr_latency_stat_name(i),
-                atomic_get_uint32_t(&lat_stats[i].lat_min,
-                                    std::memory_order_relaxed),
+                lat_stats[i].lat_min.load(std::memory_order_relaxed),
                 avg,
-                atomic_get_uint32_t(&lat_stats[i].lat_max,
-                                    std::memory_order_relaxed),
+                lat_stats[i].lat_max.load(std::memory_order_relaxed),
                 num);
     }
     fflush(lat_file);

@@ -39,11 +39,11 @@
 #include <unistd.h>
 #endif
 
+#include "arch.h"
+#include "functional_util.h"
 #include "libforestdb/forestdb.h"
 #include "test.h"
-#include "arch.h"
-#include "atomic.h"
-#include "functional_util.h"
+#include <atomic>
 
 struct writer_thread_args {
     int64_t docid_high;

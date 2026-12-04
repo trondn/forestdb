@@ -810,12 +810,12 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
         return FDB_RESULT_INVALID_ARGS;
     }
 
-    if (!atomic_cas_uint8_t(&iterator->handle->handle_busy, 0, 1)) {
+    if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
-    atomic_incr_uint64_t(&iterator->handle->op_stats->num_iterator_moves,
-                         std::memory_order_relaxed);
+    iterator->handle->op_stats->num_iterator_moves.fetch_add(
+            1, std::memory_order_relaxed);
 
     if (iterator->handle->kvs) {
         seek_keylen_kv = seek_keylen + size_chunk;
@@ -840,7 +840,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
             }
         }
         if (cmp < 0) {
-            atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+            iterator->handle->release_busy();
             return FDB_RESULT_ITERATOR_FAIL;
         }
     }
@@ -859,7 +859,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
             }
         }
         if (cmp > 0) {
-            atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+            iterator->handle->release_busy();
             return FDB_RESULT_ITERATOR_FAIL;
         }
     }
@@ -1271,18 +1271,18 @@ fetch_hbtrie:
     }
 
     if (!iterator->_dhandle) {
-        atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+        iterator->handle->release_busy();
         return FDB_RESULT_ITERATOR_FAIL;
     }
 
     if (next_op < 0) {
-        atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+        iterator->handle->release_busy();
         ret = fdb_iterator_prev(iterator);
     } else if (next_op > 0) {
-        atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+        iterator->handle->release_busy();
         ret = fdb_iterator_next(iterator);
     } else {
-        atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+        iterator->handle->release_busy();
         ret = FDB_RESULT_SUCCESS;
     }
 
@@ -1929,7 +1929,7 @@ fdb_status fdb_iterator_prev(fdb_iterator *iterator)
     fdb_status result = FDB_RESULT_SUCCESS;
     LATENCY_STAT_START();
 
-    if (!atomic_cas_uint8_t(&iterator->handle->handle_busy, 0, 1)) {
+    if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
@@ -1952,9 +1952,9 @@ fdb_status fdb_iterator_prev(fdb_iterator *iterator)
         }
     }
 
-    atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
-    atomic_incr_uint64_t(&iterator->handle->op_stats->num_iterator_moves,
-                         std::memory_order_relaxed);
+    iterator->handle->release_busy();
+    iterator->handle->op_stats->num_iterator_moves.fetch_add(
+            1, std::memory_order_relaxed);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_PREV);
     return result;
 }
@@ -1969,7 +1969,7 @@ fdb_status fdb_iterator_next(fdb_iterator *iterator)
     fdb_status result = FDB_RESULT_SUCCESS;
     LATENCY_STAT_START();
 
-    if (!atomic_cas_uint8_t(&iterator->handle->handle_busy, 0, 1)) {
+    if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
@@ -1992,9 +1992,9 @@ fdb_status fdb_iterator_next(fdb_iterator *iterator)
         }
     }
 
-    atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
-    atomic_incr_uint64_t(&iterator->handle->op_stats->num_iterator_moves,
-                         std::memory_order_relaxed);
+    iterator->handle->release_busy();
+    iterator->handle->op_stats->num_iterator_moves.fetch_add(
+            1, std::memory_order_relaxed);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_NEXT);
     return result;
 }
@@ -2025,7 +2025,7 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
         return FDB_RESULT_ITERATOR_FAIL;
     }
 
-    if (!atomic_cas_uint8_t(&iterator->handle->handle_busy, 0, 1)) {
+    if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
@@ -2034,7 +2034,7 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
     if (*doc == nullptr) {
         ret = fdb_doc_create(doc, nullptr, 0, nullptr, 0, nullptr, 0);
         if (ret != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
-            atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+            iterator->handle->release_busy();
             return ret;
         } // LCOV_EXCL_STOP
         _doc.key = nullptr;
@@ -2055,7 +2055,7 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
 
     int64_t _offset = docio_read_doc(dhandle, offset, &_doc, true);
     if (_offset <= 0) {
-        atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+        iterator->handle->release_busy();
         return _offset < 0 ? (fdb_status) _offset : FDB_RESULT_KEY_NOT_FOUND;
     }
     if (_doc.length.flag & DOCIO_DELETED &&
@@ -2069,7 +2069,7 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
         if (alloced_body) {
             free(_doc.body);
         }
-        atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+        iterator->handle->release_busy();
         return FDB_RESULT_KEY_NOT_FOUND;
     }
 
@@ -2095,9 +2095,9 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
     (*doc)->deleted = _doc.length.flag & DOCIO_DELETED;
     (*doc)->offset = offset;
 
-    atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
-    atomic_incr_uint64_t(&iterator->handle->op_stats->num_iterator_gets,
-                         std::memory_order_relaxed);
+    iterator->handle->release_busy();
+    iterator->handle->op_stats->num_iterator_gets.fetch_add(
+            1, std::memory_order_relaxed);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_GET);
     return ret;
 }
@@ -2128,7 +2128,7 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
         return FDB_RESULT_ITERATOR_FAIL;
     }
 
-    if (!atomic_cas_uint8_t(&iterator->handle->handle_busy, 0, 1)) {
+    if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
@@ -2137,7 +2137,7 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
     if (*doc == nullptr) {
         ret = fdb_doc_create(doc, nullptr, 0, nullptr, 0, nullptr, 0);
         if (ret != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
-            atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+            iterator->handle->release_busy();
             return ret;
         } // LCOV_EXCL_STOP
         _doc.key = nullptr;
@@ -2156,7 +2156,7 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
 
     _offset = docio_read_doc_key_meta(dhandle, offset, &_doc, true);
     if (_offset <= 0) {
-        atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+        iterator->handle->release_busy();
         return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
     }
     if (_doc.length.flag & DOCIO_DELETED &&
@@ -2167,7 +2167,7 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
         if (alloced_meta) {
             free(_doc.meta);
         }
-        atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
+        iterator->handle->release_busy();
         return FDB_RESULT_KEY_NOT_FOUND;
     }
 
@@ -2189,9 +2189,9 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
     (*doc)->deleted = _doc.length.flag & DOCIO_DELETED;
     (*doc)->offset = offset;
 
-    atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
-    atomic_incr_uint64_t(&iterator->handle->op_stats->num_iterator_gets,
-                         std::memory_order_relaxed);
+    iterator->handle->release_busy();
+    iterator->handle->op_stats->num_iterator_gets.fetch_add(
+            1, std::memory_order_relaxed);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_GET_META);
     return ret;
 }

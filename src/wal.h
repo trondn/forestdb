@@ -24,12 +24,12 @@
 #include <mutex>
 #include <vector>
 
-#include "internal_types.h"
-#include "hash.h"
-#include "list.h"
 #include "avltree.h"
-#include "atomic.h"
+#include "hash.h"
+#include "internal_types.h"
 #include "libforestdb/fdb_errors.h"
+#include "list.h"
+#include <atomic>
 
 struct docio_handle;
 
@@ -85,7 +85,7 @@ struct snap_handle {
      * Incremented on snapshot_open, decremented on snapshot_close(Write Barrier)
      * Reference count to avoid copy if same KV store WAL snapshot is cloned.
      */
-    atomic_uint16_t ref_cnt_kvs{0};
+    std::atomic<uint16_t> ref_cnt_kvs{0};
     /**
      * Did wal_flush make me inaccessible to later snapshots, (Read-Write Barrier)
      */
@@ -97,7 +97,7 @@ struct snap_handle {
     /**
      * Number of WAL items put into this snapshot before it became immutable.
      */
-    atomic_uint64_t wal_ndocs{0};
+    std::atomic<uint64_t> wal_ndocs{0};
     /**
      * Highest sequence number seen in this KV store snapshot.
      */
@@ -151,7 +151,7 @@ struct wal_item{
     uint64_t txn_id; // used to track closed transactions
     struct snap_handle *shandle; // Pointer into wal_snapshot_tree for KV Store
     wal_item_action action;
-    atomic_uint8_t flag;
+    std::atomic<uint8_t> flag;
     uint32_t doc_size;
     uint64_t offset;
     fdb_seqnum_t seqnum;
@@ -211,11 +211,13 @@ struct wal_shard {
 
 struct wal {
     uint8_t flag;
-    atomic_uint8_t isPopulated; // Set when WAL is first populated OR restored
-    atomic_uint32_t size; // total # entries in WAL (uint32_t)
-    atomic_uint32_t num_flushable; // # flushable entries in WAL (uint32_t)
-    atomic_uint64_t datasize; // total data size in WAL (uint64_t)
-    atomic_uint64_t mem_overhead; // memory overhead of all WAL entries
+    std::atomic<uint8_t>
+            isPopulated; // Set when WAL is first populated OR restored
+    std::atomic<uint32_t> size; // total # entries in WAL (uint32_t)
+    std::atomic<uint32_t>
+            num_flushable; // # flushable entries in WAL (uint32_t)
+    std::atomic<uint64_t> datasize; // total data size in WAL (uint64_t)
+    std::atomic<uint64_t> mem_overhead; // memory overhead of all WAL entries
     std::list<fdb_txn*> txn_list; // list of active transactions
     wal_dirty_t wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard

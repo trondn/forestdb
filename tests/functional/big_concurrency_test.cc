@@ -27,11 +27,11 @@
 #include <unistd.h>
 #endif
 
+#include "arch.h"
+#include "functional_util.h"
 #include "libforestdb/forestdb.h"
 #include "test.h"
-#include "arch.h"
-#include "atomic.h"
-#include "functional_util.h"
+#include <atomic>
 
 #define KEY_LEN 256
 #define NUM_FRUITS 26
