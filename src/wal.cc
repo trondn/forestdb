@@ -19,6 +19,8 @@
 #include <string.h>
 #include <stdint.h>
 
+#include <algorithm>
+
 #include "common.h"
 #include "docio.h"
 #include "fdb_internal.h"
@@ -43,7 +45,7 @@ inline int _wal_keycmp(void* key1, size_t keylen1, void* key2, size_t keylen2) {
     if (keylen1 == keylen2) {
         return memcmp(key1, key2, keylen1);
     } else {
-        size_t len = MIN(keylen1, keylen2);
+        size_t len = std::min(keylen1, keylen2);
         int cmp = memcmp(key1, key2, len);
         if (cmp != 0) return cmp;
         else {

@@ -6,8 +6,6 @@
 #define UINT64_C(c) (c ## ULL)
 #endif
 
-#define MAX(a,b) (((a)>(b))?(a):(b))
-#define MIN(a,b) (((a)<(b))?(a):(b))
 #define CHK_POW2(v) (!((uint64_t)v & ((uint64_t)v - 0x1)))
 
 #ifndef bitswap64

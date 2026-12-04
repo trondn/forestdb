@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
 #include <memory>
 
 #include "libforestdb/forestdb.h"
@@ -49,7 +50,7 @@ static int _fdb_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
     if (keylen1 == keylen2) {
         return memcmp(key1, key2, keylen1);
     }else {
-        size_t len = MIN(keylen1, keylen2);
+        size_t len = std::min(keylen1, keylen2);
         int cmp = memcmp(key1, key2, len);
         if (cmp != 0) return cmp;
         else {

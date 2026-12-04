@@ -4,6 +4,8 @@
  * (C) 2013  Jung-Sang Ahn <jungsang.ahn@gmail.com>
  */
 
+#include <algorithm>
+
 #include "hash_functions.h"
 #include "common.h"
 
@@ -19,7 +21,7 @@ uint32_t hash_djb2(uint8_t *value, int len)
 
 uint32_t hash_djb2_last8(uint8_t *value, int len)
 {
-    int min = MIN(len, 8), c;
+    int min = std::min(len, 8), c;
     unsigned hash = 5381;
     c = min;
     while(c--){
