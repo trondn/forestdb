@@ -21,6 +21,7 @@
 #include <stdlib.h>
 
 #include <fmt/format.h>
+#include <vector>
 
 #include "staleblock.h"
 #include "btreeblock.h"
@@ -216,10 +217,8 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
     int r;
     uint32_t count = 0;
     uint32_t offset = 0, count_location;
-    uint32_t bufsize = 8192;
     uint32_t _count, _len;
     uint64_t _pos, _kv_info_offset;
-    uint8_t *buf = NULL;
     bid_t doc_offset, _doc_offset;
     bid_t _prev_hdr;
     bool gather_staleblocks = true;
@@ -251,22 +250,11 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
         handle->bhandle->ndeltanodes = stat.nlivenodes;
         (void)r;
 
-        buf = (uint8_t *)calloc(1, bufsize);
-        if (!buf) {
-            fdb_log(NULL,
-                    FDB_RESULT_ALLOC_FAIL,
-                    "(fdb_gather_stale_blocks) "
-                    "calloc of 'buf' failed: "
-                    "database file '%s', "
-                    "bufsize %d\n",
-                    handle->file->filename.c_str(),
-                    (int)bufsize);
-            return;
-        }
+        std::vector<uint8_t> buf(8192, 0);
         _revnum = _endian_encode(revnum);
 
         // initial previous doc offset
-        memset(buf, 0xff, sizeof(bid_t));
+        memset(buf.data(), 0xff, sizeof(bid_t));
         count_location = sizeof(bid_t);
 
         // previous header BID
@@ -276,17 +264,17 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
         } else {
             _prev_hdr = _endian_encode(prev_hdr);
         }
-        memcpy(buf + sizeof(bid_t), &_prev_hdr, sizeof(bid_t));
+        memcpy(buf.data() + sizeof(bid_t), &_prev_hdr, sizeof(bid_t));
         count_location += sizeof(bid_t);
 
         // KVS info doc offset
         _kv_info_offset = _endian_encode(kv_info_offset);
-        memcpy(buf + count_location, &_kv_info_offset, sizeof(uint64_t));
+        memcpy(buf.data() + count_location, &_kv_info_offset, sizeof(uint64_t));
         count_location += sizeof(uint64_t);
 
         // default KVS seqnum
         _seqnum = _endian_encode(seqnum);
-        memcpy(buf + count_location, &_seqnum, sizeof(fdb_seqnum_t));
+        memcpy(buf.data() + count_location, &_seqnum, sizeof(fdb_seqnum_t));
         count_location += sizeof(fdb_seqnum_t);
         count_location += sizeof(count);
 
@@ -308,26 +296,14 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                         _pos = _endian_encode(item->pos);
                         _len = _endian_encode(item->len);
 
-                        memcpy(buf + offset, &_pos, sizeof(_pos));
-                        offset += sizeof(_pos);
-                        memcpy(buf + offset, &_len, sizeof(_len));
-                        offset += sizeof(_len);
-
-                        if (offset + sizeof(_pos) + sizeof(_len) >= bufsize) {
-                            bufsize *= 2;
-                            buf = (uint8_t*)realloc(buf, bufsize);
-                            if (!buf) {
-                                fdb_log(NULL,
-                                        FDB_RESULT_ALLOC_FAIL,
-                                        "(fdb_gather_stale_blocks) "
-                                        "realloc of 'buf' failed: "
-                                        "database file '%s', "
-                                        "bufsize %d\n",
-                                        handle->file->filename.c_str(),
-                                        (int)bufsize);
-                                return;
-                            }
+                        if (offset + sizeof(_pos) + sizeof(_len) >=
+                            buf.size()) {
+                            buf.resize(buf.size() * 2);
                         }
+                        memcpy(buf.data() + offset, &_pos, sizeof(_pos));
+                        offset += sizeof(_pos);
+                        memcpy(buf.data() + offset, &_len, sizeof(_len));
+                        offset += sizeof(_len);
                     }
 
 
@@ -368,26 +344,14 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                         _pos = _endian_encode(item->pos);
                         _len = _endian_encode(item->len);
 
-                        memcpy(buf + offset, &_pos, sizeof(_pos));
-                        offset += sizeof(_pos);
-                        memcpy(buf + offset, &_len, sizeof(_len));
-                        offset += sizeof(_len);
-
-                        if (offset + sizeof(_pos) + sizeof(_len) >= bufsize) {
-                            bufsize *= 2;
-                            buf = (uint8_t*)realloc(buf, bufsize);
-                            if (!buf) {
-                                fdb_log(NULL,
-                                        FDB_RESULT_ALLOC_FAIL,
-                                        "(fdb_gather_stale_blocks) "
-                                        "realloc of 'buf' failed: "
-                                        "database file '%s', "
-                                        "bufsize %d\n",
-                                        handle->file->filename.c_str(),
-                                        (int)bufsize);
-                                return;
-                            }
+                        if (offset + sizeof(_pos) + sizeof(_len) >=
+                            buf.size()) {
+                            buf.resize(buf.size() * 2);
                         }
+                        memcpy(buf.data() + offset, &_pos, sizeof(_pos));
+                        offset += sizeof(_pos);
+                        memcpy(buf.data() + offset, &_len, sizeof(_len));
+                        offset += sizeof(_len);
                     }
 
                     e = list_remove(handle->file->stale_list, e);
@@ -401,7 +365,9 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
 
                 // store count
                 _count = _endian_encode(count);
-                memcpy(buf + count_location - sizeof(_count), &_count, sizeof(_count));
+                memcpy(buf.data() + count_location - sizeof(_count),
+                       &_count,
+                       sizeof(_count));
 
                 // append a system doc
                 memset(&doc, 0x0, sizeof(doc));
@@ -410,7 +376,7 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                 //  will change the 'revnum').
                 const auto doc_key = fmt::format("stale_blocks_{}", revnum);
                 doc.key = const_cast<char*>(doc_key.c_str());
-                doc.body = buf;
+                doc.body = buf.data();
                 doc.length.keylen = doc_key.size() + 1;
                 doc.length.metalen = 0;
                 doc.length.bodylen = offset;
@@ -449,7 +415,7 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
 
                     count = 0;
                     // save previous doc offset
-                    memcpy(buf, &_doc_offset, sizeof(_doc_offset));
+                    memcpy(buf.data(), &_doc_offset, sizeof(_doc_offset));
 
                     // gather once again
                     gather_staleblocks = true;
@@ -464,8 +430,6 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
         delta = handle->bhandle->ndeltanodes - stat.nlivenodes;
         delta *= handle->config.blocksize;
         kvs_stat_update_attr(handle->file, 0, KVS_STAT_DELTASIZE, delta);
-
-        free(buf);
     } else {
         btreeblk_reset_subblock_info(handle->bhandle);
     }
@@ -604,13 +568,12 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     uint8_t keybuf[64];
     uint32_t i;
     uint32_t item_len;
-    uint32_t n_revnums, max_revnum_array = 256;
     uint64_t item_pos;
     btree_iterator bit;
     btree_result br;
     filemgr_header_revnum_t revnum_upto, prev_revnum = 0;
     filemgr_header_revnum_t revnum = 0, _revnum;
-    filemgr_header_revnum_t *revnum_array;
+    std::vector<filemgr_header_revnum_t> revnum_array;
     bid_t offset, _offset, prev_offset;
     bid_t prev_hdr = BLK_NOT_FOUND;
     bool stale_tree_scan = true;
@@ -628,9 +591,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     handle->bhandle->ndeltanodes = stat.nlivenodes;
     (void)r;
 
-    revnum_array = (filemgr_header_revnum_t *)
-                   calloc(max_revnum_array, sizeof(filemgr_header_revnum_t));
-    n_revnums = 0;
+    revnum_array.reserve(256);
 
     // remember the last stale list item to be preserved
     e_last = list_end(handle->file->stale_list);
@@ -638,33 +599,15 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     avl = avl_first(&handle->file->stale_info_tree);
     if (avl) {
         // if in-memory stale info exists
-        void *uncomp_buf = NULL;
+        std::vector<uint8_t> uncomp_buf;
         int r;
-        size_t uncomp_buflen = 128*1024; // 128 KB by default;
         struct stale_info_commit *commit;
         struct stale_info_entry *entry;
 
         stale_tree_scan = false;
 
         if (compress_inmem_stale_info) {
-            uncomp_buf = (void*)calloc(1, uncomp_buflen);
-            if (!uncomp_buf) {
-                fdb_log(NULL,
-                        FDB_RESULT_ALLOC_FAIL,
-                        "(fdb_get_reusable_block) "
-                        "calloc of 'uncomp_buf' failed: "
-                        "database file '%s', "
-                        "uncomp_buflen %d\n",
-                        handle->file->filename.c_str(),
-                        (int)uncomp_buflen);
-                free(revnum_array);
-
-                reusable_block_list ret;
-                ret.n_blocks = 0;
-                ret.blocks = NULL;
-
-                return ret;
-            }
+            uncomp_buf.resize(128 * 1024); // 128 KB by default;
         }
 
         while (avl) {
@@ -678,34 +621,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                 break;
             }
 
-            filemgr_header_revnum_t *new_revnum_array = revnum_array;
-            revnum_array[n_revnums++] = revnum;
-            if (n_revnums >= max_revnum_array) {
-                max_revnum_array *= 2;
-                new_revnum_array = (filemgr_header_revnum_t *)
-                                   realloc(revnum_array, max_revnum_array *
-                                           sizeof(filemgr_header_revnum_t));
-            }
-            if (!new_revnum_array) {
-                // realloc() of revnum_array failed.
-                fdb_log(NULL,
-                        FDB_RESULT_ALLOC_FAIL,
-                        "(fdb_get_reusable_block) "
-                        "realloc of 'revnum_array' failed: "
-                        "database file '%s', "
-                        "max_revnum_array %d\n",
-                        handle->file->filename.c_str(),
-                        (int)max_revnum_array);
-                free(uncomp_buf);
-                free(revnum_array);
-
-                reusable_block_list ret;
-                ret.n_blocks = 0;
-                ret.blocks = NULL;
-
-                return ret;
-            }
-            revnum_array = new_revnum_array;
+            revnum_array.push_back(revnum);
 
             avl_remove(&handle->file->stale_info_tree, &commit->avl);
 
@@ -719,38 +635,16 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
 #ifdef _DOC_COMP
                     if (compress_inmem_stale_info) {
                         // uncompression
-                        void* new_uncomp_buf = uncomp_buf;
-                        if (uncomp_buflen < entry->ctxlen) {
-                            uncomp_buflen = entry->ctxlen;
-                            new_uncomp_buf = (void*)realloc(uncomp_buf, uncomp_buflen);
+                        if (uncomp_buf.size() < entry->ctxlen) {
+                            uncomp_buf.resize(entry->ctxlen);
                         }
 
-                        if (!new_uncomp_buf) {
-                            // realloc() of uncomp_buf failed.
-                            fdb_log(NULL,
-                                    FDB_RESULT_ALLOC_FAIL,
-                                    "(fdb_get_reusable_block) "
-                                    "realloc of 'uncomp_buf' failed: "
-                                    "database file '%s', "
-                                    "uncomp_buflen %d, "
-                                    "entry->ctxlen %d\n",
-                                    handle->file->filename.c_str(),
-                                    (int)uncomp_buflen,
-                                    (int)entry->ctxlen);
-                            free(uncomp_buf);
-                            free(revnum_array);
-
-                            reusable_block_list ret;
-                            ret.n_blocks = 0;
-                            ret.blocks = NULL;
-
-                            return ret;
-                        }
-                        uncomp_buf = new_uncomp_buf;
-
-                        size_t len = uncomp_buflen;
-                        r = snappy_uncompress((char*)entry->ctx, entry->comp_ctxlen,
-                                              (char*)uncomp_buf, &len);
+                        size_t len = uncomp_buf.size();
+                        r = snappy_uncompress(
+                                (char*)entry->ctx,
+                                entry->comp_ctxlen,
+                                reinterpret_cast<char*>(uncomp_buf.data()),
+                                &len);
                         if (r != 0) {
                             fdb_log(NULL,
                                     FDB_RESULT_COMPRESSION_FAIL,
@@ -764,8 +658,6 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                                     r,
                                     revnum,
                                     entry->offset);
-                            free(uncomp_buf);
-                            free(revnum_array);
 
                             reusable_block_list ret;
                             ret.n_blocks = 0;
@@ -775,8 +667,10 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                         }
 
                         // fetch the context
-                        _fetch_stale_info_doc(uncomp_buf, mergetree,
-                                              prev_offset, prev_hdr);
+                        _fetch_stale_info_doc(uncomp_buf.data(),
+                                              mergetree,
+                                              prev_offset,
+                                              prev_hdr);
                     } else {
                         _fetch_stale_info_doc(entry->ctx, mergetree,
                                               prev_offset, prev_hdr);
@@ -807,7 +701,6 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
 
             free(commit);
         }
-        free(uncomp_buf);
     }
 
     if (stale_tree_scan) {
@@ -829,13 +722,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                 break;
             }
 
-            revnum_array[n_revnums++] = revnum;
-            if (n_revnums >= max_revnum_array) {
-                max_revnum_array *= 2;
-                revnum_array = (filemgr_header_revnum_t *)
-                               realloc(revnum_array, max_revnum_array *
-                                   sizeof(filemgr_header_revnum_t));
-            }
+            revnum_array.push_back(revnum);
             offset = _endian_decode(_offset);
 
             while (offset != BLK_NOT_FOUND) {
@@ -876,7 +763,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     }
 
     // remove merged commit headers
-    for (i=0; i<n_revnums; ++i) {
+    for (i = 0; i < revnum_array.size(); ++i) {
         _revnum = _endian_encode(revnum_array[i]);
         btree_remove(handle->staletree, (void*)&_revnum);
         btreeblk_end(handle->bhandle);
@@ -1007,8 +894,6 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     // merge them in the next block reclaim.
     fdb_gather_stale_blocks(handle, revnum, BLK_NOT_FOUND, BLK_NOT_FOUND,
                             0, e_last, true);
-
-    free(revnum_array);
 
     ret.n_blocks = n_blocks;
     ret.blocks = blocks_arr;
