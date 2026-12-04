@@ -30,7 +30,8 @@
 #include "wal.h"
 
 // Global static variables
-static atomic_uint64_t transaction_id(0); // unique & monotonically increasing
+static std::atomic<uint64_t> transaction_id(
+        0); // unique & monotonically increasing
 
 LIBFDB_API
 fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
@@ -55,7 +56,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
         }
     }
 
-    if (!atomic_cas_uint8_t(&handle->handle_busy, 0, 1)) {
+    if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
@@ -67,7 +68,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
         if (handle->file->is_rollback_on()) {
             // deny beginning transaction during rollback
             handle->file->unlock_writer();
-            atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
+            handle->release_busy();
             return FDB_RESULT_FAIL_BY_ROLLBACK;
         }
 
@@ -102,7 +103,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
 
     file->unlock_writer();
 
-    atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
+    handle->release_busy();
     return FDB_RESULT_SUCCESS;
 }
 
@@ -136,7 +137,7 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
         }
     }
 
-    if (!atomic_cas_uint8_t(&handle->handle_busy, 0, 1)) {
+    if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
@@ -163,7 +164,7 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
 
     file->unlock_writer();
 
-    atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
+    handle->release_busy();
     return FDB_RESULT_SUCCESS;
 }
 

@@ -231,11 +231,11 @@ int kvs_ops_stat_get(struct filemgr* file,
 }
 
 void kvs_ops_stat_init(struct kvs_ops_stat* stat) {
-    atomic_init_uint64_t(&stat->num_sets, 0);
-    atomic_init_uint64_t(&stat->num_dels, 0);
-    atomic_init_uint64_t(&stat->num_commits, 0);
-    atomic_init_uint64_t(&stat->num_compacts, 0);
-    atomic_init_uint64_t(&stat->num_gets, 0);
-    atomic_init_uint64_t(&stat->num_iterator_gets, 0);
-    atomic_init_uint64_t(&stat->num_iterator_moves, 0);
+    stat->num_sets.store(0);
+    stat->num_dels.store(0);
+    stat->num_commits.store(0);
+    stat->num_compacts.store(0);
+    stat->num_gets.store(0);
+    stat->num_iterator_gets.store(0);
+    stat->num_iterator_moves.store(0);
 }

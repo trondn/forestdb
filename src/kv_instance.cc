@@ -1099,7 +1099,7 @@ fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle *handle, fdb_seqnum_t *seqnum)
         return FDB_RESULT_INVALID_ARGS;
     }
 
-    if (!atomic_cas_uint8_t(&handle->handle_busy, 0, 1)) {
+    if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
@@ -1122,7 +1122,7 @@ fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle *handle, fdb_seqnum_t *seqnum)
             *seqnum = fdb_kvs_get_seqnum(file, handle->kvs->id);
         }
     }
-    atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
+    handle->release_busy();
     return FDB_RESULT_SUCCESS;
 }
 
@@ -1560,7 +1560,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         auto handle_owner = std::make_unique<fdb_kvs_handle>();
         handle = handle_owner.get();
         handle->kvs_config = config_local;
-        atomic_init_uint8_t(&handle->handle_busy, 0);
+        handle->handle_busy.store(0);
 
         handle->fhandle = fhandle;
         fs = _fdb_open(handle, file->filename.c_str(), FDB_AFILENAME, &config);
@@ -1599,7 +1599,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
     auto handle_owner = std::make_unique<fdb_kvs_handle>();
     handle = handle_owner.get();
 
-    atomic_init_uint8_t(&handle->handle_busy, 0);
+    handle->handle_busy.store(0);
     handle->fhandle = fhandle;
     fs = _fdb_kvs_open(root_handle,
                        &config,
@@ -2030,7 +2030,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     handle->max_seqnum = seqnum;
     handle->log_callback = handle_in->log_callback;
     handle->fhandle = fhandle;
-    atomic_init_uint8_t(&handle->handle_busy, 0);
+    handle->handle_busy.store(0);
 
     if (handle_in->kvs->type == KVS_SUB) {
         fs = _fdb_kvs_open(handle_in->kvs->root,
@@ -2196,7 +2196,7 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
         return FDB_RESULT_INVALID_ARGS;
     }
 
-    if (!atomic_cas_uint8_t(&handle->handle_busy, 0, 1)) {
+    if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
 
@@ -2261,7 +2261,7 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
     info->space_used += nlivenodes * handle->config.blocksize;
     info->file = handle->fhandle;
 
-    atomic_cas_uint8_t(&handle->handle_busy, 1, 0);
+    handle->release_busy();
 
     // This is another LIBFDB_API call, so handle is marked as free
     // in the line above before making this call
@@ -2312,20 +2312,18 @@ fdb_status fdb_get_kvs_ops_info(fdb_kvs_handle *handle, fdb_kvs_ops_info *info)
         root_stat = stat;
     }
 
-    info->num_sets = atomic_get_uint64_t(&stat.num_sets, std::memory_order_relaxed);
-    info->num_dels = atomic_get_uint64_t(&stat.num_dels, std::memory_order_relaxed);
-    info->num_gets = atomic_get_uint64_t(&stat.num_gets, std::memory_order_relaxed);
-    info->num_iterator_gets = atomic_get_uint64_t(&stat.num_iterator_gets,
-                                                  std::memory_order_relaxed);
-    info->num_iterator_gets = atomic_get_uint64_t(&stat.num_iterator_gets,
-                                                  std::memory_order_relaxed);
-    info->num_iterator_moves = atomic_get_uint64_t(&stat.num_iterator_moves,
-                                                   std::memory_order_relaxed);
+    info->num_sets = stat.num_sets.load(std::memory_order_relaxed);
+    info->num_dels = stat.num_dels.load(std::memory_order_relaxed);
+    info->num_gets = stat.num_gets.load(std::memory_order_relaxed);
+    info->num_iterator_gets =
+            stat.num_iterator_gets.load(std::memory_order_relaxed);
+    info->num_iterator_gets =
+            stat.num_iterator_gets.load(std::memory_order_relaxed);
+    info->num_iterator_moves =
+            stat.num_iterator_moves.load(std::memory_order_relaxed);
 
-    info->num_commits = atomic_get_uint64_t(&root_stat.num_commits,
-                                            std::memory_order_relaxed);
-    info->num_compacts = atomic_get_uint64_t(&root_stat.num_compacts,
-                                             std::memory_order_relaxed);
+    info->num_commits = root_stat.num_commits.load(std::memory_order_relaxed);
+    info->num_compacts = root_stat.num_compacts.load(std::memory_order_relaxed);
     return FDB_RESULT_SUCCESS;
 }
 
@@ -2463,15 +2461,15 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
     // flushing header can't be read)
     hdr_revnum = ret.revnum;
     uint64_t num_keeping_headers =
-        atomic_get_uint64_t(&handle->file->config->num_keeping_headers,
-                            std::memory_order_relaxed);
+            handle->file->config->num_keeping_headers.load(
+                    std::memory_order_relaxed);
     if (num_keeping_headers) {
         // backward scan previous header info to keep more headers
 
         if (ret.bid == handle->last_hdr_bid) {
             // header in 'handle->last_hdr_bid' is not written into file yet!
             // we should start from the previous header
-            hdr_bid = atomic_get_uint64_t(&handle->file->header.bid);
+            hdr_bid = handle->file->header.bid.load();
             hdr_revnum = handle->file->header.revnum - 1;
         } else {
             hdr_bid = ret.bid;

@@ -28,10 +28,6 @@ target_link_libraries(bcache_test ${PTHREAD_LIB} ${LIBM}
                       ${PLATFORM_LIBRARY}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 
-cb_add_test_executable(atomic_test
-               atomic_test.cc)
-target_link_libraries(atomic_test ${PTHREAD_LIB} ${LIBM})
-
 cb_add_test_executable(block_lock_table_test
                block_lock_table_test.cc)
 target_link_libraries(block_lock_table_test ${PTHREAD_LIB})
@@ -152,7 +148,6 @@ target_link_libraries(btree_kv_test ${LIBM})
 # add test target
 forestdb_add_test(hash_test)
 forestdb_add_test(bcache_test)
-forestdb_add_test(atomic_test)
 forestdb_add_test(block_lock_table_test)
 forestdb_add_test(raii_utils_test)
 forestdb_add_test(filemgr_test)

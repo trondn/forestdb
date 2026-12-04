@@ -35,7 +35,6 @@
 
 #include "libforestdb/fdb_errors.h"
 
-#include "atomic.h"
 #include "block_lock_table.h"
 #include "checksum.h"
 #include "common.h"
@@ -44,6 +43,7 @@
 #include "internal_types.h"
 #include "raii_utils.h"
 #include "superblock.h"
+#include <atomic>
 
 #define FILEMGR_SYNC 0x01
 #define FILEMGR_READONLY 0x02
@@ -68,14 +68,12 @@ struct filemgr_config {
         num_wal_shards = config.num_wal_shards;
         num_bcache_shards = config.num_bcache_shards;
         sb_ops = config.sb_ops;
-        atomic_store_uint64_t(&block_reusing_threshold,
-                              atomic_get_uint64_t(&config.block_reusing_threshold,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&num_keeping_headers,
-                              atomic_get_uint64_t(&config.num_keeping_headers,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
+        block_reusing_threshold.store(
+                config.block_reusing_threshold.load(std::memory_order_relaxed),
+                std::memory_order_relaxed);
+        num_keeping_headers.store(
+                config.num_keeping_headers.load(std::memory_order_relaxed),
+                std::memory_order_relaxed);
         return *this;
     }
 
@@ -89,10 +87,10 @@ struct filemgr_config {
     uint16_t num_wal_shards;
     uint16_t num_bcache_shards;
     // Stale block reusing threshold
-    atomic_uint64_t block_reusing_threshold;
+    std::atomic<uint64_t> block_reusing_threshold;
     // Number of the last commit headders whose stale blocks should
     // be kept for snapshot readers.
-    atomic_uint64_t num_keeping_headers;
+    std::atomic<uint64_t> num_keeping_headers;
     /**
      * The superblock operations, installed by the call to filemgr::init()
      * which initializes the file manager (nullptr: files have no
@@ -109,10 +107,10 @@ struct filemgr_config {
     } while (0)
 
 struct latency_stat {
-    atomic_uint32_t lat_min{std::numeric_limits<uint32_t>::max()};
-    atomic_uint32_t lat_max{0};
-    atomic_uint64_t lat_sum{0};
-    atomic_uint64_t lat_num{0};
+    std::atomic<uint32_t> lat_min{std::numeric_limits<uint32_t>::max()};
+    std::atomic<uint32_t> lat_max{0};
+    std::atomic<uint64_t> lat_sum{0};
+    std::atomic<uint64_t> lat_num{0};
 };
 
 struct filemgr_buffer{
@@ -127,8 +125,8 @@ typedef uint64_t filemgr_header_revnum_t;
 struct filemgr_header{
     filemgr_header_len_t size;
     filemgr_header_revnum_t revnum;
-    atomic_uint64_t seqnum;
-    atomic_uint64_t bid;
+    std::atomic<uint64_t> seqnum;
+    std::atomic<uint64_t> bid;
     struct kvs_ops_stat op_stat; // op stats for default KVS
     struct kvs_stat stat; // stats for the default KVS
     void *data;
@@ -173,7 +171,7 @@ struct filemgr_dirty_update_node {
     // node.
     bool expired;
     // number of threads (snapshots) accessing this dirty block set.
-    atomic_uint32_t ref_count;
+    std::atomic<uint32_t> ref_count;
     // dirty root node BID for ID tree
     bid_t idtree_root;
     // dirty root node BID for sequence tree
@@ -240,7 +238,7 @@ struct filemgr {
     size_t get_ref_count();
 
     void incr_ref_count() {
-        atomic_incr_uint32_t(&ref_count);
+        ref_count.fetch_add(1);
     }
 
     bool set_kv_header(struct kvs_header* kv_header,
@@ -249,7 +247,7 @@ struct filemgr {
     struct kvs_header* get_kv_header();
 
     file_status_t get_file_status() {
-        return atomic_get_uint8_t(&status);
+        return status.load();
     }
 
     void update_file_status(file_status_t status);
@@ -316,11 +314,11 @@ struct filemgr {
     uint32_t get_throttling_delay();
 
     void set_io_inprog() {
-        atomic_incr_uint8_t(&io_in_prog);
+        io_in_prog.fetch_add(1);
     }
 
     void clear_io_inprog() {
-        atomic_decr_uint8_t(&io_in_prog);
+        io_in_prog.fetch_sub(1);
     }
 
     /**
@@ -340,7 +338,7 @@ struct filemgr {
     bool fhandle_remove(void* fhandle);
 
     uint64_t get_pos() {
-        return atomic_get_uint64_t(&pos);
+        return pos.load();
     }
 
     uint64_t update_header(void* buf, size_t len, bool inc_revnum);
@@ -352,8 +350,7 @@ struct filemgr {
     void set_seqnum(fdb_seqnum_t seqnum);
 
     bid_t get_header_bid() {
-        return ((header.size > 0) ? atomic_get_uint64_t(&header.bid)
-                                  : BLK_NOT_FOUND);
+        return ((header.size > 0) ? header.bid.load() : BLK_NOT_FOUND);
     }
 
     /**
@@ -402,7 +399,7 @@ struct filemgr {
     fdb_status invalidate_dbheader(bid_t bid, err_log_callback* log_callback);
 
     bid_t get_next_alloc_block() {
-        return atomic_get_uint64_t(&pos) / blocksize;
+        return pos.load() / blocksize;
     }
 
     bid_t alloc(err_log_callback* log_callback);
@@ -805,22 +802,22 @@ struct filemgr {
 
     // The data members are public, as the other modules use them directly.
     std::string filename; // Current file name.
-    atomic_uint32_t ref_count{0};
+    std::atomic<uint32_t> ref_count{0};
     /**
      * FILEMGR_* flags. Atomic, as some code reads and sets flags without
      * holding file_lock (e.g. the compactor and sync()).
      */
-    atomic_uint8_t fflags{0};
+    std::atomic<uint8_t> fflags{0};
     uint32_t blocksize = 0;
     int fd = -1;
-    atomic_uint64_t pos{0};
-    atomic_uint64_t last_commit{0};
-    atomic_uint64_t last_writable_bmp_revnum{0};
-    atomic_uint8_t io_in_prog{0};
+    std::atomic<uint64_t> pos{0};
+    std::atomic<uint64_t> last_commit{0};
+    std::atomic<uint64_t> last_writable_bmp_revnum{0};
+    std::atomic<uint8_t> io_in_prog{0};
     std::unique_ptr<struct wal> wal;
     struct filemgr_header header{};
     FileOps* ops = nullptr;
-    atomic_uint8_t status{0};
+    std::atomic<uint8_t> status{0};
     std::unique_ptr<struct filemgr_config> config;
 
     // Old file name before compaction (empty if none)
@@ -833,7 +830,7 @@ struct filemgr {
     bool in_place_compaction = false;
     struct kvs_header* kv_header = nullptr;
     void (*free_kv_header)(struct filemgr* file) = nullptr; // callback function
-    atomic_uint32_t throttling_delay{0};
+    std::atomic<uint32_t> throttling_delay{0};
 
     // File format version
     filemgr_magic_t version = 0;
@@ -869,7 +866,7 @@ struct filemgr {
     // in-memory index for a set of dirty index block updates
     struct avl_tree dirty_update_idx{};
     // counter for the set of dirty index updates
-    atomic_uint64_t dirty_update_counter{0};
+    std::atomic<uint64_t> dirty_update_counter{0};
     // latest dirty (immutable but not committed yet) update
     struct filemgr_dirty_update_node* latest_dirty_update = nullptr;
     // protects dirty_update_idx and latest_dirty_update

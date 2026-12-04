@@ -164,12 +164,12 @@ inline int _wal_snap_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
 fdb_status wal_init(struct filemgr *file, int nbucket)
 {
     size_t num_shards;
-    atomic_init_uint8_t(&file->wal->isPopulated, 0);
+    file->wal->isPopulated.store(0);
     file->wal->flag = WAL_FLAG_INITIALIZED;
-    atomic_init_uint32_t(&file->wal->size, 0);
-    atomic_init_uint32_t(&file->wal->num_flushable, 0);
-    atomic_init_uint64_t(&file->wal->datasize, 0);
-    atomic_init_uint64_t(&file->wal->mem_overhead, 0);
+    file->wal->size.store(0);
+    file->wal->num_flushable.store(0);
+    file->wal->datasize.store(0);
+    file->wal->mem_overhead.store(0);
     file->wal->wal_dirty = FDB_WAL_CLEAN;
 
     file->wal->txn_list.clear();
@@ -241,15 +241,15 @@ inline struct snap_handle* _wal_snapshot_create(fdb_kvs_id_t kv_id,
     shandle->id = kv_id;
     shandle->snap_tag_idx = snap_tag;
     shandle->snap_stop_idx = snap_flush_tag;
-    atomic_init_uint16_t(&shandle->ref_cnt_kvs, 0);
-    atomic_init_uint64_t(&shandle->wal_ndocs, 0);
+    shandle->ref_cnt_kvs.store(0);
+    shandle->wal_ndocs.store(0);
     return shandle.release();
 }
 
 // When a snapshot reader has opened the snapshot, the ref count on the
 // snapshot handle will be incremented
 inline bool _wal_snap_is_immutable(struct snap_handle* shandle) {
-    return atomic_get_uint16_t(&shandle->ref_cnt_kvs);
+    return shandle->ref_cnt_kvs.load();
 }
 
 /**
@@ -291,7 +291,7 @@ inline struct snap_handle* _wal_fetch_snapshot(struct wal* _wal,
     }
     // Increment ndocs for garbage collection of the snapshot
     // When no more docs refer to a snapshot, it can be safely deleted
-    atomic_incr_uint64_t(&open_snapshot->wal_ndocs);
+    open_snapshot->wal_ndocs.fetch_add(1);
     return open_snapshot;
 }
 
@@ -302,7 +302,7 @@ inline fdb_status _wal_snapshot_init(struct snap_handle* shandle,
                                      _fdb_key_cmp_info* key_cmp_info) {
     shandle->snap_txn = txn;
     shandle->cmp_info = *key_cmp_info;
-    atomic_incr_uint16_t(&shandle->ref_cnt_kvs);
+    shandle->ref_cnt_kvs.fetch_add(1);
     kvs_stat_get(file, shandle->id, &shandle->stat);
     if (seqnum == FDB_SNAPSHOT_INMEM) {
         shandle->seqnum = fdb_kvs_get_seqnum(file, shandle->id);
@@ -492,9 +492,8 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                     }
                     item->action = WAL_ACT_INSERT;
                 }
-                atomic_add_uint64_t(&file->wal->datasize,
-                                    doc_size_ondisk - item->doc_size,
-                                    std::memory_order_relaxed);
+                file->wal->datasize.fetch_add(doc_size_ondisk - item->doc_size,
+                                              std::memory_order_relaxed);
                 item->doc_size = doc->size_ondisk;
                 item->offset = offset;
                 item->shandle = shandle;
@@ -502,7 +501,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                 // move the item to the front of the list (header)
                 list_remove(&header->items, &item->list_elem);
                 list_push_front(&header->items, &item->list_elem);
-                atomic_decr_uint64_t(&shandle->wal_ndocs);
+                shandle->wal_ndocs.fetch_sub(1);
                 break;
             }
             le = list_next(le);
@@ -519,7 +518,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             item->txn = txn;
             item->txn_id = txn->txn_id;
             if (txn->txn_id == file->global_txn.txn_id) {
-                atomic_incr_uint32_t(&file->wal->num_flushable);
+                file->wal->num_flushable.fetch_add(1);
             }
             item->header = header;
             item->seqnum = doc->seqnum;
@@ -551,8 +550,8 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             item->doc_size = doc->size_ondisk;
             item->shandle = shandle;
             if (item->action != WAL_ACT_REMOVE) {
-                atomic_add_uint64_t(&file->wal->datasize, doc->size_ondisk,
-                                    std::memory_order_relaxed);
+                file->wal->datasize.fetch_add(doc->size_ondisk,
+                                              std::memory_order_relaxed);
             }
 
             if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
@@ -574,9 +573,9 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             // also insert into transaction's list
             list_push_back(txn->items, &item->list_elem_txn);
 
-            atomic_incr_uint32_t(&file->wal->size);
-            atomic_add_uint64_t(&file->wal->mem_overhead,
-                                sizeof(struct wal_item), std::memory_order_relaxed);
+            file->wal->size.fetch_add(1);
+            file->wal->mem_overhead.fetch_add(sizeof(struct wal_item),
+                                              std::memory_order_relaxed);
         }
     } else {
         // not exist .. create new one
@@ -604,7 +603,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
         item->txn = txn;
         item->txn_id = txn->txn_id;
         if (txn->txn_id == file->global_txn.txn_id) {
-            atomic_incr_uint32_t(&file->wal->num_flushable);
+            file->wal->num_flushable.fetch_add(1);
         }
         item->header = header;
 
@@ -636,8 +635,8 @@ inline fdb_status _wal_insert(fdb_txn* txn,
         item->doc_size = doc->size_ondisk;
         item->shandle = shandle;
         if (item->action != WAL_ACT_REMOVE) {
-            atomic_add_uint64_t(&file->wal->datasize, doc->size_ondisk,
-                                std::memory_order_relaxed);
+            file->wal->datasize.fetch_add(doc->size_ondisk,
+                                          std::memory_order_relaxed);
         }
 
         if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
@@ -662,10 +661,11 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             list_push_back(txn->items, &item->list_elem_txn);
         }
 
-        atomic_incr_uint32_t(&file->wal->size);
-        atomic_add_uint64_t(&file->wal->mem_overhead,
-                            sizeof(struct wal_item) + sizeof(struct wal_item_header) + keylen,
-                            std::memory_order_relaxed);
+        file->wal->size.fetch_add(1);
+        file->wal->mem_overhead.fetch_add(
+                sizeof(struct wal_item) + sizeof(struct wal_item_header) +
+                        keylen,
+                std::memory_order_relaxed);
     }
 
     if (caller == WAL_INS_WRITER) {
@@ -955,7 +955,7 @@ fdb_status wal_find_kv_id(fdb_txn *txn,
 // Readers can interleave without lock
 inline void _wal_free_item(struct wal_item* item, struct wal* _wal) {
     struct snap_handle *shandle = item->shandle;
-    if (!atomic_decr_uint64_t(&shandle->wal_ndocs)) {
+    if (--shandle->wal_ndocs == 0) {
         std::lock_guard<std::mutex> wal_guard(_wal->mutex);
         DBG("%s Last item removed from snapshot %" _F64 "-%" _F64 " %" _F64
             " kv id %" _F64 ". Destroy snapshot handle..\n",
@@ -1037,11 +1037,11 @@ fdb_status wal_txn_migration(fdb_kvs_handle* handle,
                     list_remove(item->txn->items, &item->list_elem_txn);
                     // decrease num_flushable of old_file if non-transactional update
                     if (item->txn_id == old_file->global_txn.txn_id) {
-                        atomic_decr_uint32_t(&old_file->wal->num_flushable);
+                        old_file->wal->num_flushable.fetch_sub(1);
                     }
                     if (item->action != WAL_ACT_REMOVE) {
-                        atomic_sub_uint64_t(&old_file->wal->datasize, item->doc_size,
-                                            std::memory_order_relaxed);
+                        old_file->wal->datasize.fetch_sub(
+                                item->doc_size, std::memory_order_relaxed);
                     }
                     // free item
                     free(item);
@@ -1049,7 +1049,7 @@ fdb_status wal_txn_migration(fdb_kvs_handle* handle,
                     free(doc.key);
                     free(doc.meta);
                     free(doc.body);
-                    atomic_decr_uint32_t(&old_file->wal->size);
+                    old_file->wal->size.fetch_sub(1);
                     mem_overhead += sizeof(struct wal_item);
                 } else {
                     e = list_prev(e);
@@ -1072,8 +1072,8 @@ fdb_status wal_txn_migration(fdb_kvs_handle* handle,
         }
         shard_guard.unlock();
     }
-    atomic_sub_uint64_t(&old_file->wal->mem_overhead, mem_overhead,
-                        std::memory_order_relaxed);
+    old_file->wal->mem_overhead.fetch_sub(mem_overhead,
+                                          std::memory_order_relaxed);
 
     std::lock_guard<std::mutex> wal_guard(old_file->wal->mutex);
 
@@ -1133,7 +1133,7 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
             item->flag |= WAL_ITEM_COMMITTED;
             if (item->txn != &file->global_txn) {
                 // increase num_flushable if it is transactional update
-                atomic_incr_uint32_t(&file->wal->num_flushable);
+                file->wal->num_flushable.fetch_add(1);
                 // Also since a transaction doc was committed
                 // update global WAL stats to reflect this change..
                 if (item->action == WAL_ACT_INSERT) {
@@ -1154,8 +1154,8 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                             item->offset,
                             file->filename.c_str());
                     shard_guard.unlock();
-                    atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
-                                        std::memory_order_relaxed);
+                    file->wal->mem_overhead.fetch_sub(
+                            mem_overhead, std::memory_order_relaxed);
                     return status;
                 }
             }
@@ -1201,12 +1201,11 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                         file->mark_stale(stale_offset, stale_len);
                     }
 
-                    atomic_decr_uint32_t(&file->wal->size);
-                    atomic_decr_uint32_t(&file->wal->num_flushable);
+                    file->wal->size.fetch_sub(1);
+                    file->wal->num_flushable.fetch_sub(1);
                     if (item->action != WAL_ACT_REMOVE) {
-                        atomic_sub_uint64_t(&file->wal->datasize,
-                                            _item->doc_size,
-                                            std::memory_order_relaxed);
+                        file->wal->datasize.fetch_sub(
+                                _item->doc_size, std::memory_order_relaxed);
                     }
                     // simply reduce the stat count...
                     if (_item->action == WAL_ACT_INSERT) {
@@ -1225,7 +1224,7 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
                             "%s",
                             _item->seqnum,
                             item->header->keylen,
-                            atomic_get_uint8_t(&_item->flag),
+                            _item->flag.load(),
                             _item->action,
                             file->filename.c_str());
                 }
@@ -1236,8 +1235,7 @@ fdb_status wal_commit(fdb_txn *txn, struct filemgr *file,
         e1 = list_remove(txn->items, e1);
         shard_guard.unlock();
     }
-    atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
-                        std::memory_order_relaxed);
+    file->wal->mem_overhead.fetch_sub(mem_overhead, std::memory_order_relaxed);
 
     return status;
 }
@@ -1297,11 +1295,11 @@ inline void _wal_release_item(struct filemgr* file,
         kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
     }
     kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, -1);
-    atomic_decr_uint32_t(&file->wal->size);
-    atomic_decr_uint32_t(&file->wal->num_flushable);
+    file->wal->size.fetch_sub(1);
+    file->wal->num_flushable.fetch_sub(1);
     if (item->action != WAL_ACT_REMOVE) {
-        atomic_sub_uint64_t(&file->wal->datasize, item->doc_size,
-                            std::memory_order_relaxed);
+        file->wal->datasize.fetch_sub(item->doc_size,
+                                      std::memory_order_relaxed);
     }
     _wal_free_item(item, file->wal.get());
 }
@@ -1356,9 +1354,8 @@ inline list_elem* _wal_release_items(struct filemgr* file,
         free(header);
         le = nullptr;
     }
-    atomic_sub_uint64_t(&file->wal->mem_overhead,
-                        mem_overhead + sizeof(struct wal_item),
-                        std::memory_order_relaxed);
+    file->wal->mem_overhead.fetch_sub(mem_overhead + sizeof(struct wal_item),
+                                      std::memory_order_relaxed);
     return le;
 }
 
@@ -1687,7 +1684,7 @@ fdb_status wal_snapshot_clone(struct snap_handle *shandle_in,
 {
     if (seqnum == FDB_SNAPSHOT_INMEM ||
         shandle_in->seqnum == seqnum) {
-        atomic_incr_uint16_t(&shandle_in->ref_cnt_kvs);
+        shandle_in->ref_cnt_kvs.fetch_add(1);
         *shandle_out = shandle_in;
         return FDB_RESULT_SUCCESS;
     }
@@ -1927,7 +1924,7 @@ fdb_status _wal_snap_find(struct snap_handle *shandle, fdb_doc *doc,
 fdb_status wal_snapshot_close(struct snap_handle *shandle,
                               struct filemgr *file)
 {
-    if (!atomic_decr_uint16_t(&shandle->ref_cnt_kvs)) {
+    if (--shandle->ref_cnt_kvs == 0) {
         struct avl_node *a, *nexta;
         if (!shandle->is_persisted_snapshot &&
             shandle->snap_tag_idx) { // the KVS did have items in WAL..
@@ -2709,23 +2706,22 @@ fdb_status wal_discard(struct filemgr *file, fdb_txn *txn)
         e = list_remove(txn->items, e);
         if (item->txn_id == file->global_txn.txn_id ||
             item->flag & WAL_ITEM_COMMITTED) {
-            atomic_decr_uint32_t(&file->wal->num_flushable);
+            file->wal->num_flushable.fetch_sub(1);
         }
         if (item->action != WAL_ACT_REMOVE) {
-            atomic_sub_uint64_t(&file->wal->datasize, item->doc_size,
-                                std::memory_order_relaxed);
+            file->wal->datasize.fetch_sub(item->doc_size,
+                                          std::memory_order_relaxed);
             // mark as stale if the item is not an immediate remove
             file->mark_stale(item->offset, item->doc_size);
         }
 
         // free
         free(item);
-        atomic_decr_uint32_t(&file->wal->size);
+        file->wal->size.fetch_sub(1);
         mem_overhead += sizeof(struct wal_item);
         shard_guard.unlock();
     }
-    atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
-                        std::memory_order_relaxed);
+    file->wal->mem_overhead.fetch_sub(mem_overhead, std::memory_order_relaxed);
 
     return FDB_RESULT_SUCCESS;
 }
@@ -2798,7 +2794,7 @@ static fdb_status _wal_close(struct filemgr *file,
                         "WAL closed before snapshot close in kv id %" _F64
                         " with %" _F64 " docs in file %s",
                         shandle->id,
-                        atomic_get_uint64_t(&shandle->wal_ndocs),
+                        shandle->wal_ndocs.load(),
                         file->filename.c_str());
             }
             next_a = avl_next(a);
@@ -2854,8 +2850,8 @@ static fdb_status _wal_close(struct filemgr *file,
                     }
 
                     if (item->action != WAL_ACT_REMOVE) {
-                        atomic_sub_uint64_t(&file->wal->datasize, item->doc_size,
-                                            std::memory_order_relaxed);
+                        file->wal->datasize.fetch_sub(
+                                item->doc_size, std::memory_order_relaxed);
                     }
                     if (item->txn_id == file->global_txn.txn_id || committed) {
                         if (item->action != WAL_ACT_INSERT) {
@@ -2863,10 +2859,10 @@ static fdb_status _wal_close(struct filemgr *file,
                         } else {
                             _wal_update_stat(file, kv_id, _WAL_DROP_SET);
                         }
-                        atomic_decr_uint32_t(&file->wal->num_flushable);
+                        file->wal->num_flushable.fetch_sub(1);
                     }
                     free(item);
-                    atomic_decr_uint32_t(&file->wal->size);
+                    file->wal->size.fetch_sub(1);
                     mem_overhead += sizeof(struct wal_item);
                 } else {
                     e = list_next(e);
@@ -2886,8 +2882,7 @@ static fdb_status _wal_close(struct filemgr *file,
         }
         shard_guard.unlock();
     }
-    atomic_sub_uint64_t(&file->wal->mem_overhead, mem_overhead,
-                        std::memory_order_relaxed);
+    file->wal->mem_overhead.fetch_sub(mem_overhead, std::memory_order_relaxed);
 
     return FDB_RESULT_SUCCESS;
 }
@@ -2902,11 +2897,11 @@ fdb_status wal_close(struct filemgr *file, err_log_callback *log_callback)
 fdb_status wal_shutdown(struct filemgr *file, err_log_callback *log_callback)
 {
     fdb_status wr = _wal_close(file, WAL_DISCARD_ALL, nullptr, log_callback);
-    atomic_store_uint32_t(&file->wal->size, 0);
-    atomic_store_uint32_t(&file->wal->num_flushable, 0);
-    atomic_store_uint64_t(&file->wal->datasize, 0);
-    atomic_store_uint64_t(&file->wal->mem_overhead, 0);
-    atomic_store_uint8_t(&file->wal->isPopulated, 0);
+    file->wal->size.store(0);
+    file->wal->num_flushable.store(0);
+    file->wal->datasize.store(0);
+    file->wal->mem_overhead.store(0);
+    file->wal->isPopulated.store(0);
     return wr;
 }
 
@@ -2919,12 +2914,13 @@ fdb_status wal_close_kv_ins(struct filemgr *file,
 }
 
 bool wal_try_restore(struct filemgr *file) {
-    return atomic_cas_uint8_t(&file->wal->isPopulated, 0, 1);
+    uint8_t expected = 0;
+    return file->wal->isPopulated.compare_exchange_strong(expected, 1);
 }
 
 size_t wal_get_size(struct filemgr *file)
 {
-    return atomic_get_uint32_t(&file->wal->size);
+    return file->wal->size.load();
 }
 
 size_t wal_get_num_shards(struct filemgr *file)
@@ -2934,7 +2930,7 @@ size_t wal_get_num_shards(struct filemgr *file)
 
 size_t wal_get_num_flushable(struct filemgr *file)
 {
-    return atomic_get_uint32_t(&file->wal->num_flushable);
+    return file->wal->num_flushable.load();
 }
 
 size_t wal_get_num_docs(struct filemgr *file) {
@@ -2947,7 +2943,7 @@ size_t wal_get_num_deletes(struct filemgr *file) {
 
 size_t wal_get_datasize(struct filemgr *file)
 {
-    return atomic_get_uint64_t(&file->wal->datasize, std::memory_order_relaxed);
+    return file->wal->datasize.load(std::memory_order_relaxed);
 }
 
 void wal_set_dirty_status(struct filemgr *file,

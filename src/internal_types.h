@@ -26,11 +26,11 @@
 #include <type_traits>
 #include <vector>
 
-#include "libforestdb/fdb_types.h"
-#include "common.h"
-#include "atomic.h"
 #include "avltree.h"
+#include "common.h"
+#include "libforestdb/fdb_types.h"
 #include "list.h"
+#include <atomic>
 
 struct hbtrie;
 struct btree;
@@ -163,34 +163,23 @@ struct kvs_stat {
 struct kvs_ops_stat {
 
     kvs_ops_stat& operator=(const kvs_ops_stat& ops_stat) {
-        atomic_store_uint64_t(&num_sets,
-                              atomic_get_uint64_t(&ops_stat.num_sets,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&num_dels,
-                              atomic_get_uint64_t(&ops_stat.num_dels,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&num_commits,
-                              atomic_get_uint64_t(&ops_stat.num_commits,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&num_compacts,
-                              atomic_get_uint64_t(&ops_stat.num_compacts,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&num_gets,
-                              atomic_get_uint64_t(&ops_stat.num_gets,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&num_iterator_gets,
-                              atomic_get_uint64_t(&ops_stat.num_iterator_gets,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
-        atomic_store_uint64_t(&num_iterator_moves,
-                              atomic_get_uint64_t(&ops_stat.num_iterator_moves,
-                                                  std::memory_order_relaxed),
-                              std::memory_order_relaxed);
+        num_sets.store(ops_stat.num_sets.load(std::memory_order_relaxed),
+                       std::memory_order_relaxed);
+        num_dels.store(ops_stat.num_dels.load(std::memory_order_relaxed),
+                       std::memory_order_relaxed);
+        num_commits.store(ops_stat.num_commits.load(std::memory_order_relaxed),
+                          std::memory_order_relaxed);
+        num_compacts.store(
+                ops_stat.num_compacts.load(std::memory_order_relaxed),
+                std::memory_order_relaxed);
+        num_gets.store(ops_stat.num_gets.load(std::memory_order_relaxed),
+                       std::memory_order_relaxed);
+        num_iterator_gets.store(
+                ops_stat.num_iterator_gets.load(std::memory_order_relaxed),
+                std::memory_order_relaxed);
+        num_iterator_moves.store(
+                ops_stat.num_iterator_moves.load(std::memory_order_relaxed),
+                std::memory_order_relaxed);
         return *this;
     }
 
@@ -198,31 +187,31 @@ struct kvs_ops_stat {
     /**
      * Number of fdb_set operations.
      */
-    atomic_uint64_t num_sets;
+    std::atomic<uint64_t> num_sets;
     /**
      * Number of fdb_del operations.
      */
-    atomic_uint64_t num_dels;
+    std::atomic<uint64_t> num_dels;
     /**
      * Number of fdb_commit operations.
      */
-    atomic_uint64_t num_commits;
+    std::atomic<uint64_t> num_commits;
     /**
      * Number of fdb_compact operations on underlying file.
      */
-    atomic_uint64_t num_compacts;
+    std::atomic<uint64_t> num_compacts;
     /**
      * Number of fdb_get* (includes metaonly, byseq etc) operations.
      */
-    atomic_uint64_t num_gets;
+    std::atomic<uint64_t> num_gets;
     /**
      * Number of fdb_iterator_get* (includes meta_only) operations.
      */
-    atomic_uint64_t num_iterator_gets;
+    std::atomic<uint64_t> num_iterator_gets;
     /**
      * Number of fdb_iterator_moves (includes next,prev,seek) operations.
      */
-    atomic_uint64_t num_iterator_moves;
+    std::atomic<uint64_t> num_iterator_moves;
 };
 
 #define FHANDLE_ROOT_OPENED (0x1)
@@ -307,8 +296,8 @@ struct _fdb_kvs_handle {
         fileops = kv_handle.fileops;
         config = kv_handle.config;
         log_callback = kv_handle.log_callback;
-        atomic_store_uint64_t(&cur_header_revnum, kv_handle.cur_header_revnum);
-        atomic_store_uint64_t(&last_hdr_bid, kv_handle.last_hdr_bid);
+        cur_header_revnum.store(kv_handle.cur_header_revnum);
+        last_hdr_bid.store(kv_handle.last_hdr_bid);
         last_wal_flush_hdr_bid = kv_handle.last_wal_flush_hdr_bid;
         kv_info_offset = kv_handle.kv_info_offset;
         shandle = kv_handle.shandle;
@@ -316,11 +305,28 @@ struct _fdb_kvs_handle {
         max_seqnum = kv_handle.max_seqnum;
         filename = kv_handle.filename;
         txn = kv_handle.txn;
-        atomic_store_uint8_t(&handle_busy,
-                             atomic_get_uint8_t(&kv_handle.handle_busy));
+        handle_busy.store(kv_handle.handle_busy.load());
         dirty_updates = kv_handle.dirty_updates;
         linked_to_fhandle = kv_handle.linked_to_fhandle;
         num_iterators = kv_handle.num_iterators;
+    }
+
+    /**
+     * Atomically claim this handle as busy if it is currently idle.
+     *
+     * @return true if the handle transitioned from idle (0) to busy (1).
+     */
+    bool try_acquire_busy() {
+        uint8_t expected = 0;
+        return handle_busy.compare_exchange_strong(expected, 1);
+    }
+
+    /**
+     * Release the busy flag on this handle if it is currently busy.
+     */
+    void release_busy() {
+        uint8_t expected = 1;
+        handle_busy.compare_exchange_strong(expected, 0);
     }
 
     // TODO: Move these variables to private members as we refactor the code in C++.
@@ -388,7 +394,7 @@ struct _fdb_kvs_handle {
     /**
      * File header revision number.
      */
-    atomic_uint64_t cur_header_revnum{0};
+    std::atomic<uint64_t> cur_header_revnum{0};
     /**
      * Header revision number of rollback point.
      */
@@ -400,7 +406,7 @@ struct _fdb_kvs_handle {
      * writer thread sharing same file handle can get_oldest_active_header()
      * as part of its sb_reclaim_reusable_blocks()
      */
-    atomic_uint64_t last_hdr_bid{0};
+    std::atomic<uint64_t> last_hdr_bid{0};
     /**
      * Block ID of a header created with most recent WAL flush.
      */
@@ -432,7 +438,7 @@ struct _fdb_kvs_handle {
     /**
      * Atomic flag to detect if handles are being shared among threads.
      */
-    atomic_uint8_t handle_busy{0};
+    std::atomic<uint8_t> handle_busy{0};
     /**
      * Flag that indicates whether this handle made dirty updates or not.
      */

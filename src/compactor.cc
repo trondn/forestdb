@@ -59,7 +59,7 @@
 #define MAX_FNAMELEN (FDB_MAX_FILENAME_LEN)
 
 // variables for initialization
-static atomic_uint8_t compactor_initialized(0);
+static std::atomic<uint8_t> compactor_initialized(0);
 /**
  * The compactor threads and the locks they use. It is never destroyed: an
  * application may exit without (successfully) shutting ForestDB down, and
@@ -83,7 +83,7 @@ static std::condition_variable& sync_cond = compactor.sync_cond;
 
 static size_t sleep_duration = FDB_COMPACTOR_SLEEP_DURATION;
 
-static atomic_uint8_t compactor_terminate_signal(0);
+static std::atomic<uint8_t> compactor_terminate_signal(0);
 
 static struct avl_tree openfiles;
 
