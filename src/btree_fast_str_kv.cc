@@ -18,7 +18,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
 #include <stdint.h>
+#include <vector>
 
 #include "btree.h"
 #include "btree_fast_str_kv.h"
@@ -293,11 +295,13 @@ static void _copy_fast_str_kv(struct bnode *node_dst,
     // calculate data length to be copied
     src_len = _endian_decode(_src_offset_arr[src_idx+len]) - src_offset;
 
+    std::vector<uint8_t> temp_dst;
     if (node_dst == node_src) {
         // to avoid corruption due to memcpy from/to same region
         ptr_swap = ptr_dst;
-        ptr_dst = (void *)malloc(dst_offset + src_len);
-        _dst_offset_arr = (key_len_t*)ptr_dst;
+        temp_dst.resize(dst_offset + src_len);
+        ptr_dst = temp_dst.data();
+        _dst_offset_arr = reinterpret_cast<key_len_t*>(ptr_dst);
     }
 
     // copy
@@ -312,9 +316,8 @@ static void _copy_fast_str_kv(struct bnode *node_dst,
     }
 
     if (node_dst == node_src) {
-        // copy to the original node and free
+        // copy to the original node
         memcpy(ptr_swap, ptr_dst, dst_offset + src_len);
-        free(ptr_dst);
     }
 }
 
