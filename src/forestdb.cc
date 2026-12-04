@@ -932,7 +932,7 @@ fdb_snapshot_open_start:
     // every attempt)
     struct snap_handle dummy_shandle{};
     if (!handle_in->shandle) {
-        fdb_check_file_reopen(handle_in, &fstatus);
+        fdb_check_file_reopen(handle_in);
         fdb_sync_db_header(handle_in);
         file = handle_in->file;
 
@@ -1172,7 +1172,7 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     }
     if (fstatus == FILE_REMOVED_PENDING) {
         handle_in->file->unlock_writer();
-        fdb_check_file_reopen(handle_in, nullptr);
+        fdb_check_file_reopen(handle_in);
     } else {
         handle_in->file->unlock_writer();
     }
@@ -1305,7 +1305,7 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     }
     if (fstatus == FILE_REMOVED_PENDING) {
         super_handle->file->unlock_writer();
-        fdb_check_file_reopen(super_handle, nullptr);
+        fdb_check_file_reopen(super_handle);
     } else {
         super_handle->file->unlock_writer();
     }
@@ -2927,8 +2927,8 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
     }
 }
 
-fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
-{
+std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
+        fdb_kvs_handle* handle) {
     bool fhandle_ret;
     fdb_status fs = FDB_RESULT_SUCCESS;
     file_status_t fstatus = handle->file->get_file_status();
@@ -2956,7 +2956,7 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
                 if (fhandle_ret) {
                     handle->file->fhandle_add(handle->fhandle);
                 }
-                return fs;
+                return std::unexpected(fs);
             }
 
             fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
@@ -3025,10 +3025,10 @@ fdb_status fdb_check_file_reopen(fdb_kvs_handle *handle, file_status_t *status)
             handle->file->fhandle_add(handle->fhandle);
         }
     }
-    if (status) {
-        *status = fstatus;
+    if (fs != FDB_RESULT_SUCCESS) {
+        return std::unexpected(fs);
     }
-    return fs;
+    return fstatus;
 }
 
 static void _fdb_sync_dirty_root(fdb_kvs_handle *handle)
@@ -3109,7 +3109,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if (!handle->shandle) {
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         txn = handle->fhandle->root->txn;
         if (!txn) {
             txn = &handle->file->global_txn;
@@ -3256,7 +3256,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if (!handle->shandle) {
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         txn = handle->fhandle->root->txn;
         if (!txn) {
             txn = &handle->file->global_txn;
@@ -3386,7 +3386,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if (!handle->shandle) {
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
 
         txn = handle->fhandle->root->txn;
         if (!txn) {
@@ -3548,7 +3548,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if (!handle->shandle) {
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
 
         txn = handle->fhandle->root->txn;
         if (!txn) {
@@ -3805,7 +3805,6 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
     bool sub_handle = false;
     bool wal_flushed = false;
     bool immediate_remove = false;
-    file_status_t fstatus;
     fdb_txn *txn = handle->fhandle->root->txn;
     struct _fdb_key_cmp_info cmp_info;
     fdb_status wr = FDB_RESULT_SUCCESS;
@@ -3858,7 +3857,7 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
 fdb_set_start:
-    fdb_check_file_reopen(handle, nullptr);
+    fdb_check_file_reopen(handle);
 
     size_t throttling_delay = handle->file->get_throttling_delay();
     if (throttling_delay) {
@@ -3881,7 +3880,7 @@ fdb_set_start:
     file = handle->file;
     dhandle = handle->dhandle;
 
-    fstatus = file->get_file_status();
+    file_status_t fstatus = file->get_file_status();
     if (fstatus == FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
@@ -4341,8 +4340,7 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
 
     uint64_t cur_bmp_revnum;
     fdb_txn *txn = handle->fhandle->root->txn;
-    fdb_txn *earliest_txn;
-    file_status_t fstatus;
+    fdb_txn* earliest_txn;
     fdb_status fs = FDB_RESULT_SUCCESS;
     bool wal_flushed = false;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
@@ -4370,7 +4368,7 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
     }
 
 fdb_commit_start:
-    fdb_check_file_reopen(handle, nullptr);
+    fdb_check_file_reopen(handle);
     handle->file->lock_writer();
     fdb_sync_db_header(handle);
 
@@ -4380,7 +4378,7 @@ fdb_commit_start:
         return FDB_RESULT_FAIL_BY_ROLLBACK;
     }
 
-    fstatus = handle->file->get_file_status();
+    file_status_t fstatus = handle->file->get_file_status();
     if (fstatus == FILE_REMOVED_PENDING) {
         // we must not commit this file
         // file status was changed by other thread .. start over
@@ -6252,14 +6250,14 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     // First of all, update the handle for the case
     // that compaction by other thread is already done
     // (REMOVED_PENDING status).
-    fdb_check_file_reopen(handle, nullptr);
+    fdb_check_file_reopen(handle);
     fdb_sync_db_header(handle);
 
     // if the file is already compacted by other thread
     if (handle->file->get_file_status() != FILE_NORMAL ||
         !handle->file->new_filename.empty()) {
         // update handle and return
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         fdb_sync_db_header(handle);
 
         return FDB_RESULT_COMPACTION_FAIL;
@@ -7429,7 +7427,7 @@ size_t fdb_estimate_space_used(fdb_file_handle *fhandle)
 
     handle = fhandle->root;
 
-    fdb_check_file_reopen(handle, nullptr);
+    fdb_check_file_reopen(handle);
     fdb_sync_db_header(handle);
 
     file = handle->file;
@@ -7463,8 +7461,7 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
     uint64_t last_wal_flush_hdr_bid;
     uint64_t kv_info_offset;
     uint64_t header_flags;
-    char *compacted_filename;
-    file_status_t fstatus;
+    char* compacted_filename;
     fdb_status status;
 
     if (!fhandle || !marker) {
@@ -7477,7 +7474,7 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
         return 0;
     }
 
-    fdb_check_file_reopen(handle, &fstatus);
+    fdb_check_file_reopen(handle);
     fdb_sync_db_header(handle);
 
     // Start loading from current header
@@ -7567,7 +7564,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
     }
     handle = fhandle->root;
 
-    fdb_check_file_reopen(handle, nullptr);
+    fdb_check_file_reopen(handle);
     fdb_sync_db_header(handle);
 
     if (handle->config.compaction_mode == FDB_COMPACTION_AUTO) {
@@ -7650,7 +7647,6 @@ fdb_status fdb_get_all_snap_markers(fdb_file_handle *fhandle,
     fdb_snapshot_info_t *markers;
     int i;
     uint64_t size, array_size;
-    file_status_t fstatus;
     filemgr_header_revnum_t revnum;
     fdb_status status = FDB_RESULT_SUCCESS;
 
@@ -7667,7 +7663,7 @@ fdb_status fdb_get_all_snap_markers(fdb_file_handle *fhandle,
         return FDB_RESULT_FILE_NOT_OPEN;
     }
 
-    fdb_check_file_reopen(handle, &fstatus);
+    fdb_check_file_reopen(handle);
     fdb_sync_db_header(handle);
 
     // There are as many DB headers in a file as the file's header revision num

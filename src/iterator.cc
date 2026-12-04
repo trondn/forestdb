@@ -129,7 +129,7 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     if (!handle->shandle) {
         // If compaction is already done before this line,
         // handle->file needs to be replaced with handle->new_file.
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         fdb_sync_db_header(handle);
     }
 
@@ -309,7 +309,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     if (!handle->shandle) {
         // If compaction is already done before this line,
         // handle->file needs to be replaced with handle->new_file.
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         fdb_sync_db_header(handle);
     }
 
