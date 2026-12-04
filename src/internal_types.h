@@ -571,39 +571,55 @@ struct _fdb_iterator {
 
 struct wal_txn_wrapper;
 
+struct wal_txn_wrapper {
+    struct list_elem le{};
+    union {
+        fdb_txn* txn; // when used in wal's transaction list
+        uint64_t txn_id; // when used in snapshot's active_txn_list
+    };
+};
+
 /**
  * ForestDB transaction structure definition.
  */
 struct _fdb_transaction {
+    _fdb_transaction() = default;
+    ~_fdb_transaction() {
+        delete items;
+        delete wrapper;
+    }
+    _fdb_transaction(const _fdb_transaction&) = delete;
+    _fdb_transaction& operator=(const _fdb_transaction&) = delete;
+
     /**
      * ForestDB KV store handle.
      */
-    fdb_kvs_handle *handle;
+    fdb_kvs_handle* handle = nullptr;
     /**
      * Unique monotonically increasing transaction id to distinguish
      * items that once belonged to a transaction which has ended.
      */
-    uint64_t txn_id;
+    uint64_t txn_id = 0;
     /**
      * Block ID of the last header before the transaction begins.
      */
-    uint64_t prev_hdr_bid;
+    uint64_t prev_hdr_bid = BLK_NOT_FOUND;
     /**
      * Rev number of the last header before the transaction begins.
      */
-    uint64_t prev_revnum;
+    uint64_t prev_revnum = 0;
     /**
      * List of dirty WAL items.
      */
-    struct list *items;
+    struct list* items = nullptr;
     /**
      * Transaction isolation level.
      */
-    fdb_isolation_level_t isolation;
+    fdb_isolation_level_t isolation = FDB_ISOLATION_READ_COMMITTED;
     /**
      * Pointer to transaction wrapper.
      */
-    struct wal_txn_wrapper *wrapper;
+    struct wal_txn_wrapper* wrapper = nullptr;
 };
 
 /* Global KV store header for each file

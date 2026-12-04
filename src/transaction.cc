@@ -19,6 +19,8 @@
 #include <string.h>
 #include <stdint.h>
 
+#include <memory>
+
 #include "libforestdb/forestdb.h"
 #include "fdb_internal.h"
 #include "internal_types.h"
@@ -78,26 +80,26 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
         }
     } while (fstatus == FILE_REMOVED_PENDING);
 
-    handle->txn = (fdb_txn*)malloc(sizeof(fdb_txn));
-    handle->txn->wrapper = (struct wal_txn_wrapper *)
-                           malloc(sizeof(struct wal_txn_wrapper));
-    handle->txn->wrapper->txn = handle->txn;
-    handle->txn->handle = handle;
-    handle->txn->txn_id = ++transaction_id;
+    auto txn = std::make_unique<fdb_txn>();
+    txn->wrapper = new wal_txn_wrapper{};
+    txn->wrapper->txn = txn.get();
+    txn->handle = handle;
+    txn->txn_id = ++transaction_id;
 
     if (handle->file->get_file_status() != FILE_COMPACT_OLD) {
         // keep previous header's BID
-        handle->txn->prev_hdr_bid = handle->last_hdr_bid;
+        txn->prev_hdr_bid = handle->last_hdr_bid;
     } else {
         // if file status is COMPACT_OLD,
         // then this transaction will work on new file, and
         // there is no previous header until the compaction is done.
-        handle->txn->prev_hdr_bid = BLK_NOT_FOUND;
+        txn->prev_hdr_bid = BLK_NOT_FOUND;
     }
-    handle->txn->prev_revnum = handle->cur_header_revnum;
-    handle->txn->items = (struct list *)malloc(sizeof(struct list));
-    handle->txn->isolation = isolation_level;
-    list_init(handle->txn->items);
+    txn->prev_revnum = handle->cur_header_revnum;
+    txn->items = new list{};
+    txn->isolation = isolation_level;
+    list_init(txn->items);
+    handle->txn = txn.release();
     wal_add_transaction(file, handle->txn);
 
     file->unlock_writer();
@@ -158,10 +160,8 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
     wal_discard(file, handle->txn);
     wal_remove_transaction(file, handle->txn);
 
-    free(handle->txn->items);
-    free(handle->txn->wrapper);
-    free(handle->txn);
-    handle->txn = NULL;
+    delete handle->txn;
+    handle->txn = nullptr;
 
     file->unlock_writer();
 
@@ -217,10 +217,8 @@ fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
 
         wal_remove_transaction(file, handle->txn);
 
-        free(handle->txn->items);
-        free(handle->txn->wrapper);
-        free(handle->txn);
-        handle->txn = NULL;
+        delete handle->txn;
+        handle->txn = nullptr;
 
         file->unlock_writer();
     }
