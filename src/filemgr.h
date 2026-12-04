@@ -28,6 +28,7 @@
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <unordered_set>
 
 #include "libforestdb/fdb_errors.h"
 
@@ -787,9 +788,10 @@ struct filemgr {
      *        initial call).
      * @return FDB_RESULT_SUCCESS on success.
      */
-    static fdb_status destroy_file(const char* filename,
-                                   struct filemgr_config* config,
-                                   struct hash* destroy_set);
+    static fdb_status destroy_file(
+            const char* filename,
+            struct filemgr_config* config,
+            std::unordered_set<std::string>* destroy_set = nullptr);
 
     /**
      * Acquire the lock which serializes opening, closing and removing files
@@ -811,8 +813,6 @@ struct filemgr {
     static bool is_commit_header(void* head_buffer, size_t blocksize);
 
     // The data members are public, as the other modules use them directly.
-    // They must all have the same access control, so the class stays
-    // standard layout (which _get_entry() relies on).
     std::string filename; // Current file name.
     atomic_uint32_t ref_count{0};
     /**
@@ -829,7 +829,6 @@ struct filemgr {
     std::unique_ptr<struct wal> wal;
     struct filemgr_header header{};
     FileOps* ops = nullptr;
-    struct hash_elem e{};
     atomic_uint8_t status{0};
     std::unique_ptr<struct filemgr_config> config;
 
@@ -940,9 +939,6 @@ private:
     void dump_latency_stat(err_log_callback* log_callback);
 #endif // _LATENCY_STATS_DUMP_TO_FILE
 };
-
-static_assert(std::is_standard_layout_v<filemgr>,
-              "_get_entry() requires filemgr to be standard layout");
 
 /**
  * Compare the directory parts of two file names.
