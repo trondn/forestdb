@@ -91,6 +91,7 @@ static struct avl_tree openfiles;
 struct openfiles_elem {
     char filename[MAX_FNAMELEN]{};
     struct filemgr* file = nullptr;
+    std::unique_ptr<struct filemgr> owned_file;
     fdb_config config{};
     uint32_t register_count = 0;
     bool compaction_flag = false; // set when the file is being compacted
@@ -497,9 +498,7 @@ static void compactor_thread() {
                             error.message().c_str());
                 }
 
-                // free filemgr structure
-                delete elem->file;
-                // remove & free elem
+                // remove & free elem (also deletes elem->owned_file)
                 a = avl_next(a);
                 avl_remove(&openfiles, &elem->avl);
                 delete elem;
@@ -596,7 +595,6 @@ void compactor_shutdown()
             // can't remove a file which is open).
             elem->file->ops->close(elem->file->fd);
             remove(elem->file->filename.c_str());
-            delete elem->file;
         }
 
         avl_remove(&openfiles, &elem->avl);
@@ -702,9 +700,8 @@ void compactor_deregister_file(struct filemgr *file)
     }
 }
 
-fdb_status compactor_register_file_removing(struct filemgr *file,
-                                            err_log_callback *log_callback)
-{
+fdb_status compactor_register_file_removing(
+        std::unique_ptr<struct filemgr> file, err_log_callback* log_callback) {
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct avl_node *a = NULL;
     struct openfiles_elem query, *elem;
@@ -722,7 +719,8 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
         // set flag
         file->fflags |= FILEMGR_REMOVAL_IN_PROG;
 
-        elem->file = file;
+        elem->file = file.get();
+        elem->owned_file = std::move(file);
         elem->register_count = 1;
         // to prevent this element to be compacted, set all flags
         elem->compaction_flag = true;
@@ -746,19 +744,21 @@ fdb_status compactor_register_file_removing(struct filemgr *file,
         // already exists .. the file will be removed through the existing
         // element.
         elem = _get_entry(a, struct openfiles_elem, avl);
-        const bool other_instance = elem->file != file;
+        const bool other_instance = elem->file != file.get();
+        if (!other_instance && !elem->owned_file) {
+            elem->owned_file = std::move(file);
+        }
         cpt_guard.unlock();
 
         if (other_instance) {
             // This is another instance of the same file (on Windows the
             // old file still exists after compaction and may be opened
             // again, for example by _fdb_open() to mark it as removal
-            // pending). It is no longer in the filemgr hash table, so
+            // pending). It is no longer in the filemgr open_files map, so
             // close and free it; otherwise it is leaked and its open fd
             // prevents the removal of the file on Windows.
             file->ops->close(file->fd);
             file->remove_all_buffer_blocks();
-            delete file;
         }
     }
     return fs;
