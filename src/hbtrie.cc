@@ -19,11 +19,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "hbtrie.h"
-#include "list.h"
 #include "btree.h"
-#include "btree_kv.h"
 #include "btree_fast_str_kv.h"
+#include "btree_kv.h"
+#include "hbtrie.h"
 #include "internal_types.h"
 
 #ifdef __DEBUG
@@ -38,7 +37,6 @@
 #define HBTRIE_EOK (0xF0)
 
 #define CHUNK_FLAG (0x8000)
-typedef uint16_t chunkno_t;
 struct hbtrie_meta {
     chunkno_t chunkno;
     uint16_t prefix_len;
@@ -329,18 +327,10 @@ INLINE int _hbtrie_is_msb_set(struct hbtrie *trie, void *value)
 }
 
 struct btreelist_item {
-    struct btree btree;
-    chunkno_t chunkno;
-    bid_t child_rootbid;
-    struct list_elem e;
-    uint8_t leaf;
-};
-
-struct btreeit_item {
-    struct btree_iterator btree_it;
-    chunkno_t chunkno;
-    struct list_elem le;
-    uint8_t leaf;
+    struct btree btree{};
+    chunkno_t chunkno = 0;
+    bid_t child_rootbid = BLK_NOT_FOUND;
+    uint8_t leaf = 0;
 };
 
 #define _is_leaf_btree(chunkno) ((chunkno) & CHUNK_FLAG)
@@ -380,7 +370,7 @@ hbtrie_result hbtrie_iterator_init(struct hbtrie *trie,
         it->keylen = 0;
         memset(it->curkey.data(), 0, trie->chunksize);
     }
-    list_init(&it->btreeit_list);
+    it->btreeit_list.clear();
     it->flags = 0;
 
     return HBTRIE_RESULT_SUCCESS;
@@ -388,15 +378,10 @@ hbtrie_result hbtrie_iterator_init(struct hbtrie *trie,
 
 hbtrie_result hbtrie_iterator_free(struct hbtrie_iterator *it)
 {
-    struct list_elem *e;
-    struct btreeit_item *item;
-    e = list_begin(&it->btreeit_list);
-    while(e){
-        item = _get_entry(e, struct btreeit_item, le);
-        e = list_remove(&it->btreeit_list, e);
-        btree_iterator_free(&item->btree_it);
-        mempool_free(item);
+    for (auto& item : it->btreeit_list) {
+        btree_iterator_free(&item.btree_it);
     }
+    it->btreeit_list.clear();
     it->trie.last_map_chunk.clear();
     it->curkey.clear();
     return HBTRIE_RESULT_SUCCESS;
@@ -415,7 +400,7 @@ hbtrie_result hbtrie_last(struct hbtrie_iterator* it) {
     memset(it->curkey.data(), 0xff, it->trie.chunksize);
     it->keylen = it->trie.chunksize;
 
-    list_init(&it->btreeit_list);
+    it->btreeit_list.clear();
     it->flags = 0;
 
     return HBTRIE_RESULT_SUCCESS;
@@ -424,16 +409,13 @@ hbtrie_result hbtrie_last(struct hbtrie_iterator* it) {
 // recursive function
 #define HBTRIE_PREFIX_MATCH_ONLY (0x1)
 #define HBTRIE_PARTIAL_MATCH (0x2)
-static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
-                                  struct btreeit_item *item,
-                                  void *key_buf,
-                                  size_t *keylen,
-                                  void *value_buf,
-                                  uint8_t flag)
-{
-    struct hbtrie *trie = &it->trie;
-    struct list_elem *e;
-    struct btreeit_item *item_new;
+static hbtrie_result _hbtrie_prev(struct hbtrie_iterator* it,
+                                  std::list<btreeit_item>::iterator item_it,
+                                  void* key_buf,
+                                  size_t* keylen,
+                                  void* value_buf,
+                                  uint8_t flag) {
+    struct hbtrie* trie = &it->trie;
     struct btree btree;
     hbtrie_result hr = HBTRIE_RESULT_FAIL;
     btree_result br;
@@ -447,7 +429,7 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
     bid_t bid;
     uint64_t offset;
 
-    if (item == NULL) {
+    if (item_it == it->btreeit_list.end()) {
         // this happens only when first call
         // create iterator for root b-tree
         if (it->trie.root_bid == BLK_NOT_FOUND) return HBTRIE_RESULT_FAIL;
@@ -468,22 +450,22 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
             return HBTRIE_RESULT_INDEX_CORRUPTED;
         }
 
-        item = (struct btreeit_item *)mempool_alloc(sizeof(
-                                                    struct btreeit_item));
-        item->chunkno = 0;
-        item->leaf = 0;
+        item_it = it->btreeit_list.emplace(it->btreeit_list.end());
+        item_it->chunkno = 0;
+        item_it->leaf = 0;
 
-        br = btree_iterator_init(&btree, &item->btree_it, chunk);
-        if (br == BTREE_RESULT_FAIL) return HBTRIE_RESULT_FAIL;
-
-        list_push_back(&it->btreeit_list, &item->le);
+        br = btree_iterator_init(&btree, &item_it->btree_it, chunk);
+        if (br == BTREE_RESULT_FAIL) {
+            it->btreeit_list.erase(item_it);
+            return HBTRIE_RESULT_FAIL;
+        }
     }
 
-    e = list_next(&item->le);
-    if (e) {
+    auto* item = &(*item_it);
+    auto next_it = std::next(item_it);
+    if (next_it != it->btreeit_list.end()) {
         // if prev sub b-tree exists
-        item_new = _get_entry(e, struct btreeit_item, le);
-        hr = _hbtrie_prev(it, item_new, key_buf, keylen, value_buf, flag);
+        hr = _hbtrie_prev(it, next_it, key_buf, keylen, value_buf, flag);
         if (hr == HBTRIE_RESULT_SUCCESS || hr == HBTRIE_CORRUPTED_RECOVERING_ERR)
             return hr;
         it->keylen = (item->chunkno+1) * trie->chunksize;
@@ -508,8 +490,7 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
         if (br == BTREE_RESULT_FAIL) {
             // no more KV pair in the b-tree
             btree_iterator_free(&item->btree_it);
-            list_remove(&it->btreeit_list, &item->le);
-            mempool_free(item);
+            it->btreeit_list.erase(item_it);
             return HBTRIE_RESULT_FAIL;
         }
 
@@ -530,8 +511,8 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
             bmeta.size = btree_read_meta(&btree, bmeta.data);
             _hbtrie_fetch_meta(trie, bmeta.size, &hbmeta, bmeta.data);
 
-            item_new = (struct btreeit_item *)
-                       mempool_alloc(sizeof(struct btreeit_item));
+            btreeit_item item_new_val{};
+            auto* item_new = &item_new_val;
             if (_is_leaf_btree(hbmeta.chunkno)) {
                 fdb_custom_cmp_variable custom_cmp;
 
@@ -588,7 +569,6 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                             // start_key's prefix is smaller than the skipped prefix
                             // we have to go back to parent B+tree and pick prev entry
                             mempool_free(bmeta.data);
-                            mempool_free(item_new);
                             it->keylen = offset_key;
                             hr = HBTRIE_RESULT_FAIL;
                             HBTRIE_ITR_SET_MOVED(it);
@@ -617,7 +597,6 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                     // So we have to go back to the parent tree, and
                     // return the largest key of the previous tree.
                     mempool_free(bmeta.data);
-                    mempool_free(item_new);
                     it->keylen = (item->chunkno+1) * trie->chunksize;
                     HBTRIE_ITR_SET_MOVED(it);
                     continue;
@@ -627,6 +606,10 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                 memset(chunk, 0xff, trie->chunksize);
             }
 
+            auto item_new_it = it->btreeit_list.emplace(it->btreeit_list.end(),
+                                                        item_new_val);
+            item_new = &(*item_new_it);
+
             if (item_new->leaf && chunk && trie->chunksize > 0) {
                 uint8_t *k_temp = alca(uint8_t, trie->chunksize);
                 size_t _leaf_keylen, _leaf_keylen_raw = 0;
@@ -635,8 +618,10 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                 if (_leaf_keylen) {
                     _leaf_keylen_raw = _hbtrie_reform_key_reverse(
                                            trie, chunk, _leaf_keylen);
-                    if ((int)_leaf_keylen_raw == -1)
+                    if ((int)_leaf_keylen_raw == -1) {
+                        it->btreeit_list.erase(item_new_it);
                         return HBTRIE_CORRUPTED_RECOVERING_ERR;
+                    }
                     _set_leaf_key(k_temp, chunk, _leaf_keylen_raw);
                     if (_leaf_keylen_raw) {
                         btree_iterator_init(&btree, &item_new->btree_it, k_temp);
@@ -653,7 +638,6 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
             } else {
                 btree_iterator_init(&btree, &item_new->btree_it, chunk);
             }
-            list_push_back(&it->btreeit_list, &item_new->le);
 
             if (hbmeta.value && chunk == NULL) {
                 // NULL key exists .. the smallest key in this tree .. return first
@@ -670,8 +654,8 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                 memcpy(value_buf, &offset, trie->valuelen);
                 hr = HBTRIE_RESULT_SUCCESS;
             } else {
-                hr = _hbtrie_prev(it, item_new, key_buf, keylen, value_buf,
-                                  flag);
+                hr = _hbtrie_prev(
+                        it, item_new_it, key_buf, keylen, value_buf, flag);
                 if ( hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
                     mempool_free(bmeta.data);
                     return HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -719,11 +703,8 @@ hbtrie_result hbtrie_prev(struct hbtrie_iterator *it,
         return HBTRIE_RESULT_FAIL;
     }
 
-    struct list_elem *e = list_begin(&it->btreeit_list);
-    struct btreeit_item *item = NULL;
-    if (e) item = _get_entry(e, struct btreeit_item, le);
-
-    hr = _hbtrie_prev(it, item, key_buf, keylen, value_buf, 0x0);
+    hr = _hbtrie_prev(
+            it, it->btreeit_list.begin(), key_buf, keylen, value_buf, 0x0);
     HBTRIE_ITR_SET_REV(it);
     if (hr == HBTRIE_RESULT_SUCCESS) {
         HBTRIE_ITR_CLR_FAILED(it);
@@ -735,16 +716,13 @@ hbtrie_result hbtrie_prev(struct hbtrie_iterator *it,
 }
 
 // recursive function
-static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
-                                  struct btreeit_item *item,
-                                  void *key_buf,
-                                  size_t *keylen,
-                                  void *value_buf,
-                                  uint8_t flag)
-{
-    struct hbtrie *trie = &it->trie;
-    struct list_elem *e;
-    struct btreeit_item *item_new;
+static hbtrie_result _hbtrie_next(struct hbtrie_iterator* it,
+                                  std::list<btreeit_item>::iterator item_it,
+                                  void* key_buf,
+                                  size_t* keylen,
+                                  void* value_buf,
+                                  uint8_t flag) {
+    struct hbtrie* trie = &it->trie;
     struct btree btree;
     hbtrie_result hr = HBTRIE_RESULT_FAIL;
     btree_result br;
@@ -756,7 +734,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
     bid_t bid;
     uint64_t offset;
 
-    if (item == NULL) {
+    if (item_it == it->btreeit_list.end()) {
         // this happens only when first call
         // create iterator for root b-tree
         if (it->trie.root_bid == BLK_NOT_FOUND) return HBTRIE_RESULT_FAIL;
@@ -776,21 +754,22 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
             return HBTRIE_RESULT_INDEX_CORRUPTED;
         }
 
-        item = (struct btreeit_item *)mempool_alloc(sizeof(struct btreeit_item));
-        item->chunkno = 0;
-        item->leaf = 0;
+        item_it = it->btreeit_list.emplace(it->btreeit_list.end());
+        item_it->chunkno = 0;
+        item_it->leaf = 0;
 
-        br = btree_iterator_init(&btree, &item->btree_it, chunk);
-        if (br == BTREE_RESULT_FAIL) return HBTRIE_RESULT_FAIL;
-
-        list_push_back(&it->btreeit_list, &item->le);
+        br = btree_iterator_init(&btree, &item_it->btree_it, chunk);
+        if (br == BTREE_RESULT_FAIL) {
+            it->btreeit_list.erase(item_it);
+            return HBTRIE_RESULT_FAIL;
+        }
     }
 
-    e = list_next(&item->le);
-    if (e) {
+    auto* item = &(*item_it);
+    auto next_it = std::next(item_it);
+    if (next_it != it->btreeit_list.end()) {
         // if next sub b-tree exists
-        item_new = _get_entry(e, struct btreeit_item, le);
-        hr = _hbtrie_next(it, item_new, key_buf, keylen, value_buf, flag);
+        hr = _hbtrie_next(it, next_it, key_buf, keylen, value_buf, flag);
         if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR) {
             return HBTRIE_CORRUPTED_RECOVERING_ERR;
         }
@@ -818,8 +797,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
         if (br == BTREE_RESULT_FAIL) {
             // no more KV pair in the b-tree
             btree_iterator_free(&item->btree_it);
-            list_remove(&it->btreeit_list, &item->le);
-            mempool_free(item);
+            it->btreeit_list.erase(item_it);
             return HBTRIE_RESULT_FAIL;
         }
 
@@ -848,8 +826,8 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
             bmeta.size = btree_read_meta(&btree, bmeta.data);
             _hbtrie_fetch_meta(trie, bmeta.size, &hbmeta, bmeta.data);
 
-            item_new = (struct btreeit_item *)
-                       mempool_alloc(sizeof(struct btreeit_item));
+            btreeit_item item_new_val{};
+            auto* item_new = &item_new_val;
             if (_is_leaf_btree(hbmeta.chunkno)) {
                 fdb_custom_cmp_variable custom_cmp;
 
@@ -912,7 +890,6 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                             // start_key's prefix is gerater than the skipped prefix
                             // we have to go back to parent B+tree and pick next entry
                             mempool_free(bmeta.data);
-                            mempool_free(item_new);
                             it->keylen = offset_key;
                             hr = HBTRIE_RESULT_FAIL;
                             HBTRIE_ITR_SET_MOVED(it);
@@ -930,6 +907,10 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                 chunk = NULL;
             }
 
+            auto item_new_it = it->btreeit_list.emplace(it->btreeit_list.end(),
+                                                        item_new_val);
+            item_new = &(*item_new_it);
+
             if (item_new->leaf && chunk && trie->chunksize > 0) {
                 uint8_t *k_temp = alca(uint8_t, trie->chunksize);
                 memset(k_temp, 0, trie->chunksize * sizeof(uint8_t));
@@ -940,8 +921,10 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                     _leaf_keylen_raw = _hbtrie_reform_key_reverse(
                                            trie, chunk, _leaf_keylen);
                 }
-                if ((int)_leaf_keylen_raw == -1)
+                if ((int)_leaf_keylen_raw == -1) {
+                    it->btreeit_list.erase(item_new_it);
                     return HBTRIE_CORRUPTED_RECOVERING_ERR;
+                }
                 if (_leaf_keylen_raw) {
                     _set_leaf_key(k_temp, chunk, _leaf_keylen_raw);
                     btree_iterator_init(&btree, &item_new->btree_it, k_temp);
@@ -976,7 +959,6 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                     btree_iterator_init(&btree, &item_new->btree_it, chunk);
                 }
             }
-            list_push_back(&it->btreeit_list, &item_new->le);
 
             if (hbmeta.value && chunk == NULL) {
                 // NULL key exists .. the smallest key in this tree .. return first
@@ -998,7 +980,8 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                 memcpy(value_buf, &offset, trie->valuelen);
                 hr = HBTRIE_RESULT_SUCCESS;
             } else {
-                hr = _hbtrie_next(it, item_new, key_buf, keylen, value_buf, flag);
+                hr = _hbtrie_next(
+                        it, item_new_it, key_buf, keylen, value_buf, flag);
             }
             mempool_free(bmeta.data);
             if (hr == HBTRIE_RESULT_SUCCESS) {
@@ -1048,11 +1031,8 @@ hbtrie_result hbtrie_next(struct hbtrie_iterator *it,
         return HBTRIE_RESULT_FAIL;
     }
 
-    struct list_elem *e = list_begin(&it->btreeit_list);
-    struct btreeit_item *item = NULL;
-    if (e) item = _get_entry(e, struct btreeit_item, le);
-
-    hr = _hbtrie_next(it, item, key_buf, keylen, value_buf, 0x0);
+    hr = _hbtrie_next(
+            it, it->btreeit_list.begin(), key_buf, keylen, value_buf, 0x0);
     HBTRIE_ITR_SET_FWD(it);
     if (hr == HBTRIE_RESULT_SUCCESS) {
         HBTRIE_ITR_CLR_FAILED(it);
@@ -1071,11 +1051,12 @@ hbtrie_result hbtrie_next_value_only(struct hbtrie_iterator *it,
     if (it->curkey.empty())
         return HBTRIE_RESULT_FAIL;
 
-    struct list_elem *e = list_begin(&it->btreeit_list);
-    struct btreeit_item *item = NULL;
-    if (e) item = _get_entry(e, struct btreeit_item, le);
-
-    hr = _hbtrie_next(it, item, NULL, 0, value_buf, HBTRIE_PREFIX_MATCH_ONLY);
+    hr = _hbtrie_next(it,
+                      it->btreeit_list.begin(),
+                      NULL,
+                      0,
+                      value_buf,
+                      HBTRIE_PREFIX_MATCH_ONLY);
     if (hr != HBTRIE_RESULT_SUCCESS) {
         // this iterator reaches the end of hb-trie
         it->curkey.clear();
@@ -1083,72 +1064,47 @@ hbtrie_result hbtrie_next_value_only(struct hbtrie_iterator *it,
     return hr;
 }
 
-static void _hbtrie_free_btreelist(struct list *btreelist)
-{
-    struct btreelist_item *btreeitem;
-    struct list_elem *e;
-
-    // free all items on list
-    e = list_begin(btreelist);
-    while(e) {
-        btreeitem = _get_entry(e, struct btreelist_item, e);
-        e = list_remove(btreelist, e);
-        mempool_free(btreeitem);
-    }
-}
-
-static void _hbtrie_btree_cascaded_update(struct hbtrie *trie,
-                                          struct list *btreelist,
-                                          void *key,
-                                          int free_opt)
-{
+static void _hbtrie_btree_cascaded_update(struct hbtrie* trie,
+                                          std::list<btreelist_item>& btreelist,
+                                          void* key,
+                                          int free_opt) {
     bid_t bid_new, _bid;
-    struct btreelist_item *btreeitem, *btreeitem_child;
-    struct list_elem *e, *e_child;
 
-    e = e_child = NULL;
+    fdb_assert(!btreelist.empty(), trie, btreelist.size());
 
     //3 cascaded update of each b-tree from leaf to root
-    e_child = list_end(btreelist);
-    if (e_child) e = list_prev(e_child);
+    auto child_it = btreelist.rbegin();
+    auto parent_it = std::next(child_it);
 
-    while(e && e_child) {
-        btreeitem = _get_entry(e, struct btreelist_item, e);
-        btreeitem_child = _get_entry(e_child, struct btreelist_item, e);
-
-        if (btreeitem->child_rootbid != btreeitem_child->btree.root_bid) {
+    while (parent_it != btreelist.rend()) {
+        if (parent_it->child_rootbid != child_it->btree.root_bid) {
             // root node of child sub-tree has been moved to another block
             // update parent sub-tree
-            bid_new = btreeitem_child->btree.root_bid;
+            bid_new = child_it->btree.root_bid;
             _bid = _endian_encode(bid_new);
-            _hbtrie_set_msb(trie, (void *)&_bid);
-            btree_insert(&btreeitem->btree,
-                    (uint8_t*)key + btreeitem->chunkno * trie->chunksize,
-                    (void *)&_bid);
+            _hbtrie_set_msb(trie, (void*)&_bid);
+            btree_insert(&parent_it->btree,
+                         (uint8_t*)key + parent_it->chunkno * trie->chunksize,
+                         (void*)&_bid);
         }
-        e_child = e;
-        e = list_prev(e);
+        child_it = parent_it;
+        ++parent_it;
     }
 
     // update trie root bid
-    if (e) {
-        btreeitem = _get_entry(e, struct btreelist_item, e);
-        trie->root_bid = btreeitem->btree.root_bid;
-    }else if (e_child) {
-        btreeitem = _get_entry(e_child, struct btreelist_item, e);
-        trie->root_bid = btreeitem->btree.root_bid;
-    }else {
-        fdb_assert(0, trie, e_child);
-    }
+    trie->root_bid = btreelist.front().btree.root_bid;
 
     if (free_opt) {
-        _hbtrie_free_btreelist(btreelist);
+        btreelist.clear();
     }
 }
 
-static hbtrie_result _hbtrie_find(struct hbtrie *trie, void *key, int keylen,
-                                  void *valuebuf, struct list *btreelist, uint8_t flag)
-{
+static hbtrie_result _hbtrie_find(struct hbtrie* trie,
+                                  void* key,
+                                  int keylen,
+                                  void* valuebuf,
+                                  std::list<btreelist_item>* btreelist,
+                                  uint8_t flag) {
     int nchunk;
     int rawkeylen;
     int prevchunkno, curchunkno, cpt_node = 0;
@@ -1186,9 +1142,8 @@ static hbtrie_result _hbtrie_find(struct hbtrie *trie, void *key, int keylen,
     }
 
     if (btreelist) {
-        list_init(btreelist);
-        btreeitem = (struct btreelist_item *)mempool_alloc(sizeof(struct btreelist_item));
-        list_push_back(btreelist, &btreeitem->e);
+        btreelist->clear();
+        btreeitem = &btreelist->emplace_back();
         btree = &btreeitem->btree;
     } else {
         btree = &btree_static;
@@ -1300,9 +1255,7 @@ static hbtrie_result _hbtrie_find(struct hbtrie *trie, void *key, int keylen,
 
                 if (btreelist) {
                     btreeitem->child_rootbid = bid_new;
-                    btreeitem = (struct btreelist_item *)
-                                mempool_alloc(sizeof(struct btreelist_item));
-                    list_push_back(btreelist, &btreeitem->e);
+                    btreeitem = &btreelist->emplace_back();
                     btree = &btreeitem->btree;
                 }
 
@@ -1418,9 +1371,8 @@ INLINE hbtrie_result _hbtrie_remove(struct hbtrie *trie,
     uint8_t *valuebuf = alca(uint8_t, trie->valuelen);
     hbtrie_result r;
     btree_result br = BTREE_RESULT_SUCCESS;
-    struct list btreelist;
-    struct btreelist_item *btreeitem;
-    struct list_elem *e;
+    std::list<btreelist_item> btreelist;
+    struct btreelist_item* btreeitem;
 
     keylen = _hbtrie_reform_key(trie, rawkey, rawkeylen, key);
     if (keylen == -1){
@@ -1430,10 +1382,9 @@ INLINE hbtrie_result _hbtrie_remove(struct hbtrie *trie,
     r = _hbtrie_find(trie, key, keylen, valuebuf, &btreelist, flag);
 
     if (r == HBTRIE_RESULT_SUCCESS) {
-        e = list_end(&btreelist);
-        fdb_assert(e, trie, flag);
+        fdb_assert(!btreelist.empty(), trie, flag);
 
-        btreeitem = _get_entry(e, struct btreelist_item, e);
+        btreeitem = &btreelist.back();
         if (btreeitem &&
             ((btreeitem->leaf && rawkeylen == btreeitem->chunkno * trie->chunksize) ||
              (!(btreeitem->leaf) && nchunk == btreeitem->chunkno)) ) {
@@ -1471,12 +1422,7 @@ INLINE hbtrie_result _hbtrie_remove(struct hbtrie *trie,
                 r = HBTRIE_RESULT_FAIL;
             }
         }
-        _hbtrie_btree_cascaded_update(trie, &btreelist, key, 1);
-    } else {
-        // key (to be removed) not found
-        // no update occurred .. we don't need to update b-trees on the path
-        // just free the btreelist
-        _hbtrie_free_btreelist(&btreelist);
+        _hbtrie_btree_cascaded_update(trie, btreelist, key, 1);
     }
 
     return r;
@@ -1498,21 +1444,18 @@ hbtrie_result hbtrie_remove_partial(struct hbtrie *trie,
 }
 
 struct _key_item {
-    size_t keylen;
-    void *key;
-    void *value;
-    struct list_elem le;
+    std::vector<uint8_t> key;
+    std::vector<uint8_t> value;
 };
 
-static hbtrie_result _hbtrie_extend_leaf_tree(struct hbtrie *trie,
-                                     struct list *btreelist,
-                                     struct btreelist_item *btreeitem,
-                                     void *pre_str,
-                                     size_t pre_str_len)
-{
-    struct list keys;
-    struct list_elem *e;
-    struct _key_item *item, *smallest = NULL;
+static hbtrie_result _hbtrie_extend_leaf_tree(
+        struct hbtrie* trie,
+        std::list<btreelist_item>& btreelist,
+        struct btreelist_item* btreeitem,
+        void* pre_str,
+        size_t pre_str_len) {
+    std::list<_key_item> keys;
+    _key_item* smallest = nullptr;
     struct btree_iterator it;
     struct btree new_btree;
     struct btree_meta meta;
@@ -1533,7 +1476,6 @@ static hbtrie_result _hbtrie_extend_leaf_tree(struct hbtrie *trie,
     _hbtrie_fetch_meta(trie, meta.size, &hbmeta, meta.data);
 
     // scan all keys
-    list_init(&keys);
     memset(key_buf, 0, chunksize);
     minchunkno = 0;
 
@@ -1548,36 +1490,29 @@ static hbtrie_result _hbtrie_extend_leaf_tree(struct hbtrie *trie,
         _free_leaf_key(key_buf);
 
         // insert into list
-        item = (struct _key_item *)malloc(sizeof(struct _key_item));
-
-        item->key = (void *)malloc(keylen);
-        item->keylen = keylen;
-        memcpy(item->key, key_str, keylen);
-
-        item->value = (void *)malloc(trie->valuelen);
-        memcpy(item->value, value_buf, trie->valuelen);
-
-        list_push_back(&keys, &item->le);
+        auto& item = keys.emplace_back();
+        item.key.assign(key_str, key_str + keylen);
+        item.value.assign(value_buf, value_buf + trie->valuelen);
 
         if (hbmeta.value == NULL) {
             // check common prefix
             if (prefix == NULL) {
                 // initialize
-                prefix = item->key;
-                minchunkno = _l2c(trie, item->keylen);
+                prefix = item.key.data();
+                minchunkno = _l2c(trie, item.key.size());
             } else {
                 // update the length of common prefix
                 minchunkno = _hbtrie_find_diff_chunk(
-                    trie, prefix, item->key, 0,
-                    MIN(_l2c(trie, item->keylen), minchunkno));
+                        trie,
+                        prefix,
+                        item.key.data(),
+                        0,
+                        MIN(_l2c(trie, item.key.size()), minchunkno));
             }
 
             // update smallest (shortest) key
-            if (smallest == NULL) {
-                smallest = item;
-            } else {
-                if (item->keylen < smallest->keylen)
-                    smallest = item;
+            if (smallest == nullptr || item.key.size() < smallest->key.size()) {
+                smallest = &item;
             }
         }
     }
@@ -1586,25 +1521,21 @@ static hbtrie_result _hbtrie_extend_leaf_tree(struct hbtrie *trie,
     // construct new (non-leaf) b-tree
     if (hbmeta.value) {
         // insert tree's prefix into the list
-        item = (struct _key_item *)malloc(sizeof(struct _key_item));
+        auto& item = keys.emplace_back();
+        auto* val_bytes = static_cast<uint8_t*>(hbmeta.value);
+        item.value.assign(val_bytes, val_bytes + trie->valuelen);
 
-        item->key = NULL;
-        item->keylen = 0;
-
-        item->value = (void *)malloc(trie->valuelen);
-        memcpy(item->value, hbmeta.value, trie->valuelen);
-
-        list_push_back(&keys, &item->le);
-
-        meta_value = smallest = NULL;
+        meta_value = nullptr;
+        smallest = nullptr;
     } else {
         if (smallest) {
             if (minchunkno > 0 &&
-               (size_t) _get_nchunk_raw(trie, smallest->key, smallest->keylen) ==
-                minchunkno) {
-                meta_value = smallest->value;
+                (size_t)_get_nchunk_raw(trie,
+                                        smallest->key.data(),
+                                        smallest->key.size()) == minchunkno) {
+                meta_value = smallest->value.data();
             } else {
-                smallest = NULL;
+                smallest = nullptr;
             }
         }
     }
@@ -1626,28 +1557,21 @@ static hbtrie_result _hbtrie_extend_leaf_tree(struct hbtrie *trie,
 
     // insert all keys
     memcpy(key_str, pre_str, pre_str_len);
-    e = list_begin(&keys);
-    while (e) {
-        item = _get_entry(e, struct _key_item, le);
-        if (item != smallest) {
-            if (item->keylen > 0) {
-                memcpy(key_str + pre_str_len, item->key, item->keylen);
+    for (auto& item : keys) {
+        if (&item != smallest) {
+            if (!item.key.empty()) {
+                memcpy(key_str + pre_str_len, item.key.data(), item.key.size());
             }
-            if (hbtrie_insert(trie, key_str, pre_str_len + item->keylen,
-                              item->value, value_buf)
-                == HBTRIE_CORRUPTED_RECOVERING_ERR)
+            if (hbtrie_insert(trie,
+                              key_str,
+                              pre_str_len + item.key.size(),
+                              item.value.data(),
+                              value_buf) == HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 return HBTRIE_CORRUPTED_RECOVERING_ERR;
+            }
         }
-
-        e = list_remove(&keys, e);
-        if (item->key) {
-            free(item->key);
-        }
-        free(item->value);
-        free(item);
     }
     return HBTRIE_RESULT_SUCCESS;
-
 }
 
 // suppose that VALUE and OLDVALUE_OUT are based on the same endian in hb+trie
@@ -1674,8 +1598,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
     int leaf_cond = 0;
     uint8_t *k = alca(uint8_t, trie->chunksize);
 
-    struct list btreelist;
-    //struct btree btree, btree_new;
+    std::list<btreelist_item> btreelist;
     struct btreelist_item *btreeitem, *btreeitem_new;
     hbtrie_result ret_result = HBTRIE_RESULT_SUCCESS;
     btree_result r;
@@ -1720,11 +1643,8 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
         }
     }
 
-    list_init(&btreelist);
     // btreeitem for root btree
-    btreeitem = (struct btreelist_item*)
-                mempool_alloc(sizeof(struct btreelist_item));
-    list_push_back(&btreelist, &btreeitem->e);
+    btreeitem = &btreelist.emplace_back();
 
     if (trie->root_bid == BLK_NOT_FOUND) {
         // create root b-tree
@@ -1825,9 +1745,9 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                                    HBMETA_NORMAL, old_prefix,
                                    diffchunkno * trie->chunksize, NULL, buf);
 
-                // create new b-tree
-                btreeitem_new = (struct btreelist_item *)
-                                mempool_alloc(sizeof(struct btreelist_item));
+                // create new b-tree (inserted right before btreeitem)
+                btreeitem_new =
+                        &(*btreelist.emplace(std::prev(btreelist.end())));
                 btreeitem_new->chunkno = prevchunkno + diffchunkno + 1;
                 r = btree_init(&btreeitem_new->btree, trie->btreeblk_handle,
                                trie->btree_blk_ops, trie->btree_kv_ops,
@@ -1837,8 +1757,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                     return HBTRIE_RESULT_FAIL;
                 }
                 btreeitem_new->btree.aux = trie->aux;
-                list_insert_before(&btreelist, &btreeitem->e,
-                                   &btreeitem_new->e);
 
                 // insert chunk for 'key'
                 chunk_new = key + (prevchunkno + diffchunkno + 1) *
@@ -1912,7 +1830,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                 if (btreeitem->btree.height > trie->leaf_height_limit) {
                     // height growth .. extend!
                     _hbtrie_extend_leaf_tree(trie,
-                                             &btreelist,
+                                             btreelist,
                                              btreeitem,
                                              key,
                                              curchunkno * trie->chunksize);
@@ -1955,8 +1873,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
             btreeitem->child_rootbid = bid_new;
             //3 traverse to the sub-tree
             // fetch sub-tree
-            btreeitem = (struct btreelist_item*)
-                        mempool_alloc(sizeof(struct btreelist_item));
+            btreeitem = &btreelist.emplace_back();
 
             r = btree_init_from_bid(&btreeitem->btree,
                                     trie->btreeblk_handle,
@@ -1967,7 +1884,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                 ret_result = HBTRIE_RESULT_FAIL;
             }
             btreeitem->btree.aux = trie->aux;
-            list_push_back(&btreelist, &btreeitem->e);
             continue;
         }
 
@@ -2088,8 +2004,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                                    trie->chunksize,
                                NULL, buf);
 
-            btreeitem_new = (struct btreelist_item *)
-                            mempool_alloc(sizeof(struct btreelist_item));
+            btreeitem_new = &btreelist.emplace_back();
             btreeitem_new->chunkno = midchunkno;
             r = btree_init(&btreeitem_new->btree,
                            trie->btreeblk_handle,
@@ -2102,7 +2017,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
 
             btreeitem_new->btree.aux = trie->aux;
             btreeitem_new->child_rootbid = BLK_NOT_FOUND;
-            list_push_back(&btreelist, &btreeitem_new->e);
 
             // insert new btree's bid into the previous btree
             bid_new = btreeitem_new->btree.root_bid;
@@ -2166,8 +2080,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                                    trie->chunksize,
                                value_short, buf);
 
-            btreeitem_new = (struct btreelist_item *)
-                            mempool_alloc(sizeof(struct btreelist_item));
+            btreeitem_new = &btreelist.emplace_back();
             btreeitem_new->chunkno = newchunkno;
             r = btree_init(&btreeitem_new->btree,
                            trie->btreeblk_handle,
@@ -2179,8 +2092,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                 break;
             }
             btreeitem_new->btree.aux = trie->aux;
-
-            list_push_back(&btreelist, &btreeitem_new->e);
 
             chunk_new = (uint8_t*)key_long +
                         newchunkno * trie->chunksize;
@@ -2211,8 +2122,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                                (newchunkno - (curchunkno+1)) * trie->chunksize,
                                NULL, buf);
 
-            btreeitem_new = (struct btreelist_item *)
-                            mempool_alloc(sizeof(struct btreelist_item));
+            btreeitem_new = &btreelist.emplace_back();
             btreeitem_new->chunkno = newchunkno;
             r = btree_init(&btreeitem_new->btree, trie->btreeblk_handle,
                            trie->btree_blk_ops, kv_ops,
@@ -2222,8 +2132,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                 ret_result = HBTRIE_RESULT_FAIL;
             }
             btreeitem_new->btree.aux = trie->aux;
-
-            list_push_back(&btreelist, &btreeitem_new->e);
             // insert KEY
             chunk_new = key + newchunkno * trie->chunksize;
             if (opt == HBMETA_LEAF) {
@@ -2272,7 +2180,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
         break;
     } // 1st while
 
-    _hbtrie_btree_cascaded_update(trie, &btreelist, key, 1);
+    _hbtrie_btree_cascaded_update(trie, btreelist, key, 1);
 
     return ret_result;
 }

@@ -18,12 +18,12 @@
 #ifndef _JSAHN_HBTRIE_H
 #define _JSAHN_HBTRIE_H
 
+#include <list>
 #include <memory>
 #include <vector>
 
-#include "common.h"
 #include "btree.h"
-#include "list.h"
+#include "common.h"
 
 #define HBTRIE_MAX_KEYLEN (FDB_MAX_KEYLEN_INTERNAL+16)
 #define HBTRIE_HEADROOM (256)
@@ -129,16 +129,22 @@ struct hbtrie {
     std::vector<uint8_t> last_map_chunk;
 };
 
+typedef uint16_t chunkno_t;
+
+struct btreeit_item {
+    struct btree_iterator btree_it{};
+    chunkno_t chunkno = 0;
+    uint8_t leaf = 0;
+};
+
 struct hbtrie_iterator {
-    hbtrie_iterator() {
-        list_init(&btreeit_list);
-    }
+    hbtrie_iterator() = default;
     ~hbtrie_iterator();
     hbtrie_iterator(const hbtrie_iterator&) = delete;
     hbtrie_iterator& operator=(const hbtrie_iterator&) = delete;
 
     struct hbtrie trie;
-    struct list btreeit_list{};
+    std::list<btreeit_item> btreeit_list;
     std::vector<uint8_t> curkey;
     size_t keylen = 0;
     uint8_t flags = 0;

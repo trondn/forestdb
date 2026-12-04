@@ -44,7 +44,6 @@
 #include "internal_types.h"
 #include "kvs_stat.h"
 #include "libforestdb/forestdb.h"
-#include "list.h"
 #include "wal.h"
 
 #ifdef __DEBUG
@@ -427,12 +426,9 @@ static void compactor_thread() {
                 _compactor_get_vfilename(elem->filename, vfilename);
 
                 // Get the list of custom compare functions.
-                struct list cmp_func_list;
-                list_init(&cmp_func_list);
-                fdb_cmp_func_list_from_filemgr(elem->file, &cmp_func_list);
-                fs = fdb_open_for_compactor(&fhandle, vfilename, &elem->config,
-                                           &cmp_func_list);
-                fdb_free_cmp_func_list(&cmp_func_list);
+                auto cmp_func_list = fdb_cmp_func_list_from_filemgr(elem->file);
+                fs = fdb_open_for_compactor(
+                        &fhandle, vfilename, &elem->config, &cmp_func_list);
 
                 if (fs == FDB_RESULT_SUCCESS) {
                     const std::string new_filename =

@@ -899,10 +899,11 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     return fs;
 }
 
-fdb_status fdb_open_for_compactor(fdb_file_handle** ptr_fhandle,
-                                  const char* filename,
-                                  fdb_config* fconfig,
-                                  struct list* cmp_func_list) {
+fdb_status fdb_open_for_compactor(
+        fdb_file_handle** ptr_fhandle,
+        const char* filename,
+        fdb_config* fconfig,
+        const std::vector<cmp_func_node>* cmp_func_list) {
     auto fhandle = std::make_unique<fdb_file_handle>();
     auto handle = std::make_unique<fdb_kvs_handle>();
 
@@ -910,8 +911,8 @@ fdb_status fdb_open_for_compactor(fdb_file_handle** ptr_fhandle,
     handle->shandle = NULL;
 
     fdb_file_handle_init(fhandle.get(), handle.get());
-    if (cmp_func_list && list_begin(cmp_func_list)) {
-        fdb_file_handle_clone_cmp_func_list(fhandle.get(), cmp_func_list);
+    if (cmp_func_list && !cmp_func_list->empty()) {
+        fdb_file_handle_clone_cmp_func_list(fhandle.get(), *cmp_func_list);
     }
     fdb_status fs = _fdb_open(handle.get(), filename, FDB_VFILENAME, fconfig);
     if (fs == FDB_RESULT_SUCCESS) {
@@ -4486,7 +4487,7 @@ fdb_commit_start:
                                 atomic_get_uint64_t(&handle->last_hdr_bid),
                                 handle->kv_info_offset,
                                 handle->file->get_seqnum(),
-                                NULL,
+                                std::nullopt,
                                 false);
     }
 
@@ -4650,7 +4651,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
                             handle->file->get_header_bid(),
                             handle->kv_info_offset,
                             handle->file->get_seqnum(),
-                            NULL,
+                            std::nullopt,
                             false);
     handle->last_hdr_bid = new_file->get_next_alloc_block();
     if (wal_get_dirty_status(new_file) == FDB_WAL_CLEAN) {
@@ -5927,7 +5928,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                                         new_handle.last_hdr_bid,
                                         new_handle.kv_info_offset,
                                         new_file->get_seqnum(),
-                                        NULL,
+                                        std::nullopt,
                                         false);
                 new_handle.last_hdr_bid = new_file->get_next_alloc_block();
                 new_handle.last_wal_flush_hdr_bid = new_handle.last_hdr_bid;

@@ -23,6 +23,7 @@
 #include <errno.h>
 
 #include <expected>
+#include <list>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -166,12 +167,8 @@ struct FileError {
 };
 
 struct filemgr_dirty_update_node {
-    union {
-        // AVL-tree element
-        struct avl_node avl;
-        // list element
-        struct list_elem le;
-    };
+    // AVL-tree element
+    struct avl_node avl;
     // ID from the counter number
     uint64_t id;
     // flag indicating if this set of dirty blocks can be accessible.
@@ -491,7 +488,7 @@ struct filemgr {
      */
     void unlock_writer();
 
-    struct list* get_stale_list() {
+    std::list<stale_data>* get_stale_list() {
         return stale_list.get();
     }
 
@@ -869,7 +866,7 @@ struct filemgr {
     crc_mode_e crc_mode = CRC_DEFAULT;
 
     // temporary in-memory list of stale blocks
-    std::unique_ptr<struct list> stale_list;
+    std::unique_ptr<std::list<stale_data>> stale_list;
     // in-memory clone of system docs for reusable block info
     // (they are pointed to by stale-block-tree)
     struct avl_tree stale_info_tree{};

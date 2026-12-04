@@ -178,7 +178,7 @@ fdb_status wal_init(struct filemgr *file, int nbucket)
     atomic_init_uint64_t(&file->wal->mem_overhead, 0);
     file->wal->wal_dirty = FDB_WAL_CLEAN;
 
-    list_init(&file->wal->txn_list);
+    file->wal->txn_list.clear();
 
     if (file->config->num_wal_shards) {
         file->wal->num_shards = file->config->num_wal_shards;
@@ -239,15 +239,7 @@ INLINE struct snap_handle * _wal_get_latest_snapshot(struct wal *_wal,
     return NULL;
 }
 
-snap_handle::~snap_handle() {
-    for (struct list_elem* elem = list_begin(&active_txn_list); elem;) {
-        struct list_elem* next = list_next(elem);
-        auto* active_txn = _get_entry(elem, struct wal_txn_wrapper, le);
-        delete active_txn;
-        elem = next;
-    }
-    list_init(&active_txn_list);
-}
+snap_handle::~snap_handle() = default;
 
 INLINE struct snap_handle* _wal_snapshot_create(fdb_kvs_id_t kv_id,
                                                 wal_snapid_t snap_tag,
@@ -311,13 +303,11 @@ INLINE struct snap_handle * _wal_fetch_snapshot(struct wal *_wal,
     return open_snapshot;
 }
 
-INLINE fdb_status _wal_snapshot_init(struct snap_handle *shandle,
-                                     filemgr *file,
-                                     fdb_txn *txn,
+INLINE fdb_status _wal_snapshot_init(struct snap_handle* shandle,
+                                     filemgr* file,
+                                     fdb_txn* txn,
                                      fdb_seqnum_t seqnum,
-                                     _fdb_key_cmp_info *key_cmp_info)
-{
-    struct list_elem *ee;
+                                     _fdb_key_cmp_info* key_cmp_info) {
     shandle->snap_txn = txn;
     shandle->cmp_info = *key_cmp_info;
     atomic_incr_uint16_t(&shandle->ref_cnt_kvs);
@@ -334,20 +324,12 @@ INLINE fdb_status _wal_snapshot_init(struct snap_handle *shandle,
     avl_init(&shandle->key_tree, &shandle->cmp_info);
     avl_init(&shandle->seq_tree, NULL);
     shandle->global_txn = &file->global_txn;
-    list_init(&shandle->active_txn_list);
-    ee = list_begin(&file->wal->txn_list);
-    while (ee) {
-        struct wal_txn_wrapper *txn_wrapper;
-        fdb_txn *active_txn;
-        txn_wrapper = _get_entry(ee, struct wal_txn_wrapper, le);
-        active_txn = txn_wrapper->txn;
+    shandle->active_txn_list.clear();
+    for (fdb_txn* active_txn : file->wal->txn_list) {
         // except for global_txn
         if (active_txn != &file->global_txn) {
-            txn_wrapper = new wal_txn_wrapper{};
-            txn_wrapper->txn_id = active_txn->txn_id;
-            list_push_front(&shandle->active_txn_list, &txn_wrapper->le);
+            shandle->active_txn_list.push_back(active_txn->txn_id);
         }
-        ee = list_next(ee);
     }
 
     return FDB_RESULT_SUCCESS;
@@ -723,27 +705,20 @@ fdb_status wal_immediate_remove(fdb_txn *txn,
     return _wal_insert(txn, file, cmp_info, doc, offset, caller, true);
 }
 
-INLINE bool _wal_item_partially_committed(fdb_txn *global_txn,
-                                          struct list *active_txn_list,
-                                          fdb_txn *current_txn,
-                                          struct wal_item *item)
-{
-    bool partial_commit = false;
-
+INLINE bool _wal_item_partially_committed(
+        fdb_txn* global_txn,
+        const std::vector<uint64_t>& active_txn_list,
+        fdb_txn* current_txn,
+        struct wal_item* item) {
     if (item->flag & WAL_ITEM_COMMITTED &&
         item->txn != global_txn && item->txn != current_txn) {
-        struct wal_txn_wrapper *txn_wrapper;
-        struct list_elem *txn_elem = list_begin(active_txn_list);
-        while(txn_elem) {
-            txn_wrapper = _get_entry(txn_elem, struct wal_txn_wrapper, le);
-            if (txn_wrapper->txn_id == item->txn_id) {
-                partial_commit = true;
-                break;
+        for (uint64_t txn_id : active_txn_list) {
+            if (txn_id == item->txn_id) {
+                return true;
             }
-            txn_elem = list_next(txn_elem);
         }
     }
-    return partial_commit;
+    return false;
 }
 
 /**
@@ -779,9 +754,8 @@ INLINE struct wal_item *_wal_get_snap_item(struct wal_item_header *header,
         if (item->shandle->snap_tag_idx > tag) {
             continue; // this item was inserted after snapshot creation -> skip
         }
-        if (_wal_item_partially_committed(shandle->global_txn,
-                                          &shandle->active_txn_list,
-                                          txn, item)) {
+        if (_wal_item_partially_committed(
+                    shandle->global_txn, shandle->active_txn_list, txn, item)) {
             continue;
         }
         if (item->shandle->snap_tag_idx == tag) {// Found exact snapshot item
@@ -1015,8 +989,6 @@ fdb_status wal_txn_migration(fdb_kvs_handle* handle,
                              wal_doc_move_func* move_doc) {
     int64_t offset;
     fdb_doc doc;
-    fdb_txn *txn;
-    struct wal_txn_wrapper *txn_wrapper;
     struct wal_item_header *header;
     struct wal_item *item;
     struct avl_node *node;
@@ -1115,19 +1087,21 @@ fdb_status wal_txn_migration(fdb_kvs_handle* handle,
     std::lock_guard<std::mutex> wal_guard(old_file->wal->mutex);
 
     // migrate all entries in txn list
-    e = list_begin(&old_file->wal->txn_list);
-    while(e) {
-        txn_wrapper = _get_entry(e, struct wal_txn_wrapper, le);
-        txn = txn_wrapper->txn;
+    for (auto it = old_file->wal->txn_list.begin();
+         it != old_file->wal->txn_list.end();) {
+        fdb_txn* txn = *it;
         // except for global_txn
         if (txn != &old_file->global_txn) {
-            e = list_remove(&old_file->wal->txn_list, &txn_wrapper->le);
-            list_push_front(&new_file->wal->txn_list, &txn_wrapper->le);
+            auto next = std::next(it);
+            new_file->wal->txn_list.splice(new_file->wal->txn_list.begin(),
+                                           old_file->wal->txn_list,
+                                           it);
             // remove previous header info & revnum
             txn->prev_hdr_bid = BLK_NOT_FOUND;
             txn->prev_revnum = 0;
+            it = next;
         } else {
-            e = list_next(e);
+            ++it;
         }
     }
 
@@ -1868,8 +1842,9 @@ fdb_status wal_copyto_snapshot(struct filemgr *file,
                 }
                 // Skip the partially committed items too.
                 if (_wal_item_partially_committed(shandle->global_txn,
-                                                  &shandle->active_txn_list,
-                                                  shandle->snap_txn, item)) {
+                                                  shandle->active_txn_list,
+                                                  shandle->snap_txn,
+                                                  item)) {
                     ee = list_next(ee);
                     continue;
                 }
@@ -2998,37 +2973,28 @@ wal_dirty_t wal_get_dirty_status(struct filemgr *file)
 void wal_add_transaction(struct filemgr *file, fdb_txn *txn)
 {
     std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
-    list_push_front(&file->wal->txn_list, &txn->wrapper->le);
+    file->wal->txn_list.push_front(txn);
 }
 
 void wal_remove_transaction(struct filemgr *file, fdb_txn *txn)
 {
     std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
-    list_remove(&file->wal->txn_list, &txn->wrapper->le);
+    file->wal->txn_list.remove(txn);
 }
 
-fdb_txn * wal_earliest_txn(struct filemgr *file, fdb_txn *cur_txn)
-{
-    struct list_elem *le;
-    struct wal_txn_wrapper *txn_wrapper;
-    fdb_txn *txn;
+fdb_txn* wal_earliest_txn(struct filemgr* file, fdb_txn* cur_txn) {
     fdb_txn *ret = NULL;
     uint64_t min_revnum = 0;
 
     std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
 
-    le = list_begin(&file->wal->txn_list);
-    while(le) {
-        txn_wrapper = _get_entry(le, struct wal_txn_wrapper, le);
-        txn = txn_wrapper->txn;
-
+    for (fdb_txn* txn : file->wal->txn_list) {
         if (txn != cur_txn && list_begin(txn->items)) {
             if (min_revnum == 0 || txn->prev_revnum < min_revnum) {
                 min_revnum = txn->prev_revnum;
                 ret = txn;
             }
         }
-        le = list_next(le);
     }
 
     return ret;
@@ -3036,23 +3002,13 @@ fdb_txn * wal_earliest_txn(struct filemgr *file, fdb_txn *cur_txn)
 
 bool wal_txn_exists(struct filemgr *file)
 {
-    struct list_elem *le;
-    struct wal_txn_wrapper *txn_wrapper;
-    fdb_txn *txn;
+    std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
 
-    std::unique_lock<std::mutex> wal_guard(file->wal->mutex);
-
-    le = list_begin(&file->wal->txn_list);
-    while(le) {
-        txn_wrapper = _get_entry(le, struct wal_txn_wrapper, le);
-        txn = txn_wrapper->txn;
+    for (fdb_txn* txn : file->wal->txn_list) {
         if (txn != &file->global_txn) {
-            wal_guard.unlock();
             return true;
         }
-        le = list_next(le);
     }
-    wal_guard.unlock();
 
     return false;
 }
