@@ -8,6 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <memory>
+#include <type_traits>
+#include <vector>
+
 #include "btree.h"
 #include "common.h"
 
@@ -86,18 +90,24 @@ INLINE int _bnode_size(
 }
 
 struct kv_ins_item {
-    void *key;
-    void *value;
-    struct list_elem le;
+    std::unique_ptr<uint8_t[]> key_buf;
+    std::unique_ptr<uint8_t[]> value_buf;
+    void* key = nullptr;
+    void* value = nullptr;
+    struct list_elem le{};
 };
 
-INLINE struct kv_ins_item * _kv_ins_item_create(
-    struct btree *btree, void *key, void *value)
-{
-    struct kv_ins_item *item;
-    item = (struct kv_ins_item*)malloc(sizeof(struct kv_ins_item));
-    item->key = (void *)malloc(btree->ksize);
-    item->value = (void *)malloc(btree->vsize);
+static_assert(std::is_standard_layout_v<kv_ins_item>,
+              "_get_entry() requires kv_ins_item to be standard layout");
+
+INLINE struct kv_ins_item* _kv_ins_item_create(struct btree* btree,
+                                               void* key,
+                                               void* value) {
+    auto item = std::make_unique<kv_ins_item>();
+    item->key_buf = std::make_unique<uint8_t[]>(btree->ksize);
+    item->value_buf = std::make_unique<uint8_t[]>(btree->vsize);
+    item->key = item->key_buf.get();
+    item->value = item->value_buf.get();
 
     if (btree->kv_ops->init_kv_var) {
         btree->kv_ops->init_kv_var(btree, item->key, item->value);
@@ -108,13 +118,11 @@ INLINE struct kv_ins_item * _kv_ins_item_create(
     if (value) {
         btree->kv_ops->set_value(btree, item->value, value);
     }
-    return item;
+    return item.release();
 }
 
-INLINE void _kv_ins_item_free(struct kv_ins_item *item){
-    free(item->key);
-    free(item->value);
-    free(item);
+INLINE void _kv_ins_item_free(struct kv_ins_item* item) {
+    delete item;
 }
 
 INLINE int _bnode_size_check(
@@ -141,24 +149,26 @@ INLINE int _bnode_size_check(
 
     if (nitem > 1) {
         int i;
-        void *key_arr, *value_arr;
-
-        key_arr = (void*)malloc(btree->ksize * nitem);
-        value_arr = (void*)malloc(btree->vsize * nitem);
+        std::vector<uint8_t> key_arr(btree->ksize * nitem);
+        std::vector<uint8_t> value_arr(btree->vsize * nitem);
 
         i = 0;
         e = list_begin(kv_ins_list);
         while(e){
             item = _get_entry(e, struct kv_ins_item, le);
-            memcpy((uint8_t *)key_arr + btree->ksize * i, item->key, btree->ksize);
-            memcpy((uint8_t *)value_arr + btree->ksize * i, item->value, btree->ksize);
+            memcpy(key_arr.data() + btree->ksize * i, item->key, btree->ksize);
+            memcpy(value_arr.data() + btree->ksize * i,
+                   item->value,
+                   btree->ksize);
             i++;
             e = list_next(e);
         }
-        cursize = _bnode_size(btree, node, new_minkey, key_arr, value_arr, nitem);
-
-        free(key_arr);
-        free(value_arr);
+        cursize = _bnode_size(btree,
+                              node,
+                              new_minkey,
+                              key_arr.data(),
+                              value_arr.data(),
+                              nitem);
     }else if (nitem == 1) {
         e = list_begin(kv_ins_list);
         item = _get_entry(e, struct kv_ins_item, le);
