@@ -1405,12 +1405,6 @@ void _free_fhandle_idx(struct avl_tree *idx);
 
 filemgr::filemgr() {
     dirty_update_init();
-
-#ifdef _LATENCY_STATS
-    for (auto& stat : lat_stats) {
-        filemgr_init_latency_stat(&stat);
-    }
-#endif // _LATENCY_STATS
 }
 
 filemgr::~filemgr() {
@@ -1439,12 +1433,6 @@ filemgr::~filemgr() {
         }
         wal.reset();
     }
-
-#ifdef _LATENCY_STATS
-    for (auto& stat : lat_stats) {
-        filemgr_destroy_latency_stat(&stat);
-    }
-#endif // _LATENCY_STATS
 
     // free header
     free(header.data);
@@ -3349,14 +3337,6 @@ const char *filemgr_latency_stat_name(fdb_latency_stat_type stat)
     return NULL;
 }
 
-#ifdef _LATENCY_STATS
-void filemgr_init_latency_stat(struct latency_stat *val) {
-    atomic_init_uint32_t(&val->lat_max, 0);
-    atomic_init_uint32_t(&val->lat_min, (uint32_t)(-1));
-    atomic_init_uint64_t(&val->lat_sum, 0);
-    atomic_init_uint64_t(&val->lat_num, 0);
-}
-
 void filemgr::migrate_latency_stats(struct filemgr* dst) {
     for (int type = 0; type < FDB_LATENCY_NUM_STATS; ++type) {
         atomic_store_uint32_t(&dst->lat_stats[type].lat_min,
@@ -3372,10 +3352,6 @@ void filemgr::migrate_latency_stats(struct filemgr* dst) {
                               atomic_get_uint64_t(&lat_stats[type].lat_num),
                               std::memory_order_relaxed);
     }
-}
-
-void filemgr_destroy_latency_stat(struct latency_stat *val) {
-    (void) val;
 }
 
 void filemgr::update_latency_stat(fdb_latency_stat_type type, uint32_t val) {
@@ -3462,7 +3438,6 @@ void filemgr::dump_latency_stat(err_log_callback* log_callback) {
     fclose(lat_file);
 }
 #endif // _LATENCY_STATS_DUMP_TO_FILE
-#endif // _LATENCY_STATS
 
 void buf2kvid(size_t chunksize, void *buf, fdb_kvs_id_t *id)
 {
