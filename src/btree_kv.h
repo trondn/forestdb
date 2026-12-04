@@ -25,16 +25,14 @@
 #include "common.h"
 
 // ptr may be unaligned; memcpy() is compiled to a single load
-INLINE uint32_t deref32(const void *ptr)
-{
+inline uint32_t deref32(const void* ptr) {
     uint32_t value;
     memcpy(&value, ptr, sizeof(uint32_t));
     return value;
 }
 
 // ptr may be unaligned; memcpy() is compiled to a single load
-INLINE uint64_t deref64(const void *ptr)
-{
+inline uint64_t deref64(const void* ptr) {
     uint64_t value;
     memcpy(&value, ptr, sizeof(uint64_t));
     return value;

@@ -54,9 +54,8 @@ struct dump_option{
     scan_mode_t scan_mode;
 };
 
-INLINE void print_buf(fdb_kvs_handle *db, void *buf, size_t buflen, bool hex,
-                      int align)
-{
+inline void print_buf(
+        fdb_kvs_handle* db, void* buf, size_t buflen, bool hex, int align) {
     if (buf) {
         if (!hex) {
             // plaintext

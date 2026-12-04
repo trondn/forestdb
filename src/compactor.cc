@@ -168,8 +168,7 @@ int _compactor_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     return strncmp(aa->filename, bb->filename, args->strcmp_len);
 }
 
-INLINE uint64_t _compactor_estimate_space(struct openfiles_elem *elem)
-{
+inline uint64_t _compactor_estimate_space(struct openfiles_elem* elem) {
     uint64_t ret = 0;
     uint64_t datasize;
     uint64_t nlivenodes;
@@ -185,8 +184,7 @@ INLINE uint64_t _compactor_estimate_space(struct openfiles_elem *elem)
 }
 
 // check if the compaction threshold is satisfied
-INLINE bool _compactor_is_threshold_satisfied(struct openfiles_elem *elem)
-{
+inline bool _compactor_is_threshold_satisfied(struct openfiles_elem* elem) {
     uint64_t filesize;
     uint64_t active_data;
     int threshold;
@@ -220,8 +218,7 @@ INLINE bool _compactor_is_threshold_satisfied(struct openfiles_elem *elem)
 }
 
 // check if the file is waiting for being removed
-INLINE bool _compactor_check_file_removal(struct openfiles_elem *elem)
-{
+inline bool _compactor_check_file_removal(struct openfiles_elem* elem) {
     if (elem->file->fflags & FILEMGR_REMOVAL_IN_PROG &&
         !elem->removal_activated) {
         return true;
@@ -248,7 +245,7 @@ bool compactor_is_file_removed(const char *filename)
 }
 
 // return the location of '.'
-INLINE int _compactor_prefix_len(const char* filename) {
+inline int _compactor_prefix_len(const char* filename) {
     int i;
     int file_len = strlen(filename);
     int prefix_len = 0;
@@ -263,7 +260,7 @@ INLINE int _compactor_prefix_len(const char* filename) {
 }
 
 // return the the location of '/' or '\'
-INLINE int _compactor_dir_len(const char* filename) {
+inline int _compactor_dir_len(const char* filename) {
     int i;
     int file_len = strlen(filename);
     int dir_len = 0;

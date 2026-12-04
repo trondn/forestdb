@@ -24,7 +24,7 @@
 
 #include "filemgr.h"
 
-INLINE filemgr_magic_t ver_get_latest_magic() {
+inline filemgr_magic_t ver_get_latest_magic() {
     return FILEMGR_MAGIC_002;
 }
 bool ver_is_valid_magic(filemgr_magic_t magic);

@@ -72,9 +72,9 @@ fdb_status docio_init(struct docio_handle *handle,
                          (false),                                   \
                          (log_callback))
 
-INLINE fdb_status _docio_fill_zero(struct docio_handle *handle, bid_t bid,
-                                   size_t pos)
-{
+inline fdb_status _docio_fill_zero(struct docio_handle* handle,
+                                   bid_t bid,
+                                   size_t pos) {
     // Fill next few bytes (sizeof(struct docio_length)) with zero
     // to avoid false positive docio_length checksum during file scanning.
     // (Note that the checksum value of zero-filled docio_length is 0x6F.)
@@ -494,8 +494,7 @@ bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf
     return 0;
 }
 
-INLINE struct docio_length _docio_length_encode(struct docio_length length)
-{
+inline struct docio_length _docio_length_encode(struct docio_length length) {
     struct docio_length ret;
     ret = length;
     ret.keylen = _endian_encode(length.keylen);
@@ -504,8 +503,7 @@ INLINE struct docio_length _docio_length_encode(struct docio_length length)
     ret.bodylen_ondisk = _endian_encode(length.bodylen_ondisk);
     return ret;
 }
-INLINE struct docio_length _docio_length_decode(struct docio_length length)
-{
+inline struct docio_length _docio_length_decode(struct docio_length length) {
     struct docio_length ret;
     ret = length;
     ret.keylen = _endian_decode(length.keylen);
@@ -515,15 +513,15 @@ INLINE struct docio_length _docio_length_decode(struct docio_length length)
     return ret;
 }
 
-INLINE uint8_t _docio_length_checksum(struct docio_length length, struct docio_handle* handle)
-{
+inline uint8_t _docio_length_checksum(struct docio_length length,
+                                      struct docio_handle* handle) {
     return uint8_t(get_checksum(reinterpret_cast<const uint8_t*>(&length),
                                 sizeof(keylen_t) + sizeof(uint16_t) + sizeof(uint32_t)*2,
                                 handle->file->crc_mode) & 0xff);
 }
 
-INLINE bid_t _docio_append_doc(struct docio_handle *handle, struct docio_object *doc)
-{
+inline bid_t _docio_append_doc(struct docio_handle* handle,
+                               struct docio_object* doc) {
     size_t _len;
     uint32_t offset = 0;
     uint32_t crc;
@@ -694,11 +692,10 @@ bid_t docio_append_doc_system(struct docio_handle *handle, struct docio_object *
     return _docio_append_doc(handle, doc);
 }
 
-INLINE fdb_status _docio_read_through_buffer(struct docio_handle *handle,
+inline fdb_status _docio_read_through_buffer(struct docio_handle* handle,
                                              bid_t bid,
-                                             err_log_callback *log_callback,
-                                             bool read_on_cache_miss)
-{
+                                             err_log_callback* log_callback,
+                                             bool read_on_cache_miss) {
     fdb_status status = FDB_RESULT_SUCCESS;
 
     // if superblock's BMP revnum has been changed,
@@ -742,8 +739,8 @@ INLINE fdb_status _docio_read_through_buffer(struct docio_handle *handle,
     return status;
 }
 
-INLINE bool _docio_check_buffer(struct docio_handle *handle, uint64_t bmp_revnum)
-{
+inline bool _docio_check_buffer(struct docio_handle* handle,
+                                uint64_t bmp_revnum) {
     size_t blocksize = handle->file->blocksize;
     bool non_consecutive = ver_non_consecutive_doc(handle->file->version);
     struct docblk_meta blk_meta;

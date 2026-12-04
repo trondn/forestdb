@@ -32,15 +32,15 @@
     #define _metasize_align(size) (size)
 #endif
 
-INLINE int is_subblock(bid_t subbid)
-{
+inline int is_subblock(bid_t subbid) {
     uint8_t flag;
     flag = (subbid >> (8 * (sizeof(bid_t)-2))) & 0x00ff;
     return flag;
 }
 
-INLINE struct bnode *_fetch_bnode(struct btree *btree, void *addr, uint16_t level)
-{
+inline struct bnode* _fetch_bnode(struct btree* btree,
+                                  void* addr,
+                                  uint16_t level) {
     struct bnode *node = NULL;
 
     node = (struct bnode *)addr;
@@ -64,9 +64,12 @@ struct bnode * btree_get_bnode(void *addr)
     return _fetch_bnode(NULL, addr, 0);
 }
 
-INLINE int _bnode_size(
-    struct btree *btree, struct bnode *node, void *new_minkey, void *key_arr, void *value_arr, size_t len)
-{
+inline int _bnode_size(struct btree* btree,
+                       struct bnode* node,
+                       void* new_minkey,
+                       void* key_arr,
+                       void* value_arr,
+                       size_t len) {
     int nodesize = 0;
 
     if (node->flag & BNODE_MASK_METADATA) {
@@ -98,7 +101,7 @@ struct kv_ins_item {
     }
 };
 
-INLINE kv_ins_item _kv_ins_item_create(struct btree* btree,
+inline kv_ins_item _kv_ins_item_create(struct btree* btree,
                                        void* key,
                                        void* value) {
     kv_ins_item item;
@@ -117,7 +120,7 @@ INLINE kv_ins_item _kv_ins_item_create(struct btree* btree,
     return item;
 }
 
-INLINE int _bnode_size_check(struct btree* btree,
+inline int _bnode_size_check(struct btree* btree,
                              bid_t bid,
                              struct bnode* node,
                              void* new_minkey,
@@ -165,9 +168,12 @@ INLINE int _bnode_size_check(struct btree* btree,
     return (cursize <= nodesize);
 }
 
-INLINE struct bnode * _btree_init_node(
-    struct btree *btree, bid_t bid, void *addr, bnode_flag_t flag, uint16_t level, struct btree_meta *meta)
-{
+inline struct bnode* _btree_init_node(struct btree* btree,
+                                      bid_t bid,
+                                      void* addr,
+                                      bnode_flag_t flag,
+                                      uint16_t level,
+                                      struct btree_meta* meta) {
     struct bnode *node;
     void *node_addr;
     metasize_t _size;
@@ -194,8 +200,10 @@ INLINE struct bnode * _btree_init_node(
     return node;
 }
 
-INLINE size_t _btree_get_nsplitnode(struct btree *btree, bid_t bid, struct bnode *node, size_t size)
-{
+inline size_t _btree_get_nsplitnode(struct btree* btree,
+                                    bid_t bid,
+                                    struct bnode* node,
+                                    size_t size) {
     size_t headersize, dataspace;
     size_t nodesize;
     size_t nnode = 0;

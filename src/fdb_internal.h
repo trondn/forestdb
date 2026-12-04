@@ -203,8 +203,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum);
  */
 stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle);
 
-INLINE size_t _fdb_get_docsize(struct docio_length len)
-{
+inline size_t _fdb_get_docsize(struct docio_length len) {
     size_t ret =
         len.keylen +
         len.metalen +
@@ -220,10 +219,9 @@ INLINE size_t _fdb_get_docsize(struct docio_length len)
     return ret;
 }
 
-INLINE void _fdb_import_dirty_root(fdb_kvs_handle *handle,
+inline void _fdb_import_dirty_root(fdb_kvs_handle* handle,
                                    bid_t dirty_idtree_root,
-                                   bid_t dirty_seqtree_root)
-{
+                                   bid_t dirty_seqtree_root) {
     if (dirty_idtree_root != BLK_NOT_FOUND) {
         handle->trie->root_bid = dirty_idtree_root;
     }
@@ -243,10 +241,9 @@ INLINE void _fdb_import_dirty_root(fdb_kvs_handle *handle,
     }
 }
 
-INLINE void _fdb_export_dirty_root(fdb_kvs_handle *handle,
-                                   bid_t *dirty_idtree_root,
-                                   bid_t *dirty_seqtree_root)
-{
+inline void _fdb_export_dirty_root(fdb_kvs_handle* handle,
+                                   bid_t* dirty_idtree_root,
+                                   bid_t* dirty_seqtree_root) {
     *dirty_idtree_root = handle->trie->root_bid;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
@@ -259,13 +256,13 @@ INLINE void _fdb_export_dirty_root(fdb_kvs_handle *handle,
 
 // 1. fetch dirty update if exist,
 // 2. and assign dirty root nodes to FDB handle
-INLINE void _fdb_dirty_update_ready(fdb_kvs_handle *handle,
-                                    struct filemgr_dirty_update_node **prev_node,
-                                    struct filemgr_dirty_update_node **new_node,
-                                    bid_t *dirty_idtree_root,
-                                    bid_t *dirty_seqtree_root,
-                                    bool dirty_wal_flush)
-{
+inline void _fdb_dirty_update_ready(
+        fdb_kvs_handle* handle,
+        struct filemgr_dirty_update_node** prev_node,
+        struct filemgr_dirty_update_node** new_node,
+        bid_t* dirty_idtree_root,
+        bid_t* dirty_seqtree_root,
+        bool dirty_wal_flush) {
     *prev_node = *new_node = NULL;
     *dirty_idtree_root = *dirty_seqtree_root = BLK_NOT_FOUND;
 
@@ -298,13 +295,13 @@ INLINE void _fdb_dirty_update_ready(fdb_kvs_handle *handle,
 // 1. get dirty root from FDB handle,
 // 2. update corresponding dirty update entry,
 // 3. make new_node immutable, and close previous immutable node
-INLINE void _fdb_dirty_update_finalize(fdb_kvs_handle *handle,
-                                       struct filemgr_dirty_update_node *prev_node,
-                                       struct filemgr_dirty_update_node *new_node,
-                                       bid_t *dirty_idtree_root,
-                                       bid_t *dirty_seqtree_root,
-                                       bool commit)
-{
+inline void _fdb_dirty_update_finalize(
+        fdb_kvs_handle* handle,
+        struct filemgr_dirty_update_node* prev_node,
+        struct filemgr_dirty_update_node* new_node,
+        bid_t* dirty_idtree_root,
+        bid_t* dirty_seqtree_root,
+        bool commit) {
     // read dirty root nodes from FDB handle
     _fdb_export_dirty_root(handle, dirty_idtree_root, dirty_seqtree_root);
     // assign dirty root nodes to dirty update entry

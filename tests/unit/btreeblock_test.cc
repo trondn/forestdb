@@ -337,15 +337,16 @@ void range_test()
     TEST_RESULT("range test");
 }
 
-INLINE int is_subblock(bid_t subbid)
-{
+inline int is_subblock(bid_t subbid) {
     uint8_t flag;
     flag = (subbid >> (8 * (sizeof(bid_t)-2))) & 0x00ff;
     return flag;
 }
 
-INLINE void subbid2bid(bid_t subbid, size_t *subblock_no, size_t *idx, bid_t *bid)
-{
+inline void subbid2bid(bid_t subbid,
+                       size_t* subblock_no,
+                       size_t* idx,
+                       bid_t* bid) {
     uint8_t flag;
     flag = (subbid >> (8 * (sizeof(bid_t)-2))) & 0x00ff;
     *subblock_no = flag >> 5;

@@ -153,25 +153,21 @@ struct dirty_item {
     struct avl_node avl;
 };
 
-INLINE int _dirty_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _dirty_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     struct dirty_item *aa, *bb;
     aa = _get_entry(a, struct dirty_item, avl);
     bb = _get_entry(b, struct dirty_item, avl);
 
         return _CMP_U64(aa->item->bid , bb->item->bid);
-
 }
 
-INLINE uint32_t _fname_hash(struct hash *hash, struct hash_elem *e)
-{
+inline uint32_t _fname_hash(struct hash* hash, struct hash_elem* e) {
     struct fnamedic_item *item;
     item = _get_entry(e, struct fnamedic_item, hash_elem);
     return item->hash % ((unsigned)(BCACHE_NDICBUCKET));
 }
 
-INLINE int _fname_cmp(struct hash_elem *a, struct hash_elem *b)
-{
+inline int _fname_cmp(struct hash_elem* a, struct hash_elem* b) {
     size_t len;
     struct fnamedic_item *aa, *bb;
     aa = _get_entry(a, struct fnamedic_item, hash_elem);
@@ -189,20 +185,17 @@ INLINE int _fname_cmp(struct hash_elem *a, struct hash_elem *b)
     }
 }
 
-INLINE uint32_t _bcache_hash(struct hash *hash, struct hash_elem *e)
-{
+inline uint32_t _bcache_hash(struct hash* hash, struct hash_elem* e) {
     struct bcache_item *item = _get_entry(e, struct bcache_item, hash_elem);
     return (item->bid) % ((uint32_t)BCACHE_NBUCKET);
 }
 
-INLINE int _bcache_cmp(struct hash_elem *a, struct hash_elem *b)
-{
+inline int _bcache_cmp(struct hash_elem* a, struct hash_elem* b) {
     struct bcache_item *aa, *bb;
     aa = _get_entry(a, struct bcache_item, hash_elem);
     bb = _get_entry(b, struct bcache_item, hash_elem);
 
         return _CMP_U64(aa->bid, bb->bid);
-
 }
 
 #define _list_empty(list) (list.head == NULL)
@@ -238,7 +231,7 @@ static bool _file_empty(struct fnamedic_item *fname) {
     return empty;
 }
 
-INLINE bool _shard_empty(struct bcache_shard *bshard) {
+inline bool _shard_empty(struct bcache_shard* bshard) {
     // Caller should grab the shard lock before calling this function.
     return _list_empty(bshard->cleanlist) &&
            _tree_empty(bshard->tree) &&
@@ -350,14 +343,12 @@ struct dirty_bid {
     struct avl_node avl;
 };
 
-INLINE int _dirty_bid_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _dirty_bid_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     struct dirty_bid *aa, *bb;
     aa = _get_entry(a, struct dirty_bid, avl);
     bb = _get_entry(b, struct dirty_bid, avl);
 
         return _CMP_U64(aa->bid , bb->bid);
-
 }
 
 static void _free_dirty_bids(struct dirty_bid **dirty_bids, size_t n) {
@@ -871,8 +862,7 @@ static void _fname_free(struct fnamedic_item *fname)
     delete fname;
 }
 
-INLINE void _bcache_set_score(struct bcache_item *item)
-{
+inline void _bcache_set_score(struct bcache_item* item) {
     uint8_t marker;
 
     // set PTR and get block MARKER
@@ -1417,16 +1407,14 @@ uint64_t bcache_get_num_immutable(struct filemgr *file)
 }
 
 // LCOV_EXCL_START
-INLINE void _bcache_free_bcache_item(struct hash_elem *h)
-{
+inline void _bcache_free_bcache_item(struct hash_elem* h) {
     struct bcache_item *item = _get_entry(h, struct bcache_item, hash_elem);
     free(item);
 }
 // LCOV_EXCL_STOP
 
 // LCOV_EXCL_START
-INLINE void _bcache_free_fnamedic(struct hash_elem *h)
-{
+inline void _bcache_free_fnamedic(struct hash_elem* h) {
     size_t i = 0;
     struct fnamedic_item *item;
     item = _get_entry(h, struct fnamedic_item, hash_elem);

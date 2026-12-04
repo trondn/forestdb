@@ -137,7 +137,7 @@ private:
     storage_t& db;
 };
 
-INLINE void make_key(char *buf, int i, int8_t key_ver) {
+inline void make_key(char* buf, int i, int8_t key_ver) {
     test_format_ptr(buf, "{:08d} {}", i, key_ver);
 }
 

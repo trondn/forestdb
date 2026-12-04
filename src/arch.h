@@ -39,8 +39,6 @@
 #endif
 static_assert(sizeof(void*) == 8, "ForestDB only supports 64 bit platforms");
 
-#define INLINE inline
-
 #define _X64 PRIx64
 #define _F64 PRIu64
 

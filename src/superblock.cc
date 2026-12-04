@@ -111,8 +111,7 @@ struct bmp_idx_node {
     struct avl_node avl;
 };
 
-INLINE int _bmp_idx_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _bmp_idx_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     struct bmp_idx_node *aa, *bb;
     aa = _get_entry(a, struct bmp_idx_node, avl);
     bb = _get_entry(b, struct bmp_idx_node, avl);
@@ -212,8 +211,7 @@ static void _construct_bmp_idx(struct avl_tree *bmp_idx,
     }
 }
 
-INLINE size_t _bmp_size_to_num_docs(uint64_t bmp_size)
-{
+inline size_t _bmp_size_to_num_docs(uint64_t bmp_size) {
     if (bmp_size) {
         // 8 bitmaps per byte
         uint64_t num_bits_per_doc = 8 * SB_MAX_BITMAP_DOC_SIZE;
@@ -223,8 +221,7 @@ INLINE size_t _bmp_size_to_num_docs(uint64_t bmp_size)
     }
 }
 
-INLINE bool _is_bmp_set(uint8_t *bmp, bid_t bid)
-{
+inline bool _is_bmp_set(uint8_t* bmp, bid_t bid) {
     return (bmp[div8(bid)] & bmp_basic_mask[mod8(bid)]);
 }
 
@@ -848,8 +845,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
                             false);
 }
 
-INLINE void _sb_bmp_update(uint8_t *bmp, bid_t bid, uint64_t len, int mode)
-{
+inline void _sb_bmp_update(uint8_t* bmp, bid_t bid, uint64_t len, int mode) {
     // mode==0: bitmap clear
     // mode==1: bitmap set
 
@@ -1595,7 +1591,7 @@ void _sb_init(struct superblock *sb, struct sb_config sconfig)
     avl_init(&sb->bmp_idx, NULL);
 }
 
-INLINE void _sb_move(struct superblock* dst, struct superblock* src) {
+inline void _sb_move(struct superblock* dst, struct superblock* src) {
     dst->config = std::move(src->config);
     atomic_store_uint64_t(&dst->revnum, atomic_get_uint64_t(&src->revnum));
     atomic_store_uint64_t(&dst->bmp_revnum, atomic_get_uint64_t(&src->bmp_revnum));

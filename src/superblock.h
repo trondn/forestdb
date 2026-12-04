@@ -279,8 +279,7 @@ struct sb_ops {
  * @param sb Pointer to superblock structure.
  * @return True if bitmap exists.
  */
-INLINE bool sb_bmp_exists(struct superblock *sb)
-{
+inline bool sb_bmp_exists(struct superblock* sb) {
     if (sb && atomic_get_uint64_t(&sb->bmp_size)) {
         return true;
     }
