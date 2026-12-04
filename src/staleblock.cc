@@ -333,7 +333,7 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                 if (e_last) {
                     e = list_next(e_last);
                 } else {
-                    e = list_begin(handle->file->stale_list);
+                    e = list_begin(handle->file->get_stale_list());
                 }
                 while (e) {
                     item = _get_entry(e, struct stale_data, le);
@@ -354,7 +354,7 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                         offset += sizeof(_len);
                     }
 
-                    e = list_remove(handle->file->stale_list, e);
+                    e = list_remove(handle->file->get_stale_list(), e);
                     free(item);
                 }
             }
@@ -594,7 +594,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     revnum_array.reserve(256);
 
     // remember the last stale list item to be preserved
-    e_last = list_end(handle->file->stale_list);
+    e_last = list_end(handle->file->get_stale_list());
 
     avl = avl_first(&handle->file->stale_info_tree);
     if (avl) {
@@ -779,11 +779,11 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     if (e_last) {
         e = list_next(e_last);
     } else {
-        e = list_begin(handle->file->stale_list);
+        e = list_begin(handle->file->get_stale_list());
     }
     while (e) {
         item = _get_entry(e, struct stale_data, le);
-        e = list_remove(handle->file->stale_list, e);
+        e = list_remove(handle->file->get_stale_list(), e);
 
         _insert_n_merge(mergetree, item->pos, item->len);
         free(item);
