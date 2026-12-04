@@ -20,6 +20,7 @@
 
 #include <stdint.h>
 #include <mutex>
+#include <type_traits>
 
 #include "libforestdb/fdb_types.h"
 #include "common.h"
@@ -75,15 +76,15 @@ struct kvs_info {
     /**
      * KV store type.
      */
-    kvs_type_t type;
+    kvs_type_t type = KVS_ROOT;
     /**
      * KV store ID.
      */
-    fdb_kvs_id_t id;
+    fdb_kvs_id_t id = 0;
     /**
      * Pointer to root handle.
      */
-    fdb_kvs_handle *root;
+    fdb_kvs_handle* root = nullptr;
 };
 
 /**
@@ -630,30 +631,35 @@ struct _fdb_transaction {
 /* Global KV store header for each file
  */
 struct kvs_header {
+    kvs_header();
+    ~kvs_header();
+    kvs_header(const kvs_header&) = delete;
+    kvs_header& operator=(const kvs_header&) = delete;
+
     /**
      * Monotonically increasing counter to generate KV store IDs.
      */
-    fdb_kvs_id_t id_counter;
+    fdb_kvs_id_t id_counter = 1;
     /**
      * The custom comparison function if set by user.
      */
-    fdb_custom_cmp_variable default_kvs_cmp;
+    fdb_custom_cmp_variable default_kvs_cmp = nullptr;
     /**
      * A tree linking all KV stores in a file by their KV store name.
      */
-    struct avl_tree *idx_name;
+    struct avl_tree* idx_name = nullptr;
     /**
      * A tree linking all KV stores in file by their ID.
      */
-    struct avl_tree *idx_id;
+    struct avl_tree* idx_id = nullptr;
     /**
      * Boolean to determine if custom compare function for a KV store is set.
      */
-    uint8_t custom_cmp_enabled;
+    uint8_t custom_cmp_enabled = 0;
     /**
      * Number of KV store instances
      */
-    size_t num_kv_stores;
+    size_t num_kv_stores = 0;
     /**
      * Protects the idx_name and idx_id trees above (and the KV stores'
      * stats in them).
@@ -669,40 +675,42 @@ struct kvs_node {
     /**
      * Name of the KV store as given by user.
      */
-    char *kvs_name;
+    char* kvs_name = nullptr;
     /**
      * Unique KV Store ID generated and permanently assigned.
      */
-    fdb_kvs_id_t id;
+    fdb_kvs_id_t id = 0;
     /**
      * Highest sequence number seen in this KV store.
      */
-    fdb_seqnum_t seqnum;
+    fdb_seqnum_t seqnum = 0;
     /**
      * Flags indicating various states of the KV store.
      */
-    uint64_t flags;
+    uint64_t flags = 0;
     /**
      * Custom compare function set by user (in-memory only).
      */
-    fdb_custom_cmp_variable custom_cmp;
+    fdb_custom_cmp_variable custom_cmp = nullptr;
     /**
      * Operational CRUD statistics for this KV store (in-memory only).
      */
-    struct kvs_ops_stat op_stat;
+    struct kvs_ops_stat op_stat{};
     /**
      * Persisted KV store statistics.
      */
-    struct kvs_stat stat;
+    struct kvs_stat stat{};
     /**
      * Link to the global list of KV stores indexed by store name.
      */
-    struct avl_node avl_name;
+    struct avl_node avl_name{};
     /**
      * Link to the global list of KV stores indexed by store ID.
      */
-    struct avl_node avl_id;
+    struct avl_node avl_id{};
 };
+static_assert(std::is_standard_layout_v<kvs_node>,
+              "kvs_node must remain standard layout for _get_entry");
 
 /**
  * Type of filename in use.
