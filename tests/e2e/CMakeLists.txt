@@ -6,7 +6,6 @@ cb_add_test_executable(e2etest
                $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
 target_link_libraries(e2etest ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
-                      ${PLATFORM_LIBRARY}
                       ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(e2etest PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")

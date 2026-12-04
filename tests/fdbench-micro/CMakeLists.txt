@@ -6,7 +6,6 @@ cb_add_test_executable(fdb_microbench
                $<TARGET_OBJECTS:TEST_STAT_AGG>)
 target_link_libraries(fdb_microbench ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES}
-                      ${PLATFORM_LIBRARY}
                       ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
 set_target_properties(fdb_microbench PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
