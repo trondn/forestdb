@@ -885,8 +885,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     return fs;
 }
 
-fdb_status fdb_open_for_compactor(
-        fdb_file_handle** ptr_fhandle,
+std::expected<fdb_file_handle*, fdb_status> fdb_open_for_compactor(
         const char* filename,
         fdb_config* fconfig,
         const std::vector<cmp_func_node>* cmp_func_list) {
@@ -901,14 +900,12 @@ fdb_status fdb_open_for_compactor(
         fdb_file_handle_clone_cmp_func_list(fhandle.get(), *cmp_func_list);
     }
     fdb_status fs = _fdb_open(handle.get(), filename, FDB_VFILENAME, fconfig);
-    if (fs == FDB_RESULT_SUCCESS) {
-        handle->file->fhandle_add(fhandle.get());
-        *ptr_fhandle = fhandle.release();
-        handle.release();
-    } else {
-        *ptr_fhandle = nullptr;
+    if (fs != FDB_RESULT_SUCCESS) {
+        return std::unexpected(fs);
     }
-    return fs;
+    handle->file->fhandle_add(fhandle.get());
+    handle.release();
+    return fhandle.release();
 }
 
 LIBFDB_API
