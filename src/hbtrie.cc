@@ -172,7 +172,7 @@ void hbtrie_init(struct hbtrie* trie,
     trie->btree_kv_ops = btree_kv_ops;
     trie->btree_leaf_kv_ops = btree_leaf_kv_ops;
     trie->readkey = readkey;
-    trie->map = NULL;
+    trie->map = nullptr;
     trie->last_map_chunk.assign(chunksize, 0xff); // set 0xffff...
 }
 
@@ -228,7 +228,7 @@ static void _hbtrie_fetch_meta(struct hbtrie *trie, int metasize,
         hbmeta->value = (uint8_t*)buf + offset;
         offset += trie->valuelen;
     } else {
-        hbmeta->value = NULL;
+        hbmeta->value = nullptr;
     }
 
     if (metasize - offset > 0) {
@@ -236,7 +236,7 @@ static void _hbtrie_fetch_meta(struct hbtrie *trie, int metasize,
         hbmeta->prefix = (uint8_t*)buf + offset;
         hbmeta->prefix_len = metasize - offset;
     } else {
-        hbmeta->prefix = NULL;
+        hbmeta->prefix = nullptr;
         hbmeta->prefix_len = 0;
     }
 }
@@ -622,7 +622,8 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator* it,
                     if (_leaf_keylen_raw) {
                         btree_iterator_init(&btree, &item_new->btree_it, k_temp);
                     } else {
-                        btree_iterator_init(&btree, &item_new->btree_it, NULL);
+                        btree_iterator_init(
+                                &btree, &item_new->btree_it, nullptr);
                     }
                 } else {
                     // set initial key as the largest key
@@ -635,7 +636,7 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator* it,
                 btree_iterator_init(&btree, &item_new->btree_it, chunk);
             }
 
-            if (hbmeta.value && chunk == NULL) {
+            if (hbmeta.value && chunk == nullptr) {
                 // NULL key exists .. the smallest key in this tree .. return first
                 offset = trie->btree_kv_ops->value2bid(hbmeta.value);
                 if (!(flag & HBTRIE_PREFIX_MATCH_ONLY)) {
@@ -880,7 +881,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator* it,
                             // start_key's prefix is smaller than the skipped prefix
                             // set smallest key for next B+tree
                             it->keylen = offset_key;
-                            chunk = NULL;
+                            chunk = nullptr;
                             break;
                         } else if (chunkcmp > 0) {
                             // start_key's prefix is gerater than the skipped prefix
@@ -900,7 +901,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator* it,
             } else {
                 // chunk number of the b-tree is longer than current iterator's key
                 // set smallest key
-                chunk = NULL;
+                chunk = nullptr;
             }
 
             auto item_new_it = it->btreeit_list.emplace(it->btreeit_list.end(),
@@ -926,7 +927,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator* it,
                     btree_iterator_init(&btree, &item_new->btree_it, k_temp);
                     _free_leaf_key(k_temp);
                 } else {
-                    btree_iterator_init(&btree, &item_new->btree_it, NULL);
+                    btree_iterator_init(&btree, &item_new->btree_it, nullptr);
                 }
             } else {
                 bool null_btree_init_key = false;
@@ -950,13 +951,13 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator* it,
                     }
                 }
                 if (null_btree_init_key) {
-                    btree_iterator_init(&btree, &item_new->btree_it, NULL);
+                    btree_iterator_init(&btree, &item_new->btree_it, nullptr);
                 } else {
                     btree_iterator_init(&btree, &item_new->btree_it, chunk);
                 }
             }
 
-            if (hbmeta.value && chunk == NULL) {
+            if (hbmeta.value && chunk == nullptr) {
                 // NULL key exists .. the smallest key in this tree .. return first
                 offset = trie->btree_kv_ops->value2bid(hbmeta.value);
                 if (flag & HBTRIE_PARTIAL_MATCH) {
@@ -1049,7 +1050,7 @@ hbtrie_result hbtrie_next_value_only(struct hbtrie_iterator *it,
 
     hr = _hbtrie_next(it,
                       it->btreeit_list.begin(),
-                      NULL,
+                      nullptr,
                       0,
                       value_buf,
                       HBTRIE_PREFIX_MATCH_ONLY);
@@ -1104,16 +1105,16 @@ static hbtrie_result _hbtrie_find(struct hbtrie* trie,
     int nchunk;
     int rawkeylen;
     int prevchunkno, curchunkno, cpt_node = 0;
-    struct btree *btree = NULL;
+    struct btree* btree = nullptr;
     struct btree btree_static;
     btree_result r;
     struct hbtrie_meta hbmeta;
     struct btree_meta meta;
-    struct btreelist_item *btreeitem = NULL;
+    struct btreelist_item* btreeitem = nullptr;
     uint8_t *k = alca(uint8_t, trie->chunksize);
     uint8_t *buf = alca(uint8_t, trie->btree_nodesize);
     uint8_t *btree_value = alca(uint8_t, trie->valuelen);
-    void *chunk = NULL;
+    void* chunk = nullptr;
     fdb_custom_cmp_variable custom_cmp;
     bid_t bid_new;
     nchunk = _get_nchunk(trie, key, keylen);
@@ -1186,7 +1187,7 @@ static hbtrie_result _hbtrie_find(struct hbtrie* trie,
 
         //3 check whether there are skipped prefixes.
         if (curchunkno - prevchunkno > 1) {
-            fdb_assert(hbmeta.prefix != NULL, hbmeta.prefix, trie);
+            fdb_assert(hbmeta.prefix != nullptr, hbmeta.prefix, trie);
             // prefix comparison (find the first different chunk)
             int diffchunkno = _hbtrie_find_diff_chunk(
                 trie, hbmeta.prefix,
@@ -1324,7 +1325,7 @@ hbtrie_result hbtrie_find(struct hbtrie *trie, void *rawkey,
     if (keylen == -1){
         return HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
-    return _hbtrie_find(trie, key, keylen, valuebuf, NULL, 0x0);
+    return _hbtrie_find(trie, key, keylen, valuebuf, nullptr, 0x0);
 }
 
 hbtrie_result hbtrie_find_offset(struct hbtrie *trie, void *rawkey,
@@ -1338,8 +1339,8 @@ hbtrie_result hbtrie_find_offset(struct hbtrie *trie, void *rawkey,
     if (keylen == -1){
         return HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
-    return _hbtrie_find(trie, key, keylen, valuebuf, NULL,
-                        HBTRIE_PREFIX_MATCH_ONLY);
+    return _hbtrie_find(
+            trie, key, keylen, valuebuf, nullptr, HBTRIE_PREFIX_MATCH_ONLY);
 }
 
 hbtrie_result hbtrie_find_partial(struct hbtrie *trie, void *rawkey,
@@ -1353,8 +1354,8 @@ hbtrie_result hbtrie_find_partial(struct hbtrie *trie, void *rawkey,
     if (keylen == -1){
         return HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
-    return _hbtrie_find(trie, key, keylen, valuebuf, NULL,
-                        HBTRIE_PARTIAL_MATCH);
+    return _hbtrie_find(
+            trie, key, keylen, valuebuf, nullptr, HBTRIE_PARTIAL_MATCH);
 }
 
 inline hbtrie_result _hbtrie_remove(struct hbtrie* trie,
@@ -1397,9 +1398,14 @@ inline hbtrie_result _hbtrie_remove(struct hbtrie* trie,
             opt = (_is_leaf_btree(hbmeta.chunkno))?(HBMETA_LEAF):(HBMETA_NORMAL);
 
             // remove value from metasection
-            _hbtrie_store_meta(
-                    trie, &meta.size, _get_chunkno(hbmeta.chunkno), opt,
-                    hbmeta.prefix, hbmeta.prefix_len, NULL, buf);
+            _hbtrie_store_meta(trie,
+                               &meta.size,
+                               _get_chunkno(hbmeta.chunkno),
+                               opt,
+                               hbmeta.prefix,
+                               hbmeta.prefix_len,
+                               nullptr,
+                               buf);
             btree_update_meta(&btreeitem->btree, &meta);
         } else {
             if (btreeitem && btreeitem->leaf) {
@@ -1457,7 +1463,7 @@ static hbtrie_result _hbtrie_extend_leaf_tree(
     struct btree_meta meta;
     struct hbtrie_meta hbmeta;
     btree_result br;
-    void *prefix = NULL, *meta_value = NULL;
+    void *prefix = nullptr, *meta_value = nullptr;
     uint8_t *key_str = alca(uint8_t, HBTRIE_MAX_KEYLEN);
     uint8_t *key_buf = alca(uint8_t, trie->chunksize);
     uint8_t *value_buf = alca(uint8_t, trie->valuelen);
@@ -1475,7 +1481,7 @@ static hbtrie_result _hbtrie_extend_leaf_tree(
     memset(key_buf, 0, chunksize);
     minchunkno = 0;
 
-    br = btree_iterator_init(&btreeitem->btree, &it, NULL);
+    br = btree_iterator_init(&btreeitem->btree, &it, nullptr);
     while (br == BTREE_RESULT_SUCCESS) {
         // get key
         if ((br = btree_next(&it, key_buf, value_buf)) == BTREE_RESULT_FAIL) {
@@ -1490,9 +1496,9 @@ static hbtrie_result _hbtrie_extend_leaf_tree(
         item.key.assign(key_str, key_str + keylen);
         item.value.assign(value_buf, value_buf + trie->valuelen);
 
-        if (hbmeta.value == NULL) {
+        if (hbmeta.value == nullptr) {
             // check common prefix
-            if (prefix == NULL) {
+            if (prefix == nullptr) {
                 // initialize
                 prefix = item.key.data();
                 minchunkno = _l2c(trie, item.key.size());
@@ -1645,8 +1651,8 @@ inline hbtrie_result _hbtrie_insert(struct hbtrie* trie,
 
     if (trie->root_bid == BLK_NOT_FOUND) {
         // create root b-tree
-        _hbtrie_store_meta(trie, &meta.size, 0, HBMETA_NORMAL,
-                           NULL, 0, NULL, buf);
+        _hbtrie_store_meta(
+                trie, &meta.size, 0, HBMETA_NORMAL, nullptr, 0, nullptr, buf);
         r = btree_init(&btreeitem->btree, trie->btreeblk_handle,
                        trie->btree_blk_ops, trie->btree_kv_ops,
                        trie->btree_nodesize, trie->chunksize,
@@ -1729,18 +1735,27 @@ inline hbtrie_result _hbtrie_insert(struct hbtrie* trie,
                                        HBMETA_NORMAL, new_prefix,
                                        new_prefixlen, hbmeta.value, buf);
                 } else {
-                    _hbtrie_store_meta(trie, &meta.size, curchunkno,
-                                       HBMETA_NORMAL, NULL, 0,
-                                       hbmeta.value, buf);
+                    _hbtrie_store_meta(trie,
+                                       &meta.size,
+                                       curchunkno,
+                                       HBMETA_NORMAL,
+                                       nullptr,
+                                       0,
+                                       hbmeta.value,
+                                       buf);
                 }
                 // update metadata for old b-tree
                 btree_update_meta(&btreeitem->btree, &meta);
 
                 // split prefix and create new sub-tree
-                _hbtrie_store_meta(trie, &meta.size,
+                _hbtrie_store_meta(trie,
+                                   &meta.size,
                                    prevchunkno + diffchunkno + 1,
-                                   HBMETA_NORMAL, old_prefix,
-                                   diffchunkno * trie->chunksize, NULL, buf);
+                                   HBMETA_NORMAL,
+                                   old_prefix,
+                                   diffchunkno * trie->chunksize,
+                                   nullptr,
+                                   buf);
 
                 // create new b-tree (inserted right before btreeitem)
                 btreeitem_new =
@@ -1995,11 +2010,15 @@ inline hbtrie_result _hbtrie_insert(struct hbtrie* trie,
             midchunkno = curchunkno +
                         (trie->btree_nodesize - HBTRIE_HEADROOM) /
                             trie->chunksize;
-            _hbtrie_store_meta(trie, &meta.size, midchunkno, opt,
-                               key + trie->chunksize * (curchunkno+1),
-                               (midchunkno - (curchunkno+1)) *
-                                   trie->chunksize,
-                               NULL, buf);
+            _hbtrie_store_meta(
+                    trie,
+                    &meta.size,
+                    midchunkno,
+                    opt,
+                    key + trie->chunksize * (curchunkno + 1),
+                    (midchunkno - (curchunkno + 1)) * trie->chunksize,
+                    nullptr,
+                    buf);
 
             btreeitem_new = &btreelist.emplace_back();
             btreeitem_new->chunkno = midchunkno;
@@ -2114,10 +2133,15 @@ inline hbtrie_result _hbtrie_insert(struct hbtrie* trie,
         } else {
             //3 2-2. create sub-tree
             // and insert two docs into it
-            _hbtrie_store_meta(trie, &meta.size, newchunkno, opt,
-                               key + trie->chunksize * (curchunkno+1),
-                               (newchunkno - (curchunkno+1)) * trie->chunksize,
-                               NULL, buf);
+            _hbtrie_store_meta(
+                    trie,
+                    &meta.size,
+                    newchunkno,
+                    opt,
+                    key + trie->chunksize * (curchunkno + 1),
+                    (newchunkno - (curchunkno + 1)) * trie->chunksize,
+                    nullptr,
+                    buf);
 
             btreeitem_new = &btreelist.emplace_back();
             btreeitem_new->chunkno = newchunkno;

@@ -158,7 +158,7 @@ static void *_reader_thread(void *voidargs)
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_config fconfig = *(args->config);
     fdb_kvs_config kvs_config = *(args->kvs_config);
 
@@ -174,20 +174,25 @@ static void *_reader_thread(void *voidargs)
     int num_docs = args->ndocs / 5;
     for (int j = 0; j < num_docs; ++j) {
         int i = rand() % args->ndocs;
-        fdb_doc_create(&rdoc, args->docs->at(i)->key,
-                       args->docs->at(i)->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(&rdoc,
+                       args->docs->at(i)->key,
+                       args->docs->at(i)->keylen,
+                       nullptr,
+                       0,
+                       nullptr,
+                       0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (args->check_body) {
             TEST_CHK(!memcmp(rdoc->body, args->docs->at(i)->body, rdoc->bodylen));
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     fdb_close(dbfile);
 
-    return NULL;
+    return nullptr;
 }
 
 static void *_rollback_reader_thread(void *voidargs)
@@ -198,7 +203,7 @@ static void *_rollback_reader_thread(void *voidargs)
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_config fconfig = *(args->config);
     fdb_kvs_config kvs_config = *(args->kvs_config);
 
@@ -214,8 +219,13 @@ static void *_rollback_reader_thread(void *voidargs)
     int num_docs = args->ndocs / 5;
     for (int j = 0; j < num_docs; ++j) {
         int i = rand() % args->ndocs;
-        fdb_doc_create(&rdoc, args->docs->at(i)->key,
-                       args->docs->at(i)->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(&rdoc,
+                       args->docs->at(i)->key,
+                       args->docs->at(i)->keylen,
+                       nullptr,
+                       0,
+                       nullptr,
+                       0);
         {
             std::lock_guard<std::mutex> rollback_guard(rollback_mutex);
             status = fdb_get(db, rdoc);
@@ -235,13 +245,13 @@ static void *_rollback_reader_thread(void *voidargs)
             }
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
-    return NULL;
+    return nullptr;
 }
 
 static void *_snapshot_reader_thread(void *voidargs)
@@ -253,7 +263,7 @@ static void *_snapshot_reader_thread(void *voidargs)
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
     fdb_status status;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_config fconfig = *(args->config);
     fdb_kvs_config kvs_config = *(args->kvs_config);
 
@@ -271,19 +281,24 @@ static void *_snapshot_reader_thread(void *voidargs)
     if (status == FDB_RESULT_NO_DB_INSTANCE) {
         fdb_kvs_close(db);
         fdb_close(dbfile);
-        return NULL;
+        return nullptr;
     }
 
     int num_docs = args->ndocs / 5;
     for (int j = 0; j < num_docs; ++j) {
         int i = rand() % args->ndocs;
-        fdb_doc_create(&rdoc, args->docs->at(i)->key,
-                       args->docs->at(i)->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(&rdoc,
+                       args->docs->at(i)->key,
+                       args->docs->at(i)->keylen,
+                       nullptr,
+                       0,
+                       nullptr,
+                       0);
         status = fdb_get(snap_db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CHK(!memcmp(rdoc->body, args->docs->at(i)->body, rdoc->bodylen));
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // create an iterator on the snapshot for a specific range
@@ -300,7 +315,7 @@ static void *_snapshot_reader_thread(void *voidargs)
         TEST_CHK(!memcmp(rdoc->body, args->docs->at(i-1)->body, rdoc->bodylen));
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         ++i;
     } while (fdb_iterator_next(iterator) == FDB_RESULT_SUCCESS);
     fdb_iterator_close(iterator);
@@ -309,7 +324,7 @@ static void *_snapshot_reader_thread(void *voidargs)
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
-    return NULL;
+    return nullptr;
 }
 
 static void *_rollback_snapshot_reader_thread(void *voidargs)
@@ -321,7 +336,7 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
     fdb_status status;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_config fconfig = *(args->config);
     fdb_kvs_config kvs_config = *(args->kvs_config);
 
@@ -352,8 +367,13 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
     int num_docs = args->ndocs / 5;
     for (int j = 0; j < num_docs; ++j) {
         int i = rand() % args->ndocs;
-        fdb_doc_create(&rdoc, args->docs->at(i)->key,
-                       args->docs->at(i)->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(&rdoc,
+                       args->docs->at(i)->key,
+                       args->docs->at(i)->keylen,
+                       nullptr,
+                       0,
+                       nullptr,
+                       0);
         status = fdb_get(snap_db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         if (i < 50000) {
@@ -363,7 +383,7 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
             TEST_CHK(rdoc->seqnum != args->docs->at(i)->seqnum);
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // create an iterator on the snapshot for a sepcfic range
@@ -380,7 +400,7 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
         TEST_CHK(!memcmp(rdoc->body, args->docs->at(i-1)->body, rdoc->bodylen));
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         ++i;
     } while (fdb_iterator_next(iterator) == FDB_RESULT_SUCCESS);
     fdb_iterator_close(iterator);
@@ -389,7 +409,7 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
-    return NULL;
+    return nullptr;
 }
 
 static void *_writer_thread(void *voidargs)
@@ -400,7 +420,7 @@ static void *_writer_thread(void *voidargs)
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_config fconfig = *(args->config);
     fdb_kvs_config kvs_config = *(args->kvs_config);
 
@@ -435,7 +455,7 @@ static void *_writer_thread(void *voidargs)
         status = fdb_set(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
 
         ++count;
         if (count % args->batch_size == 0) {
@@ -461,7 +481,7 @@ static void *_writer_thread(void *voidargs)
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
-    return NULL;
+    return nullptr;
 }
 
 static void *_compactor_thread(void *voidargs)
@@ -495,7 +515,7 @@ static void *_compactor_thread(void *voidargs)
     fdb_kvs_close(db);
     fdb_close(dbfile);
 
-    return NULL;
+    return nullptr;
 }
 
 static void test_multi_readers(multi_reader_type reader_type,

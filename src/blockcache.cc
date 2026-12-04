@@ -132,7 +132,7 @@ static_assert(std::is_standard_layout_v<fnamedic_item>,
 #define BCACHE_IMMUTABLE (0x2)
 #define BCACHE_FREE (0x4)
 
-static void *buffercache_addr = NULL;
+static void* buffercache_addr = nullptr;
 
 struct bcache_item {
     // BID
@@ -199,8 +199,8 @@ inline int _bcache_cmp(struct hash_elem* a, struct hash_elem* b) {
         return _CMP_U64(aa->bid, bb->bid);
 }
 
-#define _list_empty(list) (list.head == NULL)
-#define _tree_empty(tree) (tree.root == NULL)
+#define _list_empty(list) (list.head == nullptr)
+#define _tree_empty(tree) (tree.root == nullptr)
 
 static void _acquire_all_shard_locks(struct fnamedic_item *fname) {
     size_t i = 0;
@@ -241,7 +241,7 @@ inline bool _shard_empty(struct bcache_shard* bshard) {
 
 struct fnamedic_item *_bcache_get_victim()
 {
-    struct fnamedic_item *ret = NULL;
+    struct fnamedic_item* ret = nullptr;
     uint64_t min_timestamp = (uint64_t) -1;
     uint64_t victim_timestamp;
     int victim_idx;
@@ -281,7 +281,7 @@ struct fnamedic_item *_bcache_get_victim()
 
 static struct bcache_item *_bcache_alloc_freeblock()
 {
-    struct list_elem *e = NULL;
+    struct list_elem* e = nullptr;
     struct bcache_item *item;
 
     {
@@ -296,7 +296,7 @@ static struct bcache_item *_bcache_alloc_freeblock()
         item = _get_entry(e, struct bcache_item, list_elem);
         return item;
     }
-    return NULL;
+    return nullptr;
 }
 
 static void _bcache_release_freeblock(struct bcache_item *item)
@@ -326,7 +326,7 @@ static struct fnamedic_item *_next_dead_fname_zombie(void) {
             }
         }
     }
-    return found ? fname_item : NULL;
+    return found ? fname_item : nullptr;
 }
 
 static void _fname_free(struct fnamedic_item *fname);
@@ -368,13 +368,13 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
                                       bool immutables_only)
 {
     AlignedBufferPtr buf;
-    struct list_elem *prevhead = NULL;
-    struct avl_tree *cur_tree = NULL;
-    struct avl_node *node = NULL;
-    struct dirty_bid *dbid = NULL;
+    struct list_elem* prevhead = nullptr;
+    struct avl_tree* cur_tree = nullptr;
+    struct avl_node* node = nullptr;
+    struct dirty_bid* dbid = nullptr;
     uint64_t count = 0;
     bid_t start_bid = 0, prev_bid = 0;
-    void *ptr = NULL;
+    void* ptr = nullptr;
     uint8_t marker = 0x0;
     fdb_status status = FDB_RESULT_SUCCESS;
     bool o_direct = false;
@@ -394,7 +394,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
     prev_bid = start_bid = BLK_NOT_FOUND;
     count = 0;
 
-    avl_init(&dirty_blocks, NULL);
+    avl_init(&dirty_blocks, nullptr);
 
     // Try to flush the dirty data blocks first and then index blocks.
     size_t i = 0;
@@ -464,7 +464,7 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
             cur_tree = &fname_item->shards[shard_num].tree_idx;
         }
 
-        struct dirty_item *dirty_block = NULL;
+        struct dirty_item* dirty_block = nullptr;
         bool item_exist = false;
         node = avl_first(cur_tree);
         if (node) {
@@ -592,9 +592,10 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
 
         fdb_assert(!(dirty_block->item->flag & BCACHE_FREE),
                    dirty_block->item->flag, BCACHE_FREE);
-        fdb_assert(dirty_block->item->list_elem.prev == NULL &&
-                   prevhead == dirty_block->item->list_elem.next,
-                   prevhead, dirty_block->item->list_elem.next);
+        fdb_assert(dirty_block->item->list_elem.prev == nullptr &&
+                           prevhead == dirty_block->item->list_elem.next,
+                   prevhead,
+                   dirty_block->item->list_elem.next);
         mempool_free(dirty_block);
 
         if (!(sync && o_direct)) {
@@ -642,15 +643,15 @@ static fdb_status _flush_dirty_blocks(struct fnamedic_item *fname_item,
 static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
 {
     size_t n_evict;
-    struct list_elem *e = NULL;
+    struct list_elem* e = nullptr;
     struct bcache_item *item;
-    struct fnamedic_item *victim = NULL;
+    struct fnamedic_item* victim = nullptr;
 
     // We don't need to grab the global buffer cache lock here because
     // the file's buffer cache instance (fnamedic_item) can be freed only if
     // there are no database handles opened for that file.
 
-    while (victim == NULL) {
+    while (victim == nullptr) {
         // select a victim file
         victim = _bcache_get_victim();
         while(victim) {
@@ -660,11 +661,11 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
                 break;
             } else {
                 atomic_decr_uint32_t(&victim->ref_count);
-                victim = NULL; // Try to select a victim again
+                victim = nullptr; // Try to select a victim again
             }
         }
     }
-    fdb_assert(victim, victim, NULL);
+    fdb_assert(victim, victim, nullptr);
 
     atomic_incr_uint64_t(&victim->nvictim, std::memory_order_relaxed);
 
@@ -674,7 +675,7 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
         size_t num_shards = victim->num_shards;
         size_t i = random(num_shards);
         bool found_victim_shard = false;
-        bcache_shard *bshard = NULL;
+        bcache_shard* bshard = nullptr;
         // the lock of the victim shard is held after the loop below
         std::unique_lock<std::mutex> shard_guard;
 
@@ -694,7 +695,7 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
                 if (_flush_dirty_blocks(victim, true, false, false)
                     != FDB_RESULT_SUCCESS) {
                     atomic_decr_uint32_t(&victim->ref_count);
-                    return NULL;
+                    return nullptr;
                 }
                 continue; // Select a victim shard again.
             }
@@ -717,7 +718,7 @@ static struct list_elem * _bcache_evict(struct fnamedic_item *curfile)
             // The file is *likely* empty. Note that it is OK to return NULL
             // even if the file is not empty because the caller will retry again.
             atomic_decr_uint32_t(&victim->ref_count);
-            return NULL;
+            return nullptr;
         }
 
         atomic_decr_uint64_t(&victim->nitems);
@@ -775,8 +776,8 @@ static struct fnamedic_item * _fname_create(struct filemgr *file) {
     size_t i = 0;
     for (; i < fname_new->num_shards; ++i) {
         // initialize tree
-        avl_init(&fname_new->shards[i].tree, NULL);
-        avl_init(&fname_new->shards[i].tree_idx, NULL);
+        avl_init(&fname_new->shards[i].tree, nullptr);
+        avl_init(&fname_new->shards[i].tree_idx, nullptr);
         // initialize clean list
         list_init(&fname_new->shards[i].cleanlist);
         // initialize hash table
@@ -824,7 +825,7 @@ static bool _fname_try_free(struct fnamedic_item *fname)
             return false;
         }
 
-        file_list[num_files - 1] = NULL;
+        file_list[num_files - 1] = nullptr;
         --num_files;
         if (atomic_get_uint32_t(&fname->ref_count) != 0) {
             // This item is a victim by another thread's _bcache_evict()
@@ -1005,16 +1006,16 @@ int bcache_write(struct filemgr *file,
                  bcache_dirty_t dirty,
                  bool final_write)
 {
-    struct hash_elem *h = NULL;
+    struct hash_elem* h = nullptr;
     struct bcache_item *item;
     struct bcache_item query;
     struct fnamedic_item *fname_new;
 
     fname_new = file->bcache;
-    if (fname_new == NULL) {
+    if (fname_new == nullptr) {
         std::lock_guard<std::mutex> guard(bcache_lock);
         fname_new = file->bcache;
-        if (fname_new == NULL) {
+        if (fname_new == nullptr) {
             // filename doesn't exist in filename dictionary .. create
             fname_new = _fname_create(file);
         }
@@ -1034,10 +1035,10 @@ int bcache_write(struct filemgr *file,
 
     // search hash table
     h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
-    if (h == NULL) {
+    if (h == nullptr) {
         // cache miss
         // get a free block
-        while ((item = _bcache_alloc_freeblock()) == NULL) {
+        while ((item = _bcache_alloc_freeblock()) == nullptr) {
             // no free block .. perform eviction
             shard_guard.unlock();
 
@@ -1048,7 +1049,7 @@ int bcache_write(struct filemgr *file,
 
         // re-search hash table
         h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
-        if (h == NULL) {
+        if (h == nullptr) {
             // insert into hash table
             item->bid = bid;
             item->flag = BCACHE_FREE;
@@ -1063,7 +1064,7 @@ int bcache_write(struct filemgr *file,
         item = _get_entry(h, struct bcache_item, hash_elem);
     }
 
-    fdb_assert(h, h, NULL);
+    fdb_assert(h, h, nullptr);
 
     if (item->flag & BCACHE_FREE) {
         atomic_incr_uint64_t(&fname_new->nitems);
@@ -1132,10 +1133,10 @@ int bcache_write_partial(struct filemgr *file,
     struct fnamedic_item *fname_new;
 
     fname_new = file->bcache;
-    if (fname_new == NULL) {
+    if (fname_new == nullptr) {
         std::lock_guard<std::mutex> guard(bcache_lock);
         fname_new = file->bcache;
-        if (fname_new == NULL) {
+        if (fname_new == nullptr) {
             // filename doesn't exist in filename dictionary .. create
             fname_new = _fname_create(file);
         }
@@ -1154,7 +1155,7 @@ int bcache_write_partial(struct filemgr *file,
 
     // search hash table
     h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
-    if (h == NULL) {
+    if (h == nullptr) {
         // cache miss .. partial write fail .. return 0
         return 0;
 
@@ -1376,7 +1377,7 @@ void bcache_init(int nblock, int blocksize)
 
     const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - begin);
-    fdb_log(NULL,
+    fdb_log(nullptr,
             FDB_RESULT_SUCCESS,
             "Forestdb blockcache size %" _F64 " initialized in %" _F64 " us\n",
             (uint64_t)bcache_blocksize * nblock,

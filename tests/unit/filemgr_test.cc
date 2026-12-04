@@ -41,21 +41,21 @@ void basic_test() {
     file = filemgr::open((char*)"./filemgr_testfile",
                          get_filemgr_ops(),
                          &config,
-                         NULL)
+                         nullptr)
                    .value();
     file = filemgr::open((char*)"./filemgr_testfile",
                          get_filemgr_ops(),
                          &config,
-                         NULL)
+                         nullptr)
                    .value();
 
     file->update_header((void*)dbheader, strlen(dbheader) + 1, true);
 
-    file->close(true, NULL, NULL);
+    file->close(true, nullptr, nullptr);
     file = filemgr::open((char*)"./filemgr_testfile",
                          get_filemgr_ops(),
                          &config,
-                         NULL)
+                         nullptr)
                    .value();
 
     memcpy(buf, file->header.data, file->header.size);
@@ -63,7 +63,7 @@ void basic_test() {
 
     file->update_header((void*)dbheader2, strlen(dbheader2) + 1, true);
 
-    file->close(true, NULL, NULL);
+    file->close(true, nullptr, nullptr);
 
     TEST_RESULT("basic test");
 }

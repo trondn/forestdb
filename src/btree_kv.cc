@@ -183,15 +183,37 @@ inline int _cmp_binary_general(void* key1, void* key2, void* aux) {
 }
 
 // key: uint64_t, value: uint64_t
-static struct btree_kv_ops kv_ops_ku64_vu64 = {
-    _get_kv, _set_kv, _ins_kv, _copy_kv, _get_data_size, _get_kv_size, _init_kv_var, NULL,
-    _set_key, _set_value, _get_nth_idx, _get_nth_splitter,
-    _cmp_uint64_t, _value_to_bid_64, _bid_to_value_64};
+static struct btree_kv_ops kv_ops_ku64_vu64 = {_get_kv,
+                                               _set_kv,
+                                               _ins_kv,
+                                               _copy_kv,
+                                               _get_data_size,
+                                               _get_kv_size,
+                                               _init_kv_var,
+                                               nullptr,
+                                               _set_key,
+                                               _set_value,
+                                               _get_nth_idx,
+                                               _get_nth_splitter,
+                                               _cmp_uint64_t,
+                                               _value_to_bid_64,
+                                               _bid_to_value_64};
 
-static struct btree_kv_ops kv_ops_ku32_vu64 = {
-    _get_kv, _set_kv, _ins_kv, _copy_kv, _get_data_size, _get_kv_size, _init_kv_var, NULL,
-    _set_key, _set_value, _get_nth_idx, _get_nth_splitter,
-    _cmp_uint32_t, _value_to_bid_64, _bid_to_value_64};
+static struct btree_kv_ops kv_ops_ku32_vu64 = {_get_kv,
+                                               _set_kv,
+                                               _ins_kv,
+                                               _copy_kv,
+                                               _get_data_size,
+                                               _get_kv_size,
+                                               _init_kv_var,
+                                               nullptr,
+                                               _set_key,
+                                               _set_value,
+                                               _get_nth_idx,
+                                               _get_nth_splitter,
+                                               _cmp_uint32_t,
+                                               _value_to_bid_64,
+                                               _bid_to_value_64};
 
 struct btree_kv_ops * btree_kv_get_ku64_vu64()
 {
@@ -221,7 +243,7 @@ struct btree_kv_ops * btree_kv_get_kb64_vb64(struct btree_kv_ops *kv_ops)
     btree_kv_ops->get_data_size = _get_data_size;
     btree_kv_ops->get_kv_size = _get_kv_size;
     btree_kv_ops->init_kv_var = _init_kv_var;
-    btree_kv_ops->free_kv_var = NULL;
+    btree_kv_ops->free_kv_var = nullptr;
 
     btree_kv_ops->get_nth_idx = _get_nth_idx;
     btree_kv_ops->get_nth_splitter = _get_nth_splitter;
@@ -252,7 +274,7 @@ struct btree_kv_ops * btree_kv_get_kb32_vb64(struct btree_kv_ops *kv_ops)
     btree_kv_ops->get_data_size = _get_data_size;
     btree_kv_ops->get_kv_size = _get_kv_size;
     btree_kv_ops->init_kv_var = _init_kv_var;
-    btree_kv_ops->free_kv_var = NULL;
+    btree_kv_ops->free_kv_var = nullptr;
 
     btree_kv_ops->get_nth_idx = _get_nth_idx;
     btree_kv_ops->get_nth_splitter = _get_nth_splitter;
@@ -283,7 +305,7 @@ struct btree_kv_ops * btree_kv_get_kbn_vb64(struct btree_kv_ops *kv_ops)
     btree_kv_ops->get_data_size = _get_data_size;
     btree_kv_ops->get_kv_size = _get_kv_size;
     btree_kv_ops->init_kv_var = _init_kv_var;
-    btree_kv_ops->free_kv_var = NULL;
+    btree_kv_ops->free_kv_var = nullptr;
 
     btree_kv_ops->get_nth_idx = _get_nth_idx;
     btree_kv_ops->get_nth_splitter = _get_nth_splitter;

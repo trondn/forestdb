@@ -52,7 +52,7 @@ void load_persons(storage_t *st) {
 void delete_persons(storage_t *st) {
     TEST_INIT();
 
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *it;
     person_t *p;
@@ -78,7 +78,7 @@ void delete_persons(storage_t *st) {
 
         }
         fdb_doc_free(rdoc);
-        rdoc=NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
 
@@ -103,8 +103,8 @@ void update_index(storage_t *st, bool checkpointing) {
     TEST_INIT();
 
     fdb_iterator *it;
-    person_t *p = NULL;
-    fdb_doc *rdoc = NULL;
+    person_t* p = nullptr;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     int n = 0;
     size_t vallen;
@@ -139,10 +139,10 @@ void update_index(storage_t *st, bool checkpointing) {
                     n++;
                 }
                 free(p);
-                p=NULL;
+                p = nullptr;
             }
             fdb_doc_free(rdoc);
-            rdoc=NULL;
+            rdoc = nullptr;
         }
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
 
@@ -187,22 +187,22 @@ void verify_db(storage_t *st) {
 #ifdef __DEBUG_E2E
     int val1, val2;
     fdb_iterator *it;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     if (db_ndocs != exp_ndocs) {
         // for debugging: currently inaccurate for concurrency patterns
         fdb_get_kvs_info(st->all_docs, &info);
         val1 = info.doc_count;
         (void)val1;
         val2 = 0;
-        fdb_iterator_init(st->index1, &it, NULL, 0,
-                          NULL, 0, FDB_ITR_NONE);
+        fdb_iterator_init(
+                st->index1, &it, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
         do {
             fdb_iterator_get(it, &rdoc);
             if (!rdoc->deleted) {
                 val2++;
             }
             fdb_doc_free(rdoc);
-            rdoc=NULL;
+            rdoc = nullptr;
         } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
         printf("ndocs_debug: kvs_info(%d) == exp_ndocs(%d) ?\n", val1,exp_ndocs);
         printf("ndocs_debug: kvs_info(%d) == itr_count(%d) ?\n", val1, val2);
@@ -212,7 +212,7 @@ void verify_db(storage_t *st) {
 #endif
 
     free(db_checkpoint);
-    db_checkpoint=NULL;
+    db_checkpoint = nullptr;
     //TEST_CHK(db_nidx==exp_nidx);
     //TEST_CHK(db_suma==exp_suma);
 
@@ -243,8 +243,8 @@ void db_compare(fdb_kvs_handle *src, fdb_kvs_handle *replay) {
     int ndoc1, ndoc2;
     fdb_kvs_info info;
     fdb_iterator *it;
-    fdb_doc *rdoc = NULL;
-    fdb_doc *vdoc = NULL;
+    fdb_doc* rdoc = nullptr;
+    fdb_doc* vdoc = nullptr;
     fdb_status status;
     char rbuf[256];
 
@@ -276,8 +276,8 @@ void db_compare(fdb_kvs_handle *src, fdb_kvs_handle *replay) {
 
         fdb_doc_free(rdoc);
         fdb_doc_free(vdoc);
-        rdoc=NULL;
-        vdoc=NULL;
+        rdoc = nullptr;
+        vdoc = nullptr;
 
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(it);
@@ -296,7 +296,7 @@ void load_replay_kvs(storage_t *st, fdb_kvs_handle *replay_kvs, fdb_seqnum_t seq
     TEST_INIT();
 
     fdb_iterator *it;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     transaction_t *tx;
 
@@ -312,10 +312,8 @@ void load_replay_kvs(storage_t *st, fdb_kvs_handle *replay_kvs, fdb_seqnum_t seq
 
         tx = (transaction_t *)rdoc->body;
         if (tx->type == SET_PERSON) {
-            status = fdb_set_kv(replay_kvs,
-                                tx->refkey,
-                                tx->refkey_len,
-                                NULL,0);
+            status = fdb_set_kv(
+                    replay_kvs, tx->refkey, tx->refkey_len, nullptr, 0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         if (tx->type == DEL_PERSON) {
@@ -325,7 +323,7 @@ void load_replay_kvs(storage_t *st, fdb_kvs_handle *replay_kvs, fdb_seqnum_t seq
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
-        rdoc=NULL;
+        rdoc = nullptr;
 
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(it);
@@ -353,7 +351,7 @@ void replay(storage_t *st) {
     fconfig.compaction_threshold = 10;
     fdb_iterator *it;
     fdb_status status;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_kvs_info info;
     transaction_t *tx;
     checkpoint_t *chk;
@@ -414,7 +412,7 @@ void replay(storage_t *st) {
             }
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             free(chk);
-            chk=NULL;
+            chk = nullptr;
             // after rollback, WAL entries should be flushed for
             // accurate # docs count comparison with 'replay_kvs'.
             e2e_fdb_commit(st->main, true);
@@ -434,7 +432,7 @@ void replay(storage_t *st) {
             i++;
         }
         fdb_doc_free(rdoc);
-        rdoc=NULL;
+        rdoc = nullptr;
     }
 
     fdb_iterator_close(it);
@@ -451,7 +449,7 @@ void *iterate_thread(void *args) {
     fdb_config *fconfig = (fdb_config *)args;
     fdb_file_handle *dbfile;
     fdb_iterator *it;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_open(&dbfile, E2EDB_MAIN, fconfig);
     fdb_kvs_handle *all_docs, *snap_db;
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -464,10 +462,12 @@ void *iterate_thread(void *args) {
         if ((i % 2) == 0) { //snapshot
             status = fdb_snapshot_open(all_docs, &snap_db, FDB_SNAPSHOT_INMEM);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            status = fdb_iterator_init(snap_db, &it, NULL, 0, NULL, 0, FDB_ITR_NONE);
+            status = fdb_iterator_init(
+                    snap_db, &it, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         } else {
-            status = fdb_iterator_init(all_docs, &it, NULL, 0, NULL, 0, FDB_ITR_NONE);
+            status = fdb_iterator_init(
+                    all_docs, &it, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         }
         j = 0;
@@ -478,7 +478,7 @@ void *iterate_thread(void *args) {
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             }
             fdb_doc_free(rdoc);
-            rdoc = NULL;
+            rdoc = nullptr;
             j++;
         } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
         // reverse and seek ahead
@@ -487,7 +487,7 @@ void *iterate_thread(void *args) {
                 status = fdb_iterator_get(it, &rdoc);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 fdb_doc_free(rdoc);
-                rdoc = NULL;
+                rdoc = nullptr;
             }
             gen_person(&p);
 
@@ -506,9 +506,9 @@ void *iterate_thread(void *args) {
     }
 
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     fdb_close(dbfile);
-    return NULL;
+    return nullptr;
 }
 
 void *compact_thread(void *args) {
@@ -521,10 +521,10 @@ void *compact_thread(void *args) {
 #ifdef __DEBUG_E2E
         printf("compact: %d\n", i);
 #endif
-        fdb_compact(dbfile, NULL);
+        fdb_compact(dbfile, nullptr);
     }
     fdb_close(dbfile);
-    return NULL;
+    return nullptr;
 }
 
 void *compact_upto_thread(void *args) {
@@ -547,12 +547,12 @@ void *compact_upto_thread(void *args) {
             // No need of compaction as file is empty
             break;
         }
-        status = fdb_compact_upto(dbfile, NULL, markers[0].marker);
+        status = fdb_compact_upto(dbfile, nullptr, markers[0].marker);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_free_snap_markers(markers, num_markers);
     }
     fdb_close(dbfile);
-    return NULL;
+    return nullptr;
 }
 
 void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
@@ -675,9 +675,9 @@ void *scan_thread(void *args) {
     fdb_kvs_handle *scan_kv = (fdb_kvs_handle *)args;
 
     for (i = 0; i < 20; ++i) {
-        scan(NULL, scan_kv);
+        scan(nullptr, scan_kv);
     }
-    return NULL;
+    return nullptr;
 }
 
 void *disk_read_thread(void *args) {
@@ -691,7 +691,7 @@ void *disk_read_thread(void *args) {
     fdb_status status;
     fdb_doc *doc;
     person_t p;
-    fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
+    fdb_doc_create(&doc, nullptr, 0, nullptr, 0, nullptr, 0);
 
     storage_t *st = (storage_t *)args;
 
@@ -721,7 +721,7 @@ void *disk_read_thread(void *args) {
     }
 
     fdb_doc_free(doc);
-    return NULL;
+    return nullptr;
 }
 
 
@@ -734,7 +734,7 @@ void *writer_thread(void *args) {
             delete_persons(st);
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 void *seq_writer_thread(void *args) {
@@ -751,7 +751,7 @@ void *seq_writer_thread(void *args) {
         }
         e2e_fdb_commit(st->main, true);
     }
-    return NULL;
+    return nullptr;
 }
 
 void *update_thread(void *args) {
@@ -767,7 +767,7 @@ void *update_thread(void *args) {
         fdb_set_kv(kv, p.key, strlen(p.key),
                    p.name, strlen(p.name));
     }
-    return NULL;
+    return nullptr;
 }
 
 
@@ -824,7 +824,7 @@ void e2e_robust_pattern(fdb_config fconfig) {
 
         // start scanner threads
         for (i = 0; i < n_scanners; ++i) {
-            scan_kv[i] = scan(st2[i], NULL);
+            scan_kv[i] = scan(st2[i], nullptr);
             tid_sc[i] = std::thread(scan_thread, (void*)scan_kv[i]);
         }
 
@@ -909,7 +909,7 @@ void e2e_concurrent_scan_pattern(int n_checkpoints, int n_scanners, int n_writer
 
         // start scanner threads
         for (i = 0; i < n_scanners; ++i) {
-            scan_kv[i] = scan(st2[i], NULL);
+            scan_kv[i] = scan(st2[i], nullptr);
             tid_sc[i] = std::thread(scan_thread, (void*)scan_kv[i]);
         }
 
@@ -1149,7 +1149,7 @@ void *kv_thread(void *args) {
         load_persons(st);
     }
     fdb_free_snap_markers(markers, num_markers);
-    return NULL;
+    return nullptr;
 }
 
 // This function identifies the latest superblock
@@ -1353,10 +1353,10 @@ void e2e_concurrent_reader_writer(bool do_compaction) {
     tid_wr[1] = std::thread(update_thread, (void*)st[1]->index1);
 
     // start disk-snapshot thread
-    scan_kv[0] = scan(st2[0], NULL);
+    scan_kv[0] = scan(st2[0], nullptr);
     tid_sc[0] = std::thread(disk_read_thread, (void*)st[1]);
     // start mem-snapshot thread
-    scan_kv[1] = scan(st2[1], NULL);
+    scan_kv[1] = scan(st2[1], nullptr);
     tid_sc[1] = std::thread(scan_thread, (void*)scan_kv[1]);
 
     // join threads
@@ -1435,7 +1435,7 @@ void e2e_multi_kvs_concurrent_wr() {
     std::vector<std::thread> tid_wr(nf);
     fdb_file_handle *dbfile;
     fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, nf);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     randomize();
     rm_storage_fs();
@@ -1485,15 +1485,15 @@ void e2e_multi_kvs_concurrent_wr() {
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     for (i = 0; i < nf; i++) {
         // verify rollback kvs
-        status = fdb_iterator_init(kvs[i], &it, NULL, 0,
-                                   NULL, 0, FDB_ITR_NONE);
+        status = fdb_iterator_init(
+                kvs[i], &it, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         j = 0;
         do {
             status = fdb_iterator_get(it, &rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_doc_free(rdoc);
-            rdoc=NULL;
+            rdoc = nullptr;
             j++;
         } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
         TEST_CHK(j==7);

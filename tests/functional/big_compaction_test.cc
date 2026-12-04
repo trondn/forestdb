@@ -102,7 +102,7 @@ static void *_compactor_thread(void *voidargs)
         }
         revnum++;
     }
-    return NULL;
+    return nullptr;
 }
 
 static void *_writer_thread(void *voidargs)
@@ -177,7 +177,7 @@ static void *_writer_thread(void *voidargs)
 
     fdb_close(dbfile);
 
-    return NULL;
+    return nullptr;
 }
 
 // TEST MAIN:

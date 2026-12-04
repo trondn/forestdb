@@ -43,32 +43,32 @@ void basic_test()
     config.ncacheblock = 5;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
+    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     for (i=0;i<5;++i) {
-        file->alloc(NULL);
-        file->write(i, buf, NULL);
+        file->alloc(nullptr);
+        file->write(i, buf, nullptr);
     }
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
     for (i=5;i<10;++i) {
-        file->alloc(NULL);
-        file->write(i, buf, NULL);
+        file->alloc(nullptr);
+        file->write(i, buf, nullptr);
     }
-    file->commit(true, NULL);
+    file->commit(true, nullptr);
 
-    file->read(8, buf, NULL, true);
-    file->read(9, buf, NULL, true);
+    file->read(8, buf, nullptr, true);
+    file->read(9, buf, nullptr, true);
 
-    file->read(1, buf, NULL, true);
-    file->read(2, buf, NULL, true);
-    file->read(3, buf, NULL, true);
+    file->read(1, buf, nullptr, true);
+    file->read(2, buf, nullptr, true);
+    file->read(3, buf, nullptr, true);
 
-    file->read(7, buf, NULL, true);
-    file->read(1, buf, NULL, true);
-    file->read(9, buf, NULL, true);
+    file->read(7, buf, nullptr, true);
+    file->read(1, buf, nullptr, true);
+    file->read(9, buf, nullptr, true);
 
-    file->alloc(NULL);
-    file->write(10, buf, NULL);
+    file->alloc(nullptr);
+    file->write(10, buf, nullptr);
 
     TEST_RESULT("basic test");
 }
@@ -90,18 +90,18 @@ void basic_test2()
     config.flag = 0x0;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
+    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     for (i=0;i<5;++i) {
-        file->alloc(NULL);
-        file->write(i, buf, NULL);
+        file->alloc(nullptr);
+        file->write(i, buf, nullptr);
     }
     for (i=5;i<10;++i) {
-        file->alloc(NULL);
-        file->write(i, buf, NULL);
+        file->alloc(nullptr);
+        file->write(i, buf, nullptr);
     }
-    file->commit(true, NULL);
-    file->close(true, NULL, NULL);
+    file->commit(true, nullptr);
+    file->close(true, nullptr, nullptr);
     filemgr::shutdown();
 
     TEST_RESULT("basic test");
@@ -163,7 +163,7 @@ void * worker(void *voidargs)
             TEST_CHK(ret == (ssize_t)args->file->blocksize);
         } else { // have some of the reader threads flush dirty immutable blocks
             if (bid <= args->nblocks / 4) { // 25% probability
-                args->file->flush_immutable(NULL);
+                args->file->flush_immutable(nullptr);
             }
         }
 
@@ -174,7 +174,7 @@ void * worker(void *voidargs)
     }
 
     free(buf);
-    return NULL;
+    return nullptr;
 }
 
 void multi_thread_test(
@@ -203,7 +203,7 @@ void multi_thread_test(
     config.flag = 0x0;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    file = filemgr::open(fname, get_filemgr_ops(), &config, NULL).value();
+    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     for (i=0;i<(uint64_t)nblocks;++i) {
         memcpy(buf, &i, sizeof(i));
@@ -228,8 +228,8 @@ void multi_thread_test(
         tid[i].join();
     }
 
-    file->commit(true, NULL);
-    file->close(true, NULL, NULL);
+    file->commit(true, nullptr);
+    file->close(true, nullptr, nullptr);
     filemgr::shutdown();
     free(buf);
 

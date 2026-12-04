@@ -28,8 +28,8 @@ struct list {
 #endif
 
 inline void list_init(struct list* list) {
-    list->head = NULL;
-    list->tail = NULL;
+    list->head = nullptr;
+    list->tail = nullptr;
 }
 
 void list_push_front(struct list *list, struct list_elem *e);

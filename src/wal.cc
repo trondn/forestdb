@@ -189,13 +189,13 @@ fdb_status wal_init(struct filemgr *file, int nbucket)
     }
 
     for (int i = num_shards - 1; i >= 0; --i) {
-        avl_init(&file->wal->key_shards[i]._map, NULL);
+        avl_init(&file->wal->key_shards[i]._map, nullptr);
         if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-            avl_init(&file->wal->seq_shards[i]._map, NULL);
+            avl_init(&file->wal->seq_shards[i]._map, nullptr);
         }
     }
 
-    avl_init(&file->wal->wal_snapshot_tree, NULL);
+    avl_init(&file->wal->wal_snapshot_tree, nullptr);
 
     DBG("wal item size %ld\n", sizeof(struct wal_item));
     return FDB_RESULT_SUCCESS;
@@ -229,7 +229,7 @@ inline struct snap_handle* _wal_get_latest_snapshot(struct wal* _wal,
             return shandle;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 snap_handle::~snap_handle() = default;
@@ -314,7 +314,7 @@ inline fdb_status _wal_snapshot_init(struct snap_handle* shandle,
         shandle->is_persisted_snapshot = true;
     }
     avl_init(&shandle->key_tree, &shandle->cmp_info);
-    avl_init(&shandle->seq_tree, NULL);
+    avl_init(&shandle->seq_tree, nullptr);
     shandle->global_txn = &file->global_txn;
     shandle->active_txn_list.clear();
     for (fdb_txn* active_txn : file->wal->txn_list) {
@@ -508,7 +508,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             le = list_next(le);
         }
 
-        if (le == NULL) {
+        if (le == nullptr) {
             // not exist
             // create new item
             item = (struct wal_item *)calloc(1, sizeof(struct wal_item));
@@ -724,7 +724,7 @@ inline bool _wal_item_partially_committed(
 inline struct wal_item* _wal_get_snap_item(struct wal_item_header* header,
                                            struct snap_handle* shandle) {
     struct wal_item *item;
-    struct wal_item *max_shared_item = NULL;
+    struct wal_item* max_shared_item = nullptr;
     fdb_txn *txn = shandle->snap_txn;
     wal_snapid_t tag = shandle->snap_tag_idx;
     wal_snapid_t snap_stop_tag = shandle->snap_stop_idx;
@@ -732,7 +732,7 @@ inline struct wal_item* _wal_get_snap_item(struct wal_item_header* header,
 
     // discard wal keys that have no items in them
     if (!le) {
-        return NULL;
+        return nullptr;
     }
 
     for (; le; le = list_next(le)) {
@@ -776,10 +776,10 @@ static fdb_status _wal_find(fdb_txn *txn,
                             fdb_doc *doc,
                             uint64_t *offset)
 {
-    struct wal_item item_query, *item = NULL;
-    struct wal_item_header query, *header = NULL;
-    struct list_elem *le = NULL, *_le;
-    struct avl_node *node = NULL;
+    struct wal_item item_query, *item = nullptr;
+    struct wal_item_header query, *header = nullptr;
+    struct list_elem *le = nullptr, *_le;
+    struct avl_node* node = nullptr;
     void *key = doc->key;
     size_t keylen = doc->keylen;
 
@@ -796,7 +796,7 @@ static fdb_status _wal_find(fdb_txn *txn,
         node = avl_search(&file->wal->key_shards[shard_num]._map,
                           &query.avl_key, _wal_cmp_bykey);
         if (node) {
-            struct wal_item *committed_item = NULL;
+            struct wal_item* committed_item = nullptr;
             // retrieve header
             header = _get_entry(node, struct wal_item_header, avl_key);
             if (shandle) {
@@ -813,7 +813,7 @@ static fdb_status _wal_find(fdb_txn *txn,
                             committed_item = item;
                             _le = list_end(&header->items);
                             if (_le == le) { // just one element at the end
-                                _le = NULL; // process current element & exit
+                                _le = nullptr; // process current element & exit
                             } else { // current element is not the last item..
                                 continue; // start reverse scan from the end
                             }
@@ -824,11 +824,13 @@ static fdb_status _wal_find(fdb_txn *txn,
                         _le = list_prev(le);
                         // is it back to the first committed item..
                         if (_le == &committed_item->list_elem) {
-                            _le = NULL; // need not re-iterate over uncommitted
+                            _le = nullptr; // need not re-iterate over
+                                           // uncommitted
                         }
                     }
                     if (item->flag & WAL_ITEM_FLUSHED_OUT) {
-                        item = NULL; // item reflected in main index and is not
+                        item = nullptr; // item reflected in main index and is
+                                        // not
                         break; // to be returned for non-snapshot reads
                     }
                     // only committed items can be seen by the other handles, OR
@@ -839,7 +841,7 @@ static fdb_status _wal_find(fdb_txn *txn,
                         (txn->isolation == FDB_ISOLATION_READ_UNCOMMITTED)) {
                         break;
                     } else {
-                        item = NULL;
+                        item = nullptr;
                     }
                 } // done for all items in the header's list
             } // done for regular (non-snapshot) lookup
@@ -1054,7 +1056,7 @@ fdb_status wal_txn_migration(fdb_kvs_handle* handle,
                 }
             }
 
-            if (list_begin(&header->items) == NULL) {
+            if (list_begin(&header->items) == nullptr) {
                 // header's list becomes empty
                 // remove from key map
                 node = avl_next(node);
@@ -1319,10 +1321,10 @@ inline list_elem* _wal_release_items(struct filemgr* file,
         kv_id = 0;
     }
     le = list_prev(le);
-    if (_wal_can_discard(file->wal.get(), item, NULL)) {
+    if (_wal_can_discard(file->wal.get(), item, nullptr)) {
         _wal_release_item(file, shard_num, kv_id, item);
         mem_overhead += sizeof(struct wal_item);
-        item = NULL;
+        item = nullptr;
     } else {
         item->flag &= ~WAL_ITEM_FLUSH_READY;
         item->flag |= WAL_ITEM_FLUSHED_OUT;
@@ -1331,7 +1333,7 @@ inline list_elem* _wal_release_items(struct filemgr* file,
     while (le) {
         struct wal_item *sitem = _get_entry(le, struct wal_item, list_elem);
         if (!(sitem->flag & WAL_ITEM_COMMITTED)) { // uncommitted items will
-            le = NULL; // be flushed in the next wal_flush operation
+            le = nullptr; // be flushed in the next wal_flush operation
             break;
         }
         le = list_prev(le);
@@ -1344,7 +1346,7 @@ inline list_elem* _wal_release_items(struct filemgr* file,
             item->flag |= WAL_ITEM_FLUSHED_OUT;
         }
     }
-    if (list_begin(&header->items) == NULL) {
+    if (list_begin(&header->items) == nullptr) {
         // wal_item_header becomes empty
         // free header and remove from key map
         avl_remove(&file->wal->key_shards[shard_num]._map,
@@ -1352,7 +1354,7 @@ inline list_elem* _wal_release_items(struct filemgr* file,
         mem_overhead = sizeof(wal_item_header) + header->keylen;
         free(header->key);
         free(header);
-        le = NULL;
+        le = nullptr;
     }
     atomic_sub_uint64_t(&file->wal->mem_overhead,
                         mem_overhead + sizeof(struct wal_item),
@@ -1392,7 +1394,7 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
         // scan and remove entries in the avl-tree
         while (1) {
             struct avl_node *a;
-            if ((a = avl_first(tree)) == NULL) {
+            if ((a = avl_first(tree)) == nullptr) {
                 break;
             }
             item = _get_entry(a, struct wal_item, avl_flush);
@@ -1413,7 +1415,7 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
         // scan and remove entries in the avl-tree
         while (1) {
             struct list_elem *a;
-            if ((a = list_begin(list_head)) == NULL) {
+            if ((a = list_begin(list_head)) == nullptr) {
                 break;
             }
             item = _get_entry(a, struct wal_item, list_elem_flush);
@@ -1591,8 +1593,8 @@ static fdb_status _wal_flush(struct filemgr* file,
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct avl_tree stale_seqnum_list;
     struct avl_tree kvs_delta_stats;
-    avl_init(&stale_seqnum_list, NULL);
-    avl_init(&kvs_delta_stats, NULL);
+    avl_init(&stale_seqnum_list, nullptr);
+    avl_init(&kvs_delta_stats, nullptr);
 
     // scan and flush entries in the avl-tree or list
     if (do_sort) {
@@ -1963,7 +1965,7 @@ fdb_status wal_itr_init(struct filemgr *file,
             return FDB_RESULT_INVALID_CONFIG;
         }
         wal_itr->map_shards = file->wal->seq_shards.data();
-        avl_init(&wal_itr->merge_tree, NULL);
+        avl_init(&wal_itr->merge_tree, nullptr);
         wal_itr->by_key = false;
     }
 
@@ -1972,8 +1974,8 @@ fdb_status wal_itr_init(struct filemgr *file,
     } else {
         wal_itr->multi_kvs = false;
     }
-    wal_itr->cursor_pos = NULL;
-    wal_itr->item_prev = NULL;
+    wal_itr->cursor_pos = nullptr;
+    wal_itr->item_prev = nullptr;
 
     wal_itr->num_shards = file->wal->num_shards;
     if (!shandle->is_persisted_snapshot) {
@@ -2004,13 +2006,13 @@ static
 struct wal_item *_wal_itr_search_greater_bykey(struct wal_iterator *wal_itr,
                                                struct wal_item *query)
 {
-    struct avl_node *a = NULL;
+    struct avl_node* a = nullptr;
     struct wal_cursor *cursor;
 
     // search is a stateless operation, so re-initialize shard's merge-sort tree
     avl_init(&wal_itr->merge_tree, (void*)&wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
-        struct wal_item *item = NULL;
+        struct wal_item* item = nullptr;
         std::unique_lock<std::mutex> shard_guard(wal_itr->map_shards[i].mutex);
         if (query) {
             avl_set_aux(&wal_itr->map_shards[i]._map,
@@ -2026,7 +2028,7 @@ struct wal_item *_wal_itr_search_greater_bykey(struct wal_iterator *wal_itr,
                 struct wal_item_header *header;
                 header = _get_entry(a, struct wal_item_header, avl_key);
                 if (!_wal_is_my_kvs(header, wal_itr)) {
-                    item = NULL;
+                    item = nullptr;
                     break;
                 }
                 item = _wal_get_snap_item(header, wal_itr->shandle);
@@ -2039,15 +2041,15 @@ struct wal_item *_wal_itr_search_greater_bykey(struct wal_iterator *wal_itr,
             avl_insert(&wal_itr->merge_tree, &wal_itr->cursors[i].avl_merge,
                        _merge_cmp_bykey);
         } else {
-            wal_itr->cursors[i].item = NULL;
+            wal_itr->cursors[i].item = nullptr;
         }
     } // done for all WAL shards
 
     wal_itr->cursor_pos = avl_first(&wal_itr->merge_tree);
 
     if (!wal_itr->cursor_pos) {
-        wal_itr->item_prev = NULL;
-        return NULL;
+        wal_itr->item_prev = nullptr;
+        return nullptr;
     }
     cursor = _get_entry(wal_itr->cursor_pos, struct wal_cursor, avl_merge);
     // save the current cursor position for reverse iteration
@@ -2059,13 +2061,13 @@ static
 struct wal_item *_wal_itr_search_greater_byseq(struct wal_iterator *wal_itr,
                                                struct wal_item *query)
 {
-    struct avl_node *a = NULL;
+    struct avl_node* a = nullptr;
     struct wal_cursor *cursor;
 
     // search is a stateless operation, so re-initialize shard's merge-sort tree
     avl_init(&wal_itr->merge_tree, &wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
-        struct wal_item *item = NULL, *_item;
+        struct wal_item *item = nullptr, *_item;
         std::unique_lock<std::mutex> shard_guard(wal_itr->map_shards[i].mutex);
         if (query) {
             a = avl_search_greater(&wal_itr->map_shards[i]._map, &query->avl_seq,
@@ -2076,14 +2078,14 @@ struct wal_item *_wal_itr_search_greater_byseq(struct wal_iterator *wal_itr,
         while (a) {
             item = _get_entry(a, struct wal_item, avl_seq);
             if (!_wal_is_my_kvs(item->header, wal_itr)) {
-                item = NULL;
+                item = nullptr;
                 break;
             }
             _item = _wal_get_snap_item(item->header, wal_itr->shandle);
             if (item == _item) {
                 break;
             } else {
-                item = NULL;
+                item = nullptr;
             }
             a = avl_next(a);
         }
@@ -2094,13 +2096,13 @@ struct wal_item *_wal_itr_search_greater_byseq(struct wal_iterator *wal_itr,
             avl_insert(&wal_itr->merge_tree, &wal_itr->cursors[i].avl_merge,
                        _merge_cmp_byseq);
         } else {
-            wal_itr->cursors[i].item = NULL;
+            wal_itr->cursors[i].item = nullptr;
         }
     } // done for all WAL shards
 
     wal_itr->cursor_pos = avl_first(&wal_itr->merge_tree);
     if (!wal_itr->cursor_pos) {
-        return NULL;
+        return nullptr;
     }
     cursor = _get_entry(wal_itr->cursor_pos, struct wal_cursor, avl_merge);
     // save the current cursor position for reverse iteration
@@ -2118,13 +2120,13 @@ struct wal_item* wal_itr_search_greater(struct wal_iterator *wal_itr,
                                    &query->avl_keysnap,
                                    _snap_cmp_bykey);
             wal_itr->cursor_pos = a;
-            return a ? _get_entry(a, struct wal_item, avl_keysnap) : NULL;
+            return a ? _get_entry(a, struct wal_item, avl_keysnap) : nullptr;
         } else {
             a = avl_search_greater(&wal_itr->shandle->seq_tree,
                                    &query->avl_seq,
                                    _wal_cmp_byseq);
             wal_itr->cursor_pos = a;
-            return a ? _get_entry(a, struct wal_item, avl_seq) : NULL;
+            return a ? _get_entry(a, struct wal_item, avl_seq) : nullptr;
         }
     }
     if (wal_itr->shandle->snap_tag_idx) {
@@ -2135,20 +2137,20 @@ struct wal_item* wal_itr_search_greater(struct wal_iterator *wal_itr,
             return _wal_itr_search_greater_byseq(wal_itr, query);
         }
     } // else no items in WAL in snapshot..
-    return NULL;
+    return nullptr;
 }
 
 static
 struct wal_item* _wal_itr_search_smaller_bykey(struct wal_iterator *wal_itr,
                                                struct wal_item *query)
 {
-    struct avl_node *a = NULL;
+    struct avl_node* a = nullptr;
     struct wal_cursor *cursor;
 
     // search is a stateless operation, so re-initialize shard's merge-sort tree
     avl_init(&wal_itr->merge_tree, &wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
-        struct wal_item *item = NULL;
+        struct wal_item* item = nullptr;
         std::unique_lock<std::mutex> shard_guard(wal_itr->map_shards[i].mutex);
         if (query) {
             avl_set_aux(&wal_itr->map_shards[i]._map,
@@ -2164,7 +2166,7 @@ struct wal_item* _wal_itr_search_smaller_bykey(struct wal_iterator *wal_itr,
                 struct wal_item_header *header;
                 header = _get_entry(a, struct wal_item_header, avl_key);
                 if (!_wal_is_my_kvs(header, wal_itr)) {
-                    item = NULL;
+                    item = nullptr;
                     break;
                 }
                 item = _wal_get_snap_item(header, wal_itr->shandle);
@@ -2177,14 +2179,14 @@ struct wal_item* _wal_itr_search_smaller_bykey(struct wal_iterator *wal_itr,
             avl_insert(&wal_itr->merge_tree, &wal_itr->cursors[i].avl_merge,
                        _merge_cmp_bykey);
         } else {
-            wal_itr->cursors[i].item = NULL;
+            wal_itr->cursors[i].item = nullptr;
         }
     } // done for all WAL shards
 
     wal_itr->cursor_pos = avl_last(&wal_itr->merge_tree);
     if (!wal_itr->cursor_pos) {
-        wal_itr->item_prev = NULL;
-        return NULL;
+        wal_itr->item_prev = nullptr;
+        return nullptr;
     }
 
     cursor = _get_entry(wal_itr->cursor_pos, struct wal_cursor, avl_merge);
@@ -2197,13 +2199,13 @@ static
 struct wal_item *_wal_itr_search_smaller_byseq(struct wal_iterator *wal_itr,
                                                struct wal_item *query)
 {
-    struct avl_node *a = NULL;
+    struct avl_node* a = nullptr;
     struct wal_cursor *cursor;
 
     // search is a stateless operation, so re-initialize shard's merge-sort tree
     avl_init(&wal_itr->merge_tree, &wal_itr->shandle->cmp_info);
     for (size_t i = 0; i < wal_itr->num_shards; ++i) {
-        struct wal_item *item = NULL, *_item;
+        struct wal_item *item = nullptr, *_item;
         std::unique_lock<std::mutex> shard_guard(wal_itr->map_shards[i].mutex);
         if (query) {
             a = avl_search_smaller(&wal_itr->map_shards[i]._map,
@@ -2215,14 +2217,14 @@ struct wal_item *_wal_itr_search_smaller_byseq(struct wal_iterator *wal_itr,
             item = _get_entry(a, struct wal_item, avl_seq);
 
             if (!_wal_is_my_kvs(item->header, wal_itr)) {
-                item = NULL;
+                item = nullptr;
                 break;
             }
             _item = _wal_get_snap_item(item->header, wal_itr->shandle);
             if (item == _item) {
                 break;
             } else {
-                item = NULL;
+                item = nullptr;
             }
             a = avl_prev(a);
         }
@@ -2233,14 +2235,14 @@ struct wal_item *_wal_itr_search_smaller_byseq(struct wal_iterator *wal_itr,
             avl_insert(&wal_itr->merge_tree, &wal_itr->cursors[i].avl_merge,
                        _merge_cmp_byseq);
         } else {
-            wal_itr->cursors[i].item = NULL;
+            wal_itr->cursors[i].item = nullptr;
         }
     } // done for all WAL shards
 
     wal_itr->cursor_pos = avl_last(&wal_itr->merge_tree);
     if (!wal_itr->cursor_pos) {
-        wal_itr->item_prev = NULL;
-        return NULL;
+        wal_itr->item_prev = nullptr;
+        return nullptr;
     }
     cursor = _get_entry(wal_itr->cursor_pos, struct wal_cursor, avl_merge);
     // save the current cursor position for reverse iteration
@@ -2258,13 +2260,13 @@ struct wal_item* wal_itr_search_smaller(struct wal_iterator *wal_itr,
                                    &query->avl_keysnap,
                                    _snap_cmp_bykey);
             wal_itr->cursor_pos = a;
-            return a ? _get_entry(a, struct wal_item, avl_keysnap) : NULL;
+            return a ? _get_entry(a, struct wal_item, avl_keysnap) : nullptr;
         } else {
             a = avl_search_smaller(&wal_itr->shandle->seq_tree,
                                    &query->avl_seq,
                                    _wal_cmp_byseq);
             wal_itr->cursor_pos = a;
-            return a ? _get_entry(a, struct wal_item, avl_seq) : NULL;
+            return a ? _get_entry(a, struct wal_item, avl_seq) : nullptr;
         }
     }
 
@@ -2276,7 +2278,7 @@ struct wal_item* wal_itr_search_smaller(struct wal_iterator *wal_itr,
             return _wal_itr_search_smaller_bykey(wal_itr, query);
         }
     } // else no items in WAL in for this snapshot..
-    return NULL;
+    return nullptr;
 }
 
 // The following iterator movements are stateful..
@@ -2288,7 +2290,7 @@ struct wal_item *_wal_itr_next_bykey(struct wal_iterator *wal_itr)
     struct wal_cursor cur_item = *cursor; // save cur item for merge sort
     struct wal_item_header *header = cur_item.item->header;
     size_t cur_shard_num = cursor - wal_itr->cursors.data();
-    struct wal_item *item = NULL;
+    struct wal_item* item = nullptr;
 
     wal_itr->item_prev = cursor->item; // save for direction change
 
@@ -2301,7 +2303,7 @@ struct wal_item *_wal_itr_next_bykey(struct wal_iterator *wal_itr)
         do {
             header = _get_entry(a, struct wal_item_header, avl_key);
             if (!_wal_is_my_kvs(header, wal_itr)) {
-                item = NULL;
+                item = nullptr;
                 break;
             }
             item = _wal_get_snap_item(header, wal_itr->shandle);
@@ -2316,14 +2318,14 @@ struct wal_item *_wal_itr_next_bykey(struct wal_iterator *wal_itr)
                    &wal_itr->cursors[cur_shard_num].avl_merge,
                    _merge_cmp_bykey);
     } else {
-        wal_itr->cursors[cur_shard_num].item = NULL;
+        wal_itr->cursors[cur_shard_num].item = nullptr;
     }
 
     wal_itr->cursor_pos = avl_search_greater(&wal_itr->merge_tree,
                                              &cur_item.avl_merge,
                                              _merge_cmp_bykey);
     if (!wal_itr->cursor_pos) {
-        return NULL;
+        return nullptr;
     }
     cursor = _get_entry(wal_itr->cursor_pos, struct wal_cursor, avl_merge);
     return cursor->item;
@@ -2336,7 +2338,7 @@ struct wal_item *_wal_itr_next_byseq(struct wal_iterator *wal_itr)
                                            struct wal_cursor, avl_merge);
     struct wal_cursor cur_item = *cursor; // save cur item for merge sort
     size_t cur_shard_num = cursor - wal_itr->cursors.data();
-    struct wal_item *item = NULL, *_item;
+    struct wal_item *item = nullptr, *_item;
 
     wal_itr->item_prev = cursor->item; // save for direction change
 
@@ -2346,14 +2348,14 @@ struct wal_item *_wal_itr_next_byseq(struct wal_iterator *wal_itr)
     while (a) {
         item = _get_entry(a, struct wal_item, avl_seq);
         if (!_wal_is_my_kvs(item->header, wal_itr)) {
-            item = NULL;
+            item = nullptr;
             break;
         }
         _item = _wal_get_snap_item(item->header, wal_itr->shandle);
         if (item == _item) {
             break;
         } else {
-            item = NULL;
+            item = nullptr;
         }
         a = avl_next(a);
     }
@@ -2366,14 +2368,14 @@ struct wal_item *_wal_itr_next_byseq(struct wal_iterator *wal_itr)
                    &wal_itr->cursors[cur_shard_num].avl_merge,
                    _merge_cmp_byseq);
     } else {
-        wal_itr->cursors[cur_shard_num].item = NULL;
+        wal_itr->cursors[cur_shard_num].item = nullptr;
     }
 
     wal_itr->cursor_pos = avl_search_greater(&wal_itr->merge_tree,
                                              &cur_item.avl_merge,
                                              _merge_cmp_byseq);
     if (!wal_itr->cursor_pos) {
-        return NULL;
+        return nullptr;
     }
     cursor = _get_entry(wal_itr->cursor_pos, struct wal_cursor, avl_merge);
     return cursor->item;
@@ -2381,20 +2383,24 @@ struct wal_item *_wal_itr_next_byseq(struct wal_iterator *wal_itr)
 
 struct wal_item* wal_itr_next(struct wal_iterator *wal_itr)
 {
-    struct wal_item *result = NULL;
+    struct wal_item* result = nullptr;
     if (wal_itr->shandle->is_persisted_snapshot) {
         wal_itr->cursor_pos = avl_next(wal_itr->cursor_pos);
         if (wal_itr->by_key) {
             return wal_itr->cursor_pos ? _get_entry(wal_itr->cursor_pos,
-                                                struct wal_item, avl_keysnap) : NULL;
+                                                    struct wal_item,
+                                                    avl_keysnap)
+                                       : nullptr;
         } else {
             return wal_itr->cursor_pos ? _get_entry(wal_itr->cursor_pos,
-                                                struct wal_item, avl_seq) : NULL;
+                                                    struct wal_item,
+                                                    avl_seq)
+                                       : nullptr;
         }
     }
 
     if (!wal_itr->shandle->snap_tag_idx) { // no items in WAL in snapshot..
-        return NULL;
+        return nullptr;
     }
     if (wal_itr->direction == FDB_ITR_FORWARD) {
         if (!wal_itr->cursor_pos) {
@@ -2430,7 +2436,7 @@ struct wal_item *_wal_itr_prev_bykey(struct wal_iterator *wal_itr)
     struct wal_cursor cur_item = *cursor; // save cur item for merge sort
     struct wal_item_header *header = cur_item.item->header;
     size_t cur_shard_num = cursor - wal_itr->cursors.data();
-    struct wal_item *item = NULL;
+    struct wal_item* item = nullptr;
 
     wal_itr->item_prev = cursor->item; // save for direction change
 
@@ -2443,7 +2449,7 @@ struct wal_item *_wal_itr_prev_bykey(struct wal_iterator *wal_itr)
         do {
             header = _get_entry(a, struct wal_item_header, avl_key);
             if (!_wal_is_my_kvs(header, wal_itr)) {
-                item = NULL;
+                item = nullptr;
                 break;
             }
             item = _wal_get_snap_item(header, wal_itr->shandle);
@@ -2458,14 +2464,14 @@ struct wal_item *_wal_itr_prev_bykey(struct wal_iterator *wal_itr)
                    &wal_itr->cursors[cur_shard_num].avl_merge,
                    _merge_cmp_bykey);
     } else {
-        wal_itr->cursors[cur_shard_num].item = NULL;
+        wal_itr->cursors[cur_shard_num].item = nullptr;
     }
 
     wal_itr->cursor_pos = avl_search_smaller(&wal_itr->merge_tree,
                                              &cur_item.avl_merge,
                                              _merge_cmp_bykey);
     if (!wal_itr->cursor_pos) {
-        return NULL;
+        return nullptr;
     }
     cursor = _get_entry(wal_itr->cursor_pos, struct wal_cursor, avl_merge);
     return cursor->item;
@@ -2478,7 +2484,7 @@ struct wal_item *_wal_itr_prev_byseq(struct wal_iterator *wal_itr)
                                            struct wal_cursor, avl_merge);
     struct wal_cursor cur_item = *cursor; // save cur item for merge sort
     size_t cur_shard_num = cursor - wal_itr->cursors.data();
-    struct wal_item *item = NULL, *_item;
+    struct wal_item *item = nullptr, *_item;
 
     wal_itr->item_prev = cursor->item; // save for direction change
 
@@ -2488,14 +2494,14 @@ struct wal_item *_wal_itr_prev_byseq(struct wal_iterator *wal_itr)
     while (a) {
         item = _get_entry(a, struct wal_item, avl_seq);
         if (!_wal_is_my_kvs(item->header, wal_itr)) {
-            item = NULL;
+            item = nullptr;
             break;
         }
         _item = _wal_get_snap_item(item->header, wal_itr->shandle);
         if (item == _item) {
             break;
         } else {
-            item = NULL;
+            item = nullptr;
         }
         a = avl_prev(a);
     }
@@ -2508,14 +2514,14 @@ struct wal_item *_wal_itr_prev_byseq(struct wal_iterator *wal_itr)
                 &wal_itr->cursors[cur_shard_num].avl_merge,
                 _merge_cmp_byseq);
     } else {
-        wal_itr->cursors[cur_shard_num].item = NULL;
+        wal_itr->cursors[cur_shard_num].item = nullptr;
     }
 
     wal_itr->cursor_pos = avl_search_smaller(&wal_itr->merge_tree,
             &cur_item.avl_merge,
             _merge_cmp_byseq);
     if (!wal_itr->cursor_pos) {
-        return NULL;
+        return nullptr;
     }
     cursor = _get_entry(wal_itr->cursor_pos, struct wal_cursor, avl_merge);
     return cursor->item;
@@ -2523,20 +2529,24 @@ struct wal_item *_wal_itr_prev_byseq(struct wal_iterator *wal_itr)
 
 struct wal_item* wal_itr_prev(struct wal_iterator *wal_itr)
 {
-    struct wal_item *result = NULL;
+    struct wal_item* result = nullptr;
     if (wal_itr->shandle->is_persisted_snapshot) {
         wal_itr->cursor_pos = avl_prev(wal_itr->cursor_pos);
         if (wal_itr->by_key) {
             return wal_itr->cursor_pos ? _get_entry(wal_itr->cursor_pos,
-                    struct wal_item, avl_keysnap) : NULL;
+                                                    struct wal_item,
+                                                    avl_keysnap)
+                                       : nullptr;
         } else {
             return wal_itr->cursor_pos ? _get_entry(wal_itr->cursor_pos,
-                    struct wal_item, avl_seq) : NULL;
+                                                    struct wal_item,
+                                                    avl_seq)
+                                       : nullptr;
         }
     }
 
     if (!wal_itr->shandle->snap_tag_idx) { // no items in WAL in snapshot..
-        return NULL;
+        return nullptr;
     }
     if (wal_itr->direction == FDB_ITR_REVERSE) {
         if (!wal_itr->cursor_pos) {
@@ -2574,12 +2584,12 @@ struct wal_item *_wal_itr_first_bykey(struct wal_iterator *wal_itr)
     if (wal_itr->multi_kvs) {
         return _wal_itr_search_greater_bykey(wal_itr, &dummy_item);
     } // else we are in single kv instance mode
-    return _wal_itr_search_greater_bykey(wal_itr, NULL);
+    return _wal_itr_search_greater_bykey(wal_itr, nullptr);
 }
 
 struct wal_item* _wal_itr_first_byseq(struct wal_iterator *wal_itr)
 {
-    return _wal_itr_search_greater_byseq(wal_itr, NULL);
+    return _wal_itr_search_greater_byseq(wal_itr, nullptr);
 }
 
 struct wal_item* wal_itr_first(struct wal_iterator *wal_itr) {
@@ -2588,11 +2598,11 @@ struct wal_item* wal_itr_first(struct wal_iterator *wal_itr) {
         if (wal_itr->by_key) {
             a = avl_first(&wal_itr->shandle->key_tree);
             wal_itr->cursor_pos = a;
-            return a ? _get_entry(a, struct wal_item, avl_keysnap) : NULL;
+            return a ? _get_entry(a, struct wal_item, avl_keysnap) : nullptr;
         } else {
             a = avl_first(&wal_itr->shandle->seq_tree);
             wal_itr->cursor_pos = a;
-            return a ? _get_entry(a, struct wal_item, avl_seq) : NULL;
+            return a ? _get_entry(a, struct wal_item, avl_seq) : nullptr;
         }
     }
 
@@ -2604,7 +2614,7 @@ struct wal_item* wal_itr_first(struct wal_iterator *wal_itr) {
             return _wal_itr_first_byseq(wal_itr);
         }
     } // else no items in WAL for this snapshot
-    return NULL;
+    return nullptr;
 }
 
 struct wal_item *_wal_itr_last_bykey(struct wal_iterator *wal_itr)
@@ -2618,12 +2628,12 @@ struct wal_item *_wal_itr_last_bykey(struct wal_iterator *wal_itr)
     if (wal_itr->multi_kvs) {
         return _wal_itr_search_smaller_bykey(wal_itr, &dummy_item);
     } // else search go to last element in single kv instance mode..
-    return _wal_itr_search_smaller_bykey(wal_itr, NULL);
+    return _wal_itr_search_smaller_bykey(wal_itr, nullptr);
 }
 
 struct wal_item *_wal_itr_last_byseq(struct wal_iterator *wal_itr)
 {
-    return _wal_itr_search_smaller_byseq(wal_itr, NULL);
+    return _wal_itr_search_smaller_byseq(wal_itr, nullptr);
 }
 
 struct wal_item* wal_itr_last(struct wal_iterator *wal_itr) {
@@ -2632,11 +2642,11 @@ struct wal_item* wal_itr_last(struct wal_iterator *wal_itr) {
         if (wal_itr->by_key) {
             a = avl_last(&wal_itr->shandle->key_tree);
             wal_itr->cursor_pos = a;
-            return a ? _get_entry(a, struct wal_item, avl_keysnap) : NULL;
+            return a ? _get_entry(a, struct wal_item, avl_keysnap) : nullptr;
         } else {
             a = avl_last(&wal_itr->shandle->seq_tree);
             wal_itr->cursor_pos = a;
-            return a ? _get_entry(a, struct wal_item, avl_seq) : NULL;
+            return a ? _get_entry(a, struct wal_item, avl_seq) : nullptr;
         }
     }
 
@@ -2648,7 +2658,7 @@ struct wal_item* wal_itr_last(struct wal_iterator *wal_itr) {
             return _wal_itr_last_byseq(wal_itr);
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 fdb_status wal_itr_close(struct wal_iterator *wal_itr)
@@ -2686,7 +2696,7 @@ fdb_status wal_discard(struct filemgr *file, fdb_txn *txn)
         // remove from header's list
         list_remove(&item->header->items, &item->list_elem);
         // remove header if empty
-        if (list_begin(&item->header->items) == NULL) {
+        if (list_begin(&item->header->items) == nullptr) {
             //remove from key map
             avl_remove(&file->wal->key_shards[shard_num]._map,
                        &item->header->avl_key);
@@ -2745,7 +2755,7 @@ static fdb_status _wal_close(struct filemgr *file,
     struct snap_handle query;
 
     if (type == WAL_DISCARD_KV_INS) { // multi KV ins mode
-        if (aux == NULL) { // aux must contain pointer to KV ID
+        if (aux == nullptr) { // aux must contain pointer to KV ID
             return FDB_RESULT_INVALID_ARGS;
         }
         kv_id_req = *(fdb_kvs_id_t*)aux;
@@ -2756,11 +2766,11 @@ static fdb_status _wal_close(struct filemgr *file,
         if (a) {
             shandle = _get_entry(a, struct snap_handle, avl_id);
             if (shandle->id != kv_id_req) {
-                a = NULL;
+                a = nullptr;
             }
         }
         // cleanup any snapshot handles not reclaimed by wal_flush
-        for (next_a = NULL; a; a = next_a) {
+        for (next_a = nullptr; a; a = next_a) {
             shandle = _get_entry(a, struct snap_handle, avl_id);
             if (_wal_snap_is_immutable(shandle)) {
                 fdb_log(log_callback,
@@ -2779,8 +2789,8 @@ static fdb_status _wal_close(struct filemgr *file,
         }
     } else {
         // cleanup all snapshot handles not reclaimed by wal_flush
-        for (a = avl_first(&file->wal->wal_snapshot_tree), next_a = NULL;
-             a; a = next_a) {
+        for (a = avl_first(&file->wal->wal_snapshot_tree), next_a = nullptr; a;
+             a = next_a) {
             shandle = _get_entry(a, struct snap_handle, avl_id);
             if (_wal_snap_is_immutable(shandle)) {
                 fdb_log(log_callback,
@@ -2806,7 +2816,8 @@ static fdb_status _wal_close(struct filemgr *file,
             if (type == WAL_DISCARD_KV_INS) { // multi KV ins mode
                 buf2kvid(header->chunksize, header->key, &kv_id);
                 // begin while loop only on matching KV ID
-                e = (kv_id == kv_id_req)?(list_begin(&header->items)):(NULL);
+                e = (kv_id == kv_id_req) ? (list_begin(&header->items))
+                                         : (nullptr);
             } else {
                 kv_id = 0;
                 e = list_begin(&header->items);
@@ -2863,7 +2874,7 @@ static fdb_status _wal_close(struct filemgr *file,
             }
             a = avl_next(a);
 
-            if (list_begin(&header->items) == NULL) {
+            if (list_begin(&header->items) == nullptr) {
                 // wal_item_header becomes empty
                 // free header and remove from key map
                 avl_remove(&file->wal->key_shards[i]._map,
@@ -2883,13 +2894,14 @@ static fdb_status _wal_close(struct filemgr *file,
 
 fdb_status wal_close(struct filemgr *file, err_log_callback *log_callback)
 {
-    return _wal_close(file, WAL_DISCARD_UNCOMMITTED_ONLY, NULL, log_callback);
+    return _wal_close(
+            file, WAL_DISCARD_UNCOMMITTED_ONLY, nullptr, log_callback);
 }
 
 // discard all WAL entries
 fdb_status wal_shutdown(struct filemgr *file, err_log_callback *log_callback)
 {
-    fdb_status wr = _wal_close(file, WAL_DISCARD_ALL, NULL, log_callback);
+    fdb_status wr = _wal_close(file, WAL_DISCARD_ALL, nullptr, log_callback);
     atomic_store_uint32_t(&file->wal->size, 0);
     atomic_store_uint32_t(&file->wal->num_flushable, 0);
     atomic_store_uint64_t(&file->wal->datasize, 0);
@@ -2972,7 +2984,7 @@ void wal_remove_transaction(struct filemgr *file, fdb_txn *txn)
 }
 
 fdb_txn* wal_earliest_txn(struct filemgr* file, fdb_txn* cur_txn) {
-    fdb_txn *ret = NULL;
+    fdb_txn* ret = nullptr;
     uint64_t min_revnum = 0;
 
     std::lock_guard<std::mutex> wal_guard(file->wal->mutex);

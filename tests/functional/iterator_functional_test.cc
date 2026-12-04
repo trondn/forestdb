@@ -40,7 +40,7 @@ void iterator_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -107,7 +107,7 @@ void iterator_test()
     // now even number docs are in hb-trie & odd number docs are in WAL
 
     // create an iterator for full range
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // repeat until fail
     i=0;
@@ -120,14 +120,14 @@ void iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
     fdb_iterator_close(iterator);
 
     // create an iterator.
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // repeat until fail
     i=0;
@@ -139,10 +139,10 @@ void iterator_test()
         TEST_CHK(rdoc->offset != BLK_NOT_FOUND);
         TEST_CMP(rdoc->key, doc[i]->key, rdoc->keylen);
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
-        TEST_CHK(rdoc->body == NULL);
+        TEST_CHK(rdoc->body == nullptr);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -150,7 +150,12 @@ void iterator_test()
 
     // create another iterator starts from doc[3]
     test_format_buf(keybuf, "key{}", 3);
-    fdb_iterator_init(db, &iterator, (void*)keybuf, strlen(keybuf), NULL, 0,
+    fdb_iterator_init(db,
+                      &iterator,
+                      (void*)keybuf,
+                      strlen(keybuf),
+                      nullptr,
+                      0,
                       FDB_ITR_NONE);
 
     // repeat until fail
@@ -164,7 +169,7 @@ void iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -187,7 +192,7 @@ void iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==9);
@@ -208,30 +213,40 @@ void iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==8);
     fdb_iterator_close(iterator);
 
     // remove document #8 and #9
-    fdb_doc_create(&rdoc, doc[8]->key, doc[8]->keylen, doc[8]->meta,
-                   doc[8]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[8]->key,
+                   doc[8]->keylen,
+                   doc[8]->meta,
+                   doc[8]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
-    fdb_doc_create(&rdoc, doc[9]->key, doc[9]->keylen, doc[9]->meta,
-                   doc[9]->metalen, NULL, 0);
+    rdoc = nullptr;
+    fdb_doc_create(&rdoc,
+                   doc[9]->key,
+                   doc[9]->keylen,
+                   doc[9]->meta,
+                   doc[9]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     // commit
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // create an iterator for full range
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     // repeat until fail
     i=0;
     do {
@@ -247,14 +262,15 @@ void iterator_test()
         }
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
     fdb_iterator_close(iterator);
 
     // create an iterator for full range, but no deletes.
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NO_DELETES);
+    fdb_iterator_init(
+            db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NO_DELETES);
     // repeat until fail
     i=0;
     do {
@@ -266,7 +282,7 @@ void iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==8);
@@ -288,7 +304,7 @@ void iterator_test()
         TEST_CHK(rdoc->deleted == false);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==8);
@@ -324,7 +340,7 @@ void iterator_with_concurrent_updates_test()
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     char keybuf[256], bodybuf[256];
 
@@ -356,14 +372,19 @@ void iterator_with_concurrent_updates_test()
     for (i=0;i<10;++i){
         test_format_buf(keybuf, "key{}", i);
         test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf), NULL, 0,
-                       (void*)bodybuf, strlen(bodybuf));
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf));
         fdb_set(db1, doc[i]);
     }
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // create an iterator using db2
-    fdb_iterator_init(db2, &itr, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db2, &itr, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     r = 0;
     do {
         status = fdb_iterator_get(itr, &rdoc);
@@ -372,7 +393,7 @@ void iterator_with_concurrent_updates_test()
         TEST_CMP(rdoc->body, doc[r]->body, rdoc->bodylen);
         r++;
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(itr) == FDB_RESULT_SUCCESS);
     fdb_iterator_close(itr);
     TEST_CHK(r == n);
@@ -386,7 +407,7 @@ void iterator_with_concurrent_updates_test()
         r++;
         TEST_CHK(rdoc->seqnum == (fdb_seqnum_t)r);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(itr) == FDB_RESULT_SUCCESS);
     fdb_iterator_close(itr);
     TEST_CHK(r == n);
@@ -446,7 +467,7 @@ void iterator_compact_uncommitted_db()
     TEST_CHK(i == n);
 
     // compact
-    fdb_compact(dbfile, NULL);
+    fdb_compact(dbfile, nullptr);
 
     // set again
     for (i=0;i<n;++i){
@@ -482,7 +503,7 @@ void iterator_seek_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -549,7 +570,7 @@ void iterator_seek_test()
     // now odd number docs are in hb-trie & even number docs are in WAL
 
     // create an iterator for full range
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // seek current iterator to inside the WAL's avl tree..
     status = fdb_iterator_get(iterator, &rdoc);
@@ -559,7 +580,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[0]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[0]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek forward to 2nd key ..
     i=2;
@@ -572,7 +593,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // iterator should be able to proceed forward
     status = fdb_iterator_next(iterator);
@@ -585,7 +606,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek forward to the last key.
     status = fdb_iterator_seek(iterator, doc[n-1]->key, strlen(keybuf), 0);
@@ -597,7 +618,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[n-1]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[n-1]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek backward to start key ..
     i = 0;
@@ -610,7 +631,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek forward to key2 ..
     status = fdb_iterator_seek(iterator, doc[2]->key, strlen(keybuf), 0);
@@ -626,7 +647,7 @@ void iterator_seek_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while(fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -645,7 +666,7 @@ void iterator_seek_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -670,7 +691,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // test fdb_iterator_seek_to_min
     i = 4;
@@ -683,13 +704,14 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     status = fdb_iterator_close(iterator);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Test fdb_iterator_seek_to_max over full range
-    status = fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     i = n - 1;
@@ -702,7 +724,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // test fdb_iterator_seek_to_min
     i = 0;
@@ -715,7 +737,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek to max using a non-existent FFFF key
     if (status == FDB_RESULT_SUCCESS) {
@@ -732,7 +754,7 @@ void iterator_seek_test()
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     status = fdb_iterator_close(iterator);
@@ -747,10 +769,10 @@ void iterator_seek_test()
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // create an iterator for full range
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // seek forward to 2nd key ..
-    rdoc = NULL;
+    rdoc = nullptr;
     i=2;
     status = fdb_iterator_seek(iterator, doc[i]->key, strlen(keybuf), 0);
     TEST_CHK_NE(FDB_RESULT_ITERATOR_FAIL, status);
@@ -761,7 +783,7 @@ void iterator_seek_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CHK(rdoc->bodylen == 0);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     status = fdb_iterator_close(iterator);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -800,7 +822,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     fdb_kvs_handle *db, *db_prev, *db_next;
     fdb_config config;
     fdb_kvs_config kvs_config;
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     fdb_iterator *fit;
     fdb_iterator_opt_t itr_opt;
     fdb_status s;
@@ -1041,7 +1063,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         itr_opt = FDB_ITR_NONE;
     }
 
-    s = fdb_iterator_init(db, &fit, NULL, 0, NULL, 0, itr_opt);
+    s = fdb_iterator_init(db, &fit, nullptr, 0, nullptr, 0, itr_opt);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     if (mask & 0x1) {
         c = 0;
@@ -1059,7 +1081,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                     value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
             TEST_CMP(doc->body, value, doc->bodylen);
             fdb_doc_free(doc);
-            doc = NULL;
+            doc = nullptr;
             c++;
         } while (fdb_iterator_next(fit) != FDB_RESULT_ITERATOR_FAIL);
         TEST_CHK(c == n);
@@ -1078,7 +1100,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                     value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
             TEST_CMP(doc->body, value, doc->bodylen);
             fdb_doc_free(doc);
-            doc = NULL;
+            doc = nullptr;
         }
         TEST_CHK(c == 0);
     }
@@ -1103,7 +1125,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                         c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
-                doc = NULL;
+                doc = nullptr;
                 c++;
             } while (fdb_iterator_next(fit) != FDB_RESULT_ITERATOR_FAIL);
             TEST_CHK(c == n);
@@ -1130,7 +1152,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                         c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
-                doc = NULL;
+                doc = nullptr;
                 c--;
             } while (fdb_iterator_prev(fit) != FDB_RESULT_ITERATOR_FAIL);
             TEST_CHK(c == -1);
@@ -1157,7 +1179,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                         c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
-                doc = NULL;
+                doc = nullptr;
                 c++;
             } while (fdb_iterator_next(fit) != FDB_RESULT_ITERATOR_FAIL);
             TEST_CHK(c == n);
@@ -1184,7 +1206,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                         c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
-                doc = NULL;
+                doc = nullptr;
                 c--;
             } while (fdb_iterator_prev(fit) != FDB_RESULT_ITERATOR_FAIL);
             TEST_CHK(c == -1);
@@ -1211,7 +1233,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                         c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
-                doc = NULL;
+                doc = nullptr;
                 c++;
             } while (fdb_iterator_next(fit) != FDB_RESULT_ITERATOR_FAIL);
             TEST_CHK(c == n);
@@ -1238,7 +1260,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                         c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
-                doc = NULL;
+                doc = nullptr;
                 c--;
             } while (fdb_iterator_prev(fit) != FDB_RESULT_ITERATOR_FAIL);
             if (i == n-1) {
@@ -1269,7 +1291,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                         c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
-                doc = NULL;
+                doc = nullptr;
                 c++;
             } while (fdb_iterator_next(fit) != FDB_RESULT_ITERATOR_FAIL);
             TEST_CHK(c == n);
@@ -1296,7 +1318,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                         c);
                 TEST_CMP(doc->body, value, doc->bodylen);
                 fdb_doc_free(doc);
-                doc = NULL;
+                doc = nullptr;
                 c--;
             } while (fdb_iterator_prev(fit) != FDB_RESULT_ITERATOR_FAIL);
             TEST_CHK(c == -1);
@@ -1316,7 +1338,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                     value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
             TEST_CMP(doc->body, value, doc->bodylen);
             fdb_doc_free(doc);
-            doc = NULL;
+            doc = nullptr;
             c++;
         } while (fdb_iterator_next(fit) != FDB_RESULT_ITERATOR_FAIL);
         TEST_CHK(c == n);
@@ -1333,7 +1355,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                     value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
             TEST_CMP(doc->body, value, doc->bodylen);
             fdb_doc_free(doc);
-            doc = NULL;
+            doc = nullptr;
             c--;
         } while (fdb_iterator_prev(fit) != FDB_RESULT_ITERATOR_FAIL);
         TEST_CHK(c == -1);
@@ -1345,7 +1367,12 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // create an iterator with an end key and skip max key option
         i = n/3*2;
         test_format_runtime_buf(key, keystr, (int)i);
-        s = fdb_iterator_init(db, &fit, NULL, 0, key, strlen(key)+1,
+        s = fdb_iterator_init(db,
+                              &fit,
+                              nullptr,
+                              0,
+                              key,
+                              strlen(key) + 1,
                               FDB_ITR_SKIP_MAX_KEY);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         s = fdb_iterator_seek_to_max(fit);
@@ -1357,14 +1384,19 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                 value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
-        doc = NULL;
+        doc = nullptr;
         s = fdb_iterator_close(fit);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
         // create an iterator with an start key and skip min key option
         i = n/3;
         test_format_runtime_buf(key, keystr, (int)i);
-        s = fdb_iterator_init(db, &fit, key, strlen(key)+1, NULL, 0,
+        s = fdb_iterator_init(db,
+                              &fit,
+                              key,
+                              strlen(key) + 1,
+                              nullptr,
+                              0,
                               FDB_ITR_SKIP_MIN_KEY);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         s = fdb_iterator_seek_to_min(fit);
@@ -1376,7 +1408,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
                 value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
         TEST_CMP(doc->body, value, doc->bodylen);
         fdb_doc_free(doc);
-        doc = NULL;
+        doc = nullptr;
         s = fdb_iterator_close(fit);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
@@ -1422,7 +1454,7 @@ void iterator_extreme_key_test()
     fdb_kvs_handle *db;
     fdb_config config;
     fdb_kvs_config kvs_config;
-    fdb_doc *doc = NULL;
+    fdb_doc* doc = nullptr;
     fdb_iterator *fit;
     fdb_status s;
 
@@ -1432,7 +1464,7 @@ void iterator_extreme_key_test()
     kvs_config = fdb_get_default_kvs_config();
     s = fdb_open(&dbfile, "./iterator_test", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-    s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    s = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     memset(key, 0xff, 256);
@@ -1443,13 +1475,13 @@ void iterator_extreme_key_test()
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // Pre-allocate iterator return document memory and re-use the same
-    s = fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
+    s = fdb_doc_create(&doc, nullptr, 0, nullptr, 0, nullptr, 0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     doc->key = &keyBuf[0];
-    doc->meta = NULL;
+    doc->meta = nullptr;
     doc->body = &valueBuf[0];
 
-    s = fdb_iterator_init(db, &fit, NULL, 0, NULL, 0, 0x0);
+    s = fdb_iterator_init(db, &fit, nullptr, 0, nullptr, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_iterator_seek_to_max(fit);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1497,7 +1529,7 @@ void iterator_extreme_key_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // Initialize iterator to an extreme non-existent end_key
-    s = fdb_iterator_init(db, &fit, NULL, 0, key, 256, 0x0);
+    s = fdb_iterator_init(db, &fit, nullptr, 0, key, 256, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_iterator_seek_to_max(fit);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -1520,8 +1552,8 @@ void iterator_extreme_key_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // Release pre-allocated iterator return document buffer space
-    doc->key = NULL;
-    doc->body = NULL;
+    doc->key = nullptr;
+    doc->body = nullptr;
     s = fdb_doc_free(doc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
@@ -1540,7 +1572,7 @@ void iterator_inmem_snapshot_seek_test(bool flush_wal)
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -1636,7 +1668,7 @@ void iterator_inmem_snapshot_seek_test(bool flush_wal)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CMP(rdoc->key, "d2", rdoc->keylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // But same attempt with regular seek to max key
     // no key should be returned since we want to skip max key
@@ -1692,7 +1724,7 @@ void iterator_no_deletes_test()
     fdb_kvs_handle  *kv;
     char keybuf[256], bodybuf[256];
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_iterator *it;
     fdb_status status;
 
@@ -1713,8 +1745,13 @@ void iterator_no_deletes_test()
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
         test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf), NULL, 0,
-                       (void*)bodybuf, strlen(bodybuf));
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf));
         fdb_set(kv, doc[i]);
     }
 
@@ -1732,15 +1769,16 @@ void iterator_no_deletes_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // get doc from db and verify not-deleted
-    fdb_doc_create(&rdoc, doc[2]->key, doc[2]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[2]->key, doc[2]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(kv, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(rdoc->deleted == false);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // iterate over all docs to retrieve undeleted key
-    status = fdb_iterator_init(kv, &it, NULL, 0, NULL, 0, FDB_ITR_NO_DELETES);
+    status = fdb_iterator_init(
+            kv, &it, nullptr, 0, nullptr, 0, FDB_ITR_NO_DELETES);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_get(it, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1811,8 +1849,7 @@ void iterator_set_del_docs_test()
         fdb_get_kvs_info(kv1, &info);
         if(info.doc_count != (size_t)expected_doc_count){
             // test already failed further debugging check info
-            fdb_iterator_init(kv1, &it, NULL, 0,
-                              NULL, 0, FDB_ITR_NONE);
+            fdb_iterator_init(kv1, &it, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
             val2=0;
             do {
                 fdb_iterator_get(it, &vdoc);
@@ -1904,7 +1941,7 @@ void iterator_del_next_test()
     // now even number docs are in hb-trie & odd number docs are in WAL
 
     // create an iterator for full range
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // repeat until fail
     i=0;
@@ -1964,7 +2001,7 @@ void sequence_iterator_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -2030,7 +2067,7 @@ void sequence_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i = (i + 2 >= n) ? 1: i + 2; // by-seq, first come even docs, then odd
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -2049,10 +2086,10 @@ void sequence_iterator_test()
 
         TEST_CMP(rdoc->key, doc[i]->key, rdoc->keylen);
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
-        TEST_CHK(rdoc->body == NULL);
+        TEST_CHK(rdoc->body == nullptr);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i = (i + 2 >= n) ? 1: i + 2; // by-seq, first come even docs, then odd
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -2074,23 +2111,35 @@ void sequence_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i = (i + 2 >= n) ? 1: i + 2; // by-seq, first come even docs, then odd
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count==6);
     fdb_iterator_close(iterator);
     // remove document #8 and #9
-    fdb_doc_create(&rdoc, doc[8]->key, doc[8]->keylen, doc[8]->meta, doc[8]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[8]->key,
+                   doc[8]->keylen,
+                   doc[8]->meta,
+                   doc[8]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
-    fdb_doc_create(&rdoc, doc[9]->key, doc[9]->keylen, doc[9]->meta, doc[9]->metalen, NULL, 0);
+    rdoc = nullptr;
+    fdb_doc_create(&rdoc,
+                   doc[9]->key,
+                   doc[9]->keylen,
+                   doc[9]->meta,
+                   doc[9]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     // commit
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
@@ -2112,7 +2161,7 @@ void sequence_iterator_test()
         }
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         // Turn around when we hit 8 as the last items, key8 and key9 are gone
         i = (i + 2 >= 8) ? 1: i + 2; // by-seq, first come even docs, then odd
         count++;
@@ -2136,7 +2185,7 @@ void sequence_iterator_test()
         }
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i = (i + 2 >= 8) ? 1: i + 2; // by-seq, first come even docs, then odd
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -2163,7 +2212,7 @@ void sequence_iterator_test()
         }
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i = (i + 2 >= 8) ? 1: i + 2; // by-seq, first come even docs, then odd
         if (count == 6) i = 0; // go back to test for i=0 at the end
         count++;
@@ -2197,7 +2246,7 @@ void sequence_iterator_duplicate_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
     fdb_seqnum_t seqnum;
@@ -2237,7 +2286,7 @@ void sequence_iterator_duplicate_test()
     // insert documents second time
     for (i=0;i<n;i++){
         test_format_buf(bodybuf, "body{}(second)", i);
-        fdb_doc_update(&doc[i], NULL, 0, bodybuf, strlen(bodybuf));
+        fdb_doc_update(&doc[i], nullptr, 0, bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
     }
     // manually flush WAL & commit
@@ -2246,7 +2295,7 @@ void sequence_iterator_duplicate_test()
     // insert documents third time (only even number documents)
     for (i=0;i<n;i+=2){
         test_format_buf(bodybuf, "body{}(third)", i);
-        fdb_doc_update(&doc[i], NULL, 0, bodybuf, strlen(bodybuf));
+        fdb_doc_update(&doc[i], nullptr, 0, bodybuf, strlen(bodybuf));
         fdb_set(db, doc[i]);
     }
     // commit without WAL flushing
@@ -2281,7 +2330,7 @@ void sequence_iterator_duplicate_test()
 
         count++;
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count==n); // since 220 > n all keys should be iterated
     fdb_iterator_close(iterator);
@@ -2310,7 +2359,7 @@ void sequence_iterator_range_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
     fdb_seqnum_t seqnum;
@@ -2364,7 +2413,7 @@ void sequence_iterator_range_test()
 
         count++;
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count == n);
     fdb_iterator_close(iterator);
@@ -2388,7 +2437,7 @@ void sequence_iterator_range_test()
 
         count++;
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count == n/2);
     fdb_iterator_close(iterator);
@@ -2412,7 +2461,7 @@ void sequence_iterator_range_test()
 
         count++;
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count == n/2);
     fdb_iterator_close(iterator);
@@ -2439,7 +2488,7 @@ void reverse_sequence_iterator_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -2505,7 +2554,7 @@ void reverse_sequence_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         count++;
         if (i + 2 >= n) break;
         i = i + 2; // by-seq, first come even docs, then odd
@@ -2525,7 +2574,7 @@ void reverse_sequence_iterator_test()
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     count++;
 
     // change direction to forward again...
@@ -2540,7 +2589,7 @@ void reverse_sequence_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i = (i + 2 >= n) ? 1 : i + 2;// by-seq, first come even docs, then odd
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -2561,7 +2610,7 @@ void reverse_sequence_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i = (i - 2 < 0) ? n - 2 : i - 2;
         if (count) count--;
     } while (fdb_iterator_prev(iterator) != FDB_RESULT_ITERATOR_FAIL);
@@ -2594,7 +2643,7 @@ void reverse_sequence_iterator_kvs_test()
     fdb_kvs_handle *kv1, *kv2;
     fdb_doc **doc = alca(fdb_doc*, n);
     fdb_doc **doc2 = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
     fdb_iterator *iterator2;
@@ -2671,7 +2720,7 @@ void reverse_sequence_iterator_kvs_test()
         TEST_CHK(!memcmp(rdoc->meta, doc[i]->meta, rdoc->metalen));
         TEST_CHK(!memcmp(rdoc->body, doc[i]->body, rdoc->bodylen));
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         count++;
         if (i + 2 >= n) {
             break;
@@ -2689,7 +2738,7 @@ void reverse_sequence_iterator_kvs_test()
         status = fdb_iterator_get(iterator2, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         status = fdb_iterator_next(iterator2);
         if (status == FDB_RESULT_ITERATOR_FAIL) {
             break;
@@ -2714,7 +2763,7 @@ void reverse_sequence_iterator_kvs_test()
         TEST_CHK(!memcmp(rdoc->meta, doc[i]->meta, rdoc->metalen));
         TEST_CHK(!memcmp(rdoc->body, doc[i]->body, rdoc->bodylen));
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i-=2;
         count++;
     }
@@ -2736,7 +2785,7 @@ void reverse_sequence_iterator_kvs_test()
         TEST_CHK(!memcmp(rdoc->meta, doc2[i]->meta, rdoc->metalen));
         TEST_CHK(!memcmp(rdoc->body, doc2[i]->body, rdoc->bodylen));
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i--;
         count++;
     }
@@ -2755,7 +2804,7 @@ void reverse_sequence_iterator_kvs_test()
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         if (i == 8) {
             i=1; // switch to odds
         } else {
@@ -2794,7 +2843,7 @@ void reverse_iterator_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -2845,7 +2894,7 @@ void reverse_iterator_test()
 
     // Reverse iteration over key range which involves hb-tries
     // create an iterator for full range
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // first test forward iterator - repeat until fail
     i=0;
@@ -2858,7 +2907,7 @@ void reverse_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -2873,7 +2922,7 @@ void reverse_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         if (i == 5) break; // Change direction at half point
     }
     TEST_CHK(i == 5);
@@ -2890,7 +2939,7 @@ void reverse_iterator_test()
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // Mid-way reverse direction, again test forward iterator...
     i++;
@@ -2904,7 +2953,7 @@ void reverse_iterator_test()
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // Again change direction and test reverse iterator..
     for (--i; fdb_iterator_prev(iterator) != FDB_RESULT_ITERATOR_FAIL; --i) {
@@ -2916,7 +2965,7 @@ void reverse_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
     TEST_CHK(i == -1);
 
@@ -2932,7 +2981,7 @@ void reverse_iterator_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -2987,8 +3036,8 @@ void reverse_seek_to_max_nokey(void)
         test_format_buf(keybuf, "doc-{:03d}", i);
         keybuf[7] = '\0';
         keybuf[8] = '\0';
-        fdb_doc_create(&doc[i], (void*)keybuf, 10,
-            NULL, 0, (void*)keybuf, 10);
+        fdb_doc_create(
+                &doc[i], (void*)keybuf, 10, nullptr, 0, (void*)keybuf, 10);
         fdb_set(db, doc[i]);
     }
 
@@ -3007,7 +3056,7 @@ void reverse_seek_to_max_nokey(void)
     status = fdb_iterator_seek_to_max(iterator);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CMP(rdoc->key, "doc-029", 8);
@@ -3024,7 +3073,7 @@ void reverse_seek_to_max_nokey(void)
     status = fdb_iterator_seek_to_min(iterator);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
     status = fdb_iterator_get(iterator, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CMP(rdoc->key, "doc-025", 8);
@@ -3058,7 +3107,7 @@ void iterator_seek_wal_only_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -3110,7 +3159,7 @@ void iterator_seek_wal_only_test()
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // create an iterator for full range
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
 
     // seek current iterator to inside the WAL's avl tree..
     status = fdb_iterator_get(iterator, &rdoc);
@@ -3120,7 +3169,7 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[0]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[0]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek forward to 2nd key ..
     i=2;
@@ -3133,7 +3182,7 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // iterator should be able to proceed forward
     status = fdb_iterator_next(iterator);
@@ -3146,7 +3195,7 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek forward to the last key.
     status = fdb_iterator_seek(iterator, doc[n-1]->key, strlen(keybuf), 0);
@@ -3158,7 +3207,7 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[n-1]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[n-1]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek backward to start key ..
     i = 0;
@@ -3171,7 +3220,7 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // seek forward to key2 ..
     status = fdb_iterator_seek(iterator, doc[2]->key, strlen(keybuf), 0);
@@ -3187,7 +3236,7 @@ void iterator_seek_wal_only_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while(fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -3206,7 +3255,7 @@ void iterator_seek_wal_only_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -3231,7 +3280,7 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // test fdb_iterator_seek_to_min
     i = 4;
@@ -3244,13 +3293,14 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     status = fdb_iterator_close(iterator);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Test fdb_iterator_seek_to_max over full range
-    status = fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     i = n - 1;
@@ -3263,7 +3313,7 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // test fdb_iterator_seek_to_min
     i = 0;
@@ -3276,7 +3326,7 @@ void iterator_seek_wal_only_test()
     TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
     TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     status = fdb_iterator_close(iterator);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3307,7 +3357,7 @@ void iterator_after_wal_threshold()
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *db2;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *it;
     fdb_config fconfig = fdb_get_default_config();
@@ -3337,10 +3387,10 @@ void iterator_after_wal_threshold()
     do {
             status = fdb_iterator_get(it, &rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            status = fdb_set_kv(db2, rdoc->key, rdoc->keylen, NULL, 0);
+            status = fdb_set_kv(db2, rdoc->key, rdoc->keylen, nullptr, 0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_doc_free(rdoc);
-            rdoc = NULL;
+            rdoc = nullptr;
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(it);
 
@@ -3354,7 +3404,7 @@ void iterator_after_wal_threshold()
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(it);
 
@@ -3381,7 +3431,7 @@ void iterator_manual_wal_flush()
                                   10, 20,  0};
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *db2;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *it;
     fdb_config fconfig = fdb_get_default_config();
@@ -3397,81 +3447,81 @@ void iterator_manual_wal_flush()
     fdb_kvs_open(dbfile, &db, "db1", &kvs_config);
     fdb_kvs_open(dbfile, &db2, "db2", &kvs_config);
 
-    fdb_set_kv(db, key1, sizeof(key1), NULL, 0);
-    fdb_set_kv(db, key2, sizeof(key2), NULL, 0);
+    fdb_set_kv(db, key1, sizeof(key1), nullptr, 0);
+    fdb_set_kv(db, key2, sizeof(key2), nullptr, 0);
 
     // normal commit
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // start_key's skipped prefix is smaller than the common prefix
-    status = fdb_iterator_init(db, &it, start_key1, sizeof(start_key1),
-                               NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            db, &it, start_key1, sizeof(start_key1), nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     do {
         status = fdb_iterator_get(it, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(it);
 
     // start_key's skipped prefix is gerater than the common prefix
-    status = fdb_iterator_init(db, &it, start_key2, sizeof(start_key2),
-                               NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            db, &it, start_key2, sizeof(start_key2), nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_get(it, &rdoc);
     TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
     fdb_iterator_close(it);
 
-    fdb_set_kv(db2, key1, sizeof(key1), NULL, 0);
-    fdb_set_kv(db2, key2, sizeof(key2), NULL, 0);
+    fdb_set_kv(db2, key1, sizeof(key1), nullptr, 0);
+    fdb_set_kv(db2, key2, sizeof(key2), nullptr, 0);
 
     // manually flush WAL & commit
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // start_key's skipped prefix is smaller than the common prefix
-    status = fdb_iterator_init(db2, &it, start_key1, sizeof(start_key1),
-                               NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            db2, &it, start_key1, sizeof(start_key1), nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     do {
         status = fdb_iterator_get(it, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(it) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(it);
 
     // start_key's skipped prefix is gerater than the common prefix
-    status = fdb_iterator_init(db, &it, start_key2, sizeof(start_key2),
-                               NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            db, &it, start_key2, sizeof(start_key2), nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_get(it, &rdoc);
     TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
     fdb_iterator_close(it);
 
     // start_key's skipped prefix is smaller than the common prefix
-    status = fdb_iterator_init(db2, &it, NULL, 0,
-                               start_key1, sizeof(start_key1), FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            db2, &it, nullptr, 0, start_key1, sizeof(start_key1), FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_seek(it, start_key1, sizeof(start_key1), FDB_ITR_SEEK_LOWER);
     TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
     fdb_iterator_close(it);
 
     // start_key's skipped prefix is gerater than the common prefix
-    status = fdb_iterator_init(db, &it, NULL, 0,
-                               start_key2, sizeof(start_key2), FDB_ITR_NONE);
+    status = fdb_iterator_init(
+            db, &it, nullptr, 0, start_key2, sizeof(start_key2), FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_seek(it, start_key2, sizeof(start_key2), FDB_ITR_SEEK_LOWER);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_get(it, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     while (fdb_iterator_prev(it) != FDB_RESULT_ITERATOR_FAIL) {
         status = fdb_iterator_get(it, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
     fdb_iterator_close(it);
 
@@ -3490,7 +3540,7 @@ void sequence_iterator_seek_test(bool multi_kv)
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -3558,7 +3608,7 @@ void sequence_iterator_seek_test(bool multi_kv)
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         --i;
     } while (fdb_iterator_prev(iterator) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(iterator);
@@ -3580,7 +3630,7 @@ void sequence_iterator_seek_test(bool multi_kv)
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         --i;
     } while (fdb_iterator_prev(iterator) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(iterator);
@@ -3603,7 +3653,7 @@ void sequence_iterator_seek_test(bool multi_kv)
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         --i;
     } while (fdb_iterator_prev(iterator) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(iterator);
@@ -3633,7 +3683,7 @@ void iterator_concurrent_compaction()
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile, *dbfile2;
     fdb_kvs_handle *db, *db2;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *it_id, *it_seq;
     fdb_config fconfig = fdb_get_default_config();
@@ -3665,7 +3715,7 @@ void iterator_concurrent_compaction()
 
     fdb_compact(dbfile, "./iterator_test2");
 
-    status = fdb_iterator_init(db2, &it_id, NULL, 0, NULL, 0, 0x0);
+    status = fdb_iterator_init(db2, &it_id, nullptr, 0, nullptr, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_iterator_sequence_init(db, &it_seq, 0, 0, 0x0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3679,7 +3729,7 @@ void iterator_concurrent_compaction()
     }
 
     do {
-        rdoc = NULL;
+        rdoc = nullptr;
         status = fdb_iterator_get(it_id, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
@@ -3688,7 +3738,7 @@ void iterator_concurrent_compaction()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     do {
-        rdoc = NULL;
+        rdoc = nullptr;
         status = fdb_iterator_get(it_seq, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
@@ -3713,7 +3763,7 @@ void iterator_offset_access_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *o_db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status s;
     fdb_iterator *it;
 
@@ -3740,8 +3790,13 @@ void iterator_offset_access_test()
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
         test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-            NULL, 0, (void*)bodybuf, strlen(bodybuf));
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf));
         s = fdb_set(db, doc[i]);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
@@ -3765,8 +3820,13 @@ void iterator_offset_access_test()
         test_format_buf(keybuf, "k0y{}", i);
         test_format_buf(bodybuf, "b0dy{}", i);
         fdb_doc_free(doc[i]);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-            NULL, 0, (void*)bodybuf, strlen(bodybuf));
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf));
         s = fdb_set(db, doc[i]);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     }
@@ -3775,7 +3835,7 @@ void iterator_offset_access_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // create iterator with no deletes
-    fdb_iterator_init(o_db, &it, NULL, 0, NULL, 0, FDB_ITR_NO_DELETES);
+    fdb_iterator_init(o_db, &it, nullptr, 0, nullptr, 0, FDB_ITR_NO_DELETES);
 
     // only 2nd half of docs should exist at original offset
     for (i=n/2;i<n;i+=10){
@@ -3853,7 +3913,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     remove_files_with_prefix("./dummy");
 
     fdb_open(&dbfile, "./dummy", &config);
-    fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
 
     // insert 3 docs
     for (i=0;i<3;++i) {
@@ -3877,7 +3937,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     s = fdb_iterator_seek_to_max(fit);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    rdoc = NULL;
+    rdoc = nullptr;
     s = fdb_iterator_get(fit, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     i = 2;
@@ -3888,7 +3948,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     s = fdb_iterator_prev(fit);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    rdoc = NULL;
+    rdoc = nullptr;
     s = fdb_iterator_get(fit, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     i = 0;
@@ -3905,7 +3965,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     s = fdb_iterator_seek_to_min(fit);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    rdoc = NULL;
+    rdoc = nullptr;
     s = fdb_iterator_get(fit, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     i = 0;
@@ -3916,7 +3976,7 @@ void iterator_deleted_doc_right_before_the_end_test()
     s = fdb_iterator_next(fit);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    rdoc = NULL;
+    rdoc = nullptr;
     s = fdb_iterator_get(fit, &rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     i = 2;
@@ -3942,7 +4002,7 @@ void iterator_uncommited_seeks()
     fdb_file_handle *dbfile;
     fdb_iterator *it;
     fdb_doc *rdoc;
-    rdoc=NULL;
+    rdoc = nullptr;
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -3951,11 +4011,11 @@ void iterator_uncommited_seeks()
     TEST_STATUS(fdb_open(&dbfile, "./iterator_test1", &fconfig));
     TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
 
-    fdb_set_kv(db, "a", 1, NULL, 0);
-    fdb_set_kv(db, "b", 1, NULL, 0);
-    fdb_set_kv(db, "c", 1, NULL, 0);
+    fdb_set_kv(db, "a", 1, nullptr, 0);
+    fdb_set_kv(db, "b", 1, nullptr, 0);
+    fdb_set_kv(db, "c", 1, nullptr, 0);
 
-    status = fdb_iterator_init(db, &it, "b", 1, NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(db, &it, "b", 1, nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // to 'b'
@@ -3965,7 +4025,7 @@ void iterator_uncommited_seeks()
     TEST_STATUS(status);
     TEST_CMP(rdoc->key, "b", 1);
     fdb_doc_free(rdoc);
-    rdoc=NULL;
+    rdoc = nullptr;
 
     // to 'c'
     status = fdb_iterator_seek_to_max(it);
@@ -3974,7 +4034,7 @@ void iterator_uncommited_seeks()
     TEST_STATUS(status);
     TEST_CMP(rdoc->key, "c", 1);
     fdb_doc_free(rdoc);
-    rdoc=NULL;
+    rdoc = nullptr;
 
     // to 'b'
     status = fdb_iterator_prev(it);
@@ -3983,7 +4043,7 @@ void iterator_uncommited_seeks()
     TEST_STATUS(status);
     TEST_CMP(rdoc->key, "b", 1);
     fdb_doc_free(rdoc);
-    rdoc=NULL;
+    rdoc = nullptr;
 
     // to 'c'
     status = fdb_iterator_next(it);
@@ -3992,7 +4052,7 @@ void iterator_uncommited_seeks()
     TEST_STATUS(status);
     TEST_CMP(rdoc->key, "c", 1);
     fdb_doc_free(rdoc);
-    rdoc=NULL;
+    rdoc = nullptr;
 
     fdb_iterator_close(it);
 
@@ -4025,7 +4085,7 @@ void iterator_init_using_substring_test()
     s = fdb_open(&dbfile, "./iterator_test1", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    s = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    s = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     uint8_t key1[] = {0x73, 0x37, 0x35, 0x34, 0x36, 0x32, 0x34, 0xff, 0x00, 0x00, 0x00};
@@ -4051,7 +4111,7 @@ void iterator_init_using_substring_test()
 
     i = 0;
     do {
-        rdoc = NULL;
+        rdoc = nullptr;
         s = fdb_iterator_get(fit, &rdoc);
         if (s != FDB_RESULT_SUCCESS) break;
         i++;
@@ -4088,8 +4148,8 @@ void iterator_seek_to_max_key_with_deletes_test() {
     TEST_STATUS(fdb_open(&dbfile, "./iterator_test1", &fconfig));
     TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
 
-    fdb_set_kv(db, "A", 1, NULL, 0);
-    fdb_set_kv(db, "B", 1, NULL, 0);
+    fdb_set_kv(db, "A", 1, nullptr, 0);
+    fdb_set_kv(db, "B", 1, nullptr, 0);
 
     status = fdb_iterator_init(db, &it, "B", 1, "Bzz", 3, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -4145,8 +4205,8 @@ void iterator_seek_to_min_key_with_deletes_test() {
     TEST_STATUS(fdb_open(&dbfile, "./iterator_test1", &fconfig));
     TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
 
-    fdb_set_kv(db, "B", 1, NULL, 0);
-    fdb_set_kv(db, "C", 1, NULL, 0);
+    fdb_set_kv(db, "B", 1, nullptr, 0);
+    fdb_set_kv(db, "C", 1, nullptr, 0);
 
     status = fdb_del_kv(db, "B", 1);
     TEST_STATUS(status);

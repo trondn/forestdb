@@ -129,7 +129,7 @@ static void *_writer_thread(void *voidargs)
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_handle *db2;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_config fconfig = args->config;
     fdb_kvs_config kvs_config = args->kvs_config;
@@ -144,7 +144,7 @@ static void *_writer_thread(void *voidargs)
                                   (void *) args->test_file_name);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    status = fdb_doc_create(&doc, NULL, 0, NULL, 0, NULL, 0);
+    status = fdb_doc_create(&doc, nullptr, 0, nullptr, 0, nullptr, 0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     doc->key = &bigKeyBuf[0];
     doc->keylen = KEY_LEN;
@@ -173,19 +173,19 @@ static void *_writer_thread(void *voidargs)
             }
             status = fdb_snapshot_open(db, snap_db, FDB_SNAPSHOT_INMEM);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-            fdb_doc_create(&rdoc, bigKeyBuf, KEY_LEN, NULL, 0, NULL, 0);
+            fdb_doc_create(&rdoc, bigKeyBuf, KEY_LEN, nullptr, 0, nullptr, 0);
             status = fdb_get(*snap_db, rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             fdb_doc_free(rdoc);
-            rdoc = NULL;
+            rdoc = nullptr;
         }
     }
 
-    doc->key = NULL;
+    doc->key = nullptr;
     fdb_doc_free(doc);
     fdb_close(dbfile);
 
-    return NULL;
+    return nullptr;
 }
 
 // TEST MAIN:
@@ -218,7 +218,7 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
         test_data[i].inmem_snap_freq = inmem_snap_freq;
         test_data[i].inmem_snaps = alca(fdb_kvs_handle *, num_inmem_snaps);
         for(int j = num_inmem_snaps - 1; j >=0; --j) {
-            test_data[i].inmem_snaps[j] = NULL;
+            test_data[i].inmem_snaps[j] = nullptr;
         }
         wargs[i].test = &test_data[i];
         wargs[i].clone_frequency = NUM_FRUITS*10;

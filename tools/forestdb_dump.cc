@@ -183,28 +183,33 @@ int scan_docs(fdb_kvs_handle *db, struct dump_option *opt, char *kvs_name)
     uint64_t offset;
     fdb_iterator *fit;
     fdb_status fs;
-    fdb_doc *fdoc = NULL;
+    fdb_doc* fdoc = nullptr;
 
     if (opt->one_key) {
-        fdb_doc_create(&fdoc, opt->one_key,
-                       strnlen(opt->one_key,FDB_MAX_KEYLEN), NULL, 0, NULL, 0);
-       fs = fdb_get(db, fdoc);
-       if (fs == FDB_RESULT_SUCCESS) {
-           offset = fdoc->offset;
-           print_doc(db, kvs_name, offset, opt);
-       } else { // MB-22046: Also need to be able to print deleted doc
-           fs = fdb_get_metaonly(db, fdoc);
-           if (fs == FDB_RESULT_SUCCESS) {
-               offset = fdoc->offset;
-               print_doc(db, kvs_name, offset, opt);
-           } else {
-               return -1;
-           }
+        fdb_doc_create(&fdoc,
+                       opt->one_key,
+                       strnlen(opt->one_key, FDB_MAX_KEYLEN),
+                       nullptr,
+                       0,
+                       nullptr,
+                       0);
+        fs = fdb_get(db, fdoc);
+        if (fs == FDB_RESULT_SUCCESS) {
+            offset = fdoc->offset;
+            print_doc(db, kvs_name, offset, opt);
+        } else { // MB-22046: Also need to be able to print deleted doc
+            fs = fdb_get_metaonly(db, fdoc);
+            if (fs == FDB_RESULT_SUCCESS) {
+                offset = fdoc->offset;
+                print_doc(db, kvs_name, offset, opt);
+            } else {
+                return -1;
+            }
        }
        fdb_doc_free(fdoc);
-       fdoc = NULL;
+       fdoc = nullptr;
     } else if (opt->scan_mode == SCAN_BY_KEY) {
-        fs = fdb_iterator_init(db, &fit, NULL, 0, NULL, 0, 0x0);
+        fs = fdb_iterator_init(db, &fit, nullptr, 0, nullptr, 0, 0x0);
         if (fs != FDB_RESULT_SUCCESS) {
             return -2;
         }
@@ -213,7 +218,7 @@ int scan_docs(fdb_kvs_handle *db, struct dump_option *opt, char *kvs_name)
                 offset = fdoc->offset;
                 print_doc(db, kvs_name, offset, opt);
                 fdb_doc_free(fdoc);
-                fdoc = NULL;
+                fdoc = nullptr;
             }
         } while(fdb_iterator_next(fit) == FDB_RESULT_SUCCESS);
         fdb_iterator_close(fit);
@@ -227,7 +232,7 @@ int scan_docs(fdb_kvs_handle *db, struct dump_option *opt, char *kvs_name)
                 offset = fdoc->offset;
                 print_doc(db, kvs_name, offset, opt);
                 fdb_doc_free(fdoc);
-                fdoc = NULL;
+                fdoc = nullptr;
             }
         } while(fdb_iterator_next(fit) == FDB_RESULT_SUCCESS);
         fdb_iterator_close(fit);
@@ -297,14 +302,14 @@ int process_file(struct dump_option *opt)
 
         fdb_free_kvs_name_list(&name_list);
     } else {
-        fs = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+        fs = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
         if (fs != FDB_RESULT_SUCCESS) {
             printf("\nUnable to open KV store\n");
             return -3;
         }
 
         printf("\n");
-        ret = scan_docs(db, opt, NULL);
+        ret = scan_docs(db, opt, nullptr);
         if (ret == -1) {
             printf("Key not found\n");
         }

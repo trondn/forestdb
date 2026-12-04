@@ -129,7 +129,7 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     if (!handle->shandle) {
         // If compaction is already done before this line,
         // handle->file needs to be replaced with handle->new_file.
-        fdb_check_file_reopen(handle, NULL);
+        fdb_check_file_reopen(handle, nullptr);
         fdb_sync_db_header(handle);
     }
 
@@ -165,16 +165,16 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     memset(iterator->_key, 0x0, iterator->handle->config.chunksize);
     iterator->_keylen = 0;
     iterator->_offset = BLK_NOT_FOUND;
-    iterator->hbtrie_iterator = NULL;
-    iterator->seqtree_iterator = NULL;
-    iterator->seqtrie_iterator = NULL;
+    iterator->hbtrie_iterator = nullptr;
+    iterator->seqtree_iterator = nullptr;
+    iterator->seqtrie_iterator = nullptr;
 
     if (iterator->handle->kvs) {
         // multi KV instance mode .. prepend KV ID
         size_t size_chunk = handle->config.chunksize;
         uint8_t *start_key_temp, *end_key_temp;
 
-        if (start_key == NULL) {
+        if (start_key == nullptr) {
             start_key_temp = alca(uint8_t, size_chunk);
             kvid2buf(size_chunk, iterator->handle->kvs->id, start_key_temp);
             start_key = start_key_temp;
@@ -187,7 +187,7 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
             start_keylen += size_chunk;
         }
 
-        if (end_key == NULL) {
+        if (end_key == nullptr) {
             // set end_key as NULL key of the next KV ID.
             // NULL key doesn't actually exist so that the iterator ends
             // at the last key of the current KV ID.
@@ -212,8 +212,8 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
         iterator->end_keylen = end_keylen;
 
     } else { // single KV instance mode
-        if (start_key == NULL) {
-            iterator->start_key = NULL;
+        if (start_key == nullptr) {
+            iterator->start_key = nullptr;
             iterator->start_keylen = 0;
         } else {
             iterator->start_key = (void*)malloc(start_keylen);
@@ -221,10 +221,10 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
             iterator->start_keylen = start_keylen;
         }
 
-        if (end_key == NULL) {
-            iterator->end_key = NULL;
+        if (end_key == nullptr) {
+            iterator->end_key = nullptr;
             end_keylen = 0;
-        }else{
+        } else {
             iterator->end_key = (void*)malloc(end_keylen);
             memcpy(iterator->end_key, end_key, end_keylen);
         }
@@ -263,7 +263,7 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     iterator->tree_cursor_prev = iterator->tree_cursor;
     iterator->direction = FDB_ITR_DIR_NONE;
     iterator->status = FDB_ITR_IDX;
-    iterator->_dhandle = NULL; // populated at the first iterator movement
+    iterator->_dhandle = nullptr; // populated at the first iterator movement
 
     ++iterator->handle->num_iterators; // Increment the iterator counter of the KV handle
     fdb_iterator_next(iterator.get()); // position cursor at first key
@@ -286,7 +286,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
         return FDB_RESULT_INVALID_HANDLE;
     }
 
-    if (ptr_iterator == NULL || (end_seq && start_seq > end_seq)) {
+    if (ptr_iterator == nullptr || (end_seq && start_seq > end_seq)) {
         return FDB_RESULT_INVALID_ARGS;
     }
 
@@ -309,7 +309,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     if (!handle->shandle) {
         // If compaction is already done before this line,
         // handle->file needs to be replaced with handle->new_file.
-        fdb_check_file_reopen(handle, NULL);
+        fdb_check_file_reopen(handle, nullptr);
         fdb_sync_db_header(handle);
     }
 
@@ -341,8 +341,8 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
         iterator->snapshot_handle = true;
     }
 
-    iterator->hbtrie_iterator = NULL;
-    iterator->_key = NULL;
+    iterator->hbtrie_iterator = nullptr;
+    iterator->_key = nullptr;
     iterator->_keylen = 0;
     iterator->opt = opt;
     iterator->_offset = BLK_NOT_FOUND;
@@ -358,8 +358,8 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
 
     iterator->start_seqnum = start_seq;
 
-    iterator->start_key = NULL;
-    iterator->end_key = NULL;
+    iterator->start_key = nullptr;
+    iterator->end_key = nullptr;
 
     wal_itr_init(handle->file, iterator->handle->shandle, false,
                  &iterator->wal_itr);
@@ -393,8 +393,8 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
         iterator->seqtree_iterator = new btree_iterator{};
         btree_iterator_init(iterator->handle->seqtree,
                             iterator->seqtree_iterator,
-                            (void *)(start_seq ? &_start_seq : NULL));
-        query_key.key = (void*)NULL;
+                            (void*)(start_seq ? &_start_seq : nullptr));
+        query_key.key = (void*)nullptr;
         query_key.keylen = 0;
         query.seqnum = start_seq;
         iterator->tree_cursor = wal_itr_search_greater(iterator->wal_itr,
@@ -408,7 +408,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     iterator->tree_cursor_prev = iterator->tree_cursor;
     iterator->direction = FDB_ITR_DIR_NONE;
     iterator->status = FDB_ITR_IDX;
-    iterator->_dhandle = NULL; // populated at the first iterator movement
+    iterator->_dhandle = nullptr; // populated at the first iterator movement
 
     ++iterator->handle->num_iterators; // Increment the iterator counter of the KV handle
     fdb_iterator_next(iterator.get()); // position cursor at first key
@@ -428,7 +428,7 @@ static fdb_status _fdb_iterator_prev(fdb_iterator *iterator)
     uint64_t offset;
     hbtrie_result hr = HBTRIE_RESULT_SUCCESS;
     struct docio_handle *dhandle;
-    struct wal_item *snap_item = NULL;
+    struct wal_item* snap_item = nullptr;
 
     if (iterator->direction != FDB_ITR_REVERSE) {
         iterator->_offset = BLK_NOT_FOUND; // need to re-examine Trie/trees
@@ -595,7 +595,7 @@ static fdb_status _fdb_iterator_next(fdb_iterator *iterator)
     uint64_t offset;
     hbtrie_result hr = HBTRIE_RESULT_SUCCESS;
     struct docio_handle *dhandle;
-    struct wal_item *snap_item = NULL;
+    struct wal_item* snap_item = nullptr;
 
     if (iterator->direction != FDB_ITR_FORWARD) {
         iterator->_offset = BLK_NOT_FOUND; // need to re-examine Trie/trees
@@ -663,7 +663,7 @@ start:
     keylen = iterator->_keylen;
     offset = iterator->_offset;
 
-    if (hr != HBTRIE_RESULT_SUCCESS && iterator->tree_cursor == NULL) {
+    if (hr != HBTRIE_RESULT_SUCCESS && iterator->tree_cursor == nullptr) {
         return FDB_RESULT_ITERATOR_FAIL;
     }
 
@@ -795,13 +795,13 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     size_t seek_keylen_kv;
     bool skip_wal = false, fetch_next = true, fetch_wal = true;
     hbtrie_result hr = HBTRIE_RESULT_SUCCESS;
-    struct wal_item *snap_item = NULL, query;
+    struct wal_item *snap_item = nullptr, query;
     struct wal_item_header query_header;
     struct docio_object _doc;
     fdb_status ret;
     LATENCY_STAT_START();
 
-    iterator->_dhandle = NULL; // setup for get() to return FAIL
+    iterator->_dhandle = nullptr; // setup for get() to return FAIL
 
     if (!seek_key || !iterator->_key ||
         seek_keylen > FDB_MAX_KEYLEN ||
@@ -1015,7 +1015,7 @@ fetch_hbtrie:
     } else {
         // larger than the largest key or smaller than the smallest key
         iterator->_get_offset = BLK_NOT_FOUND;
-        iterator->_dhandle = NULL;
+        iterator->_dhandle = nullptr;
     }
 
     // HB+trie's iterator should fetch another entry next time
@@ -1040,7 +1040,7 @@ fetch_hbtrie:
                     !_validate_range_limits(iterator,
                                             iterator->tree_cursor->header->key,
                                             iterator->tree_cursor->header->keylen)) {
-                    iterator->tree_cursor = NULL;
+                    iterator->tree_cursor = nullptr;
                     break;
                 }
                 snap_item = iterator->tree_cursor;
@@ -1109,7 +1109,7 @@ fetch_hbtrie:
                     !_validate_range_limits(iterator,
                                             iterator->tree_cursor->header->key,
                                             iterator->tree_cursor->header->keylen)) {
-                    iterator->tree_cursor = NULL;
+                    iterator->tree_cursor = nullptr;
                     break;
                 }
                 snap_item = iterator->tree_cursor;
@@ -1487,7 +1487,7 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
             memcpy(end_seq_kv + size_chunk, &iterator->end_seqnum, size_seq);
             query_key.keylen = size_chunk + size_seq;
         } else {
-            query_key.key = (void *) NULL;
+            query_key.key = (void*)nullptr;
             query_key.keylen = 0;
         }
         query.header = &query_key;
@@ -1547,7 +1547,7 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
     hbtrie_result hr;
     struct docio_object _doc;
     struct docio_handle *dhandle;
-    struct wal_item *snap_item = NULL;
+    struct wal_item* snap_item = nullptr;
     fdb_seqnum_t seqnum;
     fdb_kvs_id_t kv_id;
 
@@ -1647,10 +1647,10 @@ start_seq:
     // (WAL items should have already been returned in reverse iteration)
     if (br == BTREE_RESULT_SUCCESS) {
         fdb_doc doc_kv;
-        _doc.key = NULL;
+        _doc.key = nullptr;
         _doc.length.keylen = 0;
-        _doc.meta = NULL;
-        _doc.body = NULL;
+        _doc.meta = nullptr;
+        _doc.body = nullptr;
 
         int64_t _offset = docio_read_doc_key_meta(dhandle, offset, &_doc,
                                                   true);
@@ -1696,7 +1696,7 @@ start_seq:
         } else { // If present in HB-trie ensure it's seqnum is in range
             int64_t _offset;
             _hbdoc.key = _doc.key;
-            _hbdoc.meta = NULL;
+            _hbdoc.meta = nullptr;
             hboffset = _endian_decode(hboffset);
             _offset = docio_read_doc_key_meta(iterator->handle->dhandle,
                                               hboffset, &_hbdoc, true);
@@ -1734,7 +1734,7 @@ static fdb_status _fdb_iterator_seq_next(fdb_iterator *iterator)
     hbtrie_result hr;
     struct docio_object _doc;
     struct docio_handle *dhandle;
-    struct wal_item *snap_item = NULL;
+    struct wal_item* snap_item = nullptr;
     fdb_seqnum_t seqnum;
     fdb_kvs_id_t kv_id;
 
@@ -1796,7 +1796,7 @@ start_seq:
     }
 
     if (br == BTREE_RESULT_FAIL) {
-        if (iterator->tree_cursor == NULL) {
+        if (iterator->tree_cursor == nullptr) {
             return FDB_RESULT_ITERATOR_FAIL;
         } else {
             while (iterator->tree_cursor) {
@@ -1842,10 +1842,10 @@ start_seq:
     // To prevent returning duplicate items from sequence iterator, only return
     // those b-tree items that exist in HB-trie but not WAL (visit WAL later)
     if (br == BTREE_RESULT_SUCCESS) {
-        _doc.key = NULL;
+        _doc.key = nullptr;
         _doc.length.keylen = 0;
-        _doc.meta = NULL;
-        _doc.body = NULL;
+        _doc.meta = nullptr;
+        _doc.body = nullptr;
 
         fdb_doc doc_kv;
         int64_t _offset = docio_read_doc_key_meta(dhandle, offset, &_doc,
@@ -1890,7 +1890,7 @@ start_seq:
         } else { // If present in HB-trie ensure it's seqnum is in range
             int64_t _offset;
             _hbdoc.key = _doc.key;
-            _hbdoc.meta = NULL;
+            _hbdoc.meta = nullptr;
             hboffset = _endian_decode(hboffset);
             _offset = docio_read_doc_key_meta(iterator->handle->dhandle,
                                               hboffset, &_hbdoc,
@@ -1943,7 +1943,7 @@ fdb_status fdb_iterator_prev(fdb_iterator *iterator)
     if (result == FDB_RESULT_SUCCESS) {
         iterator->direction = FDB_ITR_REVERSE;
     } else {
-        iterator->_dhandle = NULL; // fail fdb_iterator_get also
+        iterator->_dhandle = nullptr; // fail fdb_iterator_get also
         if (iterator->direction != FDB_ITR_DIR_NONE) {
             if ((iterator->seqtree_iterator || iterator->seqtrie_iterator) &&
                     iterator->status == FDB_ITR_IDX) {
@@ -1983,7 +1983,7 @@ fdb_status fdb_iterator_next(fdb_iterator *iterator)
     if (result == FDB_RESULT_SUCCESS) {
         iterator->direction = FDB_ITR_FORWARD;
     } else {
-        iterator->_dhandle = NULL; // fail fdb_iterator_get also
+        iterator->_dhandle = nullptr; // fail fdb_iterator_get also
         if (iterator->direction != FDB_ITR_DIR_NONE) {
             if ((iterator->seqtree_iterator || iterator->seqtrie_iterator) &&
                     iterator->status == FDB_ITR_IDX) {
@@ -2031,16 +2031,16 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
 
     offset = iterator->_get_offset;
 
-    if (*doc == NULL) {
-        ret = fdb_doc_create(doc, NULL, 0, NULL, 0, NULL, 0);
+    if (*doc == nullptr) {
+        ret = fdb_doc_create(doc, nullptr, 0, nullptr, 0, nullptr, 0);
         if (ret != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
             atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
             return ret;
         } // LCOV_EXCL_STOP
-        _doc.key = NULL;
+        _doc.key = nullptr;
         _doc.length.keylen = 0;
-        _doc.meta = NULL;
-        _doc.body = NULL;
+        _doc.meta = nullptr;
+        _doc.body = nullptr;
         alloced_key = true;
         alloced_meta = true;
         alloced_body = true;
@@ -2134,22 +2134,22 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
 
     offset = iterator->_get_offset;
 
-    if (*doc == NULL) {
-        ret = fdb_doc_create(doc, NULL, 0, NULL, 0, NULL, 0);
+    if (*doc == nullptr) {
+        ret = fdb_doc_create(doc, nullptr, 0, nullptr, 0, nullptr, 0);
         if (ret != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
             atomic_cas_uint8_t(&iterator->handle->handle_busy, 1, 0);
             return ret;
         } // LCOV_EXCL_STOP
-        _doc.key = NULL;
+        _doc.key = nullptr;
         _doc.length.keylen = 0;
-        _doc.meta = NULL;
-        _doc.body = NULL;
+        _doc.meta = nullptr;
+        _doc.body = nullptr;
         alloced_key = true;
         alloced_meta = true;
     } else {
         _doc.key = (*doc)->key;
         _doc.meta = (*doc)->meta;
-        _doc.body = NULL;
+        _doc.body = nullptr;
         alloced_key = _doc.key ? false : true;
         alloced_meta = _doc.meta ? false : true;
     }

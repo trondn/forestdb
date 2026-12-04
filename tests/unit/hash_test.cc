@@ -78,7 +78,7 @@ void basic_test()
     for (i=0;i<16;++i){
         query.val = i;
         e = hash_find(&hash, &query.e);
-        TEST_CHK((i%2==1 && e==NULL) || (i%2==0 && e));
+        TEST_CHK((i % 2 == 1 && e == nullptr) || (i % 2 == 0 && e));
         if (e) {
             result = _get_entry(e, struct item, e);
             TEST_CHK(result->val == query.val);

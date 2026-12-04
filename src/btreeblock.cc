@@ -221,8 +221,8 @@ inline void _btreeblk_free_dirty_block(struct btreeblk_handle* handle,
 inline void* _btreeblk_read(struct btreeblk_handle* handle,
                             bid_t bid,
                             int sb_no) {
-    struct list_elem *elm = NULL;
-    struct btreeblk_block *block = NULL;
+    struct list_elem* elm = nullptr;
+    struct btreeblk_block* block = nullptr;
     bid_t _bid, filebid;
     int subblock;
     int offset;
@@ -300,7 +300,7 @@ inline void* _btreeblk_read(struct btreeblk_handle* handle,
                 ", block address: %p)", block->bid, block->addr);
         _btreeblk_free_aligned_block(handle, block);
         mempool_free(block);
-        return NULL;
+        return nullptr;
     }
 
     _btreeblk_decode(handle, block);
@@ -333,7 +333,7 @@ void* btreeblk_move(struct btreeblk_handle* handle, bid_t bid, bid_t* new_bid) {
     int i, subblock;
     size_t sb, idx, new_idx;
 
-    old_addr = new_addr = NULL;
+    old_addr = new_addr = nullptr;
     sb = idx = 0;
     subbid2bid(bid, &sb, &idx, &_bid);
     subblock = is_subblock(bid);
@@ -596,9 +596,9 @@ void* btreeblk_enlarge_node(struct btreeblk_handle* handle,
     void *src_addr, *dst_addr;
 
     if (!is_subblock(old_bid)) {
-        return NULL;
+        return nullptr;
     }
-    src_addr = dst_addr = NULL;
+    src_addr = dst_addr = nullptr;
     subbid2bid(old_bid, &src_sb, &src_idx, &bid);
 
     dst_sb = 0;
@@ -870,18 +870,16 @@ void btreeblk_discard_blocks(struct btreeblk_handle *handle)
     }
 }
 
-struct btree_blk_ops btreeblk_ops = {
-    btreeblk_alloc,
-    btreeblk_alloc_sub,
-    btreeblk_enlarge_node,
-    btreeblk_read,
-    btreeblk_move,
-    btreeblk_remove,
-    btreeblk_is_writable,
-    btreeblk_get_size,
-    btreeblk_set_dirty,
-    NULL
-};
+struct btree_blk_ops btreeblk_ops = {btreeblk_alloc,
+                                     btreeblk_alloc_sub,
+                                     btreeblk_enlarge_node,
+                                     btreeblk_read,
+                                     btreeblk_move,
+                                     btreeblk_remove,
+                                     btreeblk_is_writable,
+                                     btreeblk_get_size,
+                                     btreeblk_set_dirty,
+                                     nullptr};
 
 struct btree_blk_ops *btreeblk_get_ops()
 {
@@ -913,8 +911,8 @@ void btreeblk_init(struct btreeblk_handle *handle, struct filemgr *file,
     handle->nnodeperblock = handle->file->blocksize / handle->nodesize;
     handle->nlivenodes = 0;
     handle->ndeltanodes = 0;
-    handle->dirty_update = NULL;
-    handle->dirty_update_writer = NULL;
+    handle->dirty_update = nullptr;
+    handle->dirty_update_writer = nullptr;
 
     list_init(&handle->alc_list);
     list_init(&handle->read_list);

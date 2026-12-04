@@ -79,9 +79,9 @@ fdb_config get_default_config(void) {
     }
 
     // No compaction callback function by default
-    fconfig.compaction_cb = NULL;
+    fconfig.compaction_cb = nullptr;
     fconfig.compaction_cb_mask = 0x0;
-    fconfig.compaction_cb_ctx = NULL;
+    fconfig.compaction_cb_ctx = nullptr;
     fconfig.max_writer_lock_prob = 100;
     // 4 daemon compactor threads by default
     fconfig.num_compactor_threads = DEFAULT_NUM_COMPACTOR_THREADS;
@@ -106,7 +106,7 @@ fdb_kvs_config get_default_kvs_config(void) {
     // create an empty KV store if it doesn't exist.
     kvs_config.create_if_missing = true;
     // lexicographical key order by default
-    kvs_config.custom_cmp = NULL;
+    kvs_config.custom_cmp = nullptr;
 
     return kvs_config;
 }

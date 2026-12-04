@@ -142,7 +142,7 @@ void * worker(void *voidargs)
         atomic_sub_uint8_t(args->counter_8, delta_8);
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void multi_thread_test(int num_threads)

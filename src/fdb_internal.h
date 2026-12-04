@@ -263,7 +263,7 @@ inline void _fdb_dirty_update_ready(
         bid_t* dirty_idtree_root,
         bid_t* dirty_seqtree_root,
         bool dirty_wal_flush) {
-    *prev_node = *new_node = NULL;
+    *prev_node = *new_node = nullptr;
     *dirty_idtree_root = *dirty_seqtree_root = BLK_NOT_FOUND;
 
     *prev_node = handle->file->dirty_update_get_latest();

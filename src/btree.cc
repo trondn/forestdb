@@ -41,7 +41,7 @@ inline int is_subblock(bid_t subbid) {
 inline struct bnode* _fetch_bnode(struct btree* btree,
                                   void* addr,
                                   uint16_t level) {
-    struct bnode *node = NULL;
+    struct bnode* node = nullptr;
 
     node = (struct bnode *)addr;
 
@@ -61,7 +61,7 @@ inline struct bnode* _fetch_bnode(struct btree* btree,
 
 struct bnode * btree_get_bnode(void *addr)
 {
-    return _fetch_bnode(NULL, addr, 0);
+    return _fetch_bnode(nullptr, addr, 0);
 }
 
 inline int _bnode_size(struct btree* btree,
@@ -161,7 +161,7 @@ inline int _bnode_size_check(struct btree* btree,
     } else {
         /* nitem should never be negative due to size_t */
         fdb_assert(nitem == 0, nitem, btree);
-        cursize = _bnode_size(btree, node, new_minkey, NULL, NULL, 0);
+        cursize = _bnode_size(btree, node, new_minkey, nullptr, nullptr, 0);
     }
 
     *size_out = cursize;
@@ -286,10 +286,11 @@ void btree_update_meta(struct btree *btree, struct btree_meta *meta)
         }
         // move kv-pairs (only if meta size is changed)
         if (_metasize_align(metasize) < _metasize_align(old_metasize)){
-            memmove(
-                (uint8_t *)ptr + sizeof(metasize_t) + _metasize_align(metasize),
-                node->data,
-                btree->kv_ops->get_data_size(node, NULL, NULL, NULL, 0));
+            memmove((uint8_t*)ptr + sizeof(metasize_t) +
+                            _metasize_align(metasize),
+                    node->data,
+                    btree->kv_ops->get_data_size(
+                            node, nullptr, nullptr, nullptr, 0));
             node->data = (uint8_t *)node->data - (_metasize_align(old_metasize) -
                          _metasize_align(metasize));
         }
@@ -297,8 +298,10 @@ void btree_update_meta(struct btree *btree, struct btree_meta *meta)
     }else {
         if (node->flag & BNODE_MASK_METADATA) {
             // existing metadata is removed
-            memmove(ptr, node->data, btree->kv_ops->get_data_size(node,
-                                                    NULL, NULL, NULL, 0));
+            memmove(ptr,
+                    node->data,
+                    btree->kv_ops->get_data_size(
+                            node, nullptr, nullptr, nullptr, 0));
             node->data = (uint8_t *)node->data - (_metasize_align(old_metasize) +
                          sizeof(metasize_t));
             // clear the flag
@@ -416,45 +419,50 @@ static idx_t _btree_find_entry(struct btree *btree, struct bnode *node, void *ke
         idx_t *_map1[3] = {&end, &start, &start};
         idx_t *_map2[3] = {&temp, &end, &temp};
 
-    if (btree->kv_ops->init_kv_var) btree->kv_ops->init_kv_var(btree, k, NULL);
+        if (btree->kv_ops->init_kv_var)
+            btree->kv_ops->init_kv_var(btree, k, nullptr);
 
-    start = middle = 0;
-    end = node->nentry;
+        start = middle = 0;
+        end = node->nentry;
 
-    if (end > 0) {
-        // compare with smallest key
-        btree->kv_ops->get_kv(node, 0, k, NULL);
-        // smaller than smallest key
-        if (btree->kv_ops->cmp(key, k, btree->aux) < 0) {
-            if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, NULL);
-            return BTREE_IDX_NOT_FOUND;
-        }
+        if (end > 0) {
+            // compare with smallest key
+            btree->kv_ops->get_kv(node, 0, k, nullptr);
+            // smaller than smallest key
+            if (btree->kv_ops->cmp(key, k, btree->aux) < 0) {
+                if (btree->kv_ops->free_kv_var)
+                    btree->kv_ops->free_kv_var(btree, k, nullptr);
+                return BTREE_IDX_NOT_FOUND;
+            }
 
-        // compare with largest key
-        btree->kv_ops->get_kv(node, end-1, k, NULL);
-        // larger than largest key
-        if (btree->kv_ops->cmp(key, k, btree->aux) >= 0) {
-            if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, NULL);
-            return end-1;
-        }
+            // compare with largest key
+            btree->kv_ops->get_kv(node, end - 1, k, nullptr);
+            // larger than largest key
+            if (btree->kv_ops->cmp(key, k, btree->aux) >= 0) {
+                if (btree->kv_ops->free_kv_var)
+                    btree->kv_ops->free_kv_var(btree, k, nullptr);
+                return end - 1;
+            }
 
-        // binary search
-        while(start+1 < end) {
-            middle = (start + end) >> 1;
+            // binary search
+            while (start + 1 < end) {
+                middle = (start + end) >> 1;
 
-            // get key at middle
-            btree->kv_ops->get_kv(node, middle, k, NULL);
-            cmp = btree->kv_ops->cmp(key, k, btree->aux);
+                // get key at middle
+                btree->kv_ops->get_kv(node, middle, k, nullptr);
+                cmp = btree->kv_ops->cmp(key, k, btree->aux);
 
                 cmp = _MAP(cmp) + 1;
                 *_map1[cmp] = middle;
                 *_map2[cmp] = 0;
         }
-        if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, NULL);
+        if (btree->kv_ops->free_kv_var)
+            btree->kv_ops->free_kv_var(btree, k, nullptr);
         return start;
     }
 
-    if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, NULL);
+    if (btree->kv_ops->free_kv_var)
+        btree->kv_ops->free_kv_var(btree, k, nullptr);
     return BTREE_IDX_NOT_FOUND;
 }
 
@@ -463,18 +471,20 @@ static idx_t _btree_add_entry(struct btree *btree, struct bnode *node, void *key
     idx_t idx, idx_insert;
     uint8_t *k = alca(uint8_t, btree->ksize);
 
-    if (btree->kv_ops->init_kv_var) btree->kv_ops->init_kv_var(btree, k, NULL);
+    if (btree->kv_ops->init_kv_var)
+        btree->kv_ops->init_kv_var(btree, k, nullptr);
 
     if (node->nentry > 0) {
         idx = _btree_find_entry(btree, node, key);
 
         if (idx == BTREE_IDX_NOT_FOUND) idx_insert = 0;
         else {
-            btree->kv_ops->get_kv(node, idx, k, NULL);
+            btree->kv_ops->get_kv(node, idx, k, nullptr);
             if (!btree->kv_ops->cmp(key, k, btree->aux)) {
                 // if same key already exists -> update its value
                 btree->kv_ops->set_kv(node, idx, key, value);
-                if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, NULL);
+                if (btree->kv_ops->free_kv_var)
+                    btree->kv_ops->free_kv_var(btree, k, nullptr);
                 return idx;
             }else{
                 idx_insert = idx+1;
@@ -504,7 +514,8 @@ static idx_t _btree_add_entry(struct btree *btree, struct bnode *node, void *key
     // add at idx_insert
     node->nentry++;
 
-    if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, NULL);
+    if (btree->kv_ops->free_kv_var)
+        btree->kv_ops->free_kv_var(btree, k, nullptr);
     return idx_insert;
 }
 
@@ -524,7 +535,7 @@ static idx_t _btree_remove_entry(struct btree *btree, struct bnode *node, void *
         [2 4 6 8 10] -> [2 4 8 10]
         return 2
         */
-        btree->kv_ops->ins_kv(node, idx, NULL, NULL);
+        btree->kv_ops->ins_kv(node, idx, nullptr, nullptr);
 
         node->nentry--;
 
@@ -604,8 +615,10 @@ btree_result btree_get_key_range(
     _nentry = (uint64_t)root->nentry * resolution;
 
     if (btree->height == 1) {
-        btree->kv_ops->get_kv(root, ((num+0) * root->nentry / den)-0, key_begin, NULL);
-        btree->kv_ops->get_kv(root, ((num+1) * root->nentry / den)-1, key_end, NULL);
+        btree->kv_ops->get_kv(
+                root, ((num + 0) * root->nentry / den) - 0, key_begin, nullptr);
+        btree->kv_ops->get_kv(
+                root, ((num + 1) * root->nentry / den) - 1, key_end, nullptr);
     }else{
         _idx_begin = (_num * _nentry / _den);
         _idx_end = ((_num+resolution) * _nentry / _den)-1;
@@ -622,7 +635,7 @@ btree_result btree_get_key_range(
         node = _fetch_bnode(btree, addr, btree->height-1);
 
         idx = ((_idx_begin & mask) * (node->nentry-1) / (resolution-1));
-        btree->kv_ops->get_kv(node, idx, key_begin, NULL);
+        btree->kv_ops->get_kv(node, idx, key_begin, nullptr);
 
         // get second child node (for KEY_END)
         if (idx_end != idx_begin) {
@@ -634,7 +647,7 @@ btree_result btree_get_key_range(
         }
 
         idx = ((_idx_end & mask) * (node->nentry-1) / (resolution-1));
-        btree->kv_ops->get_kv(node, idx, key_end, NULL);
+        btree->kv_ops->get_kv(node, idx, key_end, nullptr);
     }
 
     if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, v);
@@ -734,8 +747,8 @@ static int _btree_split_node(struct btree* btree,
     new_node[0] = node[i];
     for (j=1; j<nnode;++j){
         addr = btree->blk_ops->blk_alloc(btree->blk_handle, &new_bid[j]);
-        new_node[j] = _btree_init_node(btree, new_bid[j], addr, 0x0,
-                                       node[i]->level, NULL);
+        new_node[j] = _btree_init_node(
+                btree, new_bid[j], addr, 0x0, node[i]->level, nullptr);
     }
 
     // calculate # entry
@@ -794,7 +807,7 @@ static int _btree_split_node(struct btree* btree,
         // reserve kv-pair (i.e. splitters) to be inserted into parent node
         for (j=1; j<nnode; ++j){
             _bid = _endian_encode(new_bid[j]);
-            auto kv_item = _kv_ins_item_create(btree, NULL, (void*)&_bid);
+            auto kv_item = _kv_ins_item_create(btree, nullptr, (void*)&_bid);
             btree->kv_ops->get_nth_splitter(
                     new_node[j - 1], new_node[j], kv_item.key());
             kv_ins_list[i + 1].push_back(std::move(kv_item));
@@ -813,7 +826,7 @@ static int _btree_split_node(struct btree* btree,
         meta.data = buf;
         // remove metadata section of existing node
         // (this node is not root anymore)
-        btree_update_meta(btree, NULL);
+        btree_update_meta(btree, nullptr);
 
         btree->height++;
 
@@ -824,10 +837,12 @@ static int _btree_split_node(struct btree* btree,
                     btree, new_root_bid, addr, btree->root_flag,
                     node[i]->level + 1, &meta);
         else
-            new_root =
-                _btree_init_node(
-                    btree, new_root_bid, addr, btree->root_flag,
-                    node[i]->level + 1, NULL);
+            new_root = _btree_init_node(btree,
+                                        new_root_bid,
+                                        addr,
+                                        btree->root_flag,
+                                        node[i]->level + 1,
+                                        nullptr);
 
         // clear old root node flag
         node[i]->flag &= ~BNODE_MASK_ROOT;
@@ -965,7 +980,7 @@ btree_result btree_insert(struct btree *btree, void *key, void *value)
     for (i=0;i<btree->height;++i){
 
         if (idx[i] != BTREE_IDX_NOT_FOUND)
-            btree->kv_ops->get_kv(node[i], idx[i], k, NULL);
+            btree->kv_ops->get_kv(node[i], idx[i], k, nullptr);
 
         if (i > 0) {
             // in case of index node
@@ -992,7 +1007,7 @@ btree_result btree_insert(struct btree *btree, void *key, void *value)
             // (key_ins exists in current node)
             _is_update = 0;
             size_t nodesize;
-            void *new_minkey = (minkey_replace[i])?(key):(NULL);
+            void* new_minkey = (minkey_replace[i]) ? (key) : (nullptr);
 
             if (i == 0) {
                 _is_update = (idx[i] != BTREE_IDX_NOT_FOUND &&
@@ -1252,7 +1267,8 @@ btree_result btree_remove(struct btree *btree, void *key)
                     if (meta.size) {
                         new_rootsize += _metasize_align(meta.size) + sizeof(metasize_t);
                     }
-                    new_rootsize += btree->kv_ops->get_data_size(child, NULL, NULL, NULL, 0);
+                    new_rootsize += btree->kv_ops->get_data_size(
+                            child, nullptr, nullptr, nullptr, 0);
                     new_rootsize += sizeof(struct bnode);
 
                     if (new_rootsize < nodesize) {
@@ -1332,7 +1348,7 @@ btree_result btree_iterator_init(struct btree *btree,
     it->btree = *btree;
     it->curkey = (void *)mempool_alloc(btree->ksize);
     if (btree->kv_ops->init_kv_var) {
-        btree->kv_ops->init_kv_var(btree, it->curkey, NULL);
+        btree->kv_ops->init_kv_var(btree, it->curkey, nullptr);
     }
     if (initial_key) {
         // set initial key if exists
@@ -1352,8 +1368,8 @@ btree_result btree_iterator_init(struct btree *btree,
     for (i=0;i<btree->height;++i){
         it->bid[i] = BTREE_BLK_NOT_FOUND;
         it->idx[i] = BTREE_IDX_NOT_FOUND;
-        it->node[i] = NULL;
-        it->addr[i] = NULL;
+        it->node[i] = nullptr;
+        it->addr[i] = nullptr;
     }
     it->bid[btree->height-1] = btree->root_bid;
     it->flags = 0;
@@ -1365,7 +1381,7 @@ btree_result btree_iterator_free(struct btree_iterator *it)
 {
     int i;
     if (it->btree.kv_ops->free_kv_var) {
-        it->btree.kv_ops->free_kv_var(&it->btree, it->curkey, NULL);
+        it->btree.kv_ops->free_kv_var(&it->btree, it->curkey, nullptr);
     }
     mempool_free(it->curkey);
     mempool_free(it->bid);
@@ -1394,7 +1410,7 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
         it->btree.kv_ops->init_kv_var(&it->btree, k, v);
     }
 
-    if (it->node[depth] == NULL){
+    if (it->node[depth] == nullptr) {
         size_t blksize;
         addr = btree->blk_ops->blk_read(btree->blk_handle, it->bid[depth]);
         it->addr[depth] = (void *)mempool_alloc(btree->blksize);
@@ -1410,9 +1426,10 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
         if (it->btree.kv_ops->free_kv_var) {
             it->btree.kv_ops->free_kv_var(&it->btree, k, v);
         }
-        if (it->node[depth] != NULL) mempool_free(it->addr[depth]);
-        it->node[depth] = NULL;
-        it->addr[depth] = NULL;
+        if (it->node[depth] != nullptr)
+            mempool_free(it->addr[depth]);
+        it->node[depth] = nullptr;
+        it->addr[depth] = nullptr;
         return BTREE_RESULT_FAIL;
     }
 
@@ -1447,9 +1464,10 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
     if (it->idx[depth] >= node->nentry) { // reused nentry for ending iteration
         // out of bound .. go up to parent node
         it->idx[depth] = BTREE_IDX_NOT_FOUND; // reset for btree_next
-        if (it->node[depth] != NULL) mempool_free(it->addr[depth]);
-        it->node[depth] = NULL;
-        it->addr[depth] = NULL;
+        if (it->node[depth] != nullptr)
+            mempool_free(it->addr[depth]);
+        it->node[depth] = nullptr;
+        it->addr[depth] = nullptr;
 
         if (it->btree.kv_ops->free_kv_var) {
             it->btree.kv_ops->free_kv_var(&it->btree, k, v);
@@ -1459,7 +1477,7 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
 
     if (depth > 0) {
         // index node
-        if (it->node[depth-1] == NULL) {
+        if (it->node[depth - 1] == nullptr) {
             btree->kv_ops->get_kv(node, it->idx[depth], k, v);
             it->bid[depth-1] = btree->kv_ops->value2bid(v);
             it->bid[depth-1] = _endian_decode(it->bid[depth-1]);
@@ -1474,9 +1492,10 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
             if (it->idx[depth] >= node->nentry){
                 // out of bound .. go up to parent node
                 it->idx[depth] = BTREE_IDX_NOT_FOUND;
-                if (it->node[depth] != NULL) mempool_free(it->addr[depth]);
-                it->node[depth] = NULL;
-                it->addr[depth] = NULL;
+                if (it->node[depth] != nullptr)
+                    mempool_free(it->addr[depth]);
+                it->node[depth] = nullptr;
+                it->addr[depth] = nullptr;
 
                 if (it->btree.kv_ops->free_kv_var) {
                     it->btree.kv_ops->free_kv_var(&it->btree, k, v);
@@ -1489,9 +1508,10 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
                 // reset child index
                 for (i=depth-1; i>=0; --i) {
                     it->idx[i] = BTREE_IDX_NOT_FOUND;
-                    if (it->node[i] != NULL) mempool_free(it->addr[i]);
-                    it->node[i] = NULL;
-                    it->addr[i] = NULL;
+                    if (it->node[i] != nullptr)
+                        mempool_free(it->addr[i]);
+                    it->node[i] = nullptr;
+                    it->addr[i] = nullptr;
                 }
                 // retry
                 r = _btree_prev(it, key_buf, value_buf, depth-1);
@@ -1543,7 +1563,7 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
         it->btree.kv_ops->init_kv_var(&it->btree, k, v);
     }
 
-    if (it->node[depth] == NULL){
+    if (it->node[depth] == nullptr) {
         size_t blksize;
         addr = btree->blk_ops->blk_read(btree->blk_handle, it->bid[depth]);
         it->addr[depth] = (void *)mempool_alloc(btree->blksize);
@@ -1558,9 +1578,10 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
     if (node->nentry <= 0) {
         if (it->btree.kv_ops->free_kv_var) it->btree.kv_ops->free_kv_var(
                                                              &it->btree, k, v);
-        if (it->node[depth] != NULL) mempool_free(it->addr[depth]);
-        it->node[depth] = NULL;
-        it->addr[depth] = NULL;
+        if (it->node[depth] != nullptr)
+            mempool_free(it->addr[depth]);
+        it->node[depth] = nullptr;
+        it->addr[depth] = nullptr;
         return BTREE_RESULT_FAIL;
     }
 
@@ -1593,9 +1614,10 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
     if (it->idx[depth] >= node->nentry) {
         // out of bound .. go up to parent node
         it->idx[depth] = BTREE_IDX_NOT_FOUND; // reset for btree_prev
-        if (it->node[depth] != NULL) mempool_free(it->addr[depth]);
-        it->node[depth] = NULL;
-        it->addr[depth] = NULL;
+        if (it->node[depth] != nullptr)
+            mempool_free(it->addr[depth]);
+        it->node[depth] = nullptr;
+        it->addr[depth] = nullptr;
 
         if (it->btree.kv_ops->free_kv_var) {
             it->btree.kv_ops->free_kv_var(&it->btree, k, v);
@@ -1605,7 +1627,7 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
 
     if (depth > 0) {
         // index node
-        if (it->node[depth-1] == NULL) {
+        if (it->node[depth - 1] == nullptr) {
             btree->kv_ops->get_kv(node, it->idx[depth], k, v);
             it->bid[depth-1] = btree->kv_ops->value2bid(v);
             it->bid[depth-1] = _endian_decode(it->bid[depth-1]);
@@ -1619,9 +1641,10 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
             if (it->idx[depth] >= node->nentry){
                 // out of bound .. go up to parent node
                 it->idx[depth] = BTREE_IDX_NOT_FOUND;
-                if (it->node[depth] != NULL) mempool_free(it->addr[depth]);
-                it->node[depth] = NULL;
-                it->addr[depth] = NULL;
+                if (it->node[depth] != nullptr)
+                    mempool_free(it->addr[depth]);
+                it->node[depth] = nullptr;
+                it->addr[depth] = nullptr;
 
                 if (it->btree.kv_ops->free_kv_var) {
                     it->btree.kv_ops->free_kv_var(&it->btree, k, v);
@@ -1634,9 +1657,10 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
                 // reset child index
                 for (i=depth-1; i>=0; --i) {
                     it->idx[i] = 0;
-                    if (it->node[i] != NULL) mempool_free(it->addr[i]);
-                    it->node[i] = NULL;
-                    it->addr[i] = NULL;
+                    if (it->node[i] != nullptr)
+                        mempool_free(it->addr[i]);
+                    it->node[i] = nullptr;
+                    it->addr[i] = nullptr;
                 }
                 // retry
                 r = _btree_next(it, key_buf, value_buf, depth-1);

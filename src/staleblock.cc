@@ -89,7 +89,7 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle *handle,
                                   reinterpret_cast<char*>(entry.ctx.data()),
                                   &buflen);
             if (ret != 0) {
-                fdb_log(NULL,
+                fdb_log(nullptr,
                         FDB_RESULT_COMPRESSION_FAIL,
                         "(fdb_add_inmem_stale_info) "
                         "Compression error from a database file '%s'"
@@ -155,7 +155,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     // should grab mutex to avoid race with other writer
     file->lock_writer();
 
-    btree_iterator_init(handle->staletree, &bit, NULL);
+    btree_iterator_init(handle->staletree, &bit, nullptr);
     do {
         br = btree_next(&bit, (void*)&_revnum, (void*)&_offset);
         btreeblk_end(handle->bhandle);
@@ -174,7 +174,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
             ret = docio_read_doc(handle->dhandle, offset, &doc, true);
             if (ret <= 0) {
                 // read fail .. escape
-                fdb_log(NULL,
+                fdb_log(nullptr,
                         (fdb_status)ret,
                         "Error in reading a stale region info document "
                         "from a database file '%s'"
@@ -634,7 +634,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                                 reinterpret_cast<char*>(uncomp_buf.data()),
                                 &len);
                         if (r != 0) {
-                            fdb_log(NULL,
+                            fdb_log(nullptr,
                                     FDB_RESULT_COMPRESSION_FAIL,
                                     "(fdb_get_reusable_block) "
                                     "Uncompression error from a database file "
@@ -649,7 +649,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
 
                             reusable_block_list ret;
                             ret.n_blocks = 0;
-                            ret.blocks = NULL;
+                            ret.blocks = nullptr;
 
                             return ret;
                         }
@@ -697,7 +697,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         // scan stale-block tree and get all stale regions
         // corresponding to commit headers whose seq number is
         // equal to or smaller than 'revnum_upto'
-        btree_iterator_init(handle->staletree, &bit, NULL);
+        btree_iterator_init(handle->staletree, &bit, nullptr);
         do {
             br = btree_next(&bit, (void*)&_revnum, (void*)&_offset);
             btreeblk_end(handle->bhandle);

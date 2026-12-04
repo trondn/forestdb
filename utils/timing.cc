@@ -18,7 +18,7 @@ ts_nsec timed_fdb_iterator_init(fdb_kvs_handle *kv, fdb_iterator **it){
     fdb_status status;
 
     start = get_monotonic_ts();
-    status = fdb_iterator_init(kv, it, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    status = fdb_iterator_init(kv, it, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     end = get_monotonic_ts();
 
     if(status == FDB_RESULT_SUCCESS){

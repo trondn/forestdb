@@ -141,7 +141,7 @@ start_data_loading:
     // create num_keeping_headers+1
     for (i = 0; i < fconfig.num_keeping_headers + 1; i++) {
         test_format_buf(keybuf, "key");
-        status = fdb_set_kv(db, keybuf, kv, NULL, 0);
+        status = fdb_set_kv(db, keybuf, kv, nullptr, 0);
         TEST_STATUS(status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_STATUS(status);
@@ -1355,7 +1355,7 @@ void enter_reuse_via_separate_kvs_test() {
     fdb_status status;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *db2;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_iterator *iterator;
     sb_decision_t sb_decision;
     fdb_file_info file_info;
@@ -1420,13 +1420,13 @@ void enter_reuse_via_separate_kvs_test() {
     TEST_STATUS(status);
 
     // check that docs from db2 not lost
-    fdb_iterator_init(db2, &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    fdb_iterator_init(db2, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     i = 0;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         i++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(i==10);
@@ -1506,7 +1506,7 @@ void superblock_recovery_test() {
     // load until exceeding SB_MIN_BLOCK_REUSING_FILESIZE
     for (i = 0; i < fconfig.num_keeping_headers + 1; i++) {
         test_format_buf(keybuf, "key");
-        status = fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
+        status = fdb_set_kv(db, keybuf, strlen(keybuf), nullptr, 0);
         TEST_STATUS(status);
         status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_STATUS(status);
@@ -1563,7 +1563,7 @@ void superblock_recovery_test() {
     status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(num_markers == fconfig.num_keeping_headers);
-    status = fdb_compact_upto(dbfile, NULL, markers[4].marker);
+    status = fdb_compact_upto(dbfile, nullptr, markers[4].marker);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // open snapshot on marker

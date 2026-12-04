@@ -21,7 +21,7 @@ void freevars(void **vv, size_t n)
     for(size_t i = 0; i < n; i++){
         void *p = vv[i];
         free(p);
-        p = NULL;
+        p = nullptr;
     }
 }
 
@@ -47,7 +47,7 @@ void kv_set_key_test()
 
     // check key size
     char *kv_str = alca(char, str_len);
-    TEST_CHK(kv_str != NULL);
+    TEST_CHK(kv_str != nullptr);
     memcpy(kv_str, ((char *)kv_addr) + sizeof(key_len_t), str_len);
     int cmp = strcmp(kv_str, str);
     TEST_CHK(cmp == 0);
@@ -97,8 +97,8 @@ void kv_get_key_isnull_test()
 
     TEST_INIT();
 
-    void *key = NULL;
-    char *strbuf = NULL;
+    void* key = nullptr;
+    char* strbuf = nullptr;
     size_t len;
     btree_str_kv_get_key(&key, strbuf, &len);
 
@@ -119,9 +119,9 @@ void kv_free_test()
     key_len_t str_len = sizeof(str);
     construct_key_ptr(str, str_len, &key);
 
-    TEST_CHK(key != NULL);
+    TEST_CHK(key != nullptr);
     btree_str_kv_free_key(&key);
-    TEST_CHK(key == NULL);
+    TEST_CHK(key == nullptr);
 
     TEST_RESULT("kv free test");
 }
@@ -144,8 +144,8 @@ void kv_init_ops_test()
     TEST_INIT();
 
     // init with null
-    btree_kv_ops *kv_ops = btree_str_kv_get_kb64_vb64(NULL);
-    TEST_CHK(kv_ops != NULL);
+    btree_kv_ops* kv_ops = btree_str_kv_get_kb64_vb64(nullptr);
+    TEST_CHK(kv_ops != nullptr);
 
     // re-init with existing ops
     btree_kv_ops *kv_ops_copy =  btree_str_kv_get_kb64_vb64(kv_ops);
@@ -163,17 +163,17 @@ void kv_init_var_test()
     TEST_INIT();
 
     void *key, *value;
-    btree_kv_ops *kv_ops = btree_str_kv_get_kb64_vb64(NULL);
+    btree_kv_ops* kv_ops = btree_str_kv_get_kb64_vb64(nullptr);
     btree *tree = alca(struct btree, 1);
     uint8_t ksize = sizeof(void *);
     uint8_t vsize = 8;
 
     // unintialized key/value
-    key = NULL;
-    value = NULL;
+    key = nullptr;
+    value = nullptr;
     kv_ops->init_kv_var(tree, key, value);
-    TEST_CHK(key == NULL);
-    TEST_CHK(value == NULL);
+    TEST_CHK(key == nullptr);
+    TEST_CHK(value == nullptr);
 
     // initialized
     key = (void *)alca(uint8_t, ksize);
@@ -424,10 +424,10 @@ void kv_get_var_test()
 
     idx = 0;
     v_in = 20;
-    k_out = NULL;
+    k_out = nullptr;
 
     // set get key
-    kv_ops = btree_str_kv_get_kb64_vb64(NULL);
+    kv_ops = btree_str_kv_get_kb64_vb64(nullptr);
     kv_ops->set_kv(node, idx, &k_in, (void *)&v_in);
     kv_ops->get_kv(node, idx, &k_out, (void *)&v_out);
     key_str = (char *)((uint8_t *)k_out + sizeof(key_len_t));
@@ -445,7 +445,7 @@ void kv_get_var_test()
     TEST_CHK(cmp == 0);
 
     // get with value is NULL
-    kv_ops->get_kv(node, idx, &k_out, NULL);
+    kv_ops->get_kv(node, idx, &k_out, nullptr);
     key_str = (char *)((uint8_t *)k_out + sizeof(key_len_t));
     cmp = strcmp(key_str, str);
     TEST_CHK(cmp == 0);
@@ -469,7 +469,7 @@ void kv_get_var_nentry_test()
     uint8_t v, v_out;
     idx_t idx;
     int cmp, i;
-    void *k_out = NULL;
+    void* k_out = nullptr;
 
     const char *keys[] = {"string",
                           "longstring",
@@ -549,10 +549,10 @@ void kv_ins_var()
 
     idx = 0;
     v_in = 20;
-    k_out= NULL;
+    k_out = nullptr;
 
     // insert key into to empty node
-    kv_ops = btree_str_kv_get_kb64_vb64(NULL);
+    kv_ops = btree_str_kv_get_kb64_vb64(nullptr);
     kv_ops->ins_kv(node, idx, &k_in, (void *)&v_in);
 
     // get and verify
@@ -647,16 +647,16 @@ void kv_set_str_key_test()
 {
     TEST_INIT();
 
-    void *src, *dst = NULL;
+    void *src, *dst = nullptr;
     char str[] = "teststring";
     char str2[] = "updated teststring";
     int cmp;
     key_len_t str_len = sizeof(str);
-    btree_kv_ops *kv_ops = btree_str_kv_get_kb64_vb64(NULL);
+    btree_kv_ops* kv_ops = btree_str_kv_get_kb64_vb64(nullptr);
     construct_key_ptr(str, str_len, &src);
 
     // set src
-    kv_ops->set_key(NULL, &dst, &src);
+    kv_ops->set_key(nullptr, &dst, &src);
 
     // verify dst
     cmp = strcmp((char *)dst + sizeof(key_len_t), str);
@@ -668,7 +668,7 @@ void kv_set_str_key_test()
     construct_key_ptr(str2, str_len, &dst);
 
     // write back to src and verify
-    kv_ops->set_key(NULL, &src, &dst);
+    kv_ops->set_key(nullptr, &src, &dst);
     cmp = strcmp((char *)src + sizeof(key_len_t), str2);
     TEST_CHK(cmp == 0);
 
@@ -691,7 +691,7 @@ void kv_set_str_value_test()
     uint64_t v_dst, v_src = 100;
     btree *tree = alca(struct btree, 1);
     tree->vsize = sizeof(v_dst);
-    btree_kv_ops *kv_ops = btree_str_kv_get_kb64_vb64(NULL);
+    btree_kv_ops* kv_ops = btree_str_kv_get_kb64_vb64(nullptr);
 
     // set dst value
     kv_ops->set_value(tree,(void *)&v_src,(void *)&v_dst);
@@ -736,7 +736,7 @@ void kv_get_str_data_size_test()
     ksize = strlen(keys[0]) + 1 + sizeof(key_len_t);
     node = dummy_node(ksize, vsize, 1);
 
-    new_minkey = NULL;
+    new_minkey = nullptr;
     kv_ops = alca(btree_kv_ops, 1);
     btree_str_kv_get_kb64_vb64(kv_ops);
 
@@ -802,15 +802,15 @@ void kv_get_str_kv_size_test()
     TEST_CHK(size == (sizeof(str) + sizeof(key_len_t) + tree->vsize));
 
     // verify with NULL key
-    size = kv_ops->get_kv_size(tree, NULL, (void *)&v);
+    size = kv_ops->get_kv_size(tree, nullptr, (void*)&v);
     TEST_CHK(size == (tree->vsize));
 
     // verify with NULL value
-    size = kv_ops->get_kv_size(tree, &key, NULL);
+    size = kv_ops->get_kv_size(tree, &key, nullptr);
     TEST_CHK(size == (sizeof(str) + sizeof(key_len_t)));
 
     // NULL key/value
-    size = kv_ops->get_kv_size(tree, NULL, NULL);
+    size = kv_ops->get_kv_size(tree, nullptr, nullptr);
     TEST_CHK(size == 0);
 
     free(key);
@@ -1016,11 +1016,11 @@ void kv_free_kv_var_test()
 
     // free kv string
     kv_ops->free_kv_var(tree, &key, (void *)&v);
-    TEST_CHK(key == NULL);
+    TEST_CHK(key == nullptr);
 
     // attempt double free
     kv_ops->free_kv_var(tree, &key, (void *)&v);
-    TEST_CHK(key == NULL);
+    TEST_CHK(key == nullptr);
 
     TEST_RESULT("kv_free_kv_var_test");
 }
@@ -1115,8 +1115,8 @@ void kv_get_nth_splitter_test()
     }
 
     // set *key to nth_splitter
-    key = NULL;
-    kv_ops->get_nth_splitter(NULL, node, &key);
+    key = nullptr;
+    kv_ops->get_nth_splitter(nullptr, node, &key);
 
     // verify key[0] is set as splitter
     cmp = memcmp(key, key_ptrs[0], ksize);
@@ -1151,8 +1151,7 @@ void kv_cmp_key_str_test()
 
     int n =  sizeof(keys)/sizeof(void *);
     void **key_ptrs = alca(void *, n);
-    void *tmp = NULL;
-
+    void* tmp = nullptr;
 
     kv_ops = alca(btree_kv_ops, 1);
     btree_str_kv_get_kb64_vb64(kv_ops);
@@ -1165,31 +1164,31 @@ void kv_cmp_key_str_test()
 
 
     // compare strings equal length equal values
-    cmp = kv_ops->cmp(&key_ptrs[0], &key_ptrs[0], NULL);
+    cmp = kv_ops->cmp(&key_ptrs[0], &key_ptrs[0], nullptr);
     TEST_CHK( cmp == 0 );
 
     // compare strings equal length diff values
-    cmp = kv_ops->cmp(&key_ptrs[0], &key_ptrs[1], NULL);
+    cmp = kv_ops->cmp(&key_ptrs[0], &key_ptrs[1], nullptr);
     TEST_CHK( cmp > 0 );
 
     // compare strings diff length equal substrings
-    cmp = kv_ops->cmp(&key_ptrs[2], &key_ptrs[3], NULL);
+    cmp = kv_ops->cmp(&key_ptrs[2], &key_ptrs[3], nullptr);
     TEST_CHK(cmp == ((int)strlen(keys[2]) - (int)strlen(keys[3])) );
 
     // compare strings diff length diff substrings
-    cmp = kv_ops->cmp(&key_ptrs[0], &key_ptrs[3], NULL);
+    cmp = kv_ops->cmp(&key_ptrs[0], &key_ptrs[3], nullptr);
     TEST_CHK( cmp > 0 );
 
     // key1 is NULL
-    cmp = kv_ops->cmp(&tmp, &key_ptrs[0], NULL);
+    cmp = kv_ops->cmp(&tmp, &key_ptrs[0], nullptr);
     TEST_CHK( cmp == -1 );
 
     // key2 is NULL
-    cmp = kv_ops->cmp(&key_ptrs[0], &tmp, NULL);
+    cmp = kv_ops->cmp(&key_ptrs[0], &tmp, nullptr);
     TEST_CHK( cmp == 1 );
 
     // key1 and key2 are NULL
-    cmp = kv_ops->cmp(&tmp, &tmp, NULL);
+    cmp = kv_ops->cmp(&tmp, &tmp, nullptr);
     TEST_CHK( cmp == 0 );
 
     freevars(key_ptrs, n);

@@ -44,7 +44,7 @@ void basic_test()
     fdb_kvs_handle *db;
     fdb_kvs_handle *db_rdonly;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -54,7 +54,7 @@ void basic_test()
 
     // Get the ForestDB version
     const char *version = fdb_get_lib_version();
-    TEST_CHK(version != NULL && strlen(version) > 0);
+    TEST_CHK(version != nullptr && strlen(version) > 0);
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -86,7 +86,7 @@ void basic_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(!strcmp(fdb_error_msg(status), "success"));
     const char *file_version = fdb_get_file_version(dbfile);
-    TEST_CHK(file_version != NULL && strlen(file_version) > 0);
+    TEST_CHK(file_version != nullptr && strlen(file_version) > 0);
     fdb_close(dbfile);
 
     // reopen db
@@ -107,12 +107,17 @@ void basic_test()
     }
 
     // remove document #5
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, doc[5]->meta,
-                   doc[5]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[5]->key,
+                   doc[5]->keylen,
+                   doc[5]->meta,
+                   doc[5]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // commit
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
@@ -125,13 +130,13 @@ void basic_test()
     TEST_CHK(info.space_used > 0);
     TEST_CHK(info.num_kv_stores == 1);
 
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get_metaonly(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(rdoc->deleted == true);
     TEST_CMP(rdoc->meta, doc[5]->meta, rdoc->metalen);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // close the db
     fdb_kvs_close(db);
@@ -158,7 +163,8 @@ void basic_test()
     // retrieve documents
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         if (i != 5) {
@@ -174,7 +180,7 @@ void basic_test()
 
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // do compaction
@@ -183,7 +189,8 @@ void basic_test()
     // retrieve documents after compaction
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         if (i != 5) {
@@ -198,13 +205,13 @@ void basic_test()
 
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // retrieve documents by sequence number
     for (i=0; i < n+3; ++i){
         // search by seq
-        fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
+        fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
         rdoc->seqnum = i + 1;
         status = fdb_get_byseq(db, rdoc);
         if ( (i>=2 && i<=4) || (i>=6 && i<=9) || (i>=11 && i<=12)) {
@@ -217,27 +224,32 @@ void basic_test()
 
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // update document #5 with an empty doc body.
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, doc[5]->meta,
-                   doc[5]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[5]->key,
+                   doc[5]->keylen,
+                   doc[5]->meta,
+                   doc[5]->metalen,
+                   nullptr,
+                   0);
     status = fdb_set(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // Check document #5 with respect to metadata and doc body.
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(memcmp(rdoc->meta, doc[5]->meta, rdoc->metalen) == 0);
-    TEST_CHK(rdoc->body == NULL);
+    TEST_CHK(rdoc->body == nullptr);
     TEST_CHK(rdoc->bodylen == 0);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // Read-Only mode test: Open succeeds if file exists, but disallow writes
     fconfig.flags = FDB_OPEN_FLAG_RDONLY;
@@ -246,7 +258,7 @@ void basic_test()
     status = fdb_kvs_open_default(dbfile_rdonly, &db_rdonly, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db_rdonly, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -262,7 +274,7 @@ void basic_test()
     TEST_CHK_EQ(FDB_RESULT_RONLY_VIOLATION, status);
 
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     fdb_kvs_close(db_rdonly);
     fdb_close(dbfile_rdonly);
 
@@ -327,13 +339,13 @@ void init_with_default_config_test() {
 
     remove_files_with_prefix("dummy");
 
-    status = fdb_init(NULL);
+    status = fdb_init(nullptr);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_shutdown();
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // fdb_open() initializes ForestDB as it isn't initialized
-    status = fdb_open(&dbfile, "./dummy1", NULL);
+    status = fdb_open(&dbfile, "./dummy1", nullptr);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -377,11 +389,11 @@ void set_get_max_keylen()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // set kv
-    status = fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
+    status = fdb_set_kv(db, keybuf, strlen(keybuf), nullptr, 0);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // get NULL pointer
-    status = fdb_get(db, NULL);
+    status = fdb_get(db, nullptr);
     TEST_CHK_EQ(FDB_RESULT_INVALID_ARGS, status);
 
     // get kv
@@ -485,7 +497,7 @@ void delete_reopen_test()
     status = fdb_open(&fh, "./dummy3", &fconfig);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    status = fdb_kvs_open_default(fh, &db, NULL);
+    status = fdb_kvs_open_default(fh, &db, nullptr);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_begin_transaction(fh, FDB_ISOLATION_READ_COMMITTED);
@@ -525,7 +537,7 @@ void delete_reopen_test()
     status = fdb_open(&fh, "./dummy3", &fconfig);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    status = fdb_kvs_open_default(fh, &db, NULL);
+    status = fdb_kvs_open_default(fh, &db, nullptr);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     status = fdb_get_kv(db, "foo", 3, &value, &valueSize);
@@ -567,7 +579,7 @@ void deleted_doc_get_api_test()
     kvs_config = fdb_get_default_kvs_config();
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    status = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    status = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     test_format_buf(keybuf, "key");
@@ -589,7 +601,7 @@ void deleted_doc_get_api_test()
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    fdb_doc_create(&rdoc, keybuf, doc->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, keybuf, doc->keylen, nullptr, 0, nullptr, 0);
 
     // Deleted document should be accessible via fdb_get_metaonly()
     status = fdb_get_metaonly(db, rdoc);
@@ -675,7 +687,7 @@ void deleted_doc_stat_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Fetch the doc back
-    fdb_doc_create(&rdoc, doc->key, doc->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc->key, doc->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
     fdb_doc_free(rdoc);
@@ -741,7 +753,7 @@ void complete_delete_test()
     }
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
-    s = fdb_iterator_init(db, &fit, NULL, 0, NULL, 0, FDB_ITR_NO_DELETES);
+    s = fdb_iterator_init(db, &fit, nullptr, 0, nullptr, 0, FDB_ITR_NO_DELETES);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_iterator_close(fit);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
@@ -773,7 +785,7 @@ void large_batch_write_no_commit_test()
     kvs_config = fdb_get_default_kvs_config();
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    status = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    status = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // Write 500K docs to eject and flush some dirty pages into disk.
@@ -830,7 +842,7 @@ void set_get_meta_test()
     fdb_kvs_open(dbfile, &db, "db1", &kvs_config);
 
     test_format_buf(keybuf, "key{}", 0);
-    fdb_doc_create(&rdoc, keybuf, strlen(keybuf), NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
     fdb_set(db, rdoc);
     status = fdb_get(db, rdoc);
     assert(status == FDB_RESULT_SUCCESS);
@@ -984,7 +996,7 @@ void seq_tree_exception_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *it;
 
@@ -1019,7 +1031,7 @@ void seq_tree_exception_test()
     // commit
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
-    status = fdb_compact(dbfile, NULL);
+    status = fdb_compact(dbfile, nullptr);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // close the db
@@ -1038,7 +1050,7 @@ void seq_tree_exception_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // search by seq
-    fdb_doc_create(&rdoc, NULL, 0, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
     rdoc->seqnum = 1;
     status = fdb_get_byseq(db, rdoc);
     // must fail
@@ -1122,7 +1134,7 @@ void wal_commit_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -1179,7 +1191,8 @@ void wal_commit_test()
     // retrieve documents
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         if (i < n/2) {
@@ -1194,7 +1207,7 @@ void wal_commit_test()
 
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // free all documents
@@ -1234,7 +1247,7 @@ void db_close_and_remove()
     kvs_config = fdb_get_default_kvs_config();
     fconfig.cleanup_cache_onclose = false;
     fdb_open(&dbfile, "./dummy1", &fconfig);
-    fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
 
     // write to db
     for (i=0;i<n;++i){
@@ -1274,7 +1287,7 @@ void db_drop_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc *, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -1291,7 +1304,7 @@ void db_drop_test()
 
     // open db
     fdb_open(&dbfile, "./dummy1", &fconfig);
-    fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "db_drop_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1334,7 +1347,7 @@ void db_drop_test()
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
     // search by key
-    fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // Make sure that a doc seqnum starts with one.
@@ -1345,7 +1358,7 @@ void db_drop_test()
 
     // free all documents
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     for (i=0;i<2;++i){
         fdb_doc_free(doc[i]);
     }
@@ -1365,7 +1378,7 @@ void db_destroy_test()
     fdb_file_handle *dbfile, *dbfile2;
     fdb_kvs_handle *db, *db2;
     fdb_doc **doc = alca(fdb_doc *, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
@@ -1384,7 +1397,7 @@ void db_destroy_test()
 
     // open db
     fdb_open(&dbfile, "./dummy1", &fconfig);
-    fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "db_destroy_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1404,7 +1417,7 @@ void db_destroy_test()
 
     // Open the empty db with the same name.
     fdb_open(&dbfile2, "./dummy2", &fconfig);
-    fdb_kvs_open(dbfile2, &db2, NULL, &kvs_config);
+    fdb_kvs_open(dbfile2, &db2, nullptr, &kvs_config);
     status = fdb_set_log_callback(db2, logCallbackFunc,
                                   (void *) "db_destroy_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1430,20 +1443,20 @@ void db_destroy_test()
 
     // Open the same db with the same names.
     fdb_open(&dbfile, "./dummy1", &fconfig);
-    fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     status = fdb_set_log_callback(db, logCallbackFunc,
                                   (void *) "db_destroy_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // search by key
-    fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
     fdb_close(dbfile);
 
     // free all documents
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     for (i=0;i<n;++i){
         fdb_doc_free(doc[i]);
     }
@@ -1591,8 +1604,13 @@ void operational_stats_test(bool multi_kv)
     for (i = 0; i < n; ++i){
         test_format_buf(keybuf, "key{}", i);
         test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf) + 1, NULL, 0,
-            (void*)bodybuf, strlen(bodybuf)+1);
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf) + 1,
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf) + 1);
         for (r = num_kv - 1; r >= 0; --r) {
             status = fdb_set(db[r], doc[i]);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1605,7 +1623,7 @@ void operational_stats_test(bool multi_kv)
 
     for (r = num_kv - 1; r >= 0; --r) {
         // range scan (before flushing WAL)
-        fdb_iterator_init(db[r], &iterator, NULL, 0, NULL, 0, 0x0);
+        fdb_iterator_init(db[r], &iterator, nullptr, 0, nullptr, 0, 0x0);
         i = 0;
         do {
             status = fdb_iterator_get(iterator, &rdoc);
@@ -1724,7 +1742,7 @@ void *_worker_thread(void *voidargs)
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     char temp[1024];
 
     // big enough for any int (the body only holds IDX_DIGIT digits of it)
@@ -1766,7 +1784,13 @@ void *_worker_thread(void *voidargs)
 
     while (1){
         i = rand() % args->ndocs;
-        fdb_doc_create(&rdoc, args->doc[i]->key, args->doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(&rdoc,
+                       args->doc[i]->key,
+                       args->doc[i]->keylen,
+                       nullptr,
+                       0,
+                       nullptr,
+                       0);
         status = fdb_get(db, rdoc);
 
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -1799,8 +1823,7 @@ void *_worker_thread(void *voidargs)
                     fdb_get_file_info(dbfile, &info);
                     if (args->compact_term == (size_t)commit_count &&
                         args->compact_term > 0 &&
-                        info.new_filename == NULL &&
-                        args->tid == 0) {
+                        info.new_filename == nullptr && args->tid == 0) {
                         // do compaction for every COMPACT_TERM batch
                         {
                             std::lock_guard<std::mutex> guard(
@@ -1824,7 +1847,7 @@ void *_worker_thread(void *voidargs)
             }
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         c++;
 
         if (test_elapsed_seconds(ts_begin) >= args->time_sec)
@@ -1839,7 +1862,7 @@ void *_worker_thread(void *voidargs)
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
-    return NULL;
+    return nullptr;
 }
 
 void multi_thread_test(
@@ -1988,8 +2011,7 @@ void *multi_thread_client_shutdown(void *args)
     fdb_kvs_config kvs_config;
     std::vector<std::thread> tid;
 
-    if (args == NULL)
-    { // parent
+    if (args == nullptr) { // parent
 
         remove_files_with_prefix("dummy");
         nclients = 2;
@@ -2002,7 +2024,7 @@ void *multi_thread_client_shutdown(void *args)
         }
 
         TEST_RESULT("multi thread client shutdown");
-        return NULL;
+        return nullptr;
     }
 
     // threads enter here //
@@ -2019,7 +2041,7 @@ void *multi_thread_client_shutdown(void *args)
 
     // shutdown
     fdb_shutdown();
-    return NULL;
+    return nullptr;
 }
 
 /**
@@ -2086,15 +2108,14 @@ void *multi_thread_kvs_client(void *args)
     fdb_kvs_handle *tdb;
     fdb_kvs_handle **db = alca(fdb_kvs_handle*, nclients);
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
     fdb_seqnum_t seqnum;
     std::vector<std::thread> tid;
 
-    if (args == NULL)
-    { // parent
+    if (args == nullptr) { // parent
 
         remove_files_with_prefix("dummy");
 
@@ -2143,8 +2164,8 @@ void *multi_thread_kvs_client(void *args)
                 test_format_buf(keybuf, "key{}", j);
                 test_format_buf(metabuf, "meta{}", j);
                 test_format_buf(bodybuf, "body{}", j);
-                fdb_doc_create(&rdoc, keybuf, strlen(keybuf),
-                                      NULL, 0, NULL, 0);
+                fdb_doc_create(
+                        &rdoc, keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
                 status = fdb_get(db[i], rdoc);
                 TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
                 TEST_CHK(!memcmp(rdoc->key, keybuf, strlen(keybuf)));
@@ -2160,7 +2181,7 @@ void *multi_thread_kvs_client(void *args)
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_shutdown();
         TEST_RESULT("multi thread kvs client");
-        return NULL;
+        return nullptr;
     }
 
     // threads enter here //
@@ -2193,7 +2214,7 @@ void *multi_thread_kvs_client(void *args)
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fdb_close(dbfile);
-    return NULL;
+    return nullptr;
 }
 
 void *multi_thread_fhandle_share(void *args)
@@ -2212,7 +2233,7 @@ void *multi_thread_fhandle_share(void *args)
         std::atomic<bool> shutdown;
     } thread_data_t;
 
-    if (args == NULL) { // MAIN THREAD..
+    if (args == nullptr) { // MAIN THREAD..
         int nthreads = 2; // Half of these are reader and half are writers
         int nwriters = nthreads / 2;
         std::vector<std::thread> tid(nthreads);
@@ -2278,7 +2299,7 @@ void *multi_thread_fhandle_share(void *args)
         free(tdata);
         fdb_shutdown();
         TEST_RESULT("multi thread file handle share test");
-        return NULL;
+        return nullptr;
     }
     // threads enter here ----
     thread_data_t *tdata = reinterpret_cast<thread_data_t *>(args);
@@ -2297,7 +2318,7 @@ void *multi_thread_fhandle_share(void *args)
                 TEST_CHK_NE(FDB_RESULT_HANDLE_BUSY, status);
             }
         }
-        return NULL;
+        return nullptr;
     } // else  Reader Threads Run this ...
     while (!tdata->shutdown) {
         for (i=0; i < n; ++i) {
@@ -2313,7 +2334,7 @@ void *multi_thread_fhandle_share(void *args)
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 void incomplete_block_test()
@@ -2325,7 +2346,7 @@ void incomplete_block_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -2360,7 +2381,8 @@ void incomplete_block_test()
     // retrieve documents
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         // updated documents
@@ -2370,7 +2392,7 @@ void incomplete_block_test()
 
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // close db file
@@ -2423,7 +2445,7 @@ void custom_compare_primitive_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -2454,13 +2476,18 @@ void custom_compare_primitive_test()
         key_double = 10000/(i*11.0);
         memcpy(keybuf, &key_double, sizeof(key_double));
         test_format_buf(bodybuf, "value: {}, {}", i, key_double);
-        fdb_doc_create(&doc[i], (void*)keybuf, sizeof(key_double), NULL, 0,
-            (void*)bodybuf, strlen(bodybuf)+1);
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       sizeof(key_double),
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf) + 1);
         fdb_set(db, doc[i]);
     }
 
     // range scan (before flushing WAL)
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, 0x0);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, 0x0);
     key_double_prev = -1;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
@@ -2469,14 +2496,14 @@ void custom_compare_primitive_test()
         TEST_CHK(key_double > key_double_prev);
         key_double_prev = key_double;
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while(fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(iterator);
 
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // range scan (after flushing WAL)
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, 0x0);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, 0x0);
     key_double_prev = -1;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
@@ -2485,7 +2512,7 @@ void custom_compare_primitive_test()
         TEST_CHK(key_double > key_double_prev);
         key_double_prev = key_double;
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(iterator);
 
@@ -2493,7 +2520,7 @@ void custom_compare_primitive_test()
     fdb_compact(dbfile, (char *) "./dummy2");
 
     // range scan (after compaction)
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, 0x0);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, 0x0);
     key_double_prev = -1;
     do {
         status = fdb_iterator_get(iterator, &rdoc);
@@ -2502,7 +2529,7 @@ void custom_compare_primitive_test()
         TEST_CHK(key_double > key_double_prev);
         key_double_prev = key_double;
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     } while(fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     fdb_iterator_close(iterator);
 
@@ -2540,7 +2567,7 @@ void custom_compare_variable_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *db2;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
 
@@ -2581,14 +2608,20 @@ void custom_compare_variable_test()
         }
         keybuf[keylen-1] = 0;
         test_format_buf(bodybuf, "value: {}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, keylen, NULL, 0,
-            (void*)bodybuf, strlen(bodybuf)+1);
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       keylen,
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf) + 1);
         fdb_set(db, doc[i]);
     }
 
     // point query
     for (i=0;i<n;++i){
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2596,11 +2629,11 @@ void custom_compare_variable_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // range scan (before flushing WAL)
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, 0x0);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, 0x0);
     test_format_buf(prev_key, "{:016d}", 0);
     count = 0;
     prev_keylen = 16;
@@ -2611,7 +2644,7 @@ void custom_compare_variable_test()
         prev_keylen = rdoc->keylen;
         memcpy(prev_key, rdoc->key, rdoc->keylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count == n);
@@ -2620,7 +2653,7 @@ void custom_compare_variable_test()
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // range scan (after flushing WAL)
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, 0x0);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, 0x0);
     test_format_buf(prev_key, "{:016d}", 0);
     count = 0;
     prev_keylen = 16;
@@ -2632,7 +2665,7 @@ void custom_compare_variable_test()
         prev_keylen = rdoc->keylen;
         memcpy(prev_key, rdoc->key, rdoc->keylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count == n);
@@ -2642,7 +2675,7 @@ void custom_compare_variable_test()
     fdb_compact(dbfile, (char *) "./dummy2");
 
     // range scan (after compaction)
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, 0x0);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, 0x0);
     test_format_buf(prev_key, "{:016d}", 0);
     count = 0;
     prev_keylen = 16;
@@ -2653,7 +2686,7 @@ void custom_compare_variable_test()
         prev_keylen = rdoc->keylen;
         memcpy(prev_key, rdoc->key, rdoc->keylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count == n);
@@ -2666,7 +2699,7 @@ void custom_compare_variable_test()
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
     TEST_CHK(count == n);
@@ -2676,18 +2709,19 @@ void custom_compare_variable_test()
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     };
     TEST_CHK(count == 0);
     fdb_iterator_close(iterator);
 
     // open another handle
-    kvs_config.custom_cmp = NULL;
+    kvs_config.custom_cmp = nullptr;
     fdb_kvs_open_default(dbfile, &db2, &kvs_config);
 
     // point query
     for (i=0;i<n;++i){
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db2, rdoc);
 
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2695,7 +2729,7 @@ void custom_compare_variable_test()
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
 
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // close db file
@@ -2729,7 +2763,7 @@ void custom_compare_commit_compact(bool eqkeys)
     static const int len = 1024;
     char keybuf[len];
     static const char *achar = "a";
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -2770,23 +2804,23 @@ void custom_compare_commit_compact(bool eqkeys)
         }
         keybuf[len-1] = '\0';
         // set kv
-        status = fdb_set_kv(db, keybuf, strlen(keybuf), NULL, 0);
+        status = fdb_set_kv(db, keybuf, strlen(keybuf), nullptr, 0);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // compact pre & post commit
-    fdb_compact(dbfile, NULL);
+    fdb_compact(dbfile, nullptr);
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
-    fdb_compact(dbfile, NULL);
+    fdb_compact(dbfile, nullptr);
 
     // scan after flush
     count = 0;
-    fdb_iterator_init(db, &iterator, NULL, 0, NULL, 0, 0x0);
+    fdb_iterator_init(db, &iterator, nullptr, 0, nullptr, 0, 0x0);
     do {
         status = fdb_iterator_get(iterator, &rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
         count++;
     } while (fdb_iterator_next(iterator) != FDB_RESULT_ITERATOR_FAIL);
 
@@ -2865,8 +2899,13 @@ void custom_seqnum_test(bool multi_kv)
     for (i = 0; i < n/2; ++i){
         test_format_buf(keybuf, "key{}", i);
         test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf) + 1, NULL, 0,
-            (void*)bodybuf, strlen(bodybuf)+1);
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf) + 1,
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf) + 1);
         for (r = num_kv - 1; r >= 0; --r) {
             status = fdb_set(db[r], doc[i]);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -2876,8 +2915,13 @@ void custom_seqnum_test(bool multi_kv)
     for (i = n/2; i < n; ++i){
         test_format_buf(keybuf, "key{}", i);
         test_format_buf(bodybuf, "body{}", i);
-        fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf) + 1, NULL, 0,
-            (void*)bodybuf, strlen(bodybuf)+1);
+        fdb_doc_create(&doc[i],
+                       (void*)keybuf,
+                       strlen(keybuf) + 1,
+                       nullptr,
+                       0,
+                       (void*)bodybuf,
+                       strlen(bodybuf) + 1);
         for (r = num_kv - 1; r >= 0; --r) {
             fdb_doc_set_seqnum(doc[i], (i+1)*2); // double seqnum instead of ++
             status = fdb_set(db[r], doc[i]);
@@ -2887,7 +2931,7 @@ void custom_seqnum_test(bool multi_kv)
 
     for (r = num_kv - 1; r >= 0; --r) {
         // range scan (before flushing WAL)
-        fdb_iterator_init(db[r], &iterator, NULL, 0, NULL, 0, 0x0);
+        fdb_iterator_init(db[r], &iterator, nullptr, 0, nullptr, 0, 0x0);
         i = 0;
         do {
             status = fdb_iterator_get(iterator, &rdoc);
@@ -2944,7 +2988,7 @@ void doc_compression_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256], temp[256];
@@ -2984,11 +3028,17 @@ void doc_compression_test()
     }
 
     // remove document #5
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, doc[5]->meta, doc[5]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[5]->key,
+                   doc[5]->keylen,
+                   doc[5]->meta,
+                   doc[5]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // commit
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
@@ -3025,7 +3075,8 @@ void doc_compression_test()
     // retrieve documents
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         if (i != 5) {
@@ -3040,7 +3091,7 @@ void doc_compression_test()
 
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // do compaction
@@ -3049,7 +3100,8 @@ void doc_compression_test()
     // retrieve documents after compaction
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         if (i != 5) {
@@ -3064,7 +3116,7 @@ void doc_compression_test()
 
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // free all documents
@@ -3137,17 +3189,22 @@ void read_doc_by_offset_test()
     }
 
     // remove document #50
-    fdb_doc_create(&rdoc, doc[50]->key, doc[50]->keylen, doc[50]->meta,
-                   doc[50]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[50]->key,
+                   doc[50]->keylen,
+                   doc[50]->meta,
+                   doc[50]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // commit
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get_metaonly(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(rdoc->deleted == false);
@@ -3160,7 +3217,7 @@ void read_doc_by_offset_test()
     TEST_CMP(rdoc->body, doc[5]->body, rdoc->bodylen);
 
     // MB-13095
-    fdb_doc_create(&rdoc1, NULL, 0, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc1, nullptr, 0, nullptr, 0, nullptr, 0);
     rdoc1->offset = rdoc->offset;
     status = fdb_get_byoffset(db, rdoc1);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3169,13 +3226,14 @@ void read_doc_by_offset_test()
     TEST_CMP(rdoc1->body, doc[5]->body, rdoc1->bodylen);
 
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
     fdb_doc_free(rdoc1);
 
     // do compaction
     fdb_compact(dbfile, (char *) "./dummy2");
 
-    fdb_doc_create(&rdoc, doc[50]->key, doc[50]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(
+            &rdoc, doc[50]->key, doc[50]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get_metaonly(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     TEST_CHK(rdoc->deleted == true);
@@ -3185,7 +3243,7 @@ void read_doc_by_offset_test()
     TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
     TEST_CHK(rdoc->deleted == true);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // free all documents
     for (i=0;i<n;++i){
@@ -3211,7 +3269,7 @@ void purge_logically_deleted_doc_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -3246,11 +3304,17 @@ void purge_logically_deleted_doc_test()
     }
 
     // remove document #5
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, doc[5]->meta, doc[5]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[5]->key,
+                   doc[5]->keylen,
+                   doc[5]->meta,
+                   doc[5]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // commit
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
@@ -3261,7 +3325,8 @@ void purge_logically_deleted_doc_test()
     // retrieve documents after compaction
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         if (i != 5) {
@@ -3275,10 +3340,11 @@ void purge_logically_deleted_doc_test()
         }
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
 
         // retrieve metadata
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get_metaonly(db, rdoc);
         if (i != 5) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3289,7 +3355,7 @@ void purge_logically_deleted_doc_test()
                      status == FDB_RESULT_KEY_NOT_FOUND);
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     printf("wait for 3 seconds..\n");
@@ -3301,7 +3367,8 @@ void purge_logically_deleted_doc_test()
     // retrieve documents after compaction
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
 
         if (i != 5) {
@@ -3315,10 +3382,11 @@ void purge_logically_deleted_doc_test()
         }
         // free result document
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
 
         // retrieve metadata
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get_metaonly(db, rdoc);
         if (i != 5) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3327,7 +3395,7 @@ void purge_logically_deleted_doc_test()
             TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // close db file
@@ -3378,7 +3446,7 @@ void api_wrapper_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // error check
-    status = fdb_set_kv(db, NULL, 0, NULL, 0);
+    status = fdb_set_kv(db, nullptr, 0, nullptr, 0);
     TEST_CHK_EQ(FDB_RESULT_INVALID_ARGS, status);
 
     // insert key-value pairs
@@ -3395,7 +3463,7 @@ void api_wrapper_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // error check
-    status = fdb_del_kv(db, NULL, 0);
+    status = fdb_del_kv(db, nullptr, 0);
     TEST_CHK_EQ(FDB_RESULT_INVALID_ARGS, status);
 
     // retrieve key-value pairs
@@ -3416,10 +3484,10 @@ void api_wrapper_test()
     }
 
     // error check
-    status = fdb_get_kv(db, NULL, 0, &value, &valuelen);
+    status = fdb_get_kv(db, nullptr, 0, &value, &valuelen);
     TEST_CHK_EQ(FDB_RESULT_INVALID_ARGS, status);
 
-    status = fdb_get_kv(db, keybuf, strlen(keybuf), NULL, NULL);
+    status = fdb_get_kv(db, keybuf, strlen(keybuf), nullptr, nullptr);
     TEST_CHK_EQ(FDB_RESULT_INVALID_ARGS, status);
 
     // close db file
@@ -3575,7 +3643,7 @@ void flush_before_commit_multi_writers_test()
     fdb_file_handle *dbfile1, *dbfile2;
     fdb_kvs_handle *db1, *db2;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
@@ -3597,7 +3665,7 @@ void flush_before_commit_multi_writers_test()
 
     // open db
     fdb_open(&dbfile1, "dummy1", &fconfig);
-    fdb_kvs_open(dbfile1, &db1, NULL, &kvs_config);
+    fdb_kvs_open(dbfile1, &db1, nullptr, &kvs_config);
 
     // create & insert docs
     for (i=0;i<n;++i){
@@ -3613,7 +3681,7 @@ void flush_before_commit_multi_writers_test()
 
     // open second writer
     fdb_open(&dbfile2, "dummy1", &fconfig);
-    fdb_kvs_open(dbfile2, &db2, NULL, &kvs_config);
+    fdb_kvs_open(dbfile2, &db2, nullptr, &kvs_config);
 
     for (i=0;i<n/2;++i){
         test_format_buf(metabuf, "meta2{}", i);
@@ -3640,24 +3708,24 @@ void flush_before_commit_multi_writers_test()
             test_format_buf(bodybuf, "body2{}(db1)", i);
         }
         // retrieve through db1
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf),
-                                NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db1, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(metabuf, rdoc->meta, rdoc->metalen);
         TEST_CMP(bodybuf, rdoc->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
 
         // retrieve through db2
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf),
-                                NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db2, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(metabuf, rdoc->meta, rdoc->metalen);
         TEST_CMP(bodybuf, rdoc->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     fdb_commit(dbfile1, FDB_COMMIT_NORMAL);
@@ -3673,24 +3741,24 @@ void flush_before_commit_multi_writers_test()
             test_format_buf(bodybuf, "body2{}(db1)", i);
         }
         // retrieve through db1
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf),
-                                NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db1, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(metabuf, rdoc->meta, rdoc->metalen);
         TEST_CMP(bodybuf, rdoc->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
 
         // retrieve through db2
-        fdb_doc_create(&rdoc, (void*)keybuf, strlen(keybuf),
-                                NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, (void*)keybuf, strlen(keybuf), nullptr, 0, nullptr, 0);
         status = fdb_get(db2, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(metabuf, rdoc->meta, rdoc->metalen);
         TEST_CMP(bodybuf, rdoc->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // close db file
@@ -3840,7 +3908,7 @@ void last_wal_flush_header_test()
     fdb_file_handle *dbfile, *dbfile_txn1, *dbfile_txn2;
     fdb_kvs_handle *db, *db_txn1, *db_txn2;
     fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -3893,7 +3961,8 @@ void last_wal_flush_header_test()
 
     // retrieve check
     for (i=0;i<4;++i){
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         if (i<2) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3901,7 +3970,7 @@ void last_wal_flush_header_test()
             TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // insert docs using transaction
@@ -3925,7 +3994,8 @@ void last_wal_flush_header_test()
 
     // retrieve check
     for (i=0;i<6;++i){
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         if (i<4) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3933,7 +4003,7 @@ void last_wal_flush_header_test()
             // doesn't matter
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // insert docs without transaction
@@ -3964,7 +4034,8 @@ void last_wal_flush_header_test()
 
     // retrieve check
     for (i=0;i<10;++i){
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         if (i<6 || i>=8) {
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
@@ -3972,7 +4043,7 @@ void last_wal_flush_header_test()
             TEST_CHK_NE(FDB_RESULT_SUCCESS, status);
         }
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     fdb_open(&dbfile_txn1, "dummy1", &fconfig);
@@ -4008,11 +4079,12 @@ void last_wal_flush_header_test()
 
     // retrieve check
     for (i=10;i<18;++i){
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     fdb_open(&dbfile_txn1, "dummy1", &fconfig);
@@ -4047,7 +4119,7 @@ void long_key_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, l*n*m);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_file_info info;
 
@@ -4120,14 +4192,15 @@ void long_key_test()
 
     // retrieval check
     for (i=0;i<l*n*m;++i){
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         TEST_CMP(rdoc->key, doc[i]->key, rdoc->keylen);
         TEST_CMP(rdoc->meta, doc[i]->meta, rdoc->metalen);
         TEST_CMP(rdoc->body, doc[i]->body, rdoc->bodylen);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     fdb_close(dbfile);
@@ -4217,15 +4290,16 @@ void open_multi_files_kvs_test()
 
     // compact default
     for(j=0;j<n_files;++j){
-        status = fdb_compact(dbfiles[j], NULL);
+        status = fdb_compact(dbfiles[j], nullptr);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     }
 
     // iterate over snapshots
-    rdoc = NULL;
+    rdoc = nullptr;
     for(i=0;i<vb;i+=n_kvs){
         j=0;
-        fdb_iterator_init(snap_kvs[i], &iterator, NULL, 0, NULL, 0, FDB_ITR_NONE);
+        fdb_iterator_init(
+                snap_kvs[i], &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
         do {
             // verify keys
             status = fdb_iterator_get(iterator, &rdoc);
@@ -4257,9 +4331,10 @@ void open_multi_files_kvs_test()
     }
 
     // iterate again over actual kvs with no deletes
-    rdoc = NULL;
+    rdoc = nullptr;
     for(i=0;i<vb;i+=n_kvs){
-        status = fdb_iterator_init(kvs[i], &iterator, NULL, 0, NULL, 0, FDB_ITR_NO_DELETES);
+        status = fdb_iterator_init(
+                kvs[i], &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NO_DELETES);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         do {
             // verify keys
@@ -4307,8 +4382,13 @@ void get_byoffset_diff_kvs_test()
 
     test_format_buf(keybuf, "key{}", 0);
     test_format_buf(bodybuf, "body{}", 0);
-    fdb_doc_create(&rdoc, keybuf, strlen(keybuf), NULL, 0,
-                   bodybuf, strlen(bodybuf)+1);
+    fdb_doc_create(&rdoc,
+                   keybuf,
+                   strlen(keybuf),
+                   nullptr,
+                   0,
+                   bodybuf,
+                   strlen(bodybuf) + 1);
 
     // set kv
     status = fdb_set(db, rdoc);
@@ -4475,10 +4555,10 @@ void invalid_get_byoffset_test()
     kvs_config = fdb_get_default_kvs_config();
     status = fdb_open(&dbfile, "./dummy1", &fconfig);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    status = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+    status = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    fdb_set_log_callback(db, functional_test_dummy_cb, NULL);
+    fdb_set_log_callback(db, functional_test_dummy_cb, nullptr);
 
     test_format_buf(keybuf, "key");
     test_format_buf(bodybuf, "body");
@@ -4487,8 +4567,13 @@ void invalid_get_byoffset_test()
 
     {
         // Create a doc
-        fdb_doc_create(&rdoc, keybuf, strlen(keybuf),
-                NULL, 0, bodybuf, strlen(bodybuf));
+        fdb_doc_create(&rdoc,
+                       keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       bodybuf,
+                       strlen(bodybuf));
         status = fdb_set(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -4499,10 +4584,10 @@ void invalid_get_byoffset_test()
         // open new dbfile
         status = fdb_open(&dbfile, "./dummy1", &fconfig);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        status = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+        status = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-        fdb_set_log_callback(db, functional_test_dummy_cb, NULL);
+        fdb_set_log_callback(db, functional_test_dummy_cb, nullptr);
 
         // attempt to get key by previous offset,
         // should fail as doc wasn't commited
@@ -4517,8 +4602,13 @@ void invalid_get_byoffset_test()
 
     {
         // Create a doc
-        fdb_doc_create(&rdoc, keybuf, strlen(keybuf),
-                NULL, 0, bodybuf, strlen(bodybuf));
+        fdb_doc_create(&rdoc,
+                       keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       bodybuf,
+                       strlen(bodybuf));
         status = fdb_set(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -4528,8 +4618,13 @@ void invalid_get_byoffset_test()
         for (i = 0; i < 10; ++i) {
             test_format_buf(keybuf, "key{}", i + 1);
             test_format_buf(bodybuf, "val{}", i + 1);
-            fdb_doc_create(&doc[i], (void*)keybuf, strlen(keybuf),
-                           NULL, 0, (void*)bodybuf, strlen(bodybuf));
+            fdb_doc_create(&doc[i],
+                           (void*)keybuf,
+                           strlen(keybuf),
+                           nullptr,
+                           0,
+                           (void*)bodybuf,
+                           strlen(bodybuf));
             fdb_set(db, doc[i]);
         }
         uint64_t last_offset = doc[i-1]->offset;
@@ -4558,8 +4653,13 @@ void invalid_get_byoffset_test()
 
     {
         // Create doc
-        fdb_doc_create(&rdoc, keybuf, strlen(keybuf),
-                NULL, 0, bodybuf, strlen(bodybuf));
+        fdb_doc_create(&rdoc,
+                       keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       bodybuf,
+                       strlen(bodybuf));
         status = fdb_set(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -4572,8 +4672,13 @@ void invalid_get_byoffset_test()
         test_format_buf(bodybuf, "body0");
 
         // Create doc again
-        fdb_doc_create(&rdoc, keybuf, strlen(keybuf),
-                       NULL, 0, bodybuf, strlen(bodybuf));
+        fdb_doc_create(&rdoc,
+                       keybuf,
+                       strlen(keybuf),
+                       nullptr,
+                       0,
+                       bodybuf,
+                       strlen(bodybuf));
         status = fdb_set(db, rdoc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
@@ -4591,10 +4696,10 @@ void invalid_get_byoffset_test()
         // open new dbfile
         status = fdb_open(&dbfile, "./dummy2", &fconfig);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        status = fdb_kvs_open(dbfile, &db, NULL, &kvs_config);
+        status = fdb_kvs_open(dbfile, &db, nullptr, &kvs_config);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-        fdb_set_log_callback(db, functional_test_dummy_cb, NULL);
+        fdb_set_log_callback(db, functional_test_dummy_cb, nullptr);
 
         // attempt to get key by incorrect offset belonging to different file
         status = fdb_get_byoffset(db, rdoc);
@@ -4656,7 +4761,7 @@ void invalid_get_byoffset_test()
         // try to retrieve all possible offsets
         for (i=0;i<100000;++i) {
             test_format_buf(keybuf, "k{:06d}", (int)i);
-            fdb_doc_create(&rdoc, NULL, 0 , NULL, 0, NULL, 0);
+            fdb_doc_create(&rdoc, nullptr, 0, nullptr, 0, nullptr, 0);
             rdoc->offset = i;
             fdb_get_byoffset(db, rdoc);
             fdb_doc_free(rdoc);
@@ -4698,10 +4803,10 @@ void dirty_index_consistency_test()
     s = fdb_open(&dbfile, "dummy", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    s = fdb_kvs_open(dbfile, &db[0], NULL, &kvs_config);
+    s = fdb_kvs_open(dbfile, &db[0], nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    s = fdb_kvs_open(dbfile, &db[1], NULL, &kvs_config);
+    s = fdb_kvs_open(dbfile, &db[1], nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     memset(keybuf, 0x0, 256);
@@ -4711,7 +4816,7 @@ void dirty_index_consistency_test()
     for (i=0; i<1000; i++) {
         test_format_buf(keybuf, "k{:06d}", i);
         test_format_buf(valuebuf, "v{:06d}", i);
-        fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 9);
+        fdb_doc_create(&doc, keybuf, 8, nullptr, 0, valuebuf, 9);
         s = fdb_set(db[1], doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
@@ -4720,7 +4825,7 @@ void dirty_index_consistency_test()
     // get docks
     for (i=0; i<1000; i++) {
         test_format_buf(keybuf, "k{:06d}", i);
-        fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 9);
+        fdb_doc_create(&doc, keybuf, 8, nullptr, 0, valuebuf, 9);
         s = fdb_get(db[0], doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
@@ -4731,7 +4836,7 @@ void dirty_index_consistency_test()
     for (i=1000; i<3000; i++) {
         test_format_buf(keybuf, "k{:06d}", i);
         test_format_buf(valuebuf, "v{:06d}", i);
-        fdb_doc_create(&doc, keybuf, 8, NULL, 0, valuebuf, 9);
+        fdb_doc_create(&doc, keybuf, 8, nullptr, 0, valuebuf, 9);
         s = fdb_set(db[1], doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         fdb_doc_free(doc);
@@ -4742,11 +4847,11 @@ void dirty_index_consistency_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     // count # docs
-    s = fdb_iterator_init(db[1], &fit, NULL, 0, NULL, 0, FDB_ITR_NONE);
+    s = fdb_iterator_init(db[1], &fit, nullptr, 0, nullptr, 0, FDB_ITR_NONE);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     r = 0;
     do {
-        rdoc = NULL;
+        rdoc = nullptr;
         s = fdb_iterator_get(fit, &rdoc);
         if (s != FDB_RESULT_SUCCESS) break;
         r++;
@@ -4766,8 +4871,8 @@ void dirty_index_consistency_test()
 
 void apis_with_invalid_handles_test() {
     TEST_INIT();
-    fdb_file_handle *dbfile = NULL;
-    fdb_kvs_handle *db = NULL, *db1 = NULL;
+    fdb_file_handle* dbfile = nullptr;
+    fdb_kvs_handle *db = nullptr, *db1 = nullptr;
     fdb_config config;
     fdb_kvs_config kvs_config;
     fdb_encryption_key new_key;
@@ -4782,47 +4887,49 @@ void apis_with_invalid_handles_test() {
 
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_open(&dbfile, "dummy", &config));
     TEST_CHK_EQ(FDB_RESULT_SUCCESS,
-                fdb_kvs_open(dbfile, &db, NULL, &kvs_config));
+                fdb_kvs_open(dbfile, &db, nullptr, &kvs_config));
 
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_snapshot_open(db, NULL, FDB_SNAPSHOT_INMEM));
+                fdb_snapshot_open(db, nullptr, FDB_SNAPSHOT_INMEM));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_snapshot_open(NULL, NULL, FDB_SNAPSHOT_INMEM));
+                fdb_snapshot_open(nullptr, nullptr, FDB_SNAPSHOT_INMEM));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_rollback(&db1, 10));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_set_log_callback(NULL, logCallbackFunc, NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_get_byoffset(NULL, NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_set(NULL, NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_del(NULL, NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_commit(NULL, FDB_COMMIT_NORMAL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_compact(NULL, NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_compact_with_cow(NULL, NULL));
+                fdb_set_log_callback(nullptr, logCallbackFunc, nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_get_byoffset(nullptr, nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_set(nullptr, nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_del(nullptr, nullptr));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_compact_upto_with_cow(NULL, NULL, 0));
+                fdb_commit(nullptr, FDB_COMMIT_NORMAL));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_compact(nullptr, nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
+                fdb_compact_with_cow(nullptr, nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
+                fdb_compact_upto_with_cow(nullptr, nullptr, 0));
     // copy-on-write compaction is not supported
     TEST_CHK_EQ(FDB_RESULT_COMPACTION_FAIL,
                 fdb_compact_with_cow(dbfile, "dummy_cow"));
     TEST_CHK_EQ(FDB_RESULT_COMPACTION_FAIL,
                 fdb_compact_upto_with_cow(dbfile, "dummy_cow", 0));
     TEST_CHK(!path_exists("dummy_cow"));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_rekey(NULL, new_key));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_rekey(nullptr, new_key));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_iterator_seek(NULL, "key", 3, 0));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_seek_to_min(NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_seek_to_max(NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_prev(NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_next(NULL));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_get(NULL, NULL));
+                fdb_iterator_seek(nullptr, "key", 3, 0));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_seek_to_min(nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_seek_to_max(nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_prev(nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_next(nullptr));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_iterator_get(nullptr, nullptr));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_iterator_get_metaonly(NULL, NULL));
+                fdb_iterator_get_metaonly(nullptr, nullptr));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_kvs_open(NULL, NULL, NULL, &kvs_config));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_kvs_close(NULL));
+                fdb_kvs_open(nullptr, nullptr, nullptr, &kvs_config));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_kvs_close(nullptr));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_begin_transaction(NULL, FDB_ISOLATION_READ_COMMITTED));
-    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_abort_transaction(NULL));
+                fdb_begin_transaction(nullptr, FDB_ISOLATION_READ_COMMITTED));
+    TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE, fdb_abort_transaction(nullptr));
     TEST_CHK_EQ(FDB_RESULT_INVALID_HANDLE,
-                fdb_end_transaction(NULL, FDB_COMMIT_NORMAL));
+                fdb_end_transaction(nullptr, FDB_COMMIT_NORMAL));
 
     fdb_kvs_close(db);
     fdb_close(dbfile);
@@ -4855,11 +4962,17 @@ void kvs_deletion_without_commit()
     s = fdb_open(&dbfile, "dummy", &config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
-    s = fdb_kvs_open(dbfile, &default_db, NULL, &kvs_config);
+    s = fdb_kvs_open(dbfile, &default_db, nullptr, &kvs_config);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     test_format_buf(keybuf, "k_default");
     test_format_buf(valuebuf, "v_default");
-    s = fdb_doc_create(&doc, keybuf, strlen(keybuf)+1, NULL, 0, valuebuf, strlen(valuebuf)+1);
+    s = fdb_doc_create(&doc,
+                       keybuf,
+                       strlen(keybuf) + 1,
+                       nullptr,
+                       0,
+                       valuebuf,
+                       strlen(valuebuf) + 1);
     s = fdb_set(default_db, doc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
     s = fdb_doc_free(doc);
@@ -4870,7 +4983,13 @@ void kvs_deletion_without_commit()
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         test_format_buf(keybuf, "k{:06d}", i);
         test_format_buf(valuebuf, "v{}", i);
-        s = fdb_doc_create(&doc, keybuf, strlen(keybuf)+1, NULL, 0, valuebuf, strlen(valuebuf)+1);
+        s = fdb_doc_create(&doc,
+                           keybuf,
+                           strlen(keybuf) + 1,
+                           nullptr,
+                           0,
+                           valuebuf,
+                           strlen(valuebuf) + 1);
         s = fdb_set(db[i], doc);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         s = fdb_doc_free(doc);
@@ -4900,7 +5019,8 @@ void kvs_deletion_without_commit()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
 
     test_format_buf(keybuf, "k{:06d}", i);
-    s = fdb_doc_create(&doc, keybuf, strlen(keybuf)+1, NULL, 0, NULL, 0);
+    s = fdb_doc_create(
+            &doc, keybuf, strlen(keybuf) + 1, nullptr, 0, nullptr, 0);
     s = fdb_get(db[i], doc);
     // should fail
     TEST_CHK_NE(FDB_RESULT_SUCCESS, s);
@@ -4924,7 +5044,7 @@ void corrupt_databuffer_test()
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
     fdb_doc **doc2 = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -4934,7 +5054,7 @@ void corrupt_databuffer_test()
 
     // Get the ForestDB version
     const char *version = fdb_get_lib_version();
-    TEST_CHK(version != NULL && strlen(version) > 0);
+    TEST_CHK(version != nullptr && strlen(version) > 0);
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -4967,12 +5087,17 @@ void corrupt_databuffer_test()
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // remove document #5
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, doc[5]->meta,
-                   doc[5]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[5]->key,
+                   doc[5]->keylen,
+                   doc[5]->meta,
+                   doc[5]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK(status == FDB_RESULT_SUCCESS || status == FDB_RECOVERABLE_ERR);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // commit
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -4991,12 +5116,17 @@ void corrupt_databuffer_test()
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // remove document #15
-    fdb_doc_create(&rdoc, doc2[5]->key, doc2[5]->keylen, doc2[5]->meta,
-                   doc2[5]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc2[5]->key,
+                   doc2[5]->keylen,
+                   doc2[5]->meta,
+                   doc2[5]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK(status == FDB_RESULT_SUCCESS || status == FDB_RECOVERABLE_ERR);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // commit
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -5030,18 +5160,20 @@ void corrupt_databuffer_test()
     // retrieve documents
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc2[i]->key, doc2[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc2[i]->key, doc2[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // close the db
@@ -5071,12 +5203,13 @@ void corrupt_databuffer_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // retrieve document for key10
-    fdb_doc_create(&rdoc, doc2[0]->key, doc2[0]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(
+            &rdoc, doc2[0]->key, doc2[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
     // free result document
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // close the db and reopen
     fdb_kvs_close(db);
@@ -5088,11 +5221,12 @@ void corrupt_databuffer_test()
     TEST_CHK(status == FDB_RESULT_SUCCESS || status == FDB_RECOVERABLE_ERR);
 
     // retrieve document for key10
-    fdb_doc_create(&rdoc, doc2[0]->key, doc2[0]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(
+            &rdoc, doc2[0]->key, doc2[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // close the db and reopen
     fdb_kvs_close(db);
@@ -5118,11 +5252,11 @@ void corrupt_databuffer_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // retrieve document for key0
-    fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // close the db and reopen
     status = fdb_kvs_close(db);
@@ -5135,13 +5269,14 @@ void corrupt_databuffer_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // retry retrieve document for key0
-    status = fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, NULL, 0, NULL, 0);
+    status = fdb_doc_create(
+            &rdoc, doc[0]->key, doc[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
-     // close the db and reopen
+    // close the db and reopen
     fdb_kvs_close(db);
     fdb_close(dbfile);
     fdb_shutdown();
@@ -5165,12 +5300,13 @@ void corrupt_databuffer_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // retrieve document for key15
-    fdb_doc_create(&rdoc, doc2[5]->key, doc2[5]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(
+            &rdoc, doc2[5]->key, doc2[5]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RECOVERABLE_ERR, status);
     // free result document
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // close the db and reopen
     status = fdb_kvs_close(db);
@@ -5199,7 +5335,7 @@ void corrupt_index_test()
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, n);
     fdb_doc **doc2 = alca(fdb_doc*, n);
-    fdb_doc *rdoc = NULL;
+    fdb_doc* rdoc = nullptr;
     fdb_status status;
 
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -5209,7 +5345,7 @@ void corrupt_index_test()
 
     // Get the ForestDB version
     const char *version = fdb_get_lib_version();
-    TEST_CHK(version != NULL && strlen(version) > 0);
+    TEST_CHK(version != nullptr && strlen(version) > 0);
 
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -5242,12 +5378,17 @@ void corrupt_index_test()
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // remove document #5
-    fdb_doc_create(&rdoc, doc[5]->key, doc[5]->keylen, doc[5]->meta,
-                   doc[5]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc[5]->key,
+                   doc[5]->keylen,
+                   doc[5]->meta,
+                   doc[5]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK(status == FDB_RESULT_SUCCESS || status == FDB_RECOVERABLE_ERR);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // commit
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -5266,12 +5407,17 @@ void corrupt_index_test()
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
 
     // remove document #15
-    fdb_doc_create(&rdoc, doc2[5]->key, doc2[5]->keylen, doc2[5]->meta,
-                   doc2[5]->metalen, NULL, 0);
+    fdb_doc_create(&rdoc,
+                   doc2[5]->key,
+                   doc2[5]->keylen,
+                   doc2[5]->meta,
+                   doc2[5]->metalen,
+                   nullptr,
+                   0);
     status = fdb_del(db, rdoc);
     TEST_CHK(status == FDB_RESULT_SUCCESS || status == FDB_RECOVERABLE_ERR);
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // commit
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -5305,18 +5451,20 @@ void corrupt_index_test()
     // retrieve documents
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     for (i=0;i<n;++i){
         // search by key
-        fdb_doc_create(&rdoc, doc2[i]->key, doc2[i]->keylen, NULL, 0, NULL, 0);
+        fdb_doc_create(
+                &rdoc, doc2[i]->key, doc2[i]->keylen, nullptr, 0, nullptr, 0);
         status = fdb_get(db, rdoc);
         fdb_doc_free(rdoc);
-        rdoc = NULL;
+        rdoc = nullptr;
     }
 
     // close the db
@@ -5352,12 +5500,13 @@ void corrupt_index_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // retrieve document for key10
-    fdb_doc_create(&rdoc, doc2[0]->key, doc2[0]->keylen, NULL, 0, NULL, 0);
+    fdb_doc_create(
+            &rdoc, doc2[0]->key, doc2[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // free result document
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
     // close the db and reopen
     fdb_kvs_close(db);
@@ -5390,14 +5539,15 @@ void corrupt_index_test()
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     // retry retrieve document for key0
-    status = fdb_doc_create(&rdoc, doc[0]->key, doc[0]->keylen, NULL, 0, NULL, 0);
+    status = fdb_doc_create(
+            &rdoc, doc[0]->key, doc[0]->keylen, nullptr, 0, nullptr, 0);
     status = fdb_get(db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     // free result document
     fdb_doc_free(rdoc);
-    rdoc = NULL;
+    rdoc = nullptr;
 
-     // close the db and reopen
+    // close the db and reopen
     fdb_kvs_close(db);
     fdb_close(dbfile);
     fdb_shutdown();
@@ -5476,10 +5626,10 @@ int main(){
     auto_commit_space_used_test();
     last_wal_flush_header_test();
     long_key_test();
-    multi_thread_client_shutdown(NULL);
+    multi_thread_client_shutdown(nullptr);
     multi_thread_close_shutdown_test();
-    multi_thread_kvs_client(NULL);
-    multi_thread_fhandle_share(NULL);
+    multi_thread_kvs_client(nullptr);
+    multi_thread_fhandle_share(nullptr);
     operational_stats_test(false);
     operational_stats_test(true);
     open_multi_files_kvs_test();

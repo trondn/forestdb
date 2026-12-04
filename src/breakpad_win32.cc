@@ -48,7 +48,7 @@ static void create_breakpad(const char* minidump_dir) {
     handler = std::make_unique<ExceptionHandler>(wc_minidump_dir.data(),
                                                  /*filter*/ nullptr,
                                                  dumpCallback,
-                                                 /*callback-context*/ NULL,
+                                                 /*callback-context*/ nullptr,
                                                  ExceptionHandler::HANDLER_ALL,
                                                  MiniDumpNormal,
                                                  /*pipe*/ (wchar_t*)nullptr,
