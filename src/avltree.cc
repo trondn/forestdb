@@ -5,9 +5,9 @@
  * see https://github.com/greensky00/avltree
  */
 
-#include "avltree.h"
+#include <algorithm>
 
-#define max(a,b)    (((a) > (b)) ? (a) : (b))
+#include "avltree.h"
 
 inline int _abs(int n) {
     int mask = n >> ((sizeof(int)*8) -1);
@@ -59,16 +59,18 @@ inline struct avl_node* _rotate_LL(struct avl_node* parent,
         c_left = c_right - (*child_bf);
         p_right = c_left + 1 + parent_bf;
         if (height_delta)
-            *height_delta = max(c_left, max(c_right, p_right)+1) - (c_left + 1);
+            *height_delta = std::max(c_left, std::max(c_right, p_right) + 1) -
+                            (c_left + 1);
 
     } else {
         // child->left <= child->right
         c_right = c_left + (*child_bf);
         p_right = c_right + 1 + parent_bf;
         if (height_delta)
-            *height_delta = max(c_left, max(c_right, p_right)+1) - (c_right + 1);
+            *height_delta = std::max(c_left, std::max(c_right, p_right) + 1) -
+                            (c_right + 1);
     }
-    *child_bf = (max(c_right, p_right) + 1) - c_left;
+    *child_bf = (std::max(c_right, p_right) + 1) - c_left;
     avl_set_bf(parent, p_right - c_right);
 
     parent->left = child->right;
@@ -99,17 +101,18 @@ inline struct avl_node* _rotate_RR(struct avl_node* parent,
         c_left = c_right - (*child_bf);
         p_left = c_left + 1 - parent_bf;
         if (height_delta)
-            *height_delta = max(c_right, max(c_left, p_left)+1) - (c_left + 1);
+            *height_delta = std::max(c_right, std::max(c_left, p_left) + 1) -
+                            (c_left + 1);
 
     } else {
         // child->left <= child->right
         c_right = c_left + (*child_bf);
         p_left = c_right + 1 - parent_bf;
         if (height_delta)
-            *height_delta = max(c_right, max(c_left, p_left)+1) - (c_right + 1);
-
+            *height_delta = std::max(c_right, std::max(c_left, p_left) + 1) -
+                            (c_right + 1);
     }
-    *child_bf = c_right - (max(c_left, p_left) + 1);
+    *child_bf = c_right - (std::max(c_left, p_left) + 1);
     avl_set_bf(parent, c_left - p_left);
 
     parent->right = child->left;

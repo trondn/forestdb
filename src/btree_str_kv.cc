@@ -15,10 +15,11 @@
  *   limitations under the License.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
+#include <algorithm>
 
 #include "btree.h"
 #include "btree_str_kv.h"
@@ -436,7 +437,7 @@ int _cmp_str64(void *key1, void *key2, void* aux)
         return memcmp((uint8_t*)key_ptr1 + sizeof(key_len_t),
                       (uint8_t*)key_ptr2 + sizeof(key_len_t), keylen1);
     }else{
-        key_len_t len = MIN(keylen1, keylen2);
+        key_len_t len = std::min(keylen1, keylen2);
         int cmp = memcmp((uint8_t*)key_ptr1 + sizeof(key_len_t),
                          (uint8_t*)key_ptr2 + sizeof(key_len_t), len);
         if (cmp != 0) return cmp;

@@ -19,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "btree.h"
 #include "btree_fast_str_kv.h"
 #include "btree_kv.h"
@@ -1501,7 +1503,7 @@ static hbtrie_result _hbtrie_extend_leaf_tree(
                         prefix,
                         item.key.data(),
                         0,
-                        MIN(_l2c(trie, item.key.size()), minchunkno));
+                        std::min(_l2c(trie, item.key.size()), minchunkno));
             }
 
             // update smallest (shortest) key
@@ -1909,9 +1911,9 @@ inline hbtrie_result _hbtrie_insert(struct hbtrie* trie,
             // newchunkno doesn't matter to leaf B+tree,
             // since leaf B+tree can't create sub-tree.
             newchunkno = curchunkno+1;
-            minchunkno = MIN(_l2c(trie, rawkeylen),
-                             _l2c(trie, (int)docrawkeylen));
-            minrawkeylen = MIN(rawkeylen, (int)docrawkeylen);
+            minchunkno = std::min(_l2c(trie, rawkeylen),
+                                  _l2c(trie, (int)docrawkeylen));
+            minrawkeylen = std::min(rawkeylen, (int)docrawkeylen);
 
             if (curchunkno == 0) {
                 // root B+tree
@@ -1950,7 +1952,7 @@ inline hbtrie_result _hbtrie_insert(struct hbtrie* trie,
             kv_ops = trie->btree_leaf_kv_ops;
         } else {
             // original mode
-            minchunkno = MIN(nchunk, docnchunk);
+            minchunkno = std::min(nchunk, docnchunk);
             newchunkno = diffchunkno =
                 _hbtrie_find_diff_chunk(trie, key, dockey,
                                         curchunkno, minchunkno);

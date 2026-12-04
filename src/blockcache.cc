@@ -19,6 +19,7 @@
 #include <string.h>
 #include <stdint.h>
 
+#include <algorithm>
 #include <chrono>
 #include <mutex>
 #include <shared_mutex>
@@ -176,7 +177,7 @@ inline int _fname_cmp(struct hash_elem* a, struct hash_elem* b) {
     if (aa->filename_len == bb->filename_len) {
         return memcmp(aa->filename, bb->filename, aa->filename_len);
     }else {
-        len = MIN(aa->filename_len , bb->filename_len);
+        len = std::min(aa->filename_len, bb->filename_len);
         int cmp = memcmp(aa->filename, bb->filename, len);
         if (cmp != 0) return cmp;
         else {

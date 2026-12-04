@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <algorithm>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -34,13 +35,12 @@
 #include "functional_util.h"
 
 // lexicographically compares two variable-length binary streams
-#define MIN(a,b) (((a)<(b))?(a):(b))
 static int _multi_kv_test_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
 {
     if (keylen1 == keylen2) {
         return memcmp(key1, key2, keylen1);
     }else {
-        size_t len = MIN(keylen1, keylen2);
+        size_t len = std::min(keylen1, keylen2);
         int cmp = memcmp(key1, key2, len);
         if (cmp != 0) return cmp;
         else {
