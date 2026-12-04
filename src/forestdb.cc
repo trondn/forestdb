@@ -635,8 +635,7 @@ INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
             fdb_kvs_info_free(&new_db);
             return status;
         }
-        btreeblk_free(handle->bhandle);
-        free(handle->bhandle);
+        delete handle->bhandle;
         handle->bhandle = new_db.bhandle;
 
         delete handle->dhandle;
@@ -1524,10 +1523,10 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
     // initialize the btree block handle.
     handle_out->btreeblkops = btreeblk_get_ops();
-    handle_out->bhandle = (struct btreeblk_handle *)
-        calloc(1, sizeof(struct btreeblk_handle));
-    handle_out->bhandle->log_callback = &handle_out->log_callback;
-    btreeblk_init(handle_out->bhandle, handle_out->file, handle_out->file->blocksize);
+    handle_out->bhandle = btreeblk_handle::create(handle_out->file,
+                                                  handle_out->file->blocksize,
+                                                  &handle_out->log_callback)
+                                  .release();
 
     handle_out->dirty_updates = handle_in->dirty_updates;
     atomic_store_uint64_t(&handle_out->cur_header_revnum, handle_in->cur_header_revnum);
@@ -1639,7 +1638,7 @@ static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
         handle->staletree = NULL;
     }
 
-    free(handle->bhandle);
+    delete handle->bhandle;
     handle->bhandle = NULL;
     delete handle->dhandle;
     handle->dhandle = NULL;
@@ -2069,17 +2068,16 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     } // end of durable snapshot locating
 
     handle->btreeblkops = btreeblk_get_ops();
-    handle->bhandle = (struct btreeblk_handle *)
-                      calloc(1, sizeof(struct btreeblk_handle));
-    handle->bhandle->log_callback = &handle->log_callback;
-
     handle->dirty_updates = 0;
 
     if (handle->config.compaction_buf_maxsize == 0) {
         handle->config.compaction_buf_maxsize = FDB_COMP_BUF_MINSIZE;
     }
 
-    btreeblk_init(handle->bhandle, handle->file, handle->file->blocksize);
+    handle->bhandle = btreeblk_handle::create(handle->file,
+                                              handle->file->blocksize,
+                                              &handle->log_callback)
+                              .release();
 
     handle->cur_header_revnum = latest_header_revnum;
     if (header_revnum) {
@@ -6363,8 +6361,7 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle *handle,
     new_file->close(
             cleanup_cache, new_file->filename.c_str(), &handle->log_callback);
     // Free all the resources allocated in this function.
-    btreeblk_free(new_bhandle);
-    free(new_bhandle);
+    delete new_bhandle;
     delete new_dhandle;
     hbtrie_free(new_trie);
     free(new_trie);
@@ -6382,7 +6379,6 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle *handle,
 static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 {
     struct filemgr_config fconfig;
-    struct btreeblk_handle* new_bhandle;
     struct hbtrie *new_trie = NULL;
     struct btree *new_seqtree = NULL, *old_seqtree;
     struct btree *new_staletree = NULL, *old_staletree;
@@ -6402,28 +6398,21 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     strcpy(handle->filename, handle_in->filename);
 
     // create new hb-trie and related handles
-    new_bhandle = (struct btreeblk_handle *)calloc(1, sizeof(struct btreeblk_handle));
-    if (!new_bhandle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
-    new_bhandle->log_callback = &handle->log_callback;
+    auto new_bhandle = btreeblk_handle::create(
+            handle->file, handle->file->blocksize, &handle->log_callback);
     auto created_dhandle =
             docio_handle::create(handle->file,
                                  handle->config.compress_document_body,
                                  &handle->log_callback);
     if (!created_dhandle) { // LCOV_EXCL_START
-        free(new_bhandle);
         free(handle->filename);
         return created_dhandle.error();
     } // LCOV_EXCL_STOP
     auto new_dhandle = std::move(*created_dhandle);
 
-    btreeblk_init(new_bhandle, handle->file, handle->file->blocksize);
-
     new_trie = (struct hbtrie *)malloc(sizeof(struct hbtrie));
     if (!new_trie) { // LCOV_EXCL_START
         free(handle->filename);
-        free(new_bhandle);
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
     hbtrie_init(new_trie,
@@ -6431,7 +6420,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                 handle->trie->valuelen,
                 handle->file->blocksize,
                 BLK_NOT_FOUND,
-                new_bhandle,
+                new_bhandle.get(),
                 handle->btreeblkops,
                 (void*)new_dhandle.get(),
                 _fdb_readkey_wrap);
@@ -6448,7 +6437,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             new_seqtrie = (struct hbtrie *)calloc(1, sizeof(struct hbtrie));
             if (!new_seqtrie) { // LCOV_EXCL_START
                 free(handle->filename);
-                free(new_bhandle);
                 free(new_trie);
                 return FDB_RESULT_ALLOC_FAIL;
             } // LCOV_EXCL_STOP
@@ -6458,7 +6446,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                         OFFSET_SIZE,
                         handle->file->blocksize,
                         BLK_NOT_FOUND,
-                        new_bhandle,
+                        new_bhandle.get(),
                         handle->btreeblkops,
                         (void*)new_dhandle.get(),
                         _fdb_readseq_wrap);
@@ -6470,7 +6458,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
             if (!seq_kv_ops) { // LCOV_EXCL_START
                 free(handle->filename);
-                free(new_bhandle);
                 free(new_trie);
                 return FDB_RESULT_ALLOC_FAIL;
             } // LCOV_EXCL_STOP
@@ -6478,7 +6465,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             new_seqtree = (struct btree *)calloc(1, sizeof(struct btree));
             if (!new_seqtree) { // LCOV_EXCL_START
                 free(handle->filename);
-                free(new_bhandle);
                 free(new_trie);
                 free(seq_kv_ops);
                 return FDB_RESULT_ALLOC_FAIL;
@@ -6487,7 +6473,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             old_seqtree = handle->seqtree;
 
             btree_init(new_seqtree,
-                       new_bhandle,
+                       new_bhandle.get(),
                        old_seqtree->blk_ops,
                        seq_kv_ops,
                        old_seqtree->blksize,
@@ -6503,7 +6489,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
         if (!stale_kv_ops) { // LCOV_EXCL_START
             free(handle->filename);
-            free(new_bhandle);
             free(new_trie);
             if (!handle->kvs && new_seqtree) {
                 free(new_seqtree->kv_ops);
@@ -6518,7 +6503,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
         new_staletree = (struct btree*)calloc(1, sizeof(struct btree));
 
         btree_init(new_staletree,
-                   new_bhandle,
+                   new_bhandle.get(),
                    old_staletree->blk_ops,
                    stale_kv_ops,
                    old_staletree->blksize,
@@ -6529,7 +6514,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     }
 
     // Switch over to the empty index structs in handle
-    handle->bhandle = new_bhandle;
     handle->trie = new_trie;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
@@ -6552,11 +6536,11 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     if (!reopened) { // LCOV_EXCL_START
         handle->file->unlock_writer();
         free(handle->filename);
-        free(new_bhandle);
         free(new_trie);
         free(handle->seqtrie);
         return reopened.error();
     } // LCOV_EXCL_STOP
+    handle->bhandle = new_bhandle.release();
     handle->dhandle = new_dhandle.release();
 
     // Shutdown WAL
@@ -6586,7 +6570,6 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             bid_t marker_bid) {
     struct filemgr *new_file;
     struct filemgr_config fconfig;
-    struct btreeblk_handle* new_bhandle;
     struct hbtrie *new_trie = NULL;
     struct btree *new_seqtree = NULL, *old_seqtree;
     struct btree *new_staletree = NULL;
@@ -6630,20 +6613,18 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     new_file->lock_writer();
 
     // create new hb-trie and related handles
-    new_bhandle = (struct btreeblk_handle *)calloc(1, sizeof(struct btreeblk_handle));
-    new_bhandle->log_callback = &handle->log_callback;
+    auto created_bhandle = btreeblk_handle::create(
+            new_file, new_file->blocksize, &handle->log_callback);
     auto created_dhandle =
             docio_handle::create(new_file,
                                  handle->config.compress_document_body,
                                  &handle->log_callback);
     if (!created_dhandle) {
-        free(new_bhandle);
         new_file->unlock_writer();
         return created_dhandle.error();
     }
+    auto* new_bhandle = created_bhandle.release();
     auto* new_dhandle = created_dhandle->release();
-
-    btreeblk_init(new_bhandle, new_file, new_file->blocksize);
 
     new_trie = (struct hbtrie *)malloc(sizeof(struct hbtrie));
     hbtrie_init(new_trie,
@@ -7043,8 +7024,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     handle->file = new_file;
     handle->kv_info_offset = new_file_kv_info_offset;
 
-    btreeblk_free(handle->bhandle);
-    free(handle->bhandle);
+    delete handle->bhandle;
     handle->bhandle = new_bhandle;
 
     delete handle->dhandle;

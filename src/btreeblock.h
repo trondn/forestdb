@@ -18,39 +18,64 @@
 #ifndef _JSAHN_BTREEBLOCK_H
 #define _JSAHN_BTREEBLOCK_H
 
-#include "filemgr.h"
-#include "list.h"
+#include <memory>
+#include <vector>
+
 #include "avltree.h"
 #include "btree.h"
+#include "filemgr.h"
 #include "libforestdb/fdb_errors.h"
+#include "list.h"
+#include "raii_utils.h"
 
 struct btreeblk_block;
 
-struct btreeblk_subblocks{
-    bid_t bid;
-    uint32_t sb_size;
-    uint16_t nblocks;
-    uint8_t *bitmap;
+struct btreeblk_subblocks {
+    bid_t bid = BLK_NOT_FOUND;
+    uint32_t sb_size = 0;
+    uint16_t nblocks = 0;
+    std::vector<uint8_t> bitmap;
 };
 
-struct btreeblk_handle{
-    uint32_t nodesize;
-    uint16_t nnodeperblock;
-    int64_t nlivenodes;
-    int64_t ndeltanodes;
-    struct list alc_list;
-    struct list read_list;
-    struct filemgr *file;
-    err_log_callback *log_callback;
+struct btreeblk_handle {
+    btreeblk_handle() {
+        list_init(&alc_list);
+        list_init(&read_list);
+    }
+    ~btreeblk_handle();
+    btreeblk_handle(const btreeblk_handle&) = delete;
+    btreeblk_handle& operator=(const btreeblk_handle&) = delete;
 
-    struct list blockpool;
+    /**
+     * Create and initialize a new btreeblk_handle.
+     *
+     * @param file File manager backing this handle.
+     * @param nodesize B+tree node size in bytes.
+     * @param log_callback Optional error logging callback.
+     * @return Owning pointer to the initialized handle.
+     */
+    static std::unique_ptr<btreeblk_handle> create(
+            struct filemgr* file,
+            uint32_t nodesize,
+            err_log_callback* log_callback = nullptr);
 
-    uint32_t nsb;
-    struct btreeblk_subblocks *sb;
+    uint32_t nodesize = 0;
+    uint16_t nnodeperblock = 0;
+    int64_t nlivenodes = 0;
+    int64_t ndeltanodes = 0;
+    struct list alc_list{};
+    struct list read_list{};
+    struct filemgr* file = nullptr;
+    err_log_callback* log_callback = nullptr;
+
+    std::vector<AlignedBufferPtr> blockpool;
+
+    uint32_t nsb = 0;
+    std::vector<btreeblk_subblocks> sb;
     // dirty update entry for read
-    struct filemgr_dirty_update_node *dirty_update;
+    struct filemgr_dirty_update_node* dirty_update = nullptr;
     // dirty update entry for the current WAL flushing
-    struct filemgr_dirty_update_node *dirty_update_writer;
+    struct filemgr_dirty_update_node* dirty_update_writer = nullptr;
 };
 
 struct btree_blk_ops *btreeblk_get_ops();
