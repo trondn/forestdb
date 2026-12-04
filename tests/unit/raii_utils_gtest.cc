@@ -14,59 +14,46 @@
  *   limitations under the License.
  */
 
+#include <gtest/gtest.h>
+
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 #include "raii_utils.h"
-#include "test.h"
 
-static void aligned_buffer_test() {
-    TEST_INIT();
-
+TEST(RaiiUtilsTest, AlignedBuffer) {
     constexpr size_t buf_size = 4096;
     auto buffer = make_aligned_buffer(buf_size);
-    TEST_CHK(buffer != nullptr);
-    TEST_CHK_EQ(uintptr_t{0},
-                reinterpret_cast<uintptr_t>(buffer.get()) % FDB_SECTOR_SIZE);
+    ASSERT_NE(buffer, nullptr);
+    EXPECT_EQ(uintptr_t{0},
+              reinterpret_cast<uintptr_t>(buffer.get()) % FDB_SECTOR_SIZE);
 
     std::memset(buffer.get(), 0x5a, buf_size);
-    TEST_CHK_EQ(uint8_t{0x5a}, buffer[0]);
-    TEST_CHK_EQ(uint8_t{0x5a}, buffer[buf_size - 1]);
+    EXPECT_EQ(uint8_t{0x5a}, buffer[0]);
+    EXPECT_EQ(uint8_t{0x5a}, buffer[buf_size - 1]);
 
     // Move semantics transfer ownership cleanly.
     auto moved = std::move(buffer);
-    TEST_CHK(buffer == nullptr);
-    TEST_CHK(moved != nullptr);
-    TEST_CHK_EQ(uint8_t{0x5a}, moved[buf_size - 1]);
+    EXPECT_EQ(buffer, nullptr);
+    ASSERT_NE(moved, nullptr);
+    EXPECT_EQ(uint8_t{0x5a}, moved[buf_size - 1]);
 
     // Custom alignment (e.g. 4096 bytes).
     auto page_buf = make_aligned_buffer(buf_size, 4096);
-    TEST_CHK(page_buf != nullptr);
-    TEST_CHK_EQ(uintptr_t{0},
-                reinterpret_cast<uintptr_t>(page_buf.get()) % 4096);
-
-    TEST_RESULT("aligned buffer test");
+    ASSERT_NE(page_buf, nullptr);
+    EXPECT_EQ(uintptr_t{0}, reinterpret_cast<uintptr_t>(page_buf.get()) % 4096);
 }
 
-static void malloc_ptr_test() {
-    TEST_INIT();
-
+TEST(RaiiUtilsTest, MallocPtr) {
     MallocPtr<char> str(static_cast<char*>(std::malloc(16)));
-    TEST_CHK(str != nullptr);
+    ASSERT_NE(str, nullptr);
     std::strcpy(str.get(), "forestdb");
-    TEST_CHK_EQ(0, std::strcmp(str.get(), "forestdb"));
+    EXPECT_STREQ("forestdb", str.get());
 
     MallocPtr<char> moved = std::move(str);
-    TEST_CHK(str == nullptr);
-    TEST_CHK(moved != nullptr);
-    TEST_CHK_EQ(0, std::strcmp(moved.get(), "forestdb"));
-
-    TEST_RESULT("malloc ptr test");
-}
-
-int main() {
-    aligned_buffer_test();
-    malloc_ptr_test();
-    return 0;
+    EXPECT_EQ(str, nullptr);
+    ASSERT_NE(moved, nullptr);
+    EXPECT_STREQ("forestdb", moved.get());
 }
