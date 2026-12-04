@@ -1199,7 +1199,7 @@ fdb_kvs_create_start:
     file = root_handle->file;
 
     file_status_t fstatus = file->get_file_status();
-    if (fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
         file->unlock_writer();
@@ -1255,7 +1255,7 @@ fdb_kvs_create_start:
 
     // if compaction is in-progress,
     // create a same kvs_node for the new file
-    if (file->get_file_status() == FILE_COMPACT_OLD) {
+    if (file->get_file_status() == file_status_t::FILE_COMPACT_OLD) {
         struct filemgr* new_file =
                 filemgr::get_instance(file->new_filename.c_str());
 
@@ -1781,12 +1781,12 @@ fdb_kvs_remove_start:
     file = root_handle->file;
 
     file_status_t fstatus = file->get_file_status();
-    if (fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
         file->unlock_writer();
         goto fdb_kvs_remove_start;
-    } else if (fstatus == FILE_COMPACT_OLD) {
+    } else if (fstatus == file_status_t::FILE_COMPACT_OLD) {
         // Cannot remove existing KV store during compaction.
         // To remove a KV store, the corresponding first chunk in HB+trie
         // should be unlinked. This can be possible in the old file during
@@ -1877,7 +1877,7 @@ fdb_kvs_remove_start:
     kvid2buf(size_chunk, kv_id, _kv_id);
     hr = hbtrie_remove_partial(root_handle->trie, _kv_id, size_chunk);
     btreeblk_end(root_handle->bhandle);
-    if (hr  == HBTRIE_CORRUPTED_RECOVERING_ERR){
+    if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         file->unlock_writer();
         _fdb_invalidate_dbheader(root_handle);
         return FDB_RECOVERABLE_ERR;
@@ -1888,7 +1888,7 @@ fdb_kvs_remove_start:
         kvid2buf(size_id, kv_id, _kv_id);
         hr = hbtrie_remove_partial(root_handle->seqtrie, _kv_id, size_id);
         btreeblk_end(root_handle->bhandle);
-        if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+        if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             file->unlock_writer();
             _fdb_invalidate_dbheader(root_handle);
             return FDB_RECOVERABLE_ERR;
@@ -1994,13 +1994,13 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
     file_status_t fstatus = handle_in->file->get_file_status();
-    while (fstatus == FILE_COMPACT_OLD) {
+    while (fstatus == file_status_t::FILE_COMPACT_OLD) {
         handle_in->file->unlock_writer();
         decaying_usleep(&sleep_time, 1000000);
         handle_in->file->lock_writer();
         fstatus = handle_in->file->get_file_status();
     }
-    if (fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         handle_in->file->unlock_writer();
         fdb_check_file_reopen(handle_in);
     } else {
@@ -2070,17 +2070,17 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         hr = hbtrie_find_partial(handle->trie, _kv_id,
                                  size_chunk, &id_root);
         btreeblk_end(handle->bhandle);
-        if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+        if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle_in);
             _fdb_kvs_close(handle);
             fdb_kvs_info_free(handle);
             return FDB_RECOVERABLE_ERR;
         }
-        if (hr == HBTRIE_RESULT_SUCCESS) {
+        if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
             hr = hbtrie_insert_partial(super_handle->trie,
                                   _kv_id, size_chunk,
                                   &id_root, &dummy);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle_in);
                 _fdb_kvs_close(handle);
                 fdb_kvs_info_free(handle);
@@ -2089,7 +2089,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         } else { // No Trie info in rollback header.
                  // Erase kv store from super handle's main index.
             hr = hbtrie_remove_partial(super_handle->trie, _kv_id, size_chunk);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle_in);
                 fdb_kvs_info_free(handle);
                 return FDB_RECOVERABLE_ERR;
@@ -2104,17 +2104,17 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             hr = hbtrie_find_partial(handle->seqtrie, _kv_id,
                                      size_id, &seq_root);
             btreeblk_end(handle->bhandle);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle_in);
                 _fdb_kvs_close(handle);
                 fdb_kvs_info_free(handle);
                 return FDB_RECOVERABLE_ERR;
             }
-            if (hr == HBTRIE_RESULT_SUCCESS) {
+            if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
                 hr = hbtrie_insert_partial(super_handle->seqtrie,
                                       _kv_id, size_id,
                                       &seq_root, &dummy);
-                if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+                if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                     _fdb_invalidate_dbheader(handle_in);
                     _fdb_kvs_close(handle);
                     fdb_kvs_info_free(handle);
@@ -2123,7 +2123,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             } else { // No seqtrie info in rollback header.
                      // Erase kv store from super handle's seqtrie index.
                 hr = hbtrie_remove_partial(super_handle->seqtrie, _kv_id, size_id);
-                if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+                if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                     _fdb_invalidate_dbheader(handle_in);
                     _fdb_kvs_close(handle);
                     fdb_kvs_info_free(handle);

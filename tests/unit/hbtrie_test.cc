@@ -167,7 +167,7 @@ void basic_test()
         if (i!=2) {
             r = hbtrie_find(&trie, (void*)key[i], strlen(key[i]), (void*)valuebuf);
             if (i>0) {
-                TEST_CHK(r != HBTRIE_RESULT_FAIL);
+                TEST_CHK(r != hbtrie_result::HBTRIE_RESULT_FAIL);
 
                 memcpy(&offset, valuebuf, 8);
                 offset = _endian_decode(offset);
@@ -178,7 +178,7 @@ void basic_test()
                 TEST_CHK(!memcmp(doc.meta, meta, doc.length.metalen));
                 TEST_CHK(!memcmp(doc.body, body, doc.length.bodylen));
             }else{
-                TEST_CHK(r == HBTRIE_RESULT_FAIL);
+                TEST_CHK(r == hbtrie_result::HBTRIE_RESULT_FAIL);
             }
         }
     }
@@ -188,7 +188,8 @@ void basic_test()
     hbtrie_iterator_init(&trie, &it, nullptr, 0);
     while(1){
         r = hbtrie_next(&it, (void*)keybuf, &keylen, (void*)&offset);
-        if (r==HBTRIE_RESULT_FAIL) break;
+        if (r == hbtrie_result::HBTRIE_RESULT_FAIL)
+            break;
         offset = _endian_decode(offset);
         docio_read_doc(&dhandle, offset, &doc, true);
         keybuf[keylen] = 0;
@@ -330,9 +331,9 @@ void large_test()
         //DBG("key %s\n", key[i]);
         r = hbtrie_find(&trie, (void*)key[i], strlen(key[i]), (void*)valuebuf);
         btreeblk_end(&bhandle);
-        TEST_CHK(r != HBTRIE_RESULT_FAIL);
+        TEST_CHK(r != hbtrie_result::HBTRIE_RESULT_FAIL);
 
-        if (r != HBTRIE_RESULT_FAIL) {
+        if (r != hbtrie_result::HBTRIE_RESULT_FAIL) {
             memcpy(&_offset, valuebuf, 8);
             docio_read_doc(&dhandle, _offset, &doc, true);
 
@@ -341,7 +342,6 @@ void large_test()
             TEST_CHK(!memcmp(doc.key, key[i], doc.length.keylen));
             TEST_CHK(!memcmp(doc.meta, meta, doc.length.metalen));
             TEST_CHK(!memcmp(doc.body, body, doc.length.bodylen));
-
         }
     }
     TEST_TIME();
@@ -351,7 +351,7 @@ void large_test()
     hbtrie_iterator_init(&trie, &it, nullptr, 0);
     for (i=0;i<n;++i){
         r = hbtrie_next(&it, (void*)keybuf, &keylen, (void*)&_offset);
-        TEST_CHK(r != HBTRIE_RESULT_FAIL);
+        TEST_CHK(r != hbtrie_result::HBTRIE_RESULT_FAIL);
         btreeblk_end(&bhandle);
         docio_read_doc(&dhandle, _offset, &doc, true);
         /*
@@ -482,10 +482,11 @@ void skew_basic_test()
     // range scan from the beginning
     printf("\n");
     hr = hbtrie_iterator_init(&trie, &it, nullptr, 0);
-    while (hr == HBTRIE_RESULT_SUCCESS) {
+    while (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next(&it, (void *)key_buf, &keylen, (void *)&offset);
         btreeblk_end(&bhandle);
-        if (hr != HBTRIE_RESULT_SUCCESS) break;
+        if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            break;
         key_buf[keylen]=0;
         printf("%s %d\n", key_buf, (int)keylen);
     }
@@ -495,10 +496,11 @@ void skew_basic_test()
     printf("\n");
     test_format_buf(key_buf, "aaaaaaa_aaaaaaa_a");
     hr = hbtrie_iterator_init(&trie, &it, (void*)key_buf, strlen(key_buf));
-    while (hr == HBTRIE_RESULT_SUCCESS) {
+    while (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next(&it, (void*)key_buf, &keylen, (void*)&offset);
         btreeblk_end(&bhandle);
-        if (hr != HBTRIE_RESULT_SUCCESS) break;
+        if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            break;
         key_buf[keylen]=0;
         printf("%s %d\n", key_buf, (int)keylen);
     }
@@ -506,14 +508,14 @@ void skew_basic_test()
 
     // remove metasection key
     hr = hbtrie_remove(&trie, (void*)key_cpy[6], strlen(key_cpy[6]));
-    TEST_CHK(hr == HBTRIE_RESULT_SUCCESS);
+    TEST_CHK(hr == hbtrie_result::HBTRIE_RESULT_SUCCESS);
     btreeblk_end(&bhandle);
     test_format_buf(key_buf, "aaaaaaa_a"); // not exist key
     hr = hbtrie_remove(&trie, (void*)key_buf, strlen(key_buf));    // must fail
-    TEST_CHK(hr != HBTRIE_RESULT_SUCCESS);
+    TEST_CHK(hr != hbtrie_result::HBTRIE_RESULT_SUCCESS);
     btreeblk_end(&bhandle);
     hr = hbtrie_remove(&trie, (void*)key_cpy[4], strlen(key_cpy[4]));
-    TEST_CHK(hr == HBTRIE_RESULT_SUCCESS);
+    TEST_CHK(hr == hbtrie_result::HBTRIE_RESULT_SUCCESS);
     btreeblk_end(&bhandle);
 
     // update metasection key
@@ -521,7 +523,7 @@ void skew_basic_test()
     _offset = _endian_encode(offset);
     hr = hbtrie_insert(&trie, (void*)key_cpy[offset], strlen(key_cpy[offset]),
                        (void*)&_offset, (void*)value_buf);
-    TEST_CHK(hr == HBTRIE_RESULT_SUCCESS);
+    TEST_CHK(hr == hbtrie_result::HBTRIE_RESULT_SUCCESS);
     btreeblk_end(&bhandle);
 
     char ff_str[8];
@@ -532,7 +534,7 @@ void skew_basic_test()
     _offset = _endian_encode(offset);
     hr = hbtrie_insert(&trie, (void*)key_cpy[offset], strlen(key_cpy[offset]),
                        (void*)&_offset, (void*)value_buf);
-    TEST_CHK(hr == HBTRIE_RESULT_SUCCESS);
+    TEST_CHK(hr == hbtrie_result::HBTRIE_RESULT_SUCCESS);
     TEST_CHK(memcmp(value_buf, ff_str, 8)); // should not be 0xff..
     btreeblk_end(&bhandle);
 
@@ -541,17 +543,18 @@ void skew_basic_test()
     _offset = _endian_encode(offset);
     hr = hbtrie_insert(&trie, (void*)key_cpy[offset], strlen(key_cpy[offset]),
                        (void*)&_offset, (void*)value_buf);
-    TEST_CHK(hr == HBTRIE_RESULT_SUCCESS);
+    TEST_CHK(hr == hbtrie_result::HBTRIE_RESULT_SUCCESS);
     TEST_CHK(memcmp(value_buf, ff_str, 8)); // should not be 0xff..
     btreeblk_end(&bhandle);
 
     // range scan from the beginning
     printf("\n");
     hr = hbtrie_iterator_init(&trie, &it, nullptr, 0);
-    while (hr == HBTRIE_RESULT_SUCCESS) {
+    while (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next(&it, (void*)key_buf, &keylen, (void*)&offset);
         btreeblk_end(&bhandle);
-        if (hr != HBTRIE_RESULT_SUCCESS) break;
+        if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            break;
         key_buf[keylen]=0;
         printf("%s %d\n", key_buf, (int)keylen);
     }
@@ -560,10 +563,11 @@ void skew_basic_test()
     // range scan from the beginning (using wo key API)
     printf("\n");
     hr = hbtrie_iterator_init(&trie, &it, nullptr, 0);
-    while (hr == HBTRIE_RESULT_SUCCESS) {
+    while (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next_value_only(&it, (void*)&offset);
         btreeblk_end(&bhandle);
-        if (hr != HBTRIE_RESULT_SUCCESS) break;
+        if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            break;
         key_buf[keylen]=0;
         offset = _endian_decode(offset);
         printf("%s %d\n", key_cpy[offset], (int)offset);
@@ -636,7 +640,8 @@ void hbtrie_reverse_iterator_test()
 
     c = 0;
     hbtrie_iterator_init(&trie, &hit, nullptr, 0);
-    while( (hr=hbtrie_next(&hit, key, &keylen, &v)) == HBTRIE_RESULT_SUCCESS) {
+    while ((hr = hbtrie_next(&hit, key, &keylen, &v)) ==
+           hbtrie_result::HBTRIE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
         test_format_buf(key_temp, HB_KEYSTR, (int)c);
@@ -653,7 +658,8 @@ void hbtrie_reverse_iterator_test()
     while(1) {
         hr=hbtrie_prev(&hit, key, &keylen, &v);
         btreeblk_end(&bhandle);
-        if (hr != HBTRIE_RESULT_SUCCESS) break;
+        if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            break;
         v = _endian_decode(v);
         c++;
     }
@@ -667,7 +673,8 @@ void hbtrie_reverse_iterator_test()
     while(1) {
         hr=hbtrie_prev(&hit, key, &keylen, &v);
         btreeblk_end(&bhandle);
-        if (hr != HBTRIE_RESULT_SUCCESS) break;
+        if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            break;
         v = _endian_decode(v);
         test_format_buf(key_temp, HB_KEYSTR, (int)(n - c - 1));
         TEST_CHK(!memcmp(key, key_temp, keylen));
@@ -684,7 +691,8 @@ void hbtrie_reverse_iterator_test()
     while(1) {
         hr=hbtrie_prev(&hit, key, &keylen, &v);
         btreeblk_end(&bhandle);
-        if (hr != HBTRIE_RESULT_SUCCESS) break;
+        if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            break;
         v = _endian_decode(v);
         test_format_buf(key_temp, HB_KEYSTR, (int)((n / 2) - c));
         TEST_CHK(!memcmp(key, key_temp, keylen));
@@ -700,7 +708,7 @@ void hbtrie_reverse_iterator_test()
     for (i=0;i<21;++i){
         c++;
         hr=hbtrie_next(&hit, key, &keylen, &v);
-        TEST_CHK(hr != HBTRIE_RESULT_FAIL);
+        TEST_CHK(hr != hbtrie_result::HBTRIE_RESULT_FAIL);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
         test_format_buf(key_temp, HB_KEYSTR, (int)c);
@@ -710,7 +718,7 @@ void hbtrie_reverse_iterator_test()
     for (i=0;i<10;++i){
         c--;
         hr=hbtrie_prev(&hit, key, &keylen, &v);
-        TEST_CHK(hr != HBTRIE_RESULT_FAIL);
+        TEST_CHK(hr != hbtrie_result::HBTRIE_RESULT_FAIL);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
         test_format_buf(key_temp, HB_KEYSTR, (int)c);
@@ -720,7 +728,7 @@ void hbtrie_reverse_iterator_test()
     for (i=0;i<19;++i){
         c++;
         hr=hbtrie_next(&hit, key, &keylen, &v);
-        TEST_CHK(hr != HBTRIE_RESULT_FAIL);
+        TEST_CHK(hr != hbtrie_result::HBTRIE_RESULT_FAIL);
         btreeblk_end(&bhandle);
         v = _endian_decode(v);
         test_format_buf(key_temp, HB_KEYSTR, (int)c);
@@ -729,7 +737,7 @@ void hbtrie_reverse_iterator_test()
     }
     hr=hbtrie_next(&hit, key, &keylen, &v);
     btreeblk_end(&bhandle);
-    TEST_CHK(hr == HBTRIE_RESULT_FAIL);
+    TEST_CHK(hr == hbtrie_result::HBTRIE_RESULT_FAIL);
     hbtrie_iterator_free(&hit);
 
     hbtrie_free(&trie);
@@ -906,9 +914,9 @@ void hbtrie_partial_update_test()
 
         if ( ((i/9) == 0 && ((i/3)%3) == 1) ||
               (i/9) == 1) {
-            TEST_CHK(hr != HBTRIE_RESULT_SUCCESS);
+            TEST_CHK(hr != hbtrie_result::HBTRIE_RESULT_SUCCESS);
         } else {
-            TEST_CHK(hr == HBTRIE_RESULT_SUCCESS);
+            TEST_CHK(hr == hbtrie_result::HBTRIE_RESULT_SUCCESS);
         }
     }
 

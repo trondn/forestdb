@@ -159,7 +159,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     do {
         br = btree_next(&bit, (void*)&_revnum, (void*)&_offset);
         btreeblk_end(handle->bhandle);
-        if (br != BTREE_RESULT_SUCCESS) {
+        if (br != btree_result::BTREE_RESULT_SUCCESS) {
             break;
         }
 
@@ -701,7 +701,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         do {
             br = btree_next(&bit, (void*)&_revnum, (void*)&_offset);
             btreeblk_end(handle->bhandle);
-            if (br != BTREE_RESULT_SUCCESS) {
+            if (br != btree_result::BTREE_RESULT_SUCCESS) {
                 break;
             }
 

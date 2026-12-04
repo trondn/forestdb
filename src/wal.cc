@@ -397,7 +397,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
     shard_num = chk_sum % file->wal->num_shards;
     std::unique_lock<std::mutex> shard_guard(
             file->wal->key_shards[shard_num].mutex, std::defer_lock);
-    if (caller == WAL_INS_WRITER) {
+    if (caller == wal_insert_by::WAL_INS_WRITER) {
         shard_guard.lock();
     }
 
@@ -417,9 +417,9 @@ inline fdb_status _wal_insert(fdb_txn* txn,
         while (le) {
             item = _get_entry(le, struct wal_item, list_elem);
 
-            if (item->txn_id == txn->txn_id
-                && !(item->flag & WAL_ITEM_COMMITTED ||
-                caller == WAL_INS_COMPACT_PHASE1) &&
+            if (item->txn_id == txn->txn_id &&
+                !(item->flag & WAL_ITEM_COMMITTED ||
+                  caller == wal_insert_by::WAL_INS_COMPACT_PHASE1) &&
                 item->shandle->snap_tag_idx == snap_tag) {
                 item->flag &= ~WAL_ITEM_FLUSH_READY;
 
@@ -429,12 +429,12 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                     std::unique_lock<std::mutex> seq_shard_guard(
                             file->wal->seq_shards[seq_shard_num].mutex,
                             std::defer_lock);
-                    if (caller == WAL_INS_WRITER) {
+                    if (caller == wal_insert_by::WAL_INS_WRITER) {
                         seq_shard_guard.lock();
                     }
                     avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
                             &item->avl_seq);
-                    if (caller == WAL_INS_WRITER) {
+                    if (caller == wal_insert_by::WAL_INS_WRITER) {
                         seq_shard_guard.unlock();
                     }
 
@@ -443,12 +443,12 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                     std::unique_lock<std::mutex> new_seq_shard_guard(
                             file->wal->seq_shards[seq_shard_num].mutex,
                             std::defer_lock);
-                    if (caller == WAL_INS_WRITER) {
+                    if (caller == wal_insert_by::WAL_INS_WRITER) {
                         new_seq_shard_guard.lock();
                     }
                     avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
                             &item->avl_seq, _wal_cmp_byseq);
-                    if (caller == WAL_INS_WRITER) {
+                    if (caller == wal_insert_by::WAL_INS_WRITER) {
                         new_seq_shard_guard.unlock();
                     }
                 } else {
@@ -559,12 +559,12 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                 std::unique_lock<std::mutex> seq_shard_guard(
                         file->wal->seq_shards[seq_shard_num].mutex,
                         std::defer_lock);
-                if (caller == WAL_INS_WRITER) {
+                if (caller == wal_insert_by::WAL_INS_WRITER) {
                     seq_shard_guard.lock();
                 }
                 avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
                            &item->avl_seq, _wal_cmp_byseq);
-                if (caller == WAL_INS_WRITER) {
+                if (caller == wal_insert_by::WAL_INS_WRITER) {
                     seq_shard_guard.unlock();
                 }
             }
@@ -592,7 +592,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
 
         item = (struct wal_item *)malloc(sizeof(struct wal_item));
         // entries inserted by compactor is already committed
-        if (caller == WAL_INS_COMPACT_PHASE1) {
+        if (caller == wal_insert_by::WAL_INS_COMPACT_PHASE1) {
             item->flag = WAL_ITEM_COMMITTED;
         } else {
             item->flag = 0x0;
@@ -644,19 +644,20 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             std::unique_lock<std::mutex> seq_shard_guard(
                     file->wal->seq_shards[seq_shard_num].mutex,
                     std::defer_lock);
-            if (caller == WAL_INS_WRITER) {
+            if (caller == wal_insert_by::WAL_INS_WRITER) {
                 seq_shard_guard.lock();
             }
             avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
                        &item->avl_seq, _wal_cmp_byseq);
-            if (caller == WAL_INS_WRITER) {
+            if (caller == wal_insert_by::WAL_INS_WRITER) {
                 seq_shard_guard.unlock();
             }
         }
 
         // insert into header's list
         list_push_front(&header->items, &item->list_elem);
-        if (caller == WAL_INS_WRITER || caller == WAL_INS_COMPACT_PHASE2) {
+        if (caller == wal_insert_by::WAL_INS_WRITER ||
+            caller == wal_insert_by::WAL_INS_COMPACT_PHASE2) {
             // also insert into transaction's list
             list_push_back(txn->items, &item->list_elem_txn);
         }
@@ -668,7 +669,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                 std::memory_order_relaxed);
     }
 
-    if (caller == WAL_INS_WRITER) {
+    if (caller == wal_insert_by::WAL_INS_WRITER) {
         shard_guard.unlock();
     }
 
@@ -1019,8 +1020,12 @@ fdb_status wal_txn_migration(fdb_kvs_handle* handle,
                     cmp_info.kvs_config = item->txn->handle->kvs_config;
                     cmp_info.kvs = item->txn->handle->kvs;
                     // insert into new_file's WAL
-                    wal_insert(item->txn, new_file, &cmp_info, &doc, offset,
-                               WAL_INS_WRITER);
+                    wal_insert(item->txn,
+                               new_file,
+                               &cmp_info,
+                               &doc,
+                               offset,
+                               wal_insert_by::WAL_INS_WRITER);
 
                     if (old_file->config->seqtree_opt == FDB_SEQTREE_USE) {
                         // remove from seq map

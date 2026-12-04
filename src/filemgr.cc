@@ -657,7 +657,7 @@ struct filemgr* filemgr::get_instance(const char* filename) {
 struct filemgr* filemgr::acquire_if_open(const char* filename) {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
     struct filemgr* file = get_instance_UNLOCKED(filename);
-    if (!file || file->status.load() == FILE_CLOSED) {
+    if (!file || file->status.load() == file_status_t::FILE_CLOSED) {
         return nullptr;
     }
     // The same as filemgr::open() does for an open file. close() drops its
@@ -669,7 +669,7 @@ struct filemgr* filemgr::acquire_if_open(const char* filename) {
 bool filemgr::is_removal_pending(const char* filename) {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
     struct filemgr* file = get_instance_UNLOCKED(filename);
-    return file && file->status.load() == FILE_REMOVED_PENDING;
+    return file && file->status.load() == file_status_t::FILE_REMOVED_PENDING;
 }
 
 std::expected<filemgr*, fdb_status> filemgr::open(
@@ -692,13 +692,15 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         // already opened (return existing structure)
         struct filemgr* file = it->second.get();
 
-        if (++file->ref_count > 1 && file->status.load() != FILE_CLOSED) {
+        if (++file->ref_count > 1 &&
+            file->status.load() != file_status_t::FILE_CLOSED) {
             return file;
         }
 
         file->file_lock.lock();
 
-        if (file->status.load() == FILE_CLOSED) { // if file was closed before
+        if (file->status.load() ==
+            file_status_t::FILE_CLOSED) { // if file was closed before
             file_flag = O_RDWR;
             if (create) {
                 file_flag |= O_CREAT;
@@ -740,7 +742,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
                     return std::unexpected(open_status);
                 }
             } else { // Reopening the closed file is succeed.
-                file->status.store(FILE_NORMAL);
+                file->status.store(file_status_t::FILE_NORMAL);
                 if (config->options & FILEMGR_SYNC) {
                     file->fflags |= FILEMGR_SYNC;
                 } else {
@@ -789,7 +791,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     file->ops = ops;
     file->blocksize = global_config.blocksize;
-    file->status.store(FILE_NORMAL);
+    file->status.store(file_status_t::FILE_NORMAL);
     file->config = std::make_unique<filemgr_config>();
     *file->config = *config;
     file->config->blocksize = global_config.blocksize;
@@ -1269,14 +1271,15 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
     file_lock.lock();
     if (ref_count.load() == 0) {
         if (global_config.ncacheblock > 0 &&
-            status.load() != FILE_REMOVED_PENDING) {
+            status.load() != file_status_t::FILE_REMOVED_PENDING) {
             file_lock.unlock();
             // discard all dirty blocks belonged to this file
             bcache_remove_dirty_blocks(this);
         } else {
-            // If the file is in pending removal (i.e., FILE_REMOVED_PENDING),
-            // then its dirty block entries will be cleaned up in either
-            // the destructor or register_file_removal() below.
+            // If the file is in pending removal (i.e.,
+            // file_status_t::FILE_REMOVED_PENDING), then its dirty block
+            // entries will be cleaned up in either the destructor or
+            // register_file_removal() below.
             file_lock.unlock();
         }
 
@@ -1289,7 +1292,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
 
         file_lock.lock();
 
-        if (status.load() == FILE_REMOVED_PENDING) {
+        if (status.load() == file_status_t::FILE_REMOVED_PENDING) {
             bool foreground_deletion = false;
             struct filemgr* new_file =
                     get_instance_UNLOCKED(new_filename.c_str());
@@ -1377,7 +1380,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                 open_files.erase(it);
                 return (fdb_status) rv;
             } else {
-                status.store(FILE_CLOSED);
+                status.store(file_status_t::FILE_CLOSED);
             }
         }
     }
@@ -1541,7 +1544,8 @@ bid_t filemgr::alloc(err_log_callback* log_callback) {
 
     // block reusing is not allowed for being compacted file
     // for easy implementation.
-    if (get_file_status() == FILE_NORMAL && sb && sb_ops.alloc_block) {
+    if (get_file_status() == file_status_t::FILE_NORMAL && sb &&
+        sb_ops.alloc_block) {
         bid = sb_ops.alloc_block(this);
     }
     if (bid == BLK_NOT_FOUND) {
@@ -2178,7 +2182,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
     }
 
     if (sb_bmp_exists(sb) && sb->cur_alloc_bid.load() != BLK_NOT_FOUND &&
-        status.load() == FILE_NORMAL) {
+        status.load() == file_status_t::FILE_NORMAL) {
         // block reusing is currently enabled
         last_commit.store(sb->cur_alloc_bid.load() * blocksize);
         // Since some more blocks may be allocated after the header block
@@ -2305,7 +2309,7 @@ struct filemgr* filemgr::search_stale_links() {
     for (auto& [name, file_ptr] : open_files) {
         struct filemgr* file = file_ptr.get();
         std::lock_guard<std::mutex> file_guard(file->file_lock);
-        if (file->status.load() == FILE_REMOVED_PENDING &&
+        if (file->status.load() == file_status_t::FILE_REMOVED_PENDING &&
             file->new_filename == filename) {
             // Incrementing reference counter below is the same as
             // filemgr::open() We need to do this to ensure that the pointer
@@ -2410,7 +2414,7 @@ void filemgr::remove_pending(struct filemgr* new_file,
         // delay removing
         new_filename = new_file->filename;
         if (!diff_dir) {
-            status.store(FILE_REMOVED_PENDING);
+            status.store(file_status_t::FILE_REMOVED_PENDING);
         }
 #if !(defined(WIN32) || defined(_WIN32))
         // Only for Posix

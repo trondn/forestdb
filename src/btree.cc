@@ -335,14 +335,14 @@ btree_result btree_init_from_bid(struct btree* btree,
 
     addr = btree->blk_ops->blk_read(btree->blk_handle, btree->root_bid);
     if (!addr)
-        return BTREE_RESULT_FAIL;
+        return btree_result::BTREE_RESULT_FAIL;
     root = _fetch_bnode(btree, addr, 0);
 
     btree->root_flag = root->flag;
     btree->height = root->level;
     _get_kvsize(root->kvsize, btree->ksize, btree->vsize);
 
-    return BTREE_RESULT_SUCCESS;
+    return btree_result::BTREE_RESULT_SUCCESS;
 }
 
 btree_result btree_init(struct btree* btree,
@@ -375,7 +375,7 @@ btree_result btree_init(struct btree* btree,
 
     if (min_nodesize > btree->blksize) {
         // too large metadata .. init fail
-        return BTREE_RESULT_FAIL;
+        return btree_result::BTREE_RESULT_FAIL;
     }
 
     // create the first root node
@@ -400,7 +400,7 @@ btree_result btree_init(struct btree* btree,
     _btree_init_node(btree, btree->root_bid, addr,
                      btree->root_flag, BNODE_MASK_ROOT, meta);
 
-    return BTREE_RESULT_SUCCESS;
+    return btree_result::BTREE_RESULT_SUCCESS;
 }
 
 /*
@@ -601,7 +601,7 @@ btree_result btree_get_key_range(
 
     if (num >= den) {
         // TODO: Need to log the corresponding error message
-        return BTREE_RESULT_FAIL;
+        return btree_result::BTREE_RESULT_FAIL;
     }
     resolution = 1<<4; mask = resolution-1;
 
@@ -651,7 +651,7 @@ btree_result btree_get_key_range(
     }
 
     if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, v);
-    return BTREE_RESULT_SUCCESS;
+    return btree_result::BTREE_RESULT_SUCCESS;
 }
 
 btree_result btree_find(struct btree *btree, void *key, void *value_buf)
@@ -683,7 +683,7 @@ btree_result btree_find(struct btree *btree, void *key, void *value_buf)
             if (btree->blk_ops->blk_operation_end)
                 btree->blk_ops->blk_operation_end(btree->blk_handle);
             if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, v);
-            return BTREE_RESULT_FAIL;
+            return btree_result::BTREE_RESULT_FAIL;
         }
 
         btree->kv_ops->get_kv(node[i], idx[i], k, v);
@@ -704,7 +704,7 @@ btree_result btree_find(struct btree *btree, void *key, void *value_buf)
                 if (btree->kv_ops->free_kv_var) {
                     btree->kv_ops->free_kv_var(btree, k, v);
                 }
-                return BTREE_RESULT_FAIL;
+                return btree_result::BTREE_RESULT_FAIL;
             }
         }
     }
@@ -712,7 +712,7 @@ btree_result btree_find(struct btree *btree, void *key, void *value_buf)
         btree->blk_ops->blk_operation_end(btree->blk_handle);
     }
     if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, v);
-    return BTREE_RESULT_SUCCESS;
+    return btree_result::BTREE_RESULT_SUCCESS;
 }
 
 static int _btree_split_node(struct btree* btree,
@@ -1120,9 +1120,9 @@ btree_result btree_insert(struct btree *btree, void *key, void *value)
     }
 
     if (_is_update) {
-        return BTREE_RESULT_UPDATE;
+        return btree_result::BTREE_RESULT_UPDATE;
     }else{
-        return BTREE_RESULT_SUCCESS;
+        return btree_result::BTREE_RESULT_SUCCESS;
     }
 }
 
@@ -1178,7 +1178,7 @@ btree_result btree_remove(struct btree *btree, void *key)
                 btree->kv_ops->free_kv_var(btree, k, v);
                 btree->kv_ops->free_kv_var(btree, kk, vv);
             }
-            return BTREE_RESULT_FAIL;
+            return btree_result::BTREE_RESULT_FAIL;
         }
 
         btree->kv_ops->get_kv(node[i], idx[i], k, v);
@@ -1327,7 +1327,7 @@ btree_result btree_remove(struct btree *btree, void *key)
         btree->kv_ops->free_kv_var(btree, k, v);
         btree->kv_ops->free_kv_var(btree, kk, vv);
     }
-    return BTREE_RESULT_SUCCESS;
+    return btree_result::BTREE_RESULT_SUCCESS;
 }
 
 // LCOV_EXCL_START
@@ -1336,7 +1336,7 @@ btree_result btree_operation_end(struct btree *btree)
     if (btree->blk_ops->blk_operation_end) {
         btree->blk_ops->blk_operation_end(btree->blk_handle);
     }
-    return BTREE_RESULT_SUCCESS;
+    return btree_result::BTREE_RESULT_SUCCESS;
 }
 // LCOV_EXCL_STOP
 
@@ -1374,7 +1374,7 @@ btree_result btree_iterator_init(struct btree *btree,
     it->bid[btree->height-1] = btree->root_bid;
     it->flags = 0;
 
-    return BTREE_RESULT_SUCCESS;
+    return btree_result::BTREE_RESULT_SUCCESS;
 }
 
 btree_result btree_iterator_free(struct btree_iterator *it)
@@ -1391,7 +1391,7 @@ btree_result btree_iterator_free(struct btree_iterator *it)
     }
     mempool_free(it->node);
     mempool_free(it->addr);
-    return BTREE_RESULT_SUCCESS;
+    return btree_result::BTREE_RESULT_SUCCESS;
 }
 
 static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
@@ -1430,7 +1430,7 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
             mempool_free(it->addr[depth]);
         it->node[depth] = nullptr;
         it->addr[depth] = nullptr;
-        return BTREE_RESULT_FAIL;
+        return btree_result::BTREE_RESULT_FAIL;
     }
 
     if (it->idx[depth] == BTREE_IDX_NOT_FOUND) {
@@ -1472,7 +1472,7 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
         if (it->btree.kv_ops->free_kv_var) {
             it->btree.kv_ops->free_kv_var(&it->btree, k, v);
         }
-        return BTREE_RESULT_FAIL;
+        return btree_result::BTREE_RESULT_FAIL;
     }
 
     if (depth > 0) {
@@ -1484,7 +1484,7 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
         }
         r = _btree_prev(it, key_buf, value_buf, depth-1);
 
-        if (r == BTREE_RESULT_FAIL) {
+        if (r == btree_result::BTREE_RESULT_FAIL) {
             // move index to left
             it->idx[depth] = it->idx[depth] ? it->idx[depth] - 1
                                             : node->nentry; // ending condition
@@ -1500,7 +1500,7 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
                 if (it->btree.kv_ops->free_kv_var) {
                     it->btree.kv_ops->free_kv_var(&it->btree, k, v);
                 }
-                return BTREE_RESULT_FAIL;
+                return btree_result::BTREE_RESULT_FAIL;
             }else{
                 btree->kv_ops->get_kv(node, it->idx[depth], k, v);
                 it->bid[depth-1] = btree->kv_ops->value2bid(v);
@@ -1531,7 +1531,7 @@ static btree_result _btree_prev(struct btree_iterator *it, void *key_buf,
         if (it->btree.kv_ops->free_kv_var) {
             it->btree.kv_ops->free_kv_var(&it->btree, k, v);
         }
-        return BTREE_RESULT_SUCCESS;
+        return btree_result::BTREE_RESULT_SUCCESS;
     }
 }
 
@@ -1539,7 +1539,7 @@ btree_result btree_prev(struct btree_iterator *it, void *key_buf,
                         void *value_buf)
 {
     btree_result br = _btree_prev(it, key_buf, value_buf, it->btree.height-1);
-    if (br == BTREE_RESULT_SUCCESS) {
+    if (br == btree_result::BTREE_RESULT_SUCCESS) {
         BTREE_ITR_SET_REV(it);
     } else {
         BTREE_ITR_SET_NONE(it);
@@ -1582,7 +1582,7 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
             mempool_free(it->addr[depth]);
         it->node[depth] = nullptr;
         it->addr[depth] = nullptr;
-        return BTREE_RESULT_FAIL;
+        return btree_result::BTREE_RESULT_FAIL;
     }
 
     if (it->idx[depth] == BTREE_IDX_NOT_FOUND) {
@@ -1622,7 +1622,7 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
         if (it->btree.kv_ops->free_kv_var) {
             it->btree.kv_ops->free_kv_var(&it->btree, k, v);
         }
-        return BTREE_RESULT_FAIL;
+        return btree_result::BTREE_RESULT_FAIL;
     }
 
     if (depth > 0) {
@@ -1634,7 +1634,7 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
         }
         r = _btree_next(it, key_buf, value_buf, depth-1);
 
-        if (r == BTREE_RESULT_FAIL) {
+        if (r == btree_result::BTREE_RESULT_FAIL) {
             // move index to right
             it->idx[depth]++;
 
@@ -1649,7 +1649,7 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
                 if (it->btree.kv_ops->free_kv_var) {
                     it->btree.kv_ops->free_kv_var(&it->btree, k, v);
                 }
-                return BTREE_RESULT_FAIL;
+                return btree_result::BTREE_RESULT_FAIL;
             }else{
                 btree->kv_ops->get_kv(node, it->idx[depth], k, v);
                 it->bid[depth-1] = btree->kv_ops->value2bid(v);
@@ -1679,7 +1679,7 @@ static btree_result _btree_next(struct btree_iterator *it, void *key_buf,
         if (it->btree.kv_ops->free_kv_var) {
             it->btree.kv_ops->free_kv_var(&it->btree, k, v);
         }
-        return BTREE_RESULT_SUCCESS;
+        return btree_result::BTREE_RESULT_SUCCESS;
     }
 }
 
@@ -1687,7 +1687,7 @@ btree_result btree_next(struct btree_iterator *it, void *key_buf,
                         void *value_buf)
 {
     btree_result br = _btree_next(it, key_buf, value_buf, it->btree.height-1);
-    if (br == BTREE_RESULT_SUCCESS) {
+    if (br == btree_result::BTREE_RESULT_SUCCESS) {
         BTREE_ITR_SET_FWD(it);
     } else {
         BTREE_ITR_SET_NONE(it);

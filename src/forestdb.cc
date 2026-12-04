@@ -500,14 +500,20 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                                                       FDB_RESTORE_NORMAL))) {
                                     // if mode is NORMAL, restore all items
                                     // if mode is KV_INS, restore items matching ID
-                                    wal_insert(&file->global_txn, file, &cmp_info,
-                                               &wal_doc, doc_offset,
-                                               WAL_INS_WRITER);
+                                    wal_insert(&file->global_txn,
+                                               file,
+                                               &cmp_info,
+                                               &wal_doc,
+                                               doc_offset,
+                                               wal_insert_by::WAL_INS_WRITER);
                                 }
                             } else {
-                                wal_insert(&file->global_txn, file, &cmp_info,
-                                           &wal_doc, doc_offset,
-                                           WAL_INS_WRITER);
+                                wal_insert(&file->global_txn,
+                                           file,
+                                           &cmp_info,
+                                           &wal_doc,
+                                           doc_offset,
+                                           wal_insert_by::WAL_INS_WRITER);
                             }
                             if (doc.key) free(doc.key);
                         } else {
@@ -926,7 +932,7 @@ fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
     fdb_txn* txn = nullptr;
     fdb_status fs = FDB_RESULT_SUCCESS;
     filemgr *file;
-    file_status_t fstatus = FILE_NORMAL;
+    file_status_t fstatus = file_status_t::FILE_NORMAL;
     struct _fdb_key_cmp_info cmp_info;
     LATENCY_STAT_START();
 
@@ -1097,8 +1103,10 @@ fdb_snapshot_open_start:
         // calls _fdb_open, then it is possible that the snapshot's DB header
         // is only present in the new_file. So we must retry the snapshot
         // open attempt IFF _fdb_open indicates FDB_RESULT_NO_DB_INSTANCE..
-        if (fs == FDB_RESULT_NO_DB_INSTANCE && fstatus == FILE_COMPACT_OLD) {
-            if (file->get_file_status() == FILE_REMOVED_PENDING) {
+        if (fs == FDB_RESULT_NO_DB_INSTANCE &&
+            fstatus == file_status_t::FILE_COMPACT_OLD) {
+            if (file->get_file_status() ==
+                file_status_t::FILE_REMOVED_PENDING) {
                 goto fdb_snapshot_open_start;
             }
         }
@@ -1167,13 +1175,13 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
     file_status_t fstatus = handle_in->file->get_file_status();
-    while (fstatus == FILE_COMPACT_OLD) {
+    while (fstatus == file_status_t::FILE_COMPACT_OLD) {
         handle_in->file->unlock_writer();
         decaying_usleep(&sleep_time, 1000000);
         handle_in->file->lock_writer();
         fstatus = handle_in->file->get_file_status();
     }
-    if (fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         handle_in->file->unlock_writer();
         fdb_check_file_reopen(handle_in);
     } else {
@@ -1300,13 +1308,13 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
     file_status_t fstatus = super_handle->file->get_file_status();
-    while (fstatus == FILE_COMPACT_OLD) {
+    while (fstatus == file_status_t::FILE_COMPACT_OLD) {
         super_handle->file->unlock_writer();
         decaying_usleep(&sleep_time, 1000000);
         super_handle->file->lock_writer();
         fstatus = super_handle->file->get_file_status();
     }
-    if (fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         super_handle->file->unlock_writer();
         fdb_check_file_reopen(super_handle);
     } else {
@@ -2170,7 +2178,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                                         handle->btreeblkops,
                                         seq_kv_ops,
                                         handle->config.blocksize,
-                                        seq_root_bid) != BTREE_RESULT_SUCCESS) {
+                                        seq_root_bid) !=
+                    btree_result::BTREE_RESULT_SUCCESS) {
                     _fdb_invalidate_dbheader(handle);
                     free(prev_filename);
                     _fdb_open_abort(handle, created_kvs);
@@ -2208,7 +2217,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                                      handle->btreeblkops,
                                      stale_kv_ops,
                                      handle->config.blocksize,
-                                     stale_root_bid) != BTREE_RESULT_SUCCESS) {
+                                     stale_root_bid) !=
+                 btree_result::BTREE_RESULT_SUCCESS) {
                  _fdb_invalidate_dbheader(handle);
                  free(prev_filename);
                  _fdb_open_abort(handle, created_kvs);
@@ -2234,7 +2244,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                 handle, fdb_restore_mode_t::FDB_RESTORE_NORMAL, hdr_bid, 0);
     }
 
-    if (compacted_filename && handle->file->get_file_status() == FILE_NORMAL &&
+    if (compacted_filename &&
+        handle->file->get_file_status() == file_status_t::FILE_NORMAL &&
         !(config->flags & FDB_OPEN_FLAG_RDONLY)) { // do not recover read-only
         status = _fdb_recover_compaction(handle, compacted_filename);
         if (status == FDB_RESULT_FAIL_BY_COMPACTION) {
@@ -2465,17 +2476,19 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
         // For immediate remove, old_offset value is critical
         // so that we should get an exact value.
         if (hbtrie_find(handle->trie,
-                    item->header->key,
-                    item->header->keylen,
-                        (void*)&old_offset) == HBTRIE_CORRUPTED_RECOVERING_ERR){
+                        item->header->key,
+                        item->header->keylen,
+                        (void*)&old_offset) ==
+            hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
     } else {
         if (hbtrie_find_offset(handle->trie,
-                           item->header->key,
-                           item->header->keylen,
-                               (void*)&old_offset) == HBTRIE_CORRUPTED_RECOVERING_ERR){
+                               item->header->key,
+                               item->header->keylen,
+                               (void*)&old_offset) ==
+            hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -2563,9 +2576,10 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
             // multi KV instance mode .. HB+trie
             kvid2buf(sizeof(fdb_kvs_id_t), seq_entry->kv_id, kvid_seqnum);
             memcpy(kvid_seqnum + sizeof(fdb_kvs_id_t), &_seqnum, sizeof(fdb_seqnum_t));
-            if (hbtrie_remove(handle->seqtrie, (void*)kvid_seqnum,
-                              sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t))
-                == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hbtrie_remove(handle->seqtrie,
+                              (void*)kvid_seqnum,
+                              sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t)) ==
+                hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
@@ -2673,10 +2687,11 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
         _offset = _endian_encode(item->offset);
 
         if (hbtrie_insert(handle->trie,
-                      item->header->key,
-                      item->header->keylen,
-                      (void *)&_offset,
-                          (void *)&old_offset) == HBTRIE_CORRUPTED_RECOVERING_ERR){
+                          item->header->key,
+                          item->header->keylen,
+                          (void*)&_offset,
+                          (void*)&old_offset) ==
+            hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -2778,7 +2793,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
         old_offset = item->old_offset;
         hr = hbtrie_remove(handle->trie, item->header->key,
                            item->header->keylen);
-        if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+        if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -2787,7 +2802,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             return fs;
         }
 
-        if (hr == HBTRIE_RESULT_SUCCESS) {
+        if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
             // This block is already cached when we call _fdb_wal_get_old_offset
             // No additional block access should be done.
             char dummy_key[FDB_MAX_KEYLEN];
@@ -2942,7 +2957,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
     fdb_status fs = FDB_RESULT_SUCCESS;
     file_status_t fstatus = handle->file->get_file_status();
     // check whether the compaction is done
-    if (fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         uint64_t ndocs, ndeletes, datasize, nlivenodes, last_wal_flush_hdr_bid;
         uint64_t kv_info_offset, header_flags;
         size_t header_len;
@@ -2970,7 +2985,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
 
             fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
             if (fs != FDB_RESULT_SUCCESS) {
-                return fs;
+                return std::unexpected(fs);
             }
             handle->file->fhandle_add(handle->fhandle);
 
@@ -3020,7 +3035,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
                 if (target_file) {
                     target_file->close(false, nullptr, &handle->log_callback);
                 }
-                return fs;
+                return std::unexpected(fs);
             }
 
             fs = _fdb_open(handle, target.c_str(), FDB_AFILENAME, &config);
@@ -3029,7 +3044,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
                 target_file->close(false, nullptr, &handle->log_callback);
             }
             if (fs != FDB_RESULT_SUCCESS) {
-                return fs;
+                return std::unexpected(fs);
             }
             handle->file->fhandle_add(handle->fhandle);
         }
@@ -3086,7 +3101,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     struct docio_handle *dhandle;
     struct _fdb_key_cmp_info cmp_info;
     fdb_status wr;
-    hbtrie_result hr = HBTRIE_RESULT_FAIL;
+    hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_FAIL;
     fdb_txn *txn;
     fdb_doc doc_kv;
     LATENCY_STAT_START();
@@ -3152,7 +3167,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
         if (handle->kvs) {
             hr = hbtrie_find(handle->trie, doc_kv.key, doc_kv.keylen,
                              (void *)&offset);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
@@ -3160,7 +3175,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
         } else {
             hr = hbtrie_find(handle->trie, doc->key, doc->keylen,
                              (void *)&offset);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
@@ -3173,7 +3188,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
-         hr == HBTRIE_RESULT_SUCCESS) {
+        hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
         bool alloced_meta = doc->meta ? false : true;
         bool alloced_body = doc->body ? false : true;
         if (handle->kvs) {
@@ -3232,7 +3247,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     struct docio_handle *dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
-    hbtrie_result hr = HBTRIE_RESULT_FAIL;
+    hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_FAIL;
     fdb_txn *txn;
     struct _fdb_key_cmp_info cmp_info;
     fdb_doc doc_kv;
@@ -3297,7 +3312,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
         if (handle->kvs) {
             hr = hbtrie_find(handle->trie, doc_kv.key, doc_kv.keylen,
                              (void *)&offset);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
@@ -3305,7 +3320,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
         } else {
             hr = hbtrie_find(handle->trie, doc->key, doc->keylen,
                              (void *)&offset);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
@@ -3318,7 +3333,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
-         hr == HBTRIE_RESULT_SUCCESS) {
+        hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
         if (handle->kvs) {
             _doc.key = doc_kv.key;
             _doc.length.keylen = doc_kv.keylen;
@@ -3371,7 +3386,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     struct docio_handle *dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
-    btree_result br = BTREE_RESULT_FAIL;
+    btree_result br = btree_result::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
     fdb_txn *txn;
     struct _fdb_key_cmp_info cmp_info;
@@ -3445,12 +3460,14 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
             memcpy(kv_seqnum + size_id, &_seqnum, size_seq);
             hr = hbtrie_find(handle->seqtrie, (void *)kv_seqnum,
                              size_id + size_seq, (void *)&offset);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
-            br = (hr == HBTRIE_RESULT_SUCCESS)?(BTREE_RESULT_SUCCESS):(br);
+            br = (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS)
+                         ? (btree_result::BTREE_RESULT_SUCCESS)
+                         : (br);
         } else {
             br = btree_find(handle->seqtree, (void *)&_seqnum, (void *)&offset);
         }
@@ -3461,7 +3478,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
-         br != BTREE_RESULT_FAIL) {
+        br != btree_result::BTREE_RESULT_FAIL) {
         bool alloc_key, alloc_meta, alloc_body;
         if (!handle->kvs) { // single KVS mode
             _doc.key = doc->key;
@@ -3534,7 +3551,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     struct docio_handle *dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
-    btree_result br = BTREE_RESULT_FAIL;
+    btree_result br = btree_result::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
     fdb_txn *txn;
     struct _fdb_key_cmp_info cmp_info;
@@ -3606,12 +3623,14 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
             memcpy(kv_seqnum + size_id, &_seqnum, size_seq);
             hr = hbtrie_find(handle->seqtrie, (void *)kv_seqnum,
                              size_id + size_seq, (void *)&offset);
-            if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
-            br = (hr == HBTRIE_RESULT_SUCCESS)?(BTREE_RESULT_SUCCESS):(br);
+            br = (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS)
+                         ? (btree_result::BTREE_RESULT_SUCCESS)
+                         : (br);
         } else {
             br = btree_find(handle->seqtree, (void *)&_seqnum, (void *)&offset);
         }
@@ -3622,7 +3641,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
-         br != BTREE_RESULT_FAIL) {
+        br != btree_result::BTREE_RESULT_FAIL) {
         bool alloc_key, alloc_meta;
         if (!handle->kvs) { // single KVS mode
             _doc.key = doc->key;
@@ -3890,7 +3909,7 @@ fdb_set_start:
     dhandle = handle->dhandle;
 
     file_status_t fstatus = file->get_file_status();
-    if (fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
         file->unlock_writer();
@@ -3966,18 +3985,35 @@ fdb_set_start:
         kv_ins_doc.key = _doc.key;
         kv_ins_doc.keylen = _doc.length.keylen;
         if (!immediate_remove) {
-            wal_insert(txn, file, &cmp_info, &kv_ins_doc, offset,
-                       WAL_INS_WRITER);
+            wal_insert(txn,
+                       file,
+                       &cmp_info,
+                       &kv_ins_doc,
+                       offset,
+                       wal_insert_by::WAL_INS_WRITER);
         } else {
-            wal_immediate_remove(txn, file, &cmp_info, &kv_ins_doc, offset,
-                                 WAL_INS_WRITER);
+            wal_immediate_remove(txn,
+                                 file,
+                                 &cmp_info,
+                                 &kv_ins_doc,
+                                 offset,
+                                 wal_insert_by::WAL_INS_WRITER);
         }
     } else {
         if (!immediate_remove) {
-            wal_insert(txn, file, &cmp_info, doc, offset, WAL_INS_WRITER);
+            wal_insert(txn,
+                       file,
+                       &cmp_info,
+                       doc,
+                       offset,
+                       wal_insert_by::WAL_INS_WRITER);
         } else {
-            wal_immediate_remove(txn, file, &cmp_info, doc, offset,
-                                 WAL_INS_WRITER);
+            wal_immediate_remove(txn,
+                                 file,
+                                 &cmp_info,
+                                 doc,
+                                 offset,
+                                 wal_insert_by::WAL_INS_WRITER);
         }
     }
 
@@ -4388,7 +4424,7 @@ fdb_commit_start:
     }
 
     file_status_t fstatus = handle->file->get_file_status();
-    if (fstatus == FILE_REMOVED_PENDING) {
+    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         // we must not commit this file
         // file status was changed by other thread .. start over
         handle->file->unlock_writer();
@@ -4952,8 +4988,12 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
                     new_offset = BLK_NOT_FOUND;
                 }
 
-                wal_insert(&new_file->global_txn, new_file, &cmp_info,
-                           &wal_doc, new_offset, WAL_INS_COMPACT_PHASE1);
+                wal_insert(&new_file->global_txn,
+                           new_file,
+                           &cmp_info,
+                           &wal_doc,
+                           new_offset,
+                           wal_insert_by::WAL_INS_COMPACT_PHASE1);
 
                 n_moved_docs++;
                 free(doc.key);
@@ -5204,13 +5244,12 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     c = count = n_moved_docs = old_offset = new_offset = 0;
 
     hr = hbtrie_iterator_init(handle->trie, &it, nullptr, 0);
-    if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
+    if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         _fdb_invalidate_dbheader(handle);
         return FDB_RECOVERABLE_ERR;
     }
 
-    while( hr == HBTRIE_RESULT_SUCCESS ) {
-
+    while (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
         hr = hbtrie_next_value_only(&it, (void*)&offset);
         fs = btreeblk_end(handle->bhandle);
         if (fs != FDB_RESULT_SUCCESS) {
@@ -5218,17 +5257,17 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
         }
         offset = _endian_decode(offset);
 
-        if ( hr == HBTRIE_RESULT_SUCCESS ) {
+        if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
             // add to offset array
             offset_array[c] = offset;
             c++;
         }
 
         // if array exceeds the threshold, OR
-        // there's no next item (hr == HBTRIE_RESULT_FAIL),
+        // there's no next item (hr == hbtrie_result::HBTRIE_RESULT_FAIL),
         // sort and move the documents in the array
         if (c >= offset_array_max ||
-            (c > 0 && hr != HBTRIE_RESULT_SUCCESS)) {
+            (c > 0 && hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)) {
             // Sort offsets to minimize random accesses.
             qsort(offset_array.get(), c, sizeof(uint64_t), _fdb_cmp_uint64_t);
 
@@ -5312,8 +5351,12 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                         wal_doc.size_ondisk= _fdb_get_docsize(doc[j].length);
                         wal_doc.offset = new_offset;
 
-                        wal_insert(&new_file->global_txn, new_file, &cmp_info,
-                                   &wal_doc, new_offset, WAL_INS_COMPACT_PHASE1);
+                        wal_insert(&new_file->global_txn,
+                                   new_file,
+                                   &cmp_info,
+                                   &wal_doc,
+                                   new_offset,
+                                   wal_insert_by::WAL_INS_COMPACT_PHASE1);
                         n_moved_docs++;
                     }
                     free(doc[j].key);
@@ -5712,8 +5755,12 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
             doc_offset = BLK_NOT_FOUND;
         }
         // insert into the new file's WAL
-        wal_insert(&new_handle->file->global_txn, new_handle->file,
-                   &cmp_info, &wal_doc, doc_offset, WAL_INS_COMPACT_PHASE2);
+        wal_insert(&new_handle->file->global_txn,
+                   new_handle->file,
+                   &cmp_info,
+                   &wal_doc,
+                   doc_offset,
+                   wal_insert_by::WAL_INS_COMPACT_PHASE2);
 
         // free
         free(doc[i].key);
@@ -6263,7 +6310,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     fdb_sync_db_header(handle);
 
     // if the file is already compacted by other thread
-    if (handle->file->get_file_status() != FILE_NORMAL ||
+    if (handle->file->get_file_status() != file_status_t::FILE_NORMAL ||
         !handle->file->new_filename.empty()) {
         // update handle and return
         fdb_check_file_reopen(handle);
@@ -6312,7 +6359,8 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle *handle,
                                      struct btree *new_seqtree,
                                      struct btree *new_staletree)
 {
-    new_file->set_compaction_state(nullptr, FILE_REMOVED_PENDING);
+    new_file->set_compaction_state(nullptr,
+                                   file_status_t::FILE_REMOVED_PENDING);
     if (got_lock) {
         new_file->unlock_writer();
     }
@@ -6725,7 +6773,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                                &dirty_idtree_root, &dirty_seqtree_root, true);
 
     // mark name of new file in old file
-    handle->file->set_compaction_state(new_file, FILE_COMPACT_OLD);
+    handle->file->set_compaction_state(new_file,
+                                       file_status_t::FILE_COMPACT_OLD);
 
     // Note: Appending KVS header must be done after flushing WAL
     //       because KVS stats info is updated during WAL flushing.
@@ -6749,7 +6798,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
             &handle->log_callback);
     wal_release_flushed_items(handle->file, &flush_items);
     if (fs != FDB_RESULT_SUCCESS) {
-        handle->file->set_compaction_state(nullptr, FILE_NORMAL);
+        handle->file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
         handle->file->unlock_writer();
         new_file->unlock_writer();
         _fdb_cleanup_compact_err(handle, new_file, true, true, new_bhandle,
@@ -6775,7 +6824,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     bid_t last_hdr = 0;
 
     // Mark new file as newly compacted
-    new_file->update_file_status(FILE_COMPACT_NEW);
+    new_file->update_file_status(file_status_t::FILE_COMPACT_NEW);
     handle->file->unlock_writer();
     new_file->unlock_writer();
 
@@ -6816,7 +6865,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     }
 
     if (fs != FDB_RESULT_SUCCESS) {
-        handle->file->set_compaction_state(nullptr, FILE_NORMAL);
+        handle->file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
 
         btreeblk_reset_subblock_info(new_bhandle);
         _fdb_cleanup_compact_err(handle, new_file, true, false, new_bhandle,
@@ -6888,7 +6937,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                                      escape,
                                      &prob);
         if (fs != FDB_RESULT_SUCCESS) {
-            handle->file->set_compaction_state(nullptr, FILE_NORMAL);
+            handle->file->set_compaction_state(nullptr,
+                                               file_status_t::FILE_NORMAL);
 
             if (got_lock) {
                 handle->file->unlock_writer();
@@ -6969,7 +7019,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     }
     fs = handle->file->commit(false, &handle->log_callback);
     if (fs != FDB_RESULT_SUCCESS) {
-        handle->file->set_compaction_state(nullptr, FILE_NORMAL);
+        handle->file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
         handle->file->unlock_writer();
         new_file->unlock_writer();
         btreeblk_reset_subblock_info(new_bhandle);
@@ -7013,7 +7063,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     // Update new_file's links
     new_file->update_file_linkage(old_file->filename.c_str(), nullptr);
     // Update new_file's status
-    new_file->update_file_status(FILE_NORMAL);
+    new_file->update_file_status(file_status_t::FILE_NORMAL);
     // Update old_file's links
     old_file->update_file_linkage(nullptr, new_file->filename.c_str());
 
@@ -7024,7 +7074,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     // Note that both old_file's lock and new_file's lock are still acquired.
     fs = _fdb_commit_and_remove_pending(handle, old_file, new_file);
     if (fs != FDB_RESULT_SUCCESS) {
-        old_file->set_compaction_state(nullptr, FILE_NORMAL);
+        old_file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
     }
     return fs;
 }
@@ -7839,7 +7889,7 @@ fdb_status fdb_cancel_compaction(fdb_file_handle *fhandle)
     // TODO: Find a better way of cacncelling the ongoing compaction task.
     unsigned int sleep_time = 10000; // 10 ms.
     file_status_t fstatus = super_handle->file->get_file_status();
-    while (fstatus == FILE_COMPACT_OLD) {
+    while (fstatus == file_status_t::FILE_COMPACT_OLD) {
         super_handle->file->unlock_writer();
         decaying_usleep(&sleep_time, 1000000);
         super_handle->file->lock_writer();
@@ -8037,7 +8087,9 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
     fprintf(stderr, "file: blocksize %d\n", h->file->blocksize);
     fprintf(stderr, "file: fd %d\n", h->file->fd);
     fprintf(stderr, "file: pos %" _F64 "\n", h->file->pos.load());
-    fprintf(stderr, "file: status %d\n", h->file->status.load());
+    fprintf(stderr,
+            "file: status %d\n",
+            static_cast<int>(h->file->status.load()));
     fprintf(stderr, "file: config: blocksize %d\n", h->file->config->blocksize);
     fprintf(stderr, "file: config: ncacheblock %d\n",
            h->file->config->ncacheblock);

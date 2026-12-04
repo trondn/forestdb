@@ -19,11 +19,11 @@
 
 #define BTREE_BLK_NOT_FOUND BLK_NOT_FOUND
 
-typedef enum {
+enum class btree_result : uint8_t {
     BTREE_RESULT_SUCCESS,
     BTREE_RESULT_UPDATE,
     BTREE_RESULT_FAIL
-} btree_result;
+};
 
 typedef uint16_t idx_t;
 #define BTREE_IDX_NOT_FOUND 0xffff

@@ -43,8 +43,7 @@
 typedef uint64_t bid_t;
 #define BLK_NOT_FOUND (UINT64_C(0xffffffffffffffff))
 
-typedef uint8_t file_status_t;
-enum{
+enum class file_status_t : uint8_t {
     // No compaction now or before or in progress
     FILE_NORMAL = 0,
     // fdb_compact has begun - switch to using the new_file for new fdb_set()s
