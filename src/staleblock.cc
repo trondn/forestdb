@@ -23,11 +23,10 @@
 #include <fmt/format.h>
 #include <vector>
 
-#include "staleblock.h"
 #include "btreeblock.h"
-#include "list.h"
 #include "docio.h"
 #include "fdb_internal.h"
+#include "staleblock.h"
 #include "version.h"
 
 #ifdef _DOC_COMP
@@ -63,7 +62,6 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle *handle,
     struct filemgr *file = handle->file;
     struct avl_node *a;
     struct stale_info_commit *item, query;
-    struct stale_info_entry *entry;
 
     // search using revnum first
     query.revnum = revnum;
@@ -73,22 +71,23 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle *handle,
         item = _get_entry(a, struct stale_info_commit, avl);
     } else {
         // not exist .. create a new one and insert into tree
-        item = (struct stale_info_commit *)calloc(1, sizeof(struct stale_info_commit));
+        item = new stale_info_commit{};
         item->revnum = revnum;
-        list_init(&item->doc_list);
         avl_insert(&file->stale_info_tree, &item->avl, _inmem_stale_cmp);
         file->stale_info_tree_loaded.store(true, std::memory_order_relaxed);
     }
 
-    entry = (struct stale_info_entry *)calloc(1, sizeof(struct stale_info_entry));
+    stale_info_entry entry{};
 
     if (!system_doc_only) {
 #ifdef _DOC_COMP
         if (compress_inmem_stale_info) {
-            buflen = snappy_max_compressed_length(doc->length.bodylen);;
-            entry->ctx = (void *)calloc(1, buflen);
-            ret = snappy_compress((char*)doc->body, doc->length.bodylen,
-                (char*)entry->ctx, &buflen);
+            buflen = snappy_max_compressed_length(doc->length.bodylen);
+            entry.ctx.resize(buflen);
+            ret = snappy_compress((char*)doc->body,
+                                  doc->length.bodylen,
+                                  reinterpret_cast<char*>(entry.ctx.data()),
+                                  &buflen);
             if (ret != 0) {
                 fdb_log(NULL,
                         FDB_RESULT_COMPRESSION_FAIL,
@@ -104,35 +103,34 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle *handle,
                 if (!a) {
                     // 'item' is allocated in this function call.
                     avl_remove(&file->stale_info_tree, &item->avl);
-                    free(item);
+                    delete item;
                 }
-                free(entry);
                 return;
             }
+            entry.ctx.resize(buflen);
         } else {
             buflen = doc->length.bodylen;
-            entry->ctx = (void *)calloc(1, buflen);
-            memcpy(entry->ctx, doc->body, doc->length.bodylen);
+            auto* body_bytes = static_cast<uint8_t*>(doc->body);
+            entry.ctx.assign(body_bytes, body_bytes + doc->length.bodylen);
         }
 #else
         buflen = doc->length.bodylen;
-        entry->ctx = (void *)calloc(1, buflen);
-        memcpy(entry->ctx, doc->body, doc->length.bodylen);
+        auto* body_bytes = static_cast<uint8_t*>(doc->body);
+        entry.ctx.assign(body_bytes, body_bytes + doc->length.bodylen);
 #endif
 
-        entry->ctxlen = doc->length.bodylen;
+        entry.ctxlen = doc->length.bodylen;
 
     } else {
-        // when 'system_doc_only' flag is set, just set to NULL.
+        // when 'system_doc_only' flag is set, leave ctx empty.
         // we need the doc's length and offset info only.
-        entry->ctx = NULL;
-        entry->ctxlen = 0;
+        entry.ctxlen = 0;
     }
 
-    entry->comp_ctxlen = buflen;
-    entry->doclen = _fdb_get_docsize(doc->length);
-    entry->offset = doc_offset;
-    list_push_back(&item->doc_list, &entry->le);
+    entry.comp_ctxlen = buflen;
+    entry.doclen = _fdb_get_docsize(doc->length);
+    entry.offset = doc_offset;
+    item->doc_list.push_back(std::move(entry));
 }
 
 void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
@@ -205,14 +203,14 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     file->unlock_writer();
 }
 
-void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
-                             filemgr_header_revnum_t revnum,
-                             bid_t prev_hdr,
-                             uint64_t kv_info_offset,
-                             fdb_seqnum_t seqnum,
-                             struct list_elem *e_last,
-                             bool from_mergetree)
-{
+void fdb_gather_stale_blocks(
+        fdb_kvs_handle* handle,
+        filemgr_header_revnum_t revnum,
+        bid_t prev_hdr,
+        uint64_t kv_info_offset,
+        fdb_seqnum_t seqnum,
+        std::optional<std::list<stale_data>::iterator> e_last,
+        bool from_mergetree) {
     int64_t delta;
     int r;
     uint32_t count = 0;
@@ -240,9 +238,8 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
      * ...
      */
 
-    if (handle->file->get_stale_list()) {
-        struct avl_node *a;
-        struct list_elem *e;
+    if (auto* stale_list = handle->file->get_stale_list()) {
+        struct avl_node* a;
         struct stale_data *item;
 
         r = kvs_stat_get(handle->file, 0, &stat);
@@ -329,20 +326,14 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                     a = avl_next(&item->avl);
                 }
             } else {
-                // gater from stale_list
-                if (e_last) {
-                    e = list_next(e_last);
-                } else {
-                    e = list_begin(handle->file->get_stale_list());
-                }
-                while (e) {
-                    item = _get_entry(e, struct stale_data, le);
-
+                // gather from stale_list
+                auto it = e_last ? std::next(*e_last) : stale_list->begin();
+                while (it != stale_list->end()) {
                     if (handle->staletree) {
                         count++;
 
-                        _pos = _endian_encode(item->pos);
-                        _len = _endian_encode(item->len);
+                        _pos = _endian_encode(it->pos);
+                        _len = _endian_encode(it->len);
 
                         if (offset + sizeof(_pos) + sizeof(_len) >=
                             buf.size()) {
@@ -354,8 +345,7 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                         offset += sizeof(_len);
                     }
 
-                    e = list_remove(handle->file->get_stale_list(), e);
-                    free(item);
+                    it = stale_list->erase(it);
                 }
             }
 
@@ -403,7 +393,7 @@ void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
                     fdb_add_inmem_stale_info(handle, revnum, &doc, doc_offset, false);
                 }
 
-                if (list_begin(handle->file->get_stale_list())) {
+                if (!stale_list->empty()) {
                     // updating stale tree brings another stale blocks.
                     // recursively update until there is no more stale block.
 
@@ -580,8 +570,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     struct docio_object doc;
     struct avl_tree *mergetree = &handle->file->mergetree;
     struct avl_node *avl;
-    struct stale_data *item;
-    struct list_elem *e, *e_last;
+    struct stale_data* item;
     struct kvs_stat stat;
 
     revnum_upto = stale_header.revnum;
@@ -594,15 +583,18 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     revnum_array.reserve(256);
 
     // remember the last stale list item to be preserved
-    e_last = list_end(handle->file->get_stale_list());
+    auto* stale_list = handle->file->get_stale_list();
+    std::optional<std::list<stale_data>::iterator> e_last;
+    if (stale_list && !stale_list->empty()) {
+        e_last = std::prev(stale_list->end());
+    }
 
     avl = avl_first(&handle->file->stale_info_tree);
     if (avl) {
         // if in-memory stale info exists
         std::vector<uint8_t> uncomp_buf;
         int r;
-        struct stale_info_commit *commit;
-        struct stale_info_entry *entry;
+        struct stale_info_commit* commit;
 
         stale_tree_scan = false;
 
@@ -624,25 +616,21 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
             revnum_array.push_back(revnum);
 
             avl_remove(&handle->file->stale_info_tree, &commit->avl);
+            std::unique_ptr<stale_info_commit> commit_owner(commit);
 
-            e = list_begin(&commit->doc_list);
-            while (e) {
-                entry = _get_entry(e, struct stale_info_entry, le);
-                e = list_next(&entry->le);
-                list_remove(&commit->doc_list, &entry->le);
-
-                if (entry->ctx) {
+            for (const auto& entry : commit->doc_list) {
+                if (!entry.ctx.empty()) {
 #ifdef _DOC_COMP
                     if (compress_inmem_stale_info) {
                         // uncompression
-                        if (uncomp_buf.size() < entry->ctxlen) {
-                            uncomp_buf.resize(entry->ctxlen);
+                        if (uncomp_buf.size() < entry.ctxlen) {
+                            uncomp_buf.resize(entry.ctxlen);
                         }
 
                         size_t len = uncomp_buf.size();
                         r = snappy_uncompress(
-                                (char*)entry->ctx,
-                                entry->comp_ctxlen,
+                                reinterpret_cast<const char*>(entry.ctx.data()),
+                                entry.comp_ctxlen,
                                 reinterpret_cast<char*>(uncomp_buf.data()),
                                 &len);
                         if (r != 0) {
@@ -657,7 +645,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                                     handle->file->filename.c_str(),
                                     r,
                                     revnum,
-                                    entry->offset);
+                                    entry.offset);
 
                             reusable_block_list ret;
                             ret.n_blocks = 0;
@@ -672,19 +660,26 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                                               prev_offset,
                                               prev_hdr);
                     } else {
-                        _fetch_stale_info_doc(entry->ctx, mergetree,
-                                              prev_offset, prev_hdr);
+                        _fetch_stale_info_doc(
+                                const_cast<uint8_t*>(entry.ctx.data()),
+                                mergetree,
+                                prev_offset,
+                                prev_hdr);
                     }
 #else
-                    _fetch_stale_info_doc(entry->ctx, mergetree, prev_offset, prev_hdr);
+                    _fetch_stale_info_doc(
+                            const_cast<uint8_t*>(entry.ctx.data()),
+                            mergetree,
+                            prev_offset,
+                            prev_hdr);
 #endif
                 }
 
                 // also insert/merge the system doc region
                 struct stale_regions sr;
 
-                sr = handle->file->actual_stale_regions(entry->offset,
-                                                        entry->doclen);
+                sr = handle->file->actual_stale_regions(entry.offset,
+                                                        entry.doclen);
 
                 if (sr.n_regions > 1) {
                     for (i=0; i<sr.n_regions; ++i){
@@ -694,12 +689,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                 } else {
                     _insert_n_merge(mergetree, sr.region.pos, sr.region.len);
                 }
-
-                free(entry->ctx);
-                free(entry);
             }
-
-            free(commit);
         }
     }
 
@@ -776,17 +766,12 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     kvs_stat_update_attr(handle->file, 0, KVS_STAT_DELTASIZE, delta);
 
     // gather stale blocks generated by removing b+tree entries
-    if (e_last) {
-        e = list_next(e_last);
-    } else {
-        e = list_begin(handle->file->get_stale_list());
-    }
-    while (e) {
-        item = _get_entry(e, struct stale_data, le);
-        e = list_remove(handle->file->get_stale_list(), e);
-
-        _insert_n_merge(mergetree, item->pos, item->len);
-        free(item);
+    if (stale_list) {
+        auto it = e_last ? std::next(*e_last) : stale_list->begin();
+        while (it != stale_list->end()) {
+            _insert_n_merge(mergetree, it->pos, it->len);
+            it = stale_list->erase(it);
+        }
     }
 
     // now merge stale regions as large as possible
@@ -905,10 +890,8 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
 {
     btree_result br;
     filemgr_header_revnum_t i, _revnum;
-    struct avl_node *avl;
-    struct list_elem *elem;
+    struct avl_node* avl;
     struct stale_info_commit *commit, query;
-    struct stale_info_entry *entry;
 
     if (handle->rollback_revnum == 0) {
         return;
@@ -936,17 +919,7 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
         avl = avl_next(avl);
 
         avl_remove(&handle->file->stale_info_tree, &commit->avl);
-
-        elem = list_begin(&commit->doc_list);
-        while (elem) {
-            entry = _get_entry(elem, struct stale_info_entry, le);
-            elem = list_remove(&commit->doc_list, &entry->le);
-
-            free(entry->ctx);
-            free(entry);
-        }
-
-        free(commit);
+        delete commit;
     }
 }
 

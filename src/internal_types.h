@@ -21,7 +21,10 @@
 #include <stdint.h>
 #include <cstddef>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <type_traits>
+#include <vector>
 
 #include "libforestdb/fdb_types.h"
 #include "common.h"
@@ -68,7 +71,14 @@ enum {
 };
 
 struct list;
-struct kvs_opened_node;
+
+/**
+ * Custom key comparison function entry for a KV store.
+ */
+struct cmp_func_node {
+    std::optional<std::string> kvs_name;
+    fdb_custom_cmp_variable func = nullptr;
+};
 
 /**
  * KV store info for each handle.
@@ -236,11 +246,11 @@ struct _fdb_file_handle {
      * List of opened default KV store handles
      * (except for the root handle).
      */
-    struct list* handles = nullptr;
+    std::vector<fdb_kvs_handle*> handles;
     /**
      * List of custom compare functions assigned by user
      */
-    struct list* cmp_func_list = nullptr;
+    std::vector<cmp_func_node> cmp_func_list;
     /**
      * Flags for the file handle.
      */
@@ -309,7 +319,7 @@ struct _fdb_kvs_handle {
         atomic_store_uint8_t(&handle_busy,
                              atomic_get_uint8_t(&kv_handle.handle_busy));
         dirty_updates = kv_handle.dirty_updates;
-        node = kv_handle.node;
+        linked_to_fhandle = kv_handle.linked_to_fhandle;
         num_iterators = kv_handle.num_iterators;
     }
 
@@ -428,9 +438,10 @@ struct _fdb_kvs_handle {
      */
     uint8_t dirty_updates = 0;
     /**
-     * List element that will be inserted into 'handles' list in the root handle.
+     * True if this handle is currently linked in its file handle's
+     * 'handles' vector.
      */
-    struct kvs_opened_node* node = nullptr;
+    bool linked_to_fhandle = false;
     /**
      * Number of active iterator instances created from this handle
      */
@@ -596,16 +607,6 @@ struct _fdb_iterator {
     uint64_t _get_offset = 0;
 };
 
-struct wal_txn_wrapper;
-
-struct wal_txn_wrapper {
-    struct list_elem le{};
-    union {
-        fdb_txn* txn; // when used in wal's transaction list
-        uint64_t txn_id; // when used in snapshot's active_txn_list
-    };
-};
-
 /**
  * ForestDB transaction structure definition.
  */
@@ -613,7 +614,6 @@ struct _fdb_transaction {
     _fdb_transaction() = default;
     ~_fdb_transaction() {
         delete items;
-        delete wrapper;
     }
     _fdb_transaction(const _fdb_transaction&) = delete;
     _fdb_transaction& operator=(const _fdb_transaction&) = delete;
@@ -643,10 +643,6 @@ struct _fdb_transaction {
      * Transaction isolation level.
      */
     fdb_isolation_level_t isolation = FDB_ISOLATION_READ_COMMITTED;
-    /**
-     * Pointer to transaction wrapper.
-     */
-    struct wal_txn_wrapper* wrapper = nullptr;
 };
 
 /* Global KV store header for each file
@@ -759,10 +755,7 @@ struct stale_data {
      * Length of the stale data
      */
     uint32_t len;
-    union {
-        struct list_elem le;
-        struct avl_node avl;
-    };
+    struct avl_node avl;
 };
 
 /**

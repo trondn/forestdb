@@ -9,13 +9,10 @@
 #include <string.h>
 
 #include <memory>
-#include <type_traits>
 #include <vector>
 
 #include "btree.h"
 #include "common.h"
-
-#include "list.h"
 
 #ifdef __DEBUG
 #ifndef __DEBUG_BTREE
@@ -92,76 +89,58 @@ INLINE int _bnode_size(
 struct kv_ins_item {
     std::unique_ptr<uint8_t[]> key_buf;
     std::unique_ptr<uint8_t[]> value_buf;
-    void* key = nullptr;
-    void* value = nullptr;
-    struct list_elem le{};
+
+    void* key() const {
+        return key_buf.get();
+    }
+    void* value() const {
+        return value_buf.get();
+    }
 };
 
-static_assert(std::is_standard_layout_v<kv_ins_item>,
-              "_get_entry() requires kv_ins_item to be standard layout");
-
-INLINE struct kv_ins_item* _kv_ins_item_create(struct btree* btree,
-                                               void* key,
-                                               void* value) {
-    auto item = std::make_unique<kv_ins_item>();
-    item->key_buf = std::make_unique<uint8_t[]>(btree->ksize);
-    item->value_buf = std::make_unique<uint8_t[]>(btree->vsize);
-    item->key = item->key_buf.get();
-    item->value = item->value_buf.get();
+INLINE kv_ins_item _kv_ins_item_create(struct btree* btree,
+                                       void* key,
+                                       void* value) {
+    kv_ins_item item;
+    item.key_buf = std::make_unique<uint8_t[]>(btree->ksize);
+    item.value_buf = std::make_unique<uint8_t[]>(btree->vsize);
 
     if (btree->kv_ops->init_kv_var) {
-        btree->kv_ops->init_kv_var(btree, item->key, item->value);
+        btree->kv_ops->init_kv_var(btree, item.key(), item.value());
     }
     if (key) {
-        btree->kv_ops->set_key(btree, item->key, key);
+        btree->kv_ops->set_key(btree, item.key(), key);
     }
     if (value) {
-        btree->kv_ops->set_value(btree, item->value, value);
+        btree->kv_ops->set_value(btree, item.value(), value);
     }
-    return item.release();
+    return item;
 }
 
-INLINE void _kv_ins_item_free(struct kv_ins_item* item) {
-    delete item;
-}
-
-INLINE int _bnode_size_check(
-    struct btree *btree, bid_t bid, struct bnode *node,
-    void *new_minkey, struct list *kv_ins_list, size_t *size_out)
-{
-    size_t nitem;
+INLINE int _bnode_size_check(struct btree* btree,
+                             bid_t bid,
+                             struct bnode* node,
+                             void* new_minkey,
+                             const std::vector<kv_ins_item>& kv_ins_list,
+                             size_t* size_out) {
     size_t cursize;
     size_t nodesize;
-    struct list_elem *e;
-    struct kv_ins_item *item;
 
     nodesize = btree->blk_ops->blk_get_size(btree->blk_handle, bid);
     nodesize -= BLK_MARKER_SIZE;
 
-    nitem = 0;
-    if (kv_ins_list) {
-        e = list_begin(kv_ins_list);
-        while(e){
-            nitem++;
-            e = list_next(e);
-        }
-    }
-
+    const size_t nitem = kv_ins_list.size();
     if (nitem > 1) {
-        int i;
         std::vector<uint8_t> key_arr(btree->ksize * nitem);
         std::vector<uint8_t> value_arr(btree->vsize * nitem);
 
-        i = 0;
-        e = list_begin(kv_ins_list);
-        while(e){
-            item = _get_entry(e, struct kv_ins_item, le);
-            memcpy(key_arr.data() + btree->ksize * i, item->key, btree->ksize);
-            memcpy(value_arr.data() + btree->ksize * i,
-                   item->value,
+        for (size_t idx = 0; idx < nitem; ++idx) {
+            memcpy(key_arr.data() + btree->ksize * idx,
+                   kv_ins_list[idx].key(),
                    btree->ksize);
-            i++;
-            e = list_next(e);
+            memcpy(value_arr.data() + btree->ksize * idx,
+                   kv_ins_list[idx].value(),
+                   btree->ksize);
         }
         cursize = _bnode_size(btree,
                               node,
@@ -169,10 +148,13 @@ INLINE int _bnode_size_check(
                               key_arr.data(),
                               value_arr.data(),
                               nitem);
-    }else if (nitem == 1) {
-        e = list_begin(kv_ins_list);
-        item = _get_entry(e, struct kv_ins_item, le);
-        cursize = _bnode_size(btree, node, new_minkey, item->key, item->value, 1);
+    } else if (nitem == 1) {
+        cursize = _bnode_size(btree,
+                              node,
+                              new_minkey,
+                              kv_ins_list[0].key(),
+                              kv_ins_list[0].value(),
+                              1);
     } else {
         /* nitem should never be negative due to size_t */
         fdb_assert(nitem == 0, nitem, btree);
@@ -180,7 +162,7 @@ INLINE int _bnode_size_check(
     }
 
     *size_out = cursize;
-    return ( cursize <= nodesize );
+    return (cursize <= nodesize);
 }
 
 INLINE struct bnode * _btree_init_node(
@@ -712,11 +694,19 @@ btree_result btree_find(struct btree *btree, void *key, void *value_buf)
     return BTREE_RESULT_SUCCESS;
 }
 
-static int _btree_split_node(
-    struct btree *btree, void *key, struct bnode **node, bid_t *bid, idx_t *idx, int i,
-    struct list *kv_ins_list, size_t nsplitnode, void *k, void *v,
-    int8_t *modified, int8_t *minkey_replace, int8_t *ins)
-{
+static int _btree_split_node(struct btree* btree,
+                             void* key,
+                             struct bnode** node,
+                             bid_t* bid,
+                             idx_t* idx,
+                             int i,
+                             std::vector<std::vector<kv_ins_item>>& kv_ins_list,
+                             size_t nsplitnode,
+                             void* k,
+                             void* v,
+                             int8_t* modified,
+                             int8_t* minkey_replace,
+                             int8_t* ins) {
     void *addr;
     size_t nnode = nsplitnode;
     size_t j;
@@ -729,10 +719,8 @@ static int _btree_split_node(
     memset(split_idx, 0, (nnode + 1) * sizeof(idx_t));
     idx_t *idx_ins = alca(idx_t, btree->height);
     memset(idx_ins, 0, btree->height * sizeof(idx_t));
-    struct list_elem *e;
     struct bnode **new_node = alca(struct bnode *, nnode);
     memset(new_node, 0, nnode * sizeof(struct bnode*));
-    struct kv_ins_item *kv_item = NULL;
 
     // allocate new block(s)
     new_node[0] = node[i];
@@ -766,27 +754,25 @@ static int _btree_split_node(
 
     if (ins[i]) {
         // insert kv-pair(s) to appropriate node
-        e = list_begin(&kv_ins_list[i]);
-        while(e) {
-            kv_item = _get_entry(e, struct kv_ins_item, le);
-
+        for (const auto& kv_item : kv_ins_list[i]) {
             idx_ins[i] = BTREE_IDX_NOT_FOUND;
-            for (j=1;j<nnode;++j){
+            for (j = 1; j < nnode; ++j) {
                 btree->kv_ops->get_kv(new_node[j], 0, k, v);
-                if (btree->kv_ops->cmp(kv_item->key, k, btree->aux) < 0) {
-                    idx_ins[i] =
-                        _btree_add_entry(btree, new_node[j-1], kv_item->key,
-                                         kv_item->value);
+                if (btree->kv_ops->cmp(kv_item.key(), k, btree->aux) < 0) {
+                    idx_ins[i] = _btree_add_entry(btree,
+                                                  new_node[j - 1],
+                                                  kv_item.key(),
+                                                  kv_item.value());
                     break;
                 }
             }
             if (idx_ins[i] == BTREE_IDX_NOT_FOUND) {
                 // insert into the last split node
-                idx_ins[i] =
-                    _btree_add_entry(btree, new_node[nnode-1], kv_item->key,
-                                     kv_item->value);
+                idx_ins[i] = _btree_add_entry(btree,
+                                              new_node[nnode - 1],
+                                              kv_item.key(),
+                                              kv_item.value());
             }
-            e = list_next(e);
         }
     }
     if (minkey_replace[i]){
@@ -800,10 +786,10 @@ static int _btree_split_node(
         // reserve kv-pair (i.e. splitters) to be inserted into parent node
         for (j=1; j<nnode; ++j){
             _bid = _endian_encode(new_bid[j]);
-            kv_item = _kv_ins_item_create(btree, NULL, (void *)&_bid);
-            btree->kv_ops->get_nth_splitter(new_node[j-1], new_node[j],
-                                            kv_item->key);
-            list_push_back(&kv_ins_list[i+1], &kv_item->le);
+            auto kv_item = _kv_ins_item_create(btree, NULL, (void*)&_bid);
+            btree->kv_ops->get_nth_splitter(
+                    new_node[j - 1], new_node[j], kv_item.key());
+            kv_ins_list[i + 1].push_back(std::move(kv_item));
         }
         ins[i+1] = 1;
 
@@ -870,12 +856,18 @@ static int _btree_split_node(
     return 0;
 }
 
-static int _btree_move_modified_node(
-    struct btree *btree, void *key, struct bnode **node, bid_t *bid,
-    idx_t *idx, int i,
-    struct list *kv_ins_list, void *k, void *v,
-    int8_t *modified, int8_t *minkey_replace, int8_t *ins, int8_t *moved)
-{
+static int _btree_move_modified_node(struct btree* btree,
+                                     void* key,
+                                     struct bnode** node,
+                                     bid_t* bid,
+                                     idx_t* idx,
+                                     int i,
+                                     void* k,
+                                     void* v,
+                                     int8_t* modified,
+                                     int8_t* minkey_replace,
+                                     int8_t* ins,
+                                     int8_t* moved) {
     void *addr;
 
     // get new bid[i]
@@ -909,14 +901,12 @@ btree_result btree_insert(struct btree *btree, void *key, void *value)
     int8_t height_growup;
 
     // key, value to be inserted
-    struct list *kv_ins_list = alca(struct list, btree->height);
-    struct kv_ins_item *kv_item;
-    struct list_elem *e;
+    std::vector<std::vector<kv_ins_item>> kv_ins_list(btree->height);
 
     // index# where kv is inserted
     idx_t *idx_ins = alca(idx_t, btree->height);
     struct bnode **node = alca(struct bnode *, btree->height);
-    int i, j, _is_update = 0;
+    int i, _is_update = 0;
 
     // initialize flags
     for (i=0;i<btree->height;++i) {
@@ -927,14 +917,10 @@ btree_result btree_insert(struct btree *btree, void *key, void *value)
     // initialize temporary variables
     if (btree->kv_ops->init_kv_var) {
         btree->kv_ops->init_kv_var(btree, k, v);
-        for (i=0;i<btree->height;++i){
-            list_init(&kv_ins_list[i]);
-        }
     }
 
     // copy key-value pair to be inserted into leaf node
-    kv_item = _kv_ins_item_create(btree, key, value);
-    list_push_back(&kv_ins_list[0], &kv_item->le);
+    kv_ins_list[0].push_back(_kv_ins_item_create(btree, key, value));
 
     ins[0] = 1;
 
@@ -1000,30 +986,28 @@ btree_result btree_insert(struct btree *btree, void *key, void *value)
             size_t nodesize;
             void *new_minkey = (minkey_replace[i])?(key):(NULL);
 
-            if (i==0) {
-                e = list_begin(&kv_ins_list[i]);
-                kv_item = _get_entry(e, struct kv_ins_item, le);
-                _is_update =
-                    (idx[i] != BTREE_IDX_NOT_FOUND &&
-                     !btree->kv_ops->cmp(kv_item->key, k, btree->aux));
+            if (i == 0) {
+                _is_update = (idx[i] != BTREE_IDX_NOT_FOUND &&
+                              !btree->kv_ops->cmp(
+                                      kv_ins_list[i][0].key(), k, btree->aux));
             }
 
         check_node:;
-            int _size_check =
-                _bnode_size_check(btree, bid[i], node[i], new_minkey,
-                                  &kv_ins_list[i], &nodesize);
+            int _size_check = _bnode_size_check(btree,
+                                                bid[i],
+                                                node[i],
+                                                new_minkey,
+                                                kv_ins_list[i],
+                                                &nodesize);
 
             if (_size_check || _is_update ) {
                 //2 enough space
                 if (ins[i]) {
                     // insert key/value pair(s)
                     // insert all kv pairs on list
-                    e = list_begin(&kv_ins_list[i]);
-                    while(e) {
-                        kv_item = _get_entry(e, struct kv_ins_item, le);
-                        idx_ins[i] = _btree_add_entry(btree, node[i],
-                                                 kv_item->key, kv_item->value);
-                        e = list_next(e);
+                    for (const auto& kv_item : kv_ins_list[i]) {
+                        idx_ins[i] = _btree_add_entry(
+                                btree, node[i], kv_item.key(), kv_item.value());
                     }
                 }
                 if (minkey_replace[i]) {
@@ -1076,10 +1060,18 @@ btree_result btree_insert(struct btree *btree, void *key, void *value)
             if (!btree->blk_ops->blk_is_writable(btree->blk_handle, bid[i])) {
                 // not writable .. already flushed block -> cannot overwrite,
                 // we have to move to new block
-                height_growup = _btree_move_modified_node(
-                    btree, key, node, bid, idx, i,
-                    kv_ins_list, k, v,
-                    modified, minkey_replace, ins, moved);
+                height_growup = _btree_move_modified_node(btree,
+                                                          key,
+                                                          node,
+                                                          bid,
+                                                          idx,
+                                                          i,
+                                                          k,
+                                                          v,
+                                                          modified,
+                                                          minkey_replace,
+                                                          ins,
+                                                          moved);
 
                 if (height_growup) break;
             }else{
@@ -1095,16 +1087,12 @@ btree_result btree_insert(struct btree *btree, void *key, void *value)
     }
     if (btree->kv_ops->free_kv_var) btree->kv_ops->free_kv_var(btree, k, v);
 
-    for (j=0; j < ((height_growup)?(btree->height-1):(btree->height)); ++j){
-        e = list_begin(&kv_ins_list[j]);
-        while(e) {
-            kv_item = _get_entry(e, struct kv_ins_item, le);
-            e = list_remove(&kv_ins_list[j], e);
-
-            if (btree->kv_ops->free_kv_var) {
-                btree->kv_ops->free_kv_var(btree, kv_item->key, kv_item->value);
+    if (btree->kv_ops->free_kv_var) {
+        for (auto& level_items : kv_ins_list) {
+            for (auto& kv_item : level_items) {
+                btree->kv_ops->free_kv_var(
+                        btree, kv_item.key(), kv_item.value());
             }
-            _kv_ins_item_free(kv_item);
         }
     }
 

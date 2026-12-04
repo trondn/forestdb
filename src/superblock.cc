@@ -25,14 +25,13 @@
 #include <vector>
 #include <fmt/format.h>
 
-#include "libforestdb/forestdb.h"
-#include "superblock.h"
-#include "staleblock.h"
-#include "btreeblock.h"
-#include "list.h"
-#include "fdb_internal.h"
-#include "version.h"
 #include "blockcache.h"
+#include "btreeblock.h"
+#include "fdb_internal.h"
+#include "libforestdb/forestdb.h"
+#include "staleblock.h"
+#include "superblock.h"
+#include "version.h"
 
 /*
  * << super block structure >>
@@ -840,7 +839,13 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
 
     // re-store into stale tree using next header's revnum
     filemgr_header_revnum_t revnum = handle->cur_header_revnum;
-    fdb_gather_stale_blocks(handle, revnum+1, BLK_NOT_FOUND, BLK_NOT_FOUND, 0, NULL, false);
+    fdb_gather_stale_blocks(handle,
+                            revnum + 1,
+                            BLK_NOT_FOUND,
+                            BLK_NOT_FOUND,
+                            0,
+                            std::nullopt,
+                            false);
 }
 
 INLINE void _sb_bmp_update(uint8_t *bmp, bid_t bid, uint64_t len, int mode)

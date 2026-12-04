@@ -814,8 +814,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     kvs_ops_stat_init(&file->header.op_stat);
 
-    file->stale_list = std::make_unique<list>();
-    list_init(file->stale_list.get());
+    file->stale_list = std::make_unique<std::list<stale_data>>();
 
     // Note: CRC must be initialized before superblock loading
     // initialize CRC mode
@@ -865,8 +864,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     }
 
     // init global transaction for the file
-    file->global_txn.wrapper = new wal_txn_wrapper{};
-    file->global_txn.wrapper->txn = &file->global_txn;
     file->global_txn.handle = NULL;
     if (atomic_get_uint64_t(&file->pos)) {
         file->global_txn.prev_hdr_bid =
@@ -1432,10 +1429,8 @@ filemgr::~filemgr() {
     }
 
     if (wal) {
-        // detach global transaction (items/wrapper freed by ~_fdb_transaction)
-        if (global_txn.wrapper) {
-            wal_remove_transaction(this, &global_txn);
-        }
+        // detach global transaction (items freed by ~_fdb_transaction)
+        wal_remove_transaction(this, &global_txn);
 
         // destroy WAL
         if (wal_is_initialized(this)) {
@@ -2703,42 +2698,19 @@ uint32_t filemgr::get_throttling_delay() {
 }
 
 void filemgr::clear_stale_list() {
-    if (stale_list) {
-        // if the items in the list are not freed yet, release them first.
-        struct list_elem* e;
-        struct stale_data* item;
-
-        e = list_begin(stale_list.get());
-        while (e) {
-            item = _get_entry(e, struct stale_data, le);
-            e = list_remove(stale_list.get(), e);
-            free(item);
-        }
-        stale_list.reset();
-    }
+    stale_list.reset();
 }
 
 void filemgr::clear_stale_info_tree() {
-    struct avl_node *a;
-    struct list_elem *e;
-    struct stale_info_commit *commit;
-    struct stale_info_entry *entry;
+    struct avl_node* a;
+    struct stale_info_commit* commit;
 
     a = avl_first(&stale_info_tree);
     while (a) {
         commit = _get_entry(a, struct stale_info_commit, avl);
         a = avl_next(&commit->avl);
         avl_remove(&stale_info_tree, &commit->avl);
-
-        e = list_begin(&commit->doc_list);
-        while (e) {
-            entry = _get_entry(e, struct stale_info_entry, le);
-            e = list_next(&entry->le);
-            list_remove(&commit->doc_list, &entry->le);
-            free(entry->ctx);
-            free(entry);
-        }
-        free(commit);
+        delete commit;
     }
 }
 
@@ -2757,24 +2729,19 @@ void filemgr::clear_mergetree() {
 
 void filemgr::add_stale_block(bid_t pos, size_t len) {
     if (stale_list) {
-        struct stale_data *item;
-        struct list_elem *e;
-
-        e = list_end(stale_list.get());
-
-        if (e) {
-            item = _get_entry(e, struct stale_data, le);
-            if (item->pos + item->len == pos) {
+        if (!stale_list->empty()) {
+            auto& item = stale_list->back();
+            if (item.pos + item.len == pos) {
                 // merge if consecutive item
-                item->len += len;
+                item.len += len;
                 return;
             }
         }
 
-        item = (struct stale_data*)calloc(1, sizeof(struct stale_data));
-        item->pos = pos;
-        item->len = len;
-        list_push_back(stale_list.get(), &item->le);
+        stale_data item{};
+        item.pos = pos;
+        item.len = len;
+        stale_list->push_back(item);
     }
 }
 
@@ -3064,12 +3031,10 @@ void filemgr::dirty_update_commit(struct filemgr_dirty_update_node* commit_node,
                                   err_log_callback* log_callback) {
     struct avl_node *a;
     struct filemgr_dirty_update_node *node;
-    struct list remove_queue;
-    struct list_elem *le;
+    std::vector<filemgr_dirty_update_node*> remove_queue;
 
     // 1. write back all blocks in the given (committed) node
     // 2. remove all other immutable dirty update entries
-    list_init(&remove_queue);
     if (commit_node) {
         filemgr_dirty_update_flush(this, commit_node, log_callback);
     }
@@ -3086,16 +3051,13 @@ void filemgr::dirty_update_commit(struct filemgr_dirty_update_node* commit_node,
             if (node->immutable && atomic_get_uint32_t(&node->ref_count) == 0) {
                 // detach from tree and insert into remove queue
                 avl_remove(&dirty_update_idx, &node->avl);
-                list_push_front(&remove_queue, &node->le);
+                remove_queue.push_back(node);
             }
         }
     }
 
-    le = list_begin(&remove_queue);
-    while (le) {
-        node = _get_entry(le, struct filemgr_dirty_update_node, le);
-        le = list_remove(&remove_queue, &node->le);
-        _filemgr_dirty_update_remove_node(this, node);
+    for (auto* remove_node : remove_queue) {
+        _filemgr_dirty_update_remove_node(this, remove_node);
     }
 }
 
@@ -3104,14 +3066,11 @@ void filemgr::dirty_update_set_immutable(
         struct filemgr_dirty_update_node* node) {
     struct avl_node *a;
     struct filemgr_dirty_update_node *cur_node;
-    struct list remove_queue;
-    struct list_elem *le;
+    std::vector<filemgr_dirty_update_node*> remove_queue;
 
     if (!node) {
         return;
     }
-
-    list_init(&remove_queue);
 
     std::unique_lock<std::mutex> dirty_update_guard(dirty_update_lock);
     node->immutable = true;
@@ -3195,17 +3154,14 @@ void filemgr::dirty_update_set_immutable(
             cur_node != node) {
             // detach from tree and insert into remove queue
             avl_remove(&dirty_update_idx, &cur_node->avl);
-            list_push_front(&remove_queue, &cur_node->le);
+            remove_queue.push_back(cur_node);
         }
     }
 
     dirty_update_guard.unlock();
 
-    le = list_begin(&remove_queue);
-    while (le) {
-        cur_node = _get_entry(le, struct filemgr_dirty_update_node, le);
-        le = list_remove(&remove_queue, &cur_node->le);
-        _filemgr_dirty_update_remove_node(this, cur_node);
+    for (auto* remove_node : remove_queue) {
+        _filemgr_dirty_update_remove_node(this, remove_node);
     }
 }
 

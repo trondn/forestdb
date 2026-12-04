@@ -18,6 +18,11 @@
 #ifndef _FDB_STALEBLOCK_H
 #define _FDB_STALEBLOCK_H
 
+#include <list>
+#include <optional>
+#include <type_traits>
+#include <vector>
+
 #include "libforestdb/fdb_types.h"
 #include "libforestdb/fdb_errors.h"
 #include "common.h"
@@ -38,13 +43,14 @@
  *        remaining items after block reclaim) instead of stale list.
  * @return void.
  */
-void fdb_gather_stale_blocks(fdb_kvs_handle *handle,
-                             filemgr_header_revnum_t revnum,
-                             bid_t prev_hdr,
-                             uint64_t kv_info_offset,
-                             fdb_seqnum_t seqnum,
-                             struct list_elem *e_last,
-                             bool from_mergetree);
+void fdb_gather_stale_blocks(
+        fdb_kvs_handle* handle,
+        filemgr_header_revnum_t revnum,
+        bid_t prev_hdr,
+        uint64_t kv_info_offset,
+        fdb_seqnum_t seqnum,
+        std::optional<std::list<stale_data>::iterator> e_last,
+        bool from_mergetree);
 
 struct reusable_block {
     bid_t bid;
@@ -62,30 +68,31 @@ typedef struct {
 } stale_header_info;
 
 // in-memory structure for stale info
-// (corresponding to a commit, an entry of stale-block-tree)
-struct stale_info_commit {
-    struct avl_node avl;
-    // commit revision number
-    filemgr_header_revnum_t revnum;
-    // list of system docs (there will be more than one doc)
-    struct list doc_list;
+// (corresponding to a system doc)
+struct stale_info_entry {
+    // document body
+    std::vector<uint8_t> ctx;
+    // document offset
+    uint64_t offset = 0;
+    // actual document length on disk
+    uint64_t doclen = 0;
+    // length of 'ctx'
+    uint32_t ctxlen = 0;
+    // length of compressed 'ctx'
+    uint32_t comp_ctxlen = 0;
 };
 
 // in-memory structure for stale info
-// (corresponding to a system doc)
-struct stale_info_entry {
-    struct list_elem le;
-    // document body
-    void *ctx;
-    // document offset
-    uint64_t offset;
-    // actual document length on disk
-    uint64_t doclen;
-    // length of 'ctx'
-    uint32_t ctxlen;
-    // length of compressed 'ctx'
-    uint32_t comp_ctxlen;
+// (corresponding to a commit, an entry of stale-block-tree)
+struct stale_info_commit {
+    struct avl_node avl{};
+    // commit revision number
+    filemgr_header_revnum_t revnum = 0;
+    // list of system docs (there will be more than one doc)
+    std::vector<stale_info_entry> doc_list;
 };
+static_assert(std::is_standard_layout_v<stale_info_commit>,
+              "_get_entry() requires stale_info_commit to be standard layout");
 
 /**
  * Gather and merge all stale regions up to 'stale_header', and then return the list

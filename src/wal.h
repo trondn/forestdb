@@ -20,6 +20,7 @@
 
 #include <stdint.h>
 
+#include <list>
 #include <mutex>
 #include <vector>
 
@@ -57,7 +58,6 @@ typedef uint64_t wal_snapid_t;
 #define OPEN_SNAPSHOT_TAG ((wal_snapid_t)(-1)) // any latest snapshot item
 struct snap_handle {
     snap_handle() {
-        list_init(&active_txn_list);
         avl_init(&key_tree, nullptr);
         avl_init(&seq_tree, nullptr);
     }
@@ -115,7 +115,7 @@ struct snap_handle {
      * Active transaction list to hide partially committed items whose
      * transaction is still being ended.
      */
-    struct list active_txn_list{};
+    std::vector<uint64_t> active_txn_list;
     /**
      * Local DB stats for cloned snapshots
      */
@@ -216,7 +216,7 @@ struct wal {
     atomic_uint32_t num_flushable; // # flushable entries in WAL (uint32_t)
     atomic_uint64_t datasize; // total data size in WAL (uint64_t)
     atomic_uint64_t mem_overhead; // memory overhead of all WAL entries
-    struct list txn_list; // list of active transactions
+    std::list<fdb_txn*> txn_list; // list of active transactions
     wal_dirty_t wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard
     std::vector<wal_shard> key_shards;
@@ -254,8 +254,6 @@ struct wal_iterator {
             nullptr; // points to previous iterator item returned
     std::vector<wal_cursor> cursors; // cursor to item from each shard's tree
 };
-
-/* struct wal_txn_wrapper is defined in internal_types.h */
 
 union wal_flush_items {
     struct avl_tree tree; // if WAL items are to be sorted by offset

@@ -81,8 +81,6 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
     } while (fstatus == FILE_REMOVED_PENDING);
 
     auto txn = std::make_unique<fdb_txn>();
-    txn->wrapper = new wal_txn_wrapper{};
-    txn->wrapper->txn = txn.get();
     txn->handle = handle;
     txn->txn_id = ++transaction_id;
 
