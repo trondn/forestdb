@@ -27,7 +27,9 @@
 #include "atomic.h"
 #include "docio.h"
 
+#include <memory>
 #include <mutex>
+#include <vector>
 
 /**
  * Superblock config options that are passed to sb_init() API.
@@ -62,56 +64,66 @@ struct sb_config {
  */
 struct sb_rsv_bmp {
     /**
+     * Defined in superblock.cc: docio_object is incomplete here (docio.h
+     * and superblock.h include each other through filemgr.h), and an
+     * inline constructor would need it to destroy bmp_docs.
+     */
+    sb_rsv_bmp();
+    ~sb_rsv_bmp();
+    sb_rsv_bmp(const sb_rsv_bmp&) = delete;
+    sb_rsv_bmp& operator=(const sb_rsv_bmp&) = delete;
+
+    /**
      * Revision number of the reserved bitmap.
      */
-    uint64_t bmp_revnum;
+    uint64_t bmp_revnum = 0;
     /**
      * Number of bits in the bitmap. Each bit represents a block.
      */
-    uint64_t bmp_size;
+    uint64_t bmp_size = 0;
     /**
      * Pointer to the bitmap.
      */
-    uint8_t *bmp;
+    uint8_t* bmp = nullptr;
     /**
      * Bitmap index for fast searching of next reusable block.
      */
-    struct avl_tree bmp_idx;
+    struct avl_tree bmp_idx{};
     /**
-     * Pointer to array of bitmap document offsets, where a bitmap document is a
-     * system documents containing a part of the bitmap.
+     * Array of bitmap document offsets, where a bitmap document is a
+     * system document containing a part of the bitmap.
      */
-    bid_t *bmp_doc_offset;
+    std::vector<bid_t> bmp_doc_offset;
     /**
-     * Pointer to array of bitmap document in-memory objects.
+     * Array of bitmap document in-memory objects.
      */
-    struct docio_object *bmp_docs;
+    std::vector<struct docio_object> bmp_docs;
     /**
      * Number of bitmap documents.
      */
-    uint64_t num_bmp_docs;
+    uint64_t num_bmp_docs = 0;
     /**
      * Current number of free blocks in the bitmap.
      */
-    uint64_t num_free_blocks;
+    uint64_t num_free_blocks = 0;
     /**
      * BID of a block to be allocated next time.
      */
-    bid_t cur_alloc_bid;
+    bid_t cur_alloc_bid = BLK_NOT_FOUND;
     /**
      * Revision number of the oldest header that is not reclaimed yet and is currently
      * active in the file.
      */
-    uint64_t min_live_hdr_revnum;
+    uint64_t min_live_hdr_revnum = 0;
     /**
      * BID of the oldest header that is not reclaimed yet and is currently active in the
      * file.
      */
-    bid_t min_live_hdr_bid;
+    bid_t min_live_hdr_bid = BLK_NOT_FOUND;
     /**
      * Status of the reserved bitmap.
      */
-    atomic_uint32_t status;
+    atomic_uint32_t status{0};
 };
 
 /**
@@ -120,13 +132,23 @@ struct sb_rsv_bmp {
  * Note: following functions should be adapted
  *       if this structure is changed:
  *       _sb_init()
- *       _sb_copy()
+ *       _sb_move()
  */
 struct superblock {
     /**
+     * Defined in superblock.cc: docio_object is incomplete here (docio.h
+     * and superblock.h include each other through filemgr.h), and an
+     * inline constructor would need it to destroy bmp_docs.
+     */
+    superblock();
+    ~superblock();
+    superblock(const superblock&) = delete;
+    superblock& operator=(const superblock&) = delete;
+
+    /**
      * Superblock configuration.
      */
-    struct sb_config *config;
+    std::unique_ptr<struct sb_config> config;
     /**
      * Current revision number of superblock. This value increases whenever superblock
      * is written back into file.
@@ -177,30 +199,30 @@ struct superblock {
      */
     struct avl_tree bmp_idx;
     /**
-     * Pointer to array of bitmap document offsets, where a bitmap document is a
-     * system documents containing a part of the bitmap.
+     * Array of bitmap document offsets, where a bitmap document is a
+     * system document containing a part of the bitmap.
      */
-    bid_t *bmp_doc_offset;
+    std::vector<bid_t> bmp_doc_offset;
     /**
-     * Pointer to array of bitmap document in-memory objects.
+     * Array of bitmap document in-memory objects.
      */
-    struct docio_object *bmp_docs;
+    std::vector<struct docio_object> bmp_docs;
     /**
      * Number of bitmap documents.
      */
-    uint64_t num_bmp_docs;
+    uint64_t num_bmp_docs = 0;
     /**
      * Initial number of free blocks in the bitmap right after the bitmap is updated.
      */
-    uint64_t num_init_free_blocks;
+    uint64_t num_init_free_blocks = 0;
     /**
      * Current number of free blocks in the bitmap.
      */
-    uint64_t num_free_blocks;
+    uint64_t num_free_blocks = 0;
     /**
      * Reserved bitmap for the next round block reuse.
      */
-    struct sb_rsv_bmp *rsv_bmp;
+    std::unique_ptr<struct sb_rsv_bmp> rsv_bmp;
     /**
      * BID of a block to be allocated next time.
      */
