@@ -22,8 +22,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <memory>
+
 using namespace google_breakpad;
-static ExceptionHandler* handler = nullptr;
+static std::unique_ptr<ExceptionHandler> handler;
 
 /* Called when an exception triggers a dump, outputs details to caller's logs */
 static bool dumpCallback(const MinidumpDescriptor& descriptor,
@@ -36,12 +38,12 @@ static bool dumpCallback(const MinidumpDescriptor& descriptor,
 
 static void create_breakpad(const char* minidump_dir) {
     MinidumpDescriptor descriptor(minidump_dir);
-    handler = new ExceptionHandler(descriptor,
-                                   /*filter*/nullptr,
-                                   dumpCallback,
-                                   /*callback-context*/nullptr,
-                                   /*install_handler*/true,
-                                   /*server_fd*/-1);
+    handler = std::make_unique<ExceptionHandler>(descriptor,
+                                                 /*filter*/ nullptr,
+                                                 dumpCallback,
+                                                 /*callback-context*/ nullptr,
+                                                 /*install_handler*/ true,
+                                                 /*server_fd*/ -1);
 }
 
 void initialize_breakpad(const char* minidump_dir) {
@@ -55,6 +57,5 @@ void initialize_breakpad(const char* minidump_dir) {
 }
 
 void destroy_breakpad(void) {
-    delete handler;
-    handler = nullptr;
+    handler.reset();
 }
