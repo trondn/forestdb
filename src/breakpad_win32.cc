@@ -22,8 +22,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <memory>
+#include <vector>
+
 using namespace google_breakpad;
-static ExceptionHandler* handler = nullptr;
+static std::unique_ptr<ExceptionHandler> handler;
 
 /* Called when an exception triggers a dump, outputs details to caller's logs */
 static bool dumpCallback(const wchar_t* dump_path, const wchar_t* minidump_id,
@@ -38,20 +41,18 @@ static bool dumpCallback(const wchar_t* dump_path, const wchar_t* minidump_id,
 static void create_breakpad(const char* minidump_dir) {
     // Takes a wchar_t* on Windows.
     size_t len = strlen(minidump_dir) + 1;
-    wchar_t* wc_minidump_dir = new wchar_t[len];
+    std::vector<wchar_t> wc_minidump_dir(len);
     size_t wlen = 0;
-    mbstowcs_s(&wlen, wc_minidump_dir, len, minidump_dir, _TRUNCATE);
+    mbstowcs_s(&wlen, wc_minidump_dir.data(), len, minidump_dir, _TRUNCATE);
 
-    handler = new ExceptionHandler(wc_minidump_dir,
-                                   /*filter*/nullptr,
-                                   dumpCallback,
-                                   /*callback-context*/NULL,
-                                   ExceptionHandler::HANDLER_ALL,
-                                   MiniDumpNormal,
-                                   /*pipe*/(wchar_t*) nullptr,
-                                   /*custom_info*/nullptr);
-
-    delete[] wc_minidump_dir;
+    handler = std::make_unique<ExceptionHandler>(wc_minidump_dir.data(),
+                                                 /*filter*/ nullptr,
+                                                 dumpCallback,
+                                                 /*callback-context*/ NULL,
+                                                 ExceptionHandler::HANDLER_ALL,
+                                                 MiniDumpNormal,
+                                                 /*pipe*/ (wchar_t*)nullptr,
+                                                 /*custom_info*/ nullptr);
 }
 
 void initialize_breakpad(const char* minidump_dir) {
@@ -65,6 +66,5 @@ void initialize_breakpad(const char* minidump_dir) {
 }
 
 void destroy_breakpad(void) {
-    delete handler;
-    handler = nullptr;
+    handler.reset();
 }
