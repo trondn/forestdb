@@ -32,9 +32,6 @@ cb_add_test_executable(block_lock_table_test
                block_lock_table_test.cc)
 target_link_libraries(block_lock_table_test ${PTHREAD_LIB})
 
-cb_add_test_executable(raii_utils_test
-               raii_utils_test.cc)
-
 cb_add_test_executable(filemgr_test
                filemgr_test.cc
                ${ROOT_SRC}/avltree.cc
@@ -149,13 +146,24 @@ target_link_libraries(btree_kv_test ${LIBM})
 forestdb_add_test(hash_test)
 forestdb_add_test(bcache_test)
 forestdb_add_test(block_lock_table_test)
-forestdb_add_test(raii_utils_test)
 forestdb_add_test(filemgr_test)
 forestdb_add_test(btreeblock_test)
 forestdb_add_test(docio_test)
 forestdb_add_test(hbtrie_test)
 forestdb_add_test(btree_str_kv_test)
 forestdb_add_test(btree_kv_test)
+
+if (NOT TARGET GTest::gtest)
+    find_package(GTest REQUIRED CONFIG)
+endif()
+
+cb_add_test_executable(forestdb_unit_tests
+                       raii_utils_gtest.cc)
+target_link_libraries(forestdb_unit_tests
+                      GTest::gtest
+                      GTest::gtest_main)
+forestdb_add_test(forestdb_unit_tests)
+
 ADD_CUSTOM_TARGET(unit_tests
     COMMAND ctest
 )
