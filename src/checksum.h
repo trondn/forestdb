@@ -28,7 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum crc_mode_e { CRC_UNKNOWN, CRC32, CRC_DEFAULT = CRC32 };
+enum class crc_mode_e : uint8_t { CRC_UNKNOWN, CRC32, CRC_DEFAULT = CRC32 };
 
 /*
  * Get a checksum of buf for buf_len bytes.
@@ -60,7 +60,7 @@ uint32_t get_checksum(const uint8_t* buf,
  */
 inline uint32_t get_checksum(const uint8_t* buf,
                              size_t buf_len) {
-    return get_checksum(buf, buf_len, 0, CRC_DEFAULT);
+    return get_checksum(buf, buf_len, 0, crc_mode_e::CRC_DEFAULT);
 }
 
 /*

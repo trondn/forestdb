@@ -146,7 +146,7 @@ void * worker(void *voidargs)
                     args->file,
                     bid,
                     std::span<const uint8_t>(buf, args->file->blocksize),
-                    BCACHE_REQ_CLEAN,
+                    bcache_dirty_t::BCACHE_REQ_CLEAN,
                     false);
             TEST_CHK(ret == (ssize_t)args->file->blocksize);
         }
@@ -170,7 +170,7 @@ void * worker(void *voidargs)
                     args->file,
                     bid,
                     std::span<const uint8_t>(buf, args->file->blocksize),
-                    BCACHE_REQ_DIRTY,
+                    bcache_dirty_t::BCACHE_REQ_DIRTY,
                     true);
             TEST_CHK(ret == (ssize_t)args->file->blocksize);
         } else { // have some of the reader threads flush dirty immutable blocks
@@ -226,7 +226,7 @@ void multi_thread_test(
         bcache_write(file,
                      (bid_t)i,
                      std::span<const uint8_t>(buf, blocksize),
-                     BCACHE_REQ_DIRTY,
+                     bcache_dirty_t::BCACHE_REQ_DIRTY,
                      false);
     }
 

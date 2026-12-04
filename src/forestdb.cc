@@ -325,7 +325,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     struct _fdb_key_cmp_info cmp_info;
     err_log_callback *log_callback;
 
-    if (mode == FDB_RESTORE_NORMAL && !handle->shandle &&
+    if (mode == fdb_restore_mode_t::FDB_RESTORE_NORMAL && !handle->shandle &&
         !wal_try_restore(handle->file)) { // Atomically try to restore WAL
         // Some other thread or previous open had successfully initialized WAL
         // We can simply return here
@@ -345,7 +345,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
         return; // No WAL section in the file
     }
 
-    if (mode == FDB_RESTORE_NORMAL && !handle->shandle) {
+    if (mode == fdb_restore_mode_t::FDB_RESTORE_NORMAL && !handle->shandle) {
         // for normal WAL restore, set status to dirty
         // (only when the previous status is clean or dirty)
         wal_set_dirty_status(handle->file, FDB_WAL_DIRTY, true);
@@ -461,7 +461,8 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
 
                         // If say a snapshot is taken on a db handle after
                         // rollback, then skip WAL items after rollback point
-                        if ((mode == FDB_RESTORE_KV_INS || !handle->kvs) &&
+                        if ((mode == fdb_restore_mode_t::FDB_RESTORE_KV_INS ||
+                             !handle->kvs) &&
                             doc.seqnum > handle->seqnum) {
                             free(doc.key);
                             free(doc.meta);
@@ -492,9 +493,11 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
 
                                 kv_seqnum = fdb_kvs_get_seqnum(handle->file, kv_id);
                                 if (doc.seqnum <= kv_seqnum &&
-                                        ((mode == FDB_RESTORE_KV_INS &&
-                                            kv_id == kv_id_req) ||
-                                         (mode == FDB_RESTORE_NORMAL)) ) {
+                                    ((mode == fdb_restore_mode_t::
+                                                      FDB_RESTORE_KV_INS &&
+                                      kv_id == kv_id_req) ||
+                                     (mode == fdb_restore_mode_t::
+                                                      FDB_RESTORE_NORMAL))) {
                                     // if mode is NORMAL, restore all items
                                     // if mode is KV_INS, restore items matching ID
                                     wal_insert(&file->global_txn, file, &cmp_info,
@@ -936,7 +939,7 @@ fdb_snapshot_open_start:
         fdb_sync_db_header(handle_in);
         file = handle_in->file;
 
-        if (handle_in->kvs && handle_in->kvs->type == KVS_SUB) {
+        if (handle_in->kvs && handle_in->kvs->type == kvs_type_t::KVS_SUB) {
             handle_in->seqnum = fdb_kvs_get_seqnum(file,
                                                    handle_in->kvs->id);
         } else {
@@ -1349,7 +1352,10 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     if (fs == FDB_RESULT_SUCCESS) {
         fdb_seqnum_t old_seqnum;
         // Restore WAL for all KV instances...
-        _fdb_restore_wal(handle, FDB_RESTORE_NORMAL, (bid_t)marker, 0);
+        _fdb_restore_wal(handle,
+                         fdb_restore_mode_t::FDB_RESTORE_NORMAL,
+                         (bid_t)marker,
+                         0);
 
         // rollback the file's sequence number
         file->lock_writer();
@@ -2218,11 +2224,14 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     if (handle->config.multi_kv_instances && handle->max_seqnum) {
         // restore only docs belonging to the KV instance
         // handle->kvs should not be NULL
-        _fdb_restore_wal(handle, FDB_RESTORE_KV_INS,
-                         hdr_bid, (handle->kvs)?(handle->kvs->id):(0));
+        _fdb_restore_wal(handle,
+                         fdb_restore_mode_t::FDB_RESTORE_KV_INS,
+                         hdr_bid,
+                         (handle->kvs) ? (handle->kvs->id) : (0));
     } else {
         // normal restore
-        _fdb_restore_wal(handle, FDB_RESTORE_NORMAL, hdr_bid, 0);
+        _fdb_restore_wal(
+                handle, fdb_restore_mode_t::FDB_RESTORE_NORMAL, hdr_bid, 0);
     }
 
     if (compacted_filename && handle->file->get_file_status() == FILE_NORMAL &&
@@ -3849,7 +3858,7 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
         // copy key
         memcpy((uint8_t*)_doc.key + size_chunk, doc->key, doc->keylen);
 
-        if (handle->kvs->type == KVS_SUB) {
+        if (handle->kvs->type == kvs_type_t::KVS_SUB) {
             sub_handle = true;
         } else {
             sub_handle = false;
@@ -4135,7 +4144,7 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
     [    82]: Size of old file name before compaction :  2 bytes
     [    84]: File name of newly compacted file : x bytes
     [  84+x]: File name of old file before compcation : y bytes
-    [84+x+y]: CRC32: 4 bytes
+    [84+x+y]: crc_mode_e::CRC32: 4 bytes
     total size (header's length): 88+x+y bytes
 
     Note: the list of functions that need to be modified
@@ -4350,7 +4359,7 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
     LATENCY_STAT_START();
 
     if (handle->kvs) {
-        if (handle->kvs->type == KVS_SUB) {
+        if (handle->kvs->type == kvs_type_t::KVS_SUB) {
             // deny commit on sub handle
             return FDB_RESULT_INVALID_HANDLE;
         }
@@ -6264,7 +6273,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     }
 
     if (handle->kvs) {
-        if (handle->kvs->type == KVS_SUB) {
+        if (handle->kvs->type == kvs_type_t::KVS_SUB) {
             // deny compaction on sub handle
             return FDB_RESULT_INVALID_HANDLE;
         }
@@ -7266,9 +7275,9 @@ fdb_status _fdb_close_root(fdb_kvs_handle *handle)
         return FDB_RESULT_SUCCESS;
     }
     if (handle->kvs) {
-        if (handle->kvs->type == KVS_SUB) {
+        if (handle->kvs->type == kvs_type_t::KVS_SUB) {
             return fdb_kvs_close(handle);
-        } else if (handle->kvs->type == KVS_ROOT) {
+        } else if (handle->kvs->type == kvs_type_t::KVS_ROOT) {
             // close all sub-handles
             fs = fdb_kvs_close_all(handle);
             if (fs != FDB_RESULT_SUCCESS) {
@@ -7997,7 +8006,7 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
            h->kvs_config.create_if_missing);
 
     fprintf(stderr, "kvs: id = %" _F64 "\n", h->kvs->id);
-    fprintf(stderr, "kvs: type = %d\n", h->kvs->type);
+    fprintf(stderr, "kvs: type = %d\n", static_cast<int>(h->kvs->type));
     fprintf(stderr, "kvs: root_handle %p\n", (void *)h->kvs->root);
 
     fprintf(stderr, "fdb_file_handle: %p\n", (void *)h->fhandle);

@@ -64,11 +64,7 @@ typedef struct _fdb_transaction fdb_txn;
 
 typedef uint64_t fdb_kvs_id_t;
 
-typedef uint8_t kvs_type_t;
-enum {
-    KVS_ROOT = 0,
-    KVS_SUB = 1
-};
+enum class kvs_type_t : uint8_t { KVS_ROOT = 0, KVS_SUB = 1 };
 
 struct list;
 
@@ -87,7 +83,7 @@ struct kvs_info {
     /**
      * KV store type.
      */
-    kvs_type_t type = KVS_ROOT;
+    kvs_type_t type = kvs_type_t::KVS_ROOT;
     /**
      * KV store ID.
      */
@@ -470,8 +466,7 @@ struct avl_node;
 /**
  * ForestDB iterator cursor movement direction
  */
-typedef uint8_t fdb_iterator_dir_t;
-enum {
+enum class fdb_iterator_dir_t : uint8_t {
     /**
      * Iterator cursor default.
      */
@@ -489,8 +484,7 @@ enum {
 /**
  * ForestDB iterator status
  */
-typedef uint8_t fdb_iterator_status_t;
-enum {
+enum class fdb_iterator_status_t : uint8_t {
     /**
      * The last returned doc was retrieved from the main index.
      */
@@ -582,11 +576,11 @@ struct _fdb_iterator {
     /**
      * Iterator cursor direction status.
      */
-    fdb_iterator_dir_t direction = FDB_ITR_DIR_NONE;
+    fdb_iterator_dir_t direction = fdb_iterator_dir_t::FDB_ITR_DIR_NONE;
     /**
      * The last returned document info.
      */
-    fdb_iterator_status_t status = FDB_ITR_IDX;
+    fdb_iterator_status_t status = fdb_iterator_status_t::FDB_ITR_IDX;
     /**
      * Was this iterator created on an pre-existing snapshot handle
      */

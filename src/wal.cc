@@ -1982,7 +1982,7 @@ fdb_status wal_itr_init(struct filemgr *file,
     }
     wal_itr->shandle = shandle;
     wal_itr->_wal = file->wal.get();
-    wal_itr->direction = FDB_ITR_DIR_NONE;
+    wal_itr->direction = fdb_iterator_dir_t::FDB_ITR_DIR_NONE;
     *wal_iterator = wal_itr.release();
     return FDB_RESULT_SUCCESS;
 }
@@ -2127,7 +2127,7 @@ struct wal_item* wal_itr_search_greater(struct wal_iterator *wal_itr,
         }
     }
     if (wal_itr->shandle->snap_tag_idx) {
-        wal_itr->direction = FDB_ITR_FORWARD;
+        wal_itr->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
         if (wal_itr->by_key) {
             return _wal_itr_search_greater_bykey(wal_itr, query);
         } else {
@@ -2268,7 +2268,7 @@ struct wal_item* wal_itr_search_smaller(struct wal_iterator *wal_itr,
     }
 
     if (wal_itr->shandle->snap_tag_idx) {
-        wal_itr->direction = FDB_ITR_REVERSE;
+        wal_itr->direction = fdb_iterator_dir_t::FDB_ITR_REVERSE;
         if (!wal_itr->by_key) {
             return _wal_itr_search_smaller_byseq(wal_itr, query);
         } else {
@@ -2399,7 +2399,7 @@ struct wal_item* wal_itr_next(struct wal_iterator *wal_itr)
     if (!wal_itr->shandle->snap_tag_idx) { // no items in WAL in snapshot..
         return nullptr;
     }
-    if (wal_itr->direction == FDB_ITR_FORWARD) {
+    if (wal_itr->direction == fdb_iterator_dir_t::FDB_ITR_FORWARD) {
         if (!wal_itr->cursor_pos) {
             return result;
         }
@@ -2420,7 +2420,7 @@ struct wal_item* wal_itr_next(struct wal_iterator *wal_itr)
                                                    wal_itr->item_prev);
         }
     }
-    wal_itr->direction = FDB_ITR_FORWARD;
+    wal_itr->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
     return result;
 }
 
@@ -2545,7 +2545,7 @@ struct wal_item* wal_itr_prev(struct wal_iterator *wal_itr)
     if (!wal_itr->shandle->snap_tag_idx) { // no items in WAL in snapshot..
         return nullptr;
     }
-    if (wal_itr->direction == FDB_ITR_REVERSE) {
+    if (wal_itr->direction == fdb_iterator_dir_t::FDB_ITR_REVERSE) {
         if (!wal_itr->cursor_pos) {
             return result;
         }
@@ -2566,7 +2566,7 @@ struct wal_item* wal_itr_prev(struct wal_iterator *wal_itr)
                     wal_itr->item_prev);
         }
     }
-    wal_itr->direction = FDB_ITR_REVERSE;
+    wal_itr->direction = fdb_iterator_dir_t::FDB_ITR_REVERSE;
     return result;
 }
 
@@ -2604,7 +2604,7 @@ struct wal_item* wal_itr_first(struct wal_iterator *wal_itr) {
     }
 
     if (wal_itr->shandle->snap_tag_idx) {
-        wal_itr->direction = FDB_ITR_FORWARD;
+        wal_itr->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
         if (wal_itr->by_key) {
             return _wal_itr_first_bykey(wal_itr);
         } else {
@@ -2648,7 +2648,7 @@ struct wal_item* wal_itr_last(struct wal_iterator *wal_itr) {
     }
 
     if (wal_itr->shandle->snap_tag_idx) { // no items in WAL in snapshot..
-        wal_itr->direction = FDB_ITR_REVERSE;
+        wal_itr->direction = fdb_iterator_dir_t::FDB_ITR_REVERSE;
         if (wal_itr->by_key) {
             return _wal_itr_last_bykey(wal_itr);
         } else {

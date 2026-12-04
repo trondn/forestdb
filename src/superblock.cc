@@ -49,11 +49,10 @@
  * 0x50 [bitmap size]:                           8 bytes
  * 0x58 [reserved bitmap size (0 if not exist)]: 8 bytes
  * 0x60 ... [bitmap doc offset]:                 8 bytes each
- *      [CRC32]:                                 4 bytes
+ *      [crc_mode_e::CRC32]:                                 4 bytes
  * ...
  *      [block marker]:                          1 byte
  */
-
 
 /*
  * << basic mask >>

@@ -840,7 +840,7 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
                     buf.data(),
                     sizeof(struct compactor_meta) - sizeof(crc),
                     meta.crc,
-                    CRC_UNKNOWN)) {
+                    crc_mode_e::CRC_UNKNOWN)) {
             fprintf(stderr,
                     "Error status code: %d, Checksum mismatch in the meta file '%s'\n",
                     FDB_RESULT_CHECKSUM_ERROR, metafile);

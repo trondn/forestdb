@@ -852,7 +852,7 @@ struct filemgr {
     writer_lock_t writer_lock;
 
     // CRC the file is using.
-    crc_mode_e crc_mode = CRC_DEFAULT;
+    crc_mode_e crc_mode = crc_mode_e::CRC_DEFAULT;
 
     // temporary in-memory list of stale blocks
     std::unique_ptr<std::list<stale_data>> stale_list;

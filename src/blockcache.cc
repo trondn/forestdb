@@ -1066,7 +1066,7 @@ int bcache_write(struct filemgr* file,
     }
     item->flag &= ~BCACHE_FREE;
 
-    if (dirty == BCACHE_REQ_DIRTY) {
+    if (dirty == bcache_dirty_t::BCACHE_REQ_DIRTY) {
         // DIRTY request
         // to avoid re-insert already existing item into tree
         if (!(item->flag & BCACHE_DIRTY)) {

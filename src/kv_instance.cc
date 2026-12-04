@@ -372,7 +372,7 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
 }
 
 void _fdb_kvs_init_root(fdb_kvs_handle *handle, struct filemgr *file) {
-    handle->kvs->type = KVS_ROOT;
+    handle->kvs->type = kvs_type_t::KVS_ROOT;
     handle->kvs->root = handle->fhandle->root;
     // super handle's ID is always 0
     handle->kvs->id = 0;
@@ -396,7 +396,7 @@ void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
         _fdb_kvs_init_root(handle, file);
     } else {
         // 'handle' is a sub handle (i.e., KV instance in a DB instance)
-        handle->kvs->type = KVS_SUB;
+        handle->kvs->type = kvs_type_t::KVS_SUB;
         handle->kvs->root = root_handle;
 
         if (kvs_name) {
@@ -1179,7 +1179,7 @@ static fdb_status _fdb_kvs_create(fdb_kvs_handle *root_handle,
                        "store instance mode is disabled.",
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
-    if (root_handle->kvs->type != KVS_ROOT) {
+    if (root_handle->kvs->type != kvs_type_t::KVS_ROOT) {
         return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_HANDLE,
                        "Cannot open or create KV store instance '%s' because the handle "
                        "doesn't support multi-KV sotre instance mode.",
@@ -1582,7 +1582,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
                        "store instance mode is disabled.",
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
-    if (root_handle->kvs->type != KVS_ROOT) {
+    if (root_handle->kvs->type != kvs_type_t::KVS_ROOT) {
         return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_HANDLE,
                        "Cannot open KV store instance '%s' because the handle "
                        "doesn't support multi-KV sotre instance mode.",
@@ -1703,7 +1703,7 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
         return fs;
     }
 
-    if (handle->kvs == nullptr || handle->kvs->type == KVS_ROOT) {
+    if (handle->kvs == nullptr || handle->kvs->type == kvs_type_t::KVS_ROOT) {
         // the default KV store handle
 
         fdb_assert(handle->fhandle->root != handle, handle, nullptr);
@@ -1762,7 +1762,7 @@ fdb_status _fdb_kvs_remove(fdb_file_handle *fhandle,
         // cannot remove the KV instance under single DB instance mode
         return FDB_RESULT_INVALID_CONFIG;
     }
-    if (root_handle->kvs->type != KVS_ROOT) {
+    if (root_handle->kvs->type != kvs_type_t::KVS_ROOT) {
         return FDB_RESULT_INVALID_HANDLE;
     }
 
@@ -2032,7 +2032,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     handle->fhandle = fhandle;
     handle->handle_busy.store(0);
 
-    if (handle_in->kvs->type == KVS_SUB) {
+    if (handle_in->kvs->type == kvs_type_t::KVS_SUB) {
         fs = _fdb_kvs_open(handle_in->kvs->root,
                            &config,
                            &kvs_config,
