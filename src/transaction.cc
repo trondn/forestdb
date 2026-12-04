@@ -61,7 +61,7 @@ fdb_status fdb_begin_transaction(fdb_file_handle *fhandle,
     }
 
     do { // repeat until file status is not REMOVED_PENDING
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         handle->file->lock_writer();
         fdb_sync_db_header(handle);
 
@@ -142,7 +142,7 @@ fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle)
     }
 
     do { // repeat until file status is not REMOVED_PENDING
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
 
         file = handle->file;
         file->lock_writer();
@@ -200,7 +200,7 @@ fdb_status fdb_end_transaction(fdb_file_handle *fhandle,
     if (fs == FDB_RESULT_SUCCESS) {
 
         do { // repeat until file status is not REMOVED_PENDING
-            fdb_check_file_reopen(handle, nullptr);
+            fdb_check_file_reopen(handle);
 
             file = handle->file;
             file->lock_writer();

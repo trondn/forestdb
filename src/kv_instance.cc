@@ -1108,7 +1108,7 @@ fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle *handle, fdb_seqnum_t *seqnum)
         // return MAX_SEQNUM instead of the file's sequence number
         *seqnum = handle->max_seqnum;
     } else {
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         fdb_sync_db_header(handle);
 
         struct filemgr *file;
@@ -1187,7 +1187,7 @@ static fdb_status _fdb_kvs_create(fdb_kvs_handle *root_handle,
     }
 
 fdb_kvs_create_start:
-    fdb_check_file_reopen(root_handle, nullptr);
+    fdb_check_file_reopen(root_handle);
     root_handle->file->lock_writer();
     fdb_sync_db_header(root_handle);
 
@@ -1510,7 +1510,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         config_local = get_default_kvs_config();
     }
 
-    fdb_check_file_reopen(root_handle, nullptr);
+    fdb_check_file_reopen(root_handle);
     fdb_sync_db_header(root_handle);
 
     file = root_handle->file;
@@ -1767,7 +1767,7 @@ fdb_status _fdb_kvs_remove(fdb_file_handle *fhandle,
     }
 
 fdb_kvs_remove_start:
-    fdb_check_file_reopen(root_handle, nullptr);
+    fdb_check_file_reopen(root_handle);
     root_handle->file->lock_writer();
     fdb_sync_db_header(root_handle);
 
@@ -2002,7 +2002,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     }
     if (fstatus == FILE_REMOVED_PENDING) {
         handle_in->file->unlock_writer();
-        fdb_check_file_reopen(handle_in, nullptr);
+        fdb_check_file_reopen(handle_in);
     } else {
         handle_in->file->unlock_writer();
     }
@@ -2201,7 +2201,7 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
     }
 
     if (!handle->shandle) { // snapshot handle should be immutable
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         fdb_sync_db_header(handle);
     }
 
@@ -2292,7 +2292,7 @@ fdb_status fdb_get_kvs_ops_info(fdb_kvs_handle *handle, fdb_kvs_ops_info *info)
     // reader stats from the old file
     if (!handle->shandle) {
         // always get stats from the latest file
-        fdb_check_file_reopen(handle, nullptr);
+        fdb_check_file_reopen(handle);
         fdb_sync_db_header(handle);
     }
 
