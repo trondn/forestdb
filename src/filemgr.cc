@@ -519,7 +519,7 @@ static fdb_status _filemgr_read_header(struct filemgr *file,
                         uint32_t crc32 = get_checksum(
                                 reinterpret_cast<const uint8_t*>(buf),
                                 len - sizeof(crc),
-                                CRC32);
+                                crc_mode_e::CRC32);
                         const char* msg =
                                 "Crash Detected: CRC on disk %u != %u "
                                 "in a database file '%s'\n";
@@ -816,9 +816,9 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     // Note: CRC must be initialized before superblock loading
     // initialize CRC mode
     if (file->config && file->config->options & FILEMGR_CREATE_CRC32) {
-        file->crc_mode = CRC32;
+        file->crc_mode = crc_mode_e::CRC32;
     } else {
-        file->crc_mode = CRC_DEFAULT;
+        file->crc_mode = crc_mode_e::CRC_DEFAULT;
     }
 
     do { // repeat until both superblock and DB header are correctly read
@@ -1764,7 +1764,7 @@ fdb_status filemgr::read(bid_t bid,
                     bid,
                     std::span<const uint8_t>(static_cast<const uint8_t*>(buf),
                                              blocksize),
-                    BCACHE_REQ_CLEAN,
+                    bcache_dirty_t::BCACHE_REQ_CLEAN,
                     false);
             if (r != global_config.blocksize) {
                 _log_errno_str(
@@ -1885,7 +1885,11 @@ fdb_status filemgr::write_offset(bid_t bid,
 
         if (len == blocksize) {
             // write entire block .. we don't need to read previous block
-            r = bcache_write(this, bid, buf, BCACHE_REQ_DIRTY, final_write);
+            r = bcache_write(this,
+                             bid,
+                             buf,
+                             bcache_dirty_t::BCACHE_REQ_DIRTY,
+                             final_write);
             if (r != global_config.blocksize) {
                 _log_errno_str(
                         log_callback, (fdb_status)r, "WRITE", filename.c_str());
@@ -1931,7 +1935,7 @@ fdb_status filemgr::write_offset(bid_t bid,
                         bid,
                         std::span<const uint8_t>(static_cast<uint8_t*>(_buf),
                                                  blocksize),
-                        BCACHE_REQ_DIRTY,
+                        bcache_dirty_t::BCACHE_REQ_DIRTY,
                         final_write);
                 if (r != global_config.blocksize) {
                     _log_errno_str(log_callback,
@@ -2533,9 +2537,9 @@ fdb_status filemgr::destroy_file(
                 file->pos.store(*offset);
                 // initialize CRC mode
                 if (file->config && file->config->options & FILEMGR_CREATE_CRC32) {
-                    file->crc_mode = CRC32;
+                    file->crc_mode = crc_mode_e::CRC32;
                 } else {
-                    file->crc_mode = CRC_DEFAULT;
+                    file->crc_mode = crc_mode_e::CRC_DEFAULT;
                 }
 
                 status = _filemgr_load_sb(file, nullptr);

@@ -248,7 +248,9 @@ struct wal_iterator {
     bool by_key =
             false; // if not set means iteration is by sequence number range
     bool multi_kvs = false; // single kv mode vs multi kv instance mode
-    uint8_t direction = 0; // forward/backward/none to avoid grabbing all locks
+    fdb_iterator_dir_t direction =
+            fdb_iterator_dir_t::FDB_ITR_DIR_NONE; // forward/backward/none to
+                                                  // avoid grabbing all locks
     struct avl_tree merge_tree{}; // AVL tree to perform merge-sort over cursors
     struct avl_node* cursor_pos =
             nullptr; // points to shard that returns current item

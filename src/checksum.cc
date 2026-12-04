@@ -19,8 +19,8 @@
  * Checksum abstraction functions.
  *
  * ForestDB writes and verifies all checksums with the bundled software
- * CRC32 (utils/crc32.cc). This module provides an API for checking and
- * creating checksums based upon the callers crc_mode.
+ * crc_mode_e::CRC32 (utils/crc32.cc). This module provides an API for checking
+ * and creating checksums based upon the callers crc_mode.
  */
 
 #include "checksum.h"
@@ -37,7 +37,7 @@ uint32_t get_checksum(const uint8_t* buf,
                       size_t buf_len,
                       uint32_t pre,
                       crc_mode_e mode) {
-    assert(mode == CRC32);
+    assert(mode == crc_mode_e::CRC32);
     return crc32_8((void*)buf, buf_len, pre);
 }
 
@@ -75,15 +75,15 @@ bool perform_integrity_check(const uint8_t* buf,
  * CRC function ForestDB files are written with.
  *
  * Returns true if a match is found and sets mode to the correct mode.
- * Returns false if no match and sets mode to CRC_UNKNOWN.
+ * Returns false if no match and sets mode to crc_mode_e::CRC_UNKNOWN.
  */
 bool detect_and_check_crc(const uint8_t* buf,
                           size_t buf_len,
                           uint32_t checksum,
                           crc_mode_e* mode) {
-    *mode = CRC_UNKNOWN;
-    if (perform_integrity_check(buf, buf_len, checksum, CRC32)) {
-        *mode = CRC32;
+    *mode = crc_mode_e::CRC_UNKNOWN;
+    if (perform_integrity_check(buf, buf_len, checksum, crc_mode_e::CRC32)) {
+        *mode = crc_mode_e::CRC32;
         return true;
     }
 

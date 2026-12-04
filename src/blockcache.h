@@ -22,10 +22,7 @@
 
 #include "filemgr.h"
 
-typedef enum {
-    BCACHE_REQ_CLEAN,
-    BCACHE_REQ_DIRTY
-} bcache_dirty_t;
+enum class bcache_dirty_t : uint8_t { BCACHE_REQ_CLEAN, BCACHE_REQ_DIRTY };
 
 void bcache_init(int nblock, int blocksize);
 int bcache_read(struct filemgr* file, bid_t bid, std::span<uint8_t> buf);

@@ -90,10 +90,10 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 
 fdb_status _fdb_abort_transaction(fdb_kvs_handle *handle);
 
-typedef enum {
+enum class fdb_restore_mode_t : uint8_t {
     FDB_RESTORE_NORMAL,
     FDB_RESTORE_KV_INS,
-} fdb_restore_mode_t;
+};
 
 void fdb_file_handle_init(fdb_file_handle *fhandle,
                            fdb_kvs_handle *root);
