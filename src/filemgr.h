@@ -205,7 +205,7 @@ static_assert(std::is_standard_layout_v<filemgr_dirty_update_block>,
               "standard layout");
 
 typedef fdb_status (*register_file_removal_func)(
-        struct filemgr* file, err_log_callback* log_callback);
+        std::unique_ptr<struct filemgr> file, err_log_callback* log_callback);
 typedef bool (*check_file_removal_func)(const char* filename);
 
 /**

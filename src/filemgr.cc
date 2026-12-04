@@ -1336,7 +1336,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                 owned.reset();
             } else {
                 open_guard.unlock();
-                register_file_removal(owned.release(), log_callback);
+                register_file_removal(std::move(owned), log_callback);
             }
             return (fdb_status) rv;
         } else {
@@ -1494,7 +1494,7 @@ void filemgr::remove_file(err_log_callback* log_callback) {
         (new_file && new_file->in_place_compaction)) {
         owned.reset();
     } else {
-        register_file_removal(owned.release(), log_callback);
+        register_file_removal(std::move(owned), log_callback);
     }
 }
 // LCOV_EXCL_STOP

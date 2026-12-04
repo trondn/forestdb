@@ -20,6 +20,7 @@
 
 #include <time.h>
 
+#include <memory>
 #include <string>
 
 #include "internal_types.h"
@@ -36,8 +37,8 @@ fdb_status compactor_register_file(struct filemgr *file,
                                    fdb_config *config,
                                    err_log_callback *log_callback);
 
-fdb_status compactor_register_file_removing(struct filemgr *file,
-                                            err_log_callback *log_callback);
+fdb_status compactor_register_file_removing(
+        std::unique_ptr<struct filemgr> file, err_log_callback* log_callback);
 bool compactor_is_file_removed(const char *filename);
 
 void compactor_deregister_file(struct filemgr *file);
