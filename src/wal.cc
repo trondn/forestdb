@@ -39,8 +39,7 @@
 #endif
 #endif
 
-INLINE int _wal_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
-{
+inline int _wal_keycmp(void* key1, size_t keylen1, void* key2, size_t keylen2) {
     if (keylen1 == keylen2) {
         return memcmp(key1, key2, keylen1);
     } else {
@@ -53,10 +52,9 @@ INLINE int _wal_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
     }
 }
 
-INLINE int __wal_cmp_bykey(struct wal_item_header *aa,
-                           struct wal_item_header *bb,
-                           void *aux)
-{
+inline int __wal_cmp_bykey(struct wal_item_header* aa,
+                           struct wal_item_header* bb,
+                           void* aux) {
     struct _fdb_key_cmp_info *info = (struct _fdb_key_cmp_info *)aux;
     if (info->kvs_config.custom_cmp) {
         // custom compare function for variable-length key
@@ -88,31 +86,28 @@ INLINE int __wal_cmp_bykey(struct wal_item_header *aa,
     }
 }
 
-INLINE int _wal_cmp_bykey(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _wal_cmp_bykey(struct avl_node* a, struct avl_node* b, void* aux) {
     struct wal_item_header *aa, *bb;
     aa = _get_entry(a, struct wal_item_header, avl_key);
     bb = _get_entry(b, struct wal_item_header, avl_key);
     return __wal_cmp_bykey(aa, bb, aux);
 }
 
-INLINE int _merge_cmp_bykey(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _merge_cmp_bykey(struct avl_node* a, struct avl_node* b, void* aux) {
     struct wal_cursor *aa, *bb;
     aa = _get_entry(a, struct wal_cursor, avl_merge);
     bb = _get_entry(b, struct wal_cursor, avl_merge);
     return __wal_cmp_bykey(aa->item->header, bb->item->header, aux);
 }
 
-INLINE int _snap_cmp_bykey(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _snap_cmp_bykey(struct avl_node* a, struct avl_node* b, void* aux) {
     struct wal_item *aa, *bb;
     aa = _get_entry(a, struct wal_item, avl_keysnap);
     bb = _get_entry(b, struct wal_item, avl_keysnap);
     return __wal_cmp_bykey(aa->header, bb->header, aux);
 }
 
-INLINE int __wal_cmp_byseq(struct wal_item *aa, struct wal_item *bb) {
+inline int __wal_cmp_byseq(struct wal_item* aa, struct wal_item* bb) {
     if (aa->flag & WAL_ITEM_MULTI_KV_INS_MODE) {
         // multi KV instance mode
         int size_chunk = aa->header->chunksize;
@@ -131,24 +126,21 @@ INLINE int __wal_cmp_byseq(struct wal_item *aa, struct wal_item *bb) {
     return _CMP_U64(aa->seqnum, bb->seqnum);
 }
 
-INLINE int _wal_cmp_byseq(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _wal_cmp_byseq(struct avl_node* a, struct avl_node* b, void* aux) {
     struct wal_item *aa, *bb;
     aa = _get_entry(a, struct wal_item, avl_seq);
     bb = _get_entry(b, struct wal_item, avl_seq);
     return __wal_cmp_byseq(aa, bb);
 }
 
-INLINE int _merge_cmp_byseq(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _merge_cmp_byseq(struct avl_node* a, struct avl_node* b, void* aux) {
     struct wal_cursor *aa, *bb;
     aa = _get_entry(a, struct wal_cursor, avl_merge);
     bb = _get_entry(b, struct wal_cursor, avl_merge);
     return __wal_cmp_byseq(aa->item, bb->item);
 }
 
-INLINE int _wal_snap_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _wal_snap_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     struct snap_handle *aa, *bb;
     aa = _get_entry(a, struct snap_handle, avl_id);
     bb = _get_entry(b, struct snap_handle, avl_id);
@@ -220,9 +212,8 @@ int wal_is_initialized(struct filemgr *file)
     return file->wal->flag & WAL_FLAG_INITIALIZED;
 }
 
-INLINE struct snap_handle * _wal_get_latest_snapshot(struct wal *_wal,
-                                                     fdb_kvs_id_t kv_id)
-{
+inline struct snap_handle* _wal_get_latest_snapshot(struct wal* _wal,
+                                                    fdb_kvs_id_t kv_id) {
     struct avl_node *node;
     struct snap_handle query, *shandle;
     // In order to get the highest snapshot id in this kv store..
@@ -241,7 +232,7 @@ INLINE struct snap_handle * _wal_get_latest_snapshot(struct wal *_wal,
 
 snap_handle::~snap_handle() = default;
 
-INLINE struct snap_handle* _wal_snapshot_create(fdb_kvs_id_t kv_id,
+inline struct snap_handle* _wal_snapshot_create(fdb_kvs_id_t kv_id,
                                                 wal_snapid_t snap_tag,
                                                 wal_snapid_t snap_flush_tag) {
     auto shandle = std::make_unique<snap_handle>();
@@ -255,7 +246,7 @@ INLINE struct snap_handle* _wal_snapshot_create(fdb_kvs_id_t kv_id,
 
 // When a snapshot reader has opened the snapshot, the ref count on the
 // snapshot handle will be incremented
-INLINE bool _wal_snap_is_immutable(struct snap_handle *shandle) {
+inline bool _wal_snap_is_immutable(struct snap_handle* shandle) {
     return atomic_get_uint16_t(&shandle->ref_cnt_kvs);
 }
 
@@ -265,9 +256,8 @@ INLINE bool _wal_snap_is_immutable(struct snap_handle *shandle) {
  * If the highest snapshot was made immutable by snapshot_open (Write barrier)
  * If the highest snapshot was made un-readable by wal_flush (Read barrier)
  */
-INLINE struct snap_handle * _wal_fetch_snapshot(struct wal *_wal,
-                                                fdb_kvs_id_t kv_id)
-{
+inline struct snap_handle* _wal_fetch_snapshot(struct wal* _wal,
+                                               fdb_kvs_id_t kv_id) {
     struct snap_handle *open_snapshot;
     wal_snapid_t snap_id, snap_flush_id = 0;
     std::lock_guard<std::mutex> wal_guard(_wal->mutex);
@@ -303,7 +293,7 @@ INLINE struct snap_handle * _wal_fetch_snapshot(struct wal *_wal,
     return open_snapshot;
 }
 
-INLINE fdb_status _wal_snapshot_init(struct snap_handle* shandle,
+inline fdb_status _wal_snapshot_init(struct snap_handle* shandle,
                                      filemgr* file,
                                      fdb_txn* txn,
                                      fdb_seqnum_t seqnum,
@@ -335,10 +325,9 @@ INLINE fdb_status _wal_snapshot_init(struct snap_handle* shandle,
     return FDB_RESULT_SUCCESS;
 }
 
-INLINE bool _wal_can_discard(struct wal *_wal,
-                             struct wal_item *_item,
-                             struct wal_item *covering_item)
-{
+inline bool _wal_can_discard(struct wal* _wal,
+                             struct wal_item* _item,
+                             struct wal_item* covering_item) {
     return true; // the WAL is never shared, so an item can always be discarded
 }
 
@@ -351,9 +340,9 @@ typedef enum _wal_update_type_t {
     _WAL_DROP_SET // A set item is de-duplicated or dropped
 } _wal_update_type;
 
-INLINE void _wal_update_stat(struct filemgr *file, fdb_kvs_id_t kv_id,
-                             _wal_update_type type)
-{
+inline void _wal_update_stat(struct filemgr* file,
+                             fdb_kvs_id_t kv_id,
+                             _wal_update_type type) {
     switch (type) {
         case _WAL_NEW_DEL: // inserted deleted doc: ++wal_ndocs, ++wal_ndeletes
             kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, 1);
@@ -374,14 +363,13 @@ INLINE void _wal_update_stat(struct filemgr *file, fdb_kvs_id_t kv_id,
     }
 }
 
-INLINE fdb_status _wal_insert(fdb_txn *txn,
-                              struct filemgr *file,
-                              struct _fdb_key_cmp_info *cmp_info,
-                              fdb_doc *doc,
+inline fdb_status _wal_insert(fdb_txn* txn,
+                              struct filemgr* file,
+                              struct _fdb_key_cmp_info* cmp_info,
+                              fdb_doc* doc,
                               uint64_t offset,
                               wal_insert_by caller,
-                              bool immediate_remove)
-{
+                              bool immediate_remove) {
     struct wal_item *item;
     struct wal_item_header query, *header;
     struct snap_handle *shandle;
@@ -705,7 +693,7 @@ fdb_status wal_immediate_remove(fdb_txn *txn,
     return _wal_insert(txn, file, cmp_info, doc, offset, caller, true);
 }
 
-INLINE bool _wal_item_partially_committed(
+inline bool _wal_item_partially_committed(
         fdb_txn* global_txn,
         const std::vector<uint64_t>& active_txn_list,
         fdb_txn* current_txn,
@@ -731,9 +719,8 @@ INLINE bool _wal_item_partially_committed(
  *       to find a qualifying item from the previous most recent snapshot
  *       This is not efficient and we need a better way of ordering the list
  */
-INLINE struct wal_item *_wal_get_snap_item(struct wal_item_header *header,
-                                           struct snap_handle *shandle)
-{
+inline struct wal_item* _wal_get_snap_item(struct wal_item_header* header,
+                                           struct snap_handle* shandle) {
     struct wal_item *item;
     struct wal_item *max_shared_item = NULL;
     fdb_txn *txn = shandle->snap_txn;
@@ -962,7 +949,7 @@ fdb_status wal_find_kv_id(fdb_txn *txn,
 
 // Pre-condition: writer lock (filemgr mutex) must be held for this call
 // Readers can interleave without lock
-INLINE void _wal_free_item(struct wal_item *item, struct wal *_wal) {
+inline void _wal_free_item(struct wal_item* item, struct wal* _wal) {
     struct snap_handle *shandle = item->shandle;
     if (!atomic_decr_uint64_t(&shandle->wal_ndocs)) {
         std::lock_guard<std::mutex> wal_guard(_wal->mutex);
@@ -1287,8 +1274,10 @@ static int _wal_flush_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     }
 }
 
-INLINE void _wal_release_item(struct filemgr *file, size_t shard_num,
-                              fdb_kvs_id_t kv_id, struct wal_item *item) {
+inline void _wal_release_item(struct filemgr* file,
+                              size_t shard_num,
+                              fdb_kvs_id_t kv_id,
+                              struct wal_item* item) {
     list_remove(&item->header->items, &item->list_elem);
     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
         size_t seq_shard_num;
@@ -1313,8 +1302,9 @@ INLINE void _wal_release_item(struct filemgr *file, size_t shard_num,
     _wal_free_item(item, file->wal.get());
 }
 
-INLINE list_elem *_wal_release_items(struct filemgr *file, size_t shard_num,
-                                     struct wal_item *item) {
+inline list_elem* _wal_release_items(struct filemgr* file,
+                                     size_t shard_num,
+                                     struct wal_item* item) {
     fdb_kvs_id_t kv_id;
     uint64_t mem_overhead = 0;
     struct list_elem *le = &item->list_elem;
@@ -1370,8 +1360,7 @@ INLINE list_elem *_wal_release_items(struct filemgr *file, size_t shard_num,
 
 // Mark all snapshots are flushed to indicate that all items have been
 // reflected in the main index and future snapshots must not access these
-INLINE void _wal_snap_mark_flushed(struct wal *_wal)
-{
+inline void _wal_snap_mark_flushed(struct wal* _wal) {
     struct avl_node *a;
     std::lock_guard<std::mutex> wal_guard(_wal->mutex);
     for (a = avl_first(&_wal->wal_snapshot_tree);
@@ -1383,8 +1372,7 @@ INLINE void _wal_snap_mark_flushed(struct wal *_wal)
 
 #define WAL_SORTED_FLUSH ((void *)1) // stored in aux if avl tree is used
 
-INLINE bool _wal_are_items_sorted(union wal_flush_items *flush_items)
-{
+inline bool _wal_are_items_sorted(union wal_flush_items* flush_items) {
     return (flush_items->tree.aux == WAL_SORTED_FLUSH);
 }
 
@@ -1442,7 +1430,7 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
     return FDB_RESULT_SUCCESS;
 }
 
-INLINE fdb_status _wal_do_flush(struct wal_item* item,
+inline fdb_status _wal_do_flush(struct wal_item* item,
                                 wal_flush_func* flush_func,
                                 fdb_kvs_handle* handle,
                                 struct avl_tree* stale_seqnum_list,
@@ -1470,7 +1458,7 @@ struct fdb_root_info {
     bid_t orig_stale_root;
 };
 
-INLINE void _wal_backup_root_info(fdb_kvs_handle* handle,
+inline void _wal_backup_root_info(fdb_kvs_handle* handle,
                                   struct fdb_root_info* root_info) {
     root_info->orig_id_root = handle->trie->root_bid;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
@@ -1485,7 +1473,7 @@ INLINE void _wal_backup_root_info(fdb_kvs_handle* handle,
     }
 }
 
-INLINE void _wal_restore_root_info(fdb_kvs_handle* handle,
+inline void _wal_restore_root_info(fdb_kvs_handle* handle,
                                    struct fdb_root_info* root_info) {
     handle->trie->root_bid = root_info->orig_id_root;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
@@ -1998,9 +1986,8 @@ fdb_status wal_itr_init(struct filemgr *file,
     return FDB_RESULT_SUCCESS;
 }
 
-INLINE bool _wal_is_my_kvs(struct wal_item_header *header,
-                           struct wal_iterator *wal_itr)
-{
+inline bool _wal_is_my_kvs(struct wal_item_header* header,
+                           struct wal_iterator* wal_itr) {
     if (wal_itr->multi_kvs) {
         fdb_kvs_id_t kv_id;
         buf2kvid(header->chunksize, header->key, &kv_id);

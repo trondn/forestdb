@@ -1605,8 +1605,7 @@ bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
     return bid;
 }
 
-INLINE fdb_status _filemgr_crc32_check(struct filemgr *file, void *buf)
-{
+inline fdb_status _filemgr_crc32_check(struct filemgr* file, void* buf) {
     if ( *((uint8_t*)buf + file->blocksize-1) == BLK_MARKER_BNODE ) {
         uint32_t crc_file = 0;
         memcpy(&crc_file, (uint8_t *) buf + BTREE_CRC_OFFSET, sizeof(crc_file));
@@ -2843,8 +2842,7 @@ void filemgr::mark_stale(bid_t offset, size_t length) {
     }
 }
 
-INLINE int _fhandle_idx_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _fhandle_idx_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     uint64_t aaa, bbb;
     struct filemgr_fhandle_idx_node *aa, *bb;
     aa = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
@@ -2934,8 +2932,9 @@ void filemgr::dirty_update_free() {
     }
 }
 
-INLINE int _dirty_update_idx_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _dirty_update_idx_cmp(struct avl_node* a,
+                                 struct avl_node* b,
+                                 void* aux) {
     struct filemgr_dirty_update_node *aa, *bb;
     aa = _get_entry(a, struct filemgr_dirty_update_node, avl);
     bb = _get_entry(b, struct filemgr_dirty_update_node, avl);
@@ -2943,8 +2942,9 @@ INLINE int _dirty_update_idx_cmp(struct avl_node *a, struct avl_node *b, void *a
     return _CMP_U64(aa->id, bb->id);
 }
 
-INLINE int _dirty_blocks_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _dirty_blocks_cmp(struct avl_node* a,
+                             struct avl_node* b,
+                             void* aux) {
     struct filemgr_dirty_update_block *aa, *bb;
     aa = _get_entry(a, struct filemgr_dirty_update_block, avl);
     bb = _get_entry(b, struct filemgr_dirty_update_block, avl);
@@ -2992,10 +2992,9 @@ void filemgr_dirty_update_inc_ref_count(struct filemgr_dirty_update_node *node)
     atomic_incr_uint32_t(&node->ref_count);
 }
 
-INLINE void filemgr_dirty_update_flush(struct filemgr *file,
-                                       struct filemgr_dirty_update_node *node,
-                                       err_log_callback *log_callback)
-{
+inline void filemgr_dirty_update_flush(struct filemgr* file,
+                                       struct filemgr_dirty_update_node* node,
+                                       err_log_callback* log_callback) {
     struct avl_node *a;
     struct filemgr_dirty_update_block *block;
 

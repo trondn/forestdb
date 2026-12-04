@@ -108,8 +108,7 @@ public:
 };
 } // namespace
 
-INLINE int _cmp_uint64_t_endian_safe(void *key1, void *key2, void *aux)
-{
+inline int _cmp_uint64_t_endian_safe(void* key1, void* key2, void* aux) {
     (void) aux;
     uint64_t a,b;
     a = *(uint64_t*)key1;
@@ -304,8 +303,8 @@ void fdb_fetch_header(uint64_t version,
 }
 
 // read the revnum of the given header of BID
-INLINE filemgr_header_revnum_t _fdb_get_header_revnum(fdb_kvs_handle *handle, bid_t bid)
-{
+inline filemgr_header_revnum_t _fdb_get_header_revnum(fdb_kvs_handle* handle,
+                                                      bid_t bid) {
     uint8_t *buf = alca(uint8_t, handle->file->blocksize);
     auto header = handle->file->fetch_header(bid, buf, &handle->log_callback);
     if (!header) {
@@ -314,8 +313,8 @@ INLINE filemgr_header_revnum_t _fdb_get_header_revnum(fdb_kvs_handle *handle, bi
     return header->revnum;
 }
 
-INLINE filemgr_header_revnum_t _fdb_get_bmp_revnum(fdb_kvs_handle *handle, bid_t bid)
-{
+inline filemgr_header_revnum_t _fdb_get_bmp_revnum(fdb_kvs_handle* handle,
+                                                   bid_t bid) {
     uint8_t *buf = alca(uint8_t, handle->file->blocksize);
     auto header = handle->file->fetch_header(bid, buf, &handle->log_callback);
     if (!header) {
@@ -332,11 +331,10 @@ void fdb_dummy_log_callback(int err_code, const char *err_msg, void *ctx_data)
     return;
 }
 
-INLINE void _fdb_restore_wal(fdb_kvs_handle *handle,
+inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                              fdb_restore_mode_t mode,
                              bid_t hdr_bid,
-                             fdb_kvs_id_t kv_id_req)
-{
+                             fdb_kvs_id_t kv_id_req) {
     struct filemgr *file = handle->file;
     uint32_t blocksize = handle->file->blocksize;
     uint64_t last_wal_flush_hdr_bid = handle->last_wal_flush_hdr_bid;
@@ -596,9 +594,8 @@ INLINE void _fdb_restore_wal(fdb_kvs_handle *handle,
     handle->dhandle->log_callback = log_callback;
 }
 
-INLINE fdb_status _fdb_recover_compaction(fdb_kvs_handle *handle,
-                                          const char *new_filename)
-{
+inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
+                                          const char* new_filename) {
     fdb_kvs_handle new_db{};
     fdb_config config = handle->config;
     struct filemgr *new_file;
@@ -2460,7 +2457,7 @@ fdb_status fdb_doc_free(fdb_doc *doc)
     return FDB_RESULT_SUCCESS;
 }
 
-INLINE fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
+inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
                                           struct wal_item* item,
                                           uint64_t* ret_old_offset) {
     uint64_t old_offset = 0;
@@ -2509,8 +2506,9 @@ struct wal_kvs_delta_stat {
     struct avl_node avl_entry;
 };
 
-INLINE int _fdb_seq_entry_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _fdb_seq_entry_cmp(struct avl_node* a,
+                              struct avl_node* b,
+                              void* aux) {
     (void) aux;
     struct wal_stale_seq_entry *entry1 = _get_entry(a, struct wal_stale_seq_entry,
                                                     avl_entry);
@@ -2525,10 +2523,10 @@ INLINE int _fdb_seq_entry_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     }
 }
 
-
 // Compare function to sort KVS delta stat entries in the AVL tree during WAL flush
-INLINE int _kvs_delta_stat_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+inline int _kvs_delta_stat_cmp(struct avl_node* a,
+                               struct avl_node* b,
+                               void* aux) {
     (void) aux;
     struct wal_kvs_delta_stat *stat1 = _get_entry(a, struct wal_kvs_delta_stat,
                                                   avl_entry);
@@ -2543,7 +2541,7 @@ INLINE int _kvs_delta_stat_cmp(struct avl_node *a, struct avl_node *b, void *aux
     }
 }
 
-INLINE fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
+inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
                                            struct avl_tree* stale_seqnum_list,
                                            struct avl_tree* kvs_delta_stats) {
     fdb_seqnum_t _seqnum;
@@ -2596,9 +2594,8 @@ INLINE fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
     return FDB_RESULT_SUCCESS;
 }
 
-INLINE void _fdb_wal_flush_kvs_delta_stats(struct filemgr *file,
-                                           struct avl_tree *kvs_delta_stats)
-{
+inline void _fdb_wal_flush_kvs_delta_stats(struct filemgr* file,
+                                           struct avl_tree* kvs_delta_stats) {
     struct avl_node *node;
     struct wal_kvs_delta_stat *delta_stat;
     node = avl_first(kvs_delta_stats);
@@ -2628,7 +2625,7 @@ INLINE void _fdb_wal_flush_kvs_delta_stats(struct filemgr *file,
     }
 }
 
-INLINE fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
+inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                                       struct wal_item* item,
                                       struct avl_tree* stale_seqnum_list,
                                       struct avl_tree* kvs_delta_stats) {
@@ -3707,8 +3704,7 @@ static uint8_t equal_docs(fdb_doc *doc, struct docio_object *_doc) {
     return rv;
 }
 
-INLINE void _remove_kv_id(fdb_kvs_handle *handle, struct docio_object *doc)
-{
+inline void _remove_kv_id(fdb_kvs_handle* handle, struct docio_object* doc) {
     size_t size_chunk = handle->config.chunksize;
     doc->length.keylen -= size_chunk;
     memmove(doc->key, (uint8_t*)doc->key + size_chunk, doc->length.keylen);
@@ -3801,8 +3797,7 @@ fdb_status fdb_get_byoffset(fdb_kvs_handle *handle, fdb_doc *doc)
     return FDB_RESULT_SUCCESS;
 }
 
-INLINE uint64_t _fdb_get_wal_threshold(fdb_kvs_handle *handle)
-{
+inline uint64_t _fdb_get_wal_threshold(fdb_kvs_handle* handle) {
     return handle->config.wal_threshold;
 }
 
@@ -4745,15 +4740,13 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     return status;
 }
 
-INLINE int _fdb_cmp_uint64_t(const void *key1, const void *key2)
-{
+inline int _fdb_cmp_uint64_t(const void* key1, const void* key2) {
     uint64_t a,b;
     // must ensure that key1 and key2 are pointers to uint64_t values
     a = deref64(key1);
     b = deref64(key2);
 
     return _CMP_U64(a, b);
-
 }
 
 static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
@@ -5039,8 +5032,7 @@ static uint64_t _fdb_calculate_throttling_delay(
     return delay_us;
 }
 
-INLINE void _fdb_adjust_prob(size_t cur_ratio, size_t *prob, size_t max_prob)
-{
+inline void _fdb_adjust_prob(size_t cur_ratio, size_t* prob, size_t max_prob) {
     if (cur_ratio < FDB_COMP_RATIO_MIN) {
         // writer is slower than the minimum speed
         // decrease the probability variable
@@ -5071,13 +5063,12 @@ INLINE void _fdb_adjust_prob(size_t cur_ratio, size_t *prob, size_t max_prob)
     }
 }
 
-INLINE void _fdb_update_block_distance(bid_t writer_curr_bid,
+inline void _fdb_update_block_distance(bid_t writer_curr_bid,
                                        bid_t compactor_curr_bid,
-                                       bid_t *writer_prev_bid,
-                                       bid_t *compactor_prev_bid,
-                                       size_t *prob,
-                                       size_t max_prob)
-{
+                                       bid_t* writer_prev_bid,
+                                       bid_t* compactor_prev_bid,
+                                       size_t* prob,
+                                       size_t max_prob) {
     bid_t writer_bid_gap = writer_curr_bid - (*writer_prev_bid);
     bid_t compactor_bid_gap = compactor_curr_bid - (*compactor_prev_bid);
 
@@ -5631,15 +5622,14 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     return fs;
 }
 
-INLINE void _fdb_append_batched_delta(fdb_kvs_handle *handle,
-                                      fdb_kvs_handle *new_handle,
-                                      struct docio_object *doc,
-                                      uint64_t *old_offset_array,
+inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
+                                      fdb_kvs_handle* new_handle,
+                                      struct docio_object* doc,
+                                      uint64_t* old_offset_array,
                                       uint64_t n_buf,
                                       bool got_lock,
-                                      size_t *prob,
-                                      uint64_t delay_us)
-{
+                                      size_t* prob,
+                                      uint64_t delay_us) {
     uint64_t i;
     uint64_t doc_offset = 0;
     bool locked = false;

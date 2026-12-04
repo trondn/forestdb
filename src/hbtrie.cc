@@ -47,13 +47,11 @@ struct hbtrie_meta {
 #define _l2c(trie, len) (( (len) + ((trie)->chunksize-1) ) / (trie)->chunksize)
 
 // MUST return same value to '_get_nchunk(_hbtrie_reform_key(RAWKEY))'
-INLINE int _get_nchunk_raw(struct hbtrie *trie, void *rawkey, int rawkeylen)
-{
+inline int _get_nchunk_raw(struct hbtrie* trie, void* rawkey, int rawkeylen) {
     return _l2c(trie, rawkeylen) + 1;
 }
 
-INLINE int _get_nchunk(struct hbtrie *trie, void *key, int keylen)
-{
+inline int _get_nchunk(struct hbtrie* trie, void* key, int keylen) {
     return (keylen-1) / trie->chunksize + 1;
 }
 
@@ -292,12 +290,11 @@ static void _hbtrie_store_meta(struct hbtrie *trie,
     }
 }
 
-INLINE int _hbtrie_find_diff_chunk(struct hbtrie *trie,
-                                   void *key1,
-                                   void *key2,
+inline int _hbtrie_find_diff_chunk(struct hbtrie* trie,
+                                   void* key1,
+                                   void* key2,
                                    int start_chunk,
-                                   int end_chunk)
-{
+                                   int end_chunk) {
     int i;
     for (i=start_chunk; i < end_chunk; ++i) {
         if (memcmp((uint8_t*)key1 + trie->chunksize*i,
@@ -313,16 +310,13 @@ INLINE int _hbtrie_find_diff_chunk(struct hbtrie *trie,
 
 // endian safe option is turned on, OR,
 // the architecture is based on big endian
-INLINE void _hbtrie_set_msb(struct hbtrie *trie, void *value)
-{
+inline void _hbtrie_set_msb(struct hbtrie* trie, void* value) {
     *((uint8_t*)value) |= (uint8_t)0x80;
 }
-INLINE void _hbtrie_clear_msb(struct hbtrie *trie, void *value)
-{
+inline void _hbtrie_clear_msb(struct hbtrie* trie, void* value) {
     *((uint8_t*)value) &= ~((uint8_t)0x80);
 }
-INLINE int _hbtrie_is_msb_set(struct hbtrie *trie, void *value)
-{
+inline int _hbtrie_is_msb_set(struct hbtrie* trie, void* value) {
     return *((uint8_t*)value) & ((uint8_t)0x80);
 }
 
@@ -1361,10 +1355,10 @@ hbtrie_result hbtrie_find_partial(struct hbtrie *trie, void *rawkey,
                         HBTRIE_PARTIAL_MATCH);
 }
 
-INLINE hbtrie_result _hbtrie_remove(struct hbtrie *trie,
-                                    void *rawkey, int rawkeylen,
-                                    uint8_t flag)
-{
+inline hbtrie_result _hbtrie_remove(struct hbtrie* trie,
+                                    void* rawkey,
+                                    int rawkeylen,
+                                    uint8_t flag) {
     int nchunk = _get_nchunk_raw(trie, rawkey, rawkeylen);
     int keylen;
     uint8_t *key = alca(uint8_t, nchunk * trie->chunksize);
@@ -1576,11 +1570,12 @@ static hbtrie_result _hbtrie_extend_leaf_tree(
 
 // suppose that VALUE and OLDVALUE_OUT are based on the same endian in hb+trie
 #define HBTRIE_PARTIAL_UPDATE (0x1)
-INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
-                                    void *rawkey, int rawkeylen,
-                                    void *value, void *oldvalue_out,
-                                    uint8_t flag)
-{
+inline hbtrie_result _hbtrie_insert(struct hbtrie* trie,
+                                    void* rawkey,
+                                    int rawkeylen,
+                                    void* value,
+                                    void* oldvalue_out,
+                                    uint8_t flag) {
     /*
     <insertion cases>
     1. normal insert: there is no creation of new b-tree

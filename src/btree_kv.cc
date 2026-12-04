@@ -21,8 +21,7 @@
 #include "btree.h"
 #include "btree_kv.h"
 
-INLINE void _get_kv(struct bnode *node, idx_t idx, void *key, void *value)
-{
+inline void _get_kv(struct bnode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize;
     void *ptr;
     _get_kvsize(node->kvsize, ksize, vsize);
@@ -34,8 +33,7 @@ INLINE void _get_kv(struct bnode *node, idx_t idx, void *key, void *value)
     }
 }
 
-INLINE void _set_kv(struct bnode *node, idx_t idx, void *key, void *value)
-{
+inline void _set_kv(struct bnode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize;
     void *ptr;
     _get_kvsize(node->kvsize, ksize, vsize);
@@ -45,8 +43,7 @@ INLINE void _set_kv(struct bnode *node, idx_t idx, void *key, void *value)
     memcpy((uint8_t *)ptr + ksize, value, vsize);
 }
 
-INLINE void _ins_kv(struct bnode *node, idx_t idx, void *key, void *value)
-{
+inline void _ins_kv(struct bnode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize, kvsize;
     void *ptr;
     _get_kvsize(node->kvsize, ksize, vsize);
@@ -70,9 +67,11 @@ INLINE void _ins_kv(struct bnode *node, idx_t idx, void *key, void *value)
     }
 }
 
-INLINE void _copy_kv(
-    struct bnode *node_dst, struct bnode *node_src, idx_t dst_idx, idx_t src_idx, idx_t len)
-{
+inline void _copy_kv(struct bnode* node_dst,
+                     struct bnode* node_src,
+                     idx_t dst_idx,
+                     idx_t src_idx,
+                     idx_t len) {
     int ksize, vsize, kvsize;
     void *ptr_src, *ptr_dst;
 
@@ -92,43 +91,41 @@ INLINE void _copy_kv(
         kvsize * len);
 }
 
-INLINE size_t _get_data_size(
-    struct bnode *node, void *new_minkey, void *key_arr, void *value_arr, size_t len)
-{
+inline size_t _get_data_size(struct bnode* node,
+                             void* new_minkey,
+                             void* key_arr,
+                             void* value_arr,
+                             size_t len) {
     int ksize, vsize;
     _get_kvsize(node->kvsize, ksize, vsize);
     return node->nentry * (ksize + vsize) + ((key_arr && value_arr)?((ksize + vsize)*len):0);
 }
 
-INLINE size_t _get_kv_size(struct btree *tree, void *key, void *value)
-{
+inline size_t _get_kv_size(struct btree* tree, void* key, void* value) {
     return (((uint8_t *)key) ? tree->ksize : 0) + (((uint8_t *)value) ? tree->vsize : 0);
 }
 
-INLINE void _init_kv_var(struct btree *tree, void *key, void *value)
-{
+inline void _init_kv_var(struct btree* tree, void* key, void* value) {
     if (key) memset(key, 0, tree->ksize);
     if (value) memset(value, 0, tree->vsize);
 }
 
-INLINE void _set_key(struct btree *tree, void *dst, void *src)
-{
+inline void _set_key(struct btree* tree, void* dst, void* src) {
     memcpy(dst, src, tree->ksize);
 }
 
-INLINE void _set_value(struct btree *tree, void *dst, void *src)
-{
+inline void _set_value(struct btree* tree, void* dst, void* src) {
     memcpy(dst, src, tree->vsize);
 }
 
-INLINE void _get_nth_idx(struct bnode *node, idx_t num, idx_t den, idx_t *idx)
-{
+inline void _get_nth_idx(struct bnode* node, idx_t num, idx_t den, idx_t* idx) {
     size_t rem = node->nentry - (int)(node->nentry / den) * den;
     *idx = (node->nentry / den) * num + ((num < rem)?(num):(rem));
 }
 
-INLINE void _get_nth_splitter(struct bnode *prev_node, struct bnode *node, void *key)
-{
+inline void _get_nth_splitter(struct bnode* prev_node,
+                              struct bnode* node,
+                              void* key) {
     int ksize, vsize;
 
     _get_kvsize(node->kvsize, ksize, vsize);
@@ -137,18 +134,15 @@ INLINE void _get_nth_splitter(struct bnode *prev_node, struct bnode *node, void 
     memcpy(key, node->data, ksize);
 }
 
-INLINE bid_t _value_to_bid_64(void *value)
-{
+inline bid_t _value_to_bid_64(void* value) {
     return *((bid_t *)value);
 }
 
-INLINE void* _bid_to_value_64(bid_t *bid)
-{
+inline void* _bid_to_value_64(bid_t* bid) {
     return (void *)bid;
 }
 
-INLINE int _cmp_uint32_t(void *key1, void *key2, void *aux)
-{
+inline int _cmp_uint32_t(void* key1, void* key2, void* aux) {
     (void) aux;
     uint32_t a, b;
     a = deref32(key1);
@@ -157,8 +151,7 @@ INLINE int _cmp_uint32_t(void *key1, void *key2, void *aux)
     return _CMP_U32(a, b);
 }
 
-INLINE int _cmp_uint64_t(void *key1, void *key2, void *aux)
-{
+inline int _cmp_uint64_t(void* key1, void* key2, void* aux) {
     (void) aux;
     uint64_t a,b;
     a = deref64(key1);
@@ -167,8 +160,7 @@ INLINE int _cmp_uint64_t(void *key1, void *key2, void *aux)
     return _CMP_U64(a, b);
 }
 
-INLINE int _cmp_binary32(void *key1, void *key2, void *aux)
-{
+inline int _cmp_binary32(void* key1, void* key2, void* aux) {
     (void) aux;
 
     uint32_t a,b;
@@ -177,8 +169,7 @@ INLINE int _cmp_binary32(void *key1, void *key2, void *aux)
     return _CMP_U32(a, b);
 }
 
-INLINE int _cmp_binary64(void *key1, void *key2, void *aux)
-{
+inline int _cmp_binary64(void* key1, void* key2, void* aux) {
     (void) aux;
     uint64_t a,b;
     a = _endian_encode(deref64(key1));
@@ -186,8 +177,7 @@ INLINE int _cmp_binary64(void *key1, void *key2, void *aux)
     return _CMP_U64(a, b);
 }
 
-INLINE int _cmp_binary_general(void *key1, void *key2, void *aux)
-{
+inline int _cmp_binary_general(void* key1, void* key2, void* aux) {
     btree_cmp_args *args = (btree_cmp_args *)aux;
     return memcmp(key1, key2, args->chunksize);
 }

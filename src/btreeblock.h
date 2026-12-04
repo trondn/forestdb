@@ -82,26 +82,23 @@ struct btree_blk_ops *btreeblk_get_ops();
 void btreeblk_init(struct btreeblk_handle *handle, struct filemgr *file,
                    uint32_t nodesize);
 
-INLINE void btreeblk_set_dirty_update(struct btreeblk_handle *handle,
-                                      struct filemgr_dirty_update_node *node)
-{
+inline void btreeblk_set_dirty_update(struct btreeblk_handle* handle,
+                                      struct filemgr_dirty_update_node* node) {
     handle->dirty_update = node;
 }
 
-INLINE void btreeblk_set_dirty_update_writer(struct btreeblk_handle *handle,
-                                             struct filemgr_dirty_update_node *node)
-{
+inline void btreeblk_set_dirty_update_writer(
+        struct btreeblk_handle* handle,
+        struct filemgr_dirty_update_node* node) {
     handle->dirty_update_writer = node;
 }
 
-INLINE void btreeblk_clear_dirty_update(struct btreeblk_handle *handle)
-{
+inline void btreeblk_clear_dirty_update(struct btreeblk_handle* handle) {
     handle->dirty_update = handle->dirty_update_writer = NULL;
 }
 
-INLINE struct filemgr_dirty_update_node*
-       btreeblk_get_dirty_update(struct btreeblk_handle *handle)
-{
+inline struct filemgr_dirty_update_node* btreeblk_get_dirty_update(
+        struct btreeblk_handle* handle) {
     return handle->dirty_update;
 }
 

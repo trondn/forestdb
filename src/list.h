@@ -27,8 +27,7 @@ struct list {
     ((STRUCT *) ((uint8_t *) (ELEM) - offsetof (STRUCT, MEMBER)))
 #endif
 
-INLINE void list_init(struct list *list)
-{
+inline void list_init(struct list* list) {
     list->head = NULL;
     list->tail = NULL;
 }
@@ -43,23 +42,19 @@ struct list_elem *list_remove_reverse(struct list *list, struct list_elem *e);
 struct list_elem *list_pop_front(struct list *list);
 struct list_elem *list_pop_back(struct list *list);
 
-INLINE struct list_elem *list_begin(struct list *list)
-{
+inline struct list_elem* list_begin(struct list* list) {
     return list->head;
 }
 
-INLINE struct list_elem *list_end(struct list *list)
-{
+inline struct list_elem* list_end(struct list* list) {
     return list->tail;
 }
 
-INLINE struct list_elem *list_next(struct list_elem *e)
-{
+inline struct list_elem* list_next(struct list_elem* e) {
     return e->next;
 }
 
-INLINE struct list_elem *list_prev(struct list_elem *e)
-{
+inline struct list_elem* list_prev(struct list_elem* e) {
     return e->prev;
 }
 

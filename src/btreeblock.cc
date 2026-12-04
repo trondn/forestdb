@@ -45,7 +45,7 @@ struct btreeblk_block {
     struct avl_node avl;
 };
 
-INLINE void _btreeblk_get_aligned_block(struct btreeblk_handle* handle,
+inline void _btreeblk_get_aligned_block(struct btreeblk_handle* handle,
                                         struct btreeblk_block* block) {
     if (!handle->blockpool.empty()) {
         block->addr = handle->blockpool.back().release();
@@ -56,7 +56,7 @@ INLINE void _btreeblk_get_aligned_block(struct btreeblk_handle* handle,
     block->addr = make_aligned_buffer(handle->file->blocksize).release();
 }
 
-INLINE void _btreeblk_free_aligned_block(struct btreeblk_handle* handle,
+inline void _btreeblk_free_aligned_block(struct btreeblk_handle* handle,
                                          struct btreeblk_block* block) {
     if (!block->addr) {
         return;
@@ -67,24 +67,27 @@ INLINE void _btreeblk_free_aligned_block(struct btreeblk_handle* handle,
 }
 
 // LCOV_EXCL_START
-INLINE int is_subblock(bid_t subbid)
-{
+inline int is_subblock(bid_t subbid) {
     uint8_t flag;
     flag = (subbid >> (8 * (sizeof(bid_t)-2))) & 0x00ff;
     return flag;
 }
 // LCOV_EXCL_STOP
 
-INLINE void bid2subbid(bid_t bid, size_t subblock_no, size_t idx, bid_t *subbid)
-{
+inline void bid2subbid(bid_t bid,
+                       size_t subblock_no,
+                       size_t idx,
+                       bid_t* subbid) {
     bid_t flag;
     // to distinguish subblock_no==0 to non-subblock
     subblock_no++;
     flag = (subblock_no << 5) | idx;
     *subbid = bid | (flag << (8 * (sizeof(bid_t)-2)));
 }
-INLINE void subbid2bid(bid_t subbid, size_t *subblock_no, size_t *idx, bid_t *bid)
-{
+inline void subbid2bid(bid_t subbid,
+                       size_t* subblock_no,
+                       size_t* idx,
+                       bid_t* bid) {
     uint8_t flag;
     flag = (subbid >> (8 * (sizeof(bid_t)-2))) & 0x00ff;
     *subblock_no = flag >> 5;
@@ -94,7 +97,7 @@ INLINE void subbid2bid(bid_t subbid, size_t *subblock_no, size_t *idx, bid_t *bi
     *bid = ((bid_t)(subbid << 16)) >> 16;
 }
 
-INLINE void* _btreeblk_alloc(struct btreeblk_handle* handle,
+inline void* _btreeblk_alloc(struct btreeblk_handle* handle,
                              bid_t* bid,
                              int sb_no) {
     struct list_elem *e = list_end(&handle->alc_list);
@@ -157,9 +160,8 @@ void* btreeblk_alloc(struct btreeblk_handle* handle, bid_t* bid) {
     return _btreeblk_alloc(handle, bid, -1);
 }
 
-INLINE void _btreeblk_encode(struct btreeblk_handle *handle,
-                             struct btreeblk_block *block)
-{
+inline void _btreeblk_encode(struct btreeblk_handle* handle,
+                             struct btreeblk_block* block) {
     size_t i, nsb, sb_size, offset;
     void *addr;
     struct bnode *node;
@@ -185,9 +187,8 @@ INLINE void _btreeblk_encode(struct btreeblk_handle *handle,
         }
     }
 }
-INLINE void _btreeblk_decode(struct btreeblk_handle *handle,
-                             struct btreeblk_block *block)
-{
+inline void _btreeblk_decode(struct btreeblk_handle* handle,
+                             struct btreeblk_block* block) {
     size_t i, nsb, sb_size, offset;
     void *addr;
     struct bnode *node;
@@ -214,10 +215,10 @@ INLINE void _btreeblk_decode(struct btreeblk_handle *handle,
     }
 }
 
-INLINE void _btreeblk_free_dirty_block(struct btreeblk_handle *handle,
-                                       struct btreeblk_block *block);
+inline void _btreeblk_free_dirty_block(struct btreeblk_handle* handle,
+                                       struct btreeblk_block* block);
 
-INLINE void* _btreeblk_read(struct btreeblk_handle* handle,
+inline void* _btreeblk_read(struct btreeblk_handle* handle,
                             bid_t bid,
                             int sb_no) {
     struct list_elem *elm = NULL;
@@ -319,10 +320,9 @@ void* btreeblk_read(struct btreeblk_handle* handle, bid_t bid) {
     return _btreeblk_read(handle, bid, -1);
 }
 
-INLINE void _btreeblk_add_stale_block(struct btreeblk_handle *handle,
-                                 uint64_t pos,
-                                 uint32_t len)
-{
+inline void _btreeblk_add_stale_block(struct btreeblk_handle* handle,
+                                      uint64_t pos,
+                                      uint32_t len) {
     handle->file->add_stale_block(pos, len);
 }
 
@@ -761,16 +761,14 @@ void* btreeblk_enlarge_node(struct btreeblk_handle* handle,
     }
 }
 
-INLINE void _btreeblk_free_dirty_block(struct btreeblk_handle *handle,
-                                       struct btreeblk_block *block)
-{
+inline void _btreeblk_free_dirty_block(struct btreeblk_handle* handle,
+                                       struct btreeblk_block* block) {
     _btreeblk_free_aligned_block(handle, block);
     mempool_free(block);
 }
 
-INLINE fdb_status _btreeblk_write_dirty_block(struct btreeblk_handle *handle,
-                                        struct btreeblk_block *block)
-{
+inline fdb_status _btreeblk_write_dirty_block(struct btreeblk_handle* handle,
+                                              struct btreeblk_block* block) {
     fdb_status status;
     //2 MUST BE modified to support multiple nodes in a block
 
