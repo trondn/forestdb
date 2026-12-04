@@ -17,6 +17,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <memory>
 #include <vector>
 
 #include "libforestdb/forestdb.h"
@@ -156,7 +157,7 @@ void fdb_file_handle_close_all(fdb_file_handle *fhandle)
         node = _get_entry(e, struct kvs_opened_node, le);
         e = list_next(e);
         _fdb_close(node->handle);
-        free(node->handle);
+        delete node->handle;
         delete node;
     }
 }
@@ -1699,19 +1700,19 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         // the root handle is already synced
         // open new default KV store handle
         fhandle_guard.unlock();
-        handle = (fdb_kvs_handle*)calloc(1, sizeof(fdb_kvs_handle));
+        auto handle_owner = std::make_unique<fdb_kvs_handle>();
+        handle = handle_owner.get();
         handle->kvs_config = config_local;
         atomic_init_uint8_t(&handle->handle_busy, 0);
 
         handle->fhandle = fhandle;
         fs = _fdb_open(handle, file->filename.c_str(), FDB_AFILENAME, &config);
         if (fs != FDB_RESULT_SUCCESS) {
-            free(handle);
             *ptr_handle = NULL;
         } else {
             // insert into fhandle's list
             _fdb_kvs_createNLinkKVHandle(fhandle, handle);
-            *ptr_handle = handle;
+            *ptr_handle = handle_owner.release();
         }
         LATENCY_STAT_END(file, FDB_LATENCY_KVS_OPEN);
         return fs;
@@ -1738,10 +1739,8 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
 
-    handle = (fdb_kvs_handle *)calloc(1, sizeof(fdb_kvs_handle));
-    if (!handle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto handle_owner = std::make_unique<fdb_kvs_handle>();
+    handle = handle_owner.get();
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
     handle->fhandle = fhandle;
@@ -1753,10 +1752,9 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
                        kvs_name,
                        handle);
     if (fs == FDB_RESULT_SUCCESS) {
-        *ptr_handle = handle;
+        *ptr_handle = handle_owner.release();
     } else {
         *ptr_handle = NULL;
-        free(handle);
     }
     LATENCY_STAT_END(file, FDB_LATENCY_KVS_OPEN);
     return fs;
@@ -1808,7 +1806,7 @@ fdb_status fdb_kvs_close_all(fdb_kvs_handle *root_handle)
             return fs;
         }
         fdb_kvs_info_free(node->handle);
-        free(node->handle);
+        delete node->handle;
         delete node;
     }
     fhandle_guard.unlock();
@@ -1848,7 +1846,7 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
         //  using _fdb_kvs_close(...) below)
         fs = _fdb_close(handle);
         if (fs == FDB_RESULT_SUCCESS) {
-            free(handle);
+            delete handle;
         }
         return fs;
     }
@@ -1869,7 +1867,7 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
             list_remove(handle->fhandle->handles, &handle->node->le);
             fhandle_guard.unlock();
             delete handle->node;
-            free(handle);
+            delete handle;
         } else {
             fhandle_guard.unlock();
         }
@@ -1882,7 +1880,7 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
     fs = _fdb_kvs_close(handle);
     if (fs == FDB_RESULT_SUCCESS) {
         fdb_kvs_info_free(handle);
-        free(handle);
+        delete handle;
     }
     return fs;
 }
@@ -2175,11 +2173,8 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         return fs;
     }
 
-    handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
-    if (!handle) { // LCOV_EXCL_START
-        handle_in->file->set_rollback(0); // allow mutations
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto handle_owner = std::make_unique<fdb_kvs_handle>();
+    handle = handle_owner.get();
 
     handle->max_seqnum = seqnum;
     handle->log_callback = handle_in->log_callback;
@@ -2228,7 +2223,6 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             _fdb_invalidate_dbheader(handle_in);
             _fdb_kvs_close(handle);
             fdb_kvs_info_free(handle);
-            free(handle);
             return FDB_RECOVERABLE_ERR;
         }
         if (hr == HBTRIE_RESULT_SUCCESS) {
@@ -2239,7 +2233,6 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                 _fdb_invalidate_dbheader(handle_in);
                 _fdb_kvs_close(handle);
                 fdb_kvs_info_free(handle);
-                free(handle);
                 return FDB_RECOVERABLE_ERR;
             }
         } else { // No Trie info in rollback header.
@@ -2248,7 +2241,6 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             if (hr == HBTRIE_CORRUPTED_RECOVERING_ERR){
                 _fdb_invalidate_dbheader(handle_in);
                 fdb_kvs_info_free(handle);
-                free(handle);
                 return FDB_RECOVERABLE_ERR;
             }
         }
@@ -2265,7 +2257,6 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                 _fdb_invalidate_dbheader(handle_in);
                 _fdb_kvs_close(handle);
                 fdb_kvs_info_free(handle);
-                free(handle);
                 return FDB_RECOVERABLE_ERR;
             }
             if (hr == HBTRIE_RESULT_SUCCESS) {
@@ -2276,7 +2267,6 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                     _fdb_invalidate_dbheader(handle_in);
                     _fdb_kvs_close(handle);
                     fdb_kvs_info_free(handle);
-                    free(handle);
                     return FDB_RECOVERABLE_ERR;
                 }
             } else { // No seqtrie info in rollback header.
@@ -2286,7 +2276,6 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                     _fdb_invalidate_dbheader(handle_in);
                     _fdb_kvs_close(handle);
                     fdb_kvs_info_free(handle);
-                    free(handle);
                     return FDB_RECOVERABLE_ERR;
                 }
             }
@@ -2307,7 +2296,6 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             _fdb_kvs_close(handle);
             *handle_ptr = handle_in;
             fdb_kvs_info_free(handle);
-            free(handle);
         } else {
             // cancel the rolling-back of the sequence number
             fdb_log(&handle_in->log_callback, fs,
@@ -2319,10 +2307,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             handle_in->file->unlock_writer();
             _fdb_kvs_close(handle);
             fdb_kvs_info_free(handle);
-            free(handle);
         }
-    } else {
-        free(handle);
     }
 
     return fs;

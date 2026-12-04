@@ -804,7 +804,6 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
                     fdb_config *fconfig)
 {
     fdb_config config;
-    fdb_kvs_handle *handle;
     LATENCY_STAT_START();
 
     if (fconfig) {
@@ -818,11 +817,7 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
     }
 
     auto fhandle = std::make_unique<fdb_file_handle>();
-
-    handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
-    if (!handle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto handle = std::make_unique<fdb_kvs_handle>();
 
     OpenInProgress open_in_progress;
 
@@ -832,19 +827,18 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
 
     fdb_status fs = fdb_init(fconfig);
     if (fs != FDB_RESULT_SUCCESS) {
-        free(handle);
         return fs;
     }
-    fdb_file_handle_init(fhandle.get(), handle);
+    fdb_file_handle_init(fhandle.get(), handle.get());
 
-    fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
+    fs = _fdb_open(handle.get(), filename, FDB_VFILENAME, &config);
     if (fs == FDB_RESULT_SUCCESS) {
         handle->file->fhandle_add(fhandle.get());
         *ptr_fhandle = fhandle.release();
         LATENCY_STAT_END(handle->file, FDB_LATENCY_OPEN);
+        handle.release();
     } else {
         *ptr_fhandle = NULL;
-        free(handle);
     }
     return fs;
 }
@@ -858,7 +852,6 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
                                fdb_custom_cmp_variable *functions)
 {
     fdb_config config;
-    fdb_kvs_handle *handle;
 
     if (fconfig) {
         if (validate_fdb_config(fconfig)) {
@@ -876,11 +869,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     }
 
     auto fhandle = std::make_unique<fdb_file_handle>();
-
-    handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
-    if (!handle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto handle = std::make_unique<fdb_kvs_handle>();
 
     OpenInProgress open_in_progress;
 
@@ -890,54 +879,46 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
 
     fdb_status fs = fdb_init(fconfig);
     if (fs != FDB_RESULT_SUCCESS) {
-        free(handle);
         return fs;
     }
-    fdb_file_handle_init(fhandle.get(), handle);
+    fdb_file_handle_init(fhandle.get(), handle.get());
 
     // insert kvs_names and functions into fhandle's list
     fdb_file_handle_parse_cmp_func(
             fhandle.get(), num_functions, kvs_names, functions);
 
-    fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
+    fs = _fdb_open(handle.get(), filename, FDB_VFILENAME, &config);
     if (fs == FDB_RESULT_SUCCESS) {
         handle->file->fhandle_add(fhandle.get());
         *ptr_fhandle = fhandle.release();
+        handle.release();
     } else {
         *ptr_fhandle = NULL;
-        free(handle);
     }
     return fs;
 }
 
-fdb_status fdb_open_for_compactor(fdb_file_handle **ptr_fhandle,
-                                  const char *filename,
-                                  fdb_config *fconfig,
-                                  struct list *cmp_func_list)
-{
-    fdb_kvs_handle *handle;
-
+fdb_status fdb_open_for_compactor(fdb_file_handle** ptr_fhandle,
+                                  const char* filename,
+                                  fdb_config* fconfig,
+                                  struct list* cmp_func_list) {
     auto fhandle = std::make_unique<fdb_file_handle>();
-
-    handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
-    if (!handle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto handle = std::make_unique<fdb_kvs_handle>();
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
     handle->shandle = NULL;
 
-    fdb_file_handle_init(fhandle.get(), handle);
+    fdb_file_handle_init(fhandle.get(), handle.get());
     if (cmp_func_list && list_begin(cmp_func_list)) {
         fdb_file_handle_clone_cmp_func_list(fhandle.get(), cmp_func_list);
     }
-    fdb_status fs = _fdb_open(handle, filename, FDB_VFILENAME, fconfig);
+    fdb_status fs = _fdb_open(handle.get(), filename, FDB_VFILENAME, fconfig);
     if (fs == FDB_RESULT_SUCCESS) {
         handle->file->fhandle_add(fhandle.get());
         *ptr_fhandle = fhandle.release();
+        handle.release();
     } else {
         *ptr_fhandle = NULL;
-        free(handle);
     }
     return fs;
 }
@@ -987,10 +968,8 @@ fdb_snapshot_open_start:
         return FDB_RESULT_NO_DB_INSTANCE;
     }
 
-    handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
-    if (!handle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto handle_owner = std::make_unique<fdb_kvs_handle>();
+    handle = handle_owner.get();
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
     handle->log_callback = handle_in->log_callback;
@@ -1019,7 +998,6 @@ fdb_snapshot_open_start:
                     seqnum,
                     handle_in->seqnum,
                     handle_in->file->filename.c_str());
-            free(handle);
             return fs;
         }
     }
@@ -1040,7 +1018,6 @@ fdb_snapshot_open_start:
                                        &handle->shandle);
         }
         if (fs != FDB_RESULT_SUCCESS) {
-            free(handle);
             return fs;
         }
     }
@@ -1121,13 +1098,13 @@ fdb_snapshot_open_start:
                 btreeblk_set_dirty_update(handle->bhandle, dirty_update);
             }
         }
-        *ptr_handle = handle;
+        *ptr_handle = handle_owner.release();
     } else {
         *ptr_handle = NULL;
         if (clone_snapshot || seqnum != FDB_SNAPSHOT_INMEM) {
             wal_snapshot_close(handle->shandle, handle->file);
         }
-        free(handle);
+        handle_owner.reset();
         // If compactor thread had finished compaction just before this routine
         // calls _fdb_open, then it is possible that the snapshot's DB header
         // is only present in the new_file. So we must retry the snapshot
@@ -1226,11 +1203,8 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         return FDB_RESULT_NO_DB_INSTANCE;
     }
 
-    handle = (fdb_kvs_handle *) calloc(1, sizeof(fdb_kvs_handle));
-    if (!handle) { // LCOV_EXCL_START
-        atomic_cas_uint8_t(&handle_in->handle_busy, 1, 0);
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
+    auto handle_owner = std::make_unique<fdb_kvs_handle>();
+    handle = handle_owner.get();
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
     handle->log_callback = handle_in->log_callback;
@@ -1262,23 +1236,21 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             }
             // Close, unlink and free the caller's rollback handle.
             _fdb_kvs_close(handle_in);
-            free(handle_in);
+            delete handle_in;
             // Link the newly opened handle into the file handle's list
             _fdb_kvs_createNLinkKVHandle(handle->fhandle, handle);
             handle->max_seqnum = 0;
             handle->seqnum = seqnum;
             // Set the newly opened rolled-back handle as caller's handle
-            *handle_ptr = handle;
+            *handle_ptr = handle_owner.release();
         } else {
             // cancel the rolling-back of the sequence number
             handle_in->file->lock_writer();
             handle_in->file->set_seqnum(old_seqnum);
             handle_in->file->unlock_writer();
-            free(handle);
             atomic_cas_uint8_t(&handle_in->handle_busy, 1, 0);
         }
     } else {
-        free(handle);
         atomic_cas_uint8_t(&handle_in->handle_busy, 1, 0);
     }
 
@@ -1404,7 +1376,7 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
                          !(handle->config.durability_opt & FDB_DRB_ASYNC));
         if (fs == FDB_RESULT_SUCCESS) {
             _fdb_close(super_handle);
-            *super_handle = *handle;
+            super_handle->shallow_copy_from(*handle);
         } else {
             file->lock_writer();
             file->set_seqnum(old_seqnum);
@@ -5011,7 +4983,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
     // wal flush into new file so all documents are reflected in its main index
     if (n_moved_docs) {
         union wal_flush_items flush_items;
-        new_handle = *handle;
+        new_handle.shallow_copy_from(*handle);
         new_handle.file = new_file;
         new_handle.trie = new_trie;
         if (handle->kvs) {
@@ -5166,7 +5138,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     cmp_info.kvs_config = handle->kvs_config;
     cmp_info.kvs = handle->kvs;
 
-    new_handle = *handle;
+    new_handle.shallow_copy_from(*handle);
     new_handle.file = new_file;
     new_handle.trie = new_trie;
     if (handle->kvs) {
@@ -5630,7 +5602,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     wal_set_dirty_status(new_file, FDB_WAL_CLEAN);
 
     // Initialize a KVS handle for a new file.
-    new_handle = handle;
+    new_handle.shallow_copy_from(handle);
     new_handle.file = new_file;
     new_handle.dhandle = new_dhandle;
     new_handle.bhandle = new_bhandle;
@@ -5832,7 +5804,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
 
     const auto start_time = std::chrono::steady_clock::now();
 
-    new_handle = *handle;
+    new_handle.shallow_copy_from(*handle);
     new_handle.file = new_file;
     new_handle.trie = new_trie;
     if (handle->kvs) {
@@ -6356,7 +6328,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     struct kvs_stat kvs_stat;
     size_t filename_len;
     // Copy the incoming handle into the handle that is being reset
-    *handle = *handle_in;
+    handle->shallow_copy_from(*handle_in);
 
     atomic_init_uint8_t(&handle->handle_busy, 0);
 
@@ -7310,7 +7282,7 @@ fdb_status _fdb_close_root(fdb_kvs_handle *handle)
     fs = _fdb_close(handle);
     if (fs == FDB_RESULT_SUCCESS) {
         fdb_kvs_info_free(handle);
-        free(handle);
+        delete handle;
     }
     return fs;
 }
