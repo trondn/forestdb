@@ -152,8 +152,10 @@ void hbtrie_init(struct hbtrie* trie,
     trie->aux = &trie->cmp_args;
 
     // assign key-value operations
-    btree_kv_ops = (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
-    btree_leaf_kv_ops = (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+    trie->btree_kv_ops_owner = std::make_shared<struct btree_kv_ops>();
+    trie->btree_leaf_kv_ops_owner = std::make_shared<struct btree_kv_ops>();
+    btree_kv_ops = trie->btree_kv_ops_owner.get();
+    btree_leaf_kv_ops = trie->btree_leaf_kv_ops_owner.get();
 
     fdb_assert(valuelen == 8, valuelen, trie);
     fdb_assert((size_t)chunksize >= sizeof(void *), chunksize, trie);
@@ -173,15 +175,16 @@ void hbtrie_init(struct hbtrie* trie,
     trie->btree_leaf_kv_ops = btree_leaf_kv_ops;
     trie->readkey = readkey;
     trie->map = NULL;
-    trie->last_map_chunk = (void *)malloc(chunksize);
-    memset(trie->last_map_chunk, 0xff, chunksize); // set 0xffff...
+    trie->last_map_chunk.assign(chunksize, 0xff); // set 0xffff...
 }
 
 void hbtrie_free(struct hbtrie *trie)
 {
-    free(trie->btree_kv_ops);
-    free(trie->btree_leaf_kv_ops);
-    free(trie->last_map_chunk);
+    trie->btree_kv_ops_owner.reset();
+    trie->btree_leaf_kv_ops_owner.reset();
+    trie->btree_kv_ops = nullptr;
+    trie->btree_leaf_kv_ops = nullptr;
+    trie->last_map_chunk.clear();
 }
 
 void hbtrie_set_flag(struct hbtrie *trie, uint8_t flag)
@@ -343,6 +346,10 @@ struct btreeit_item {
 #define _is_leaf_btree(chunkno) ((chunkno) & CHUNK_FLAG)
 #define _get_chunkno(chunkno) ((chunkno) & (~(CHUNK_FLAG)))
 
+hbtrie_iterator::~hbtrie_iterator() {
+    hbtrie_iterator_free(this);
+}
+
 hbtrie_result hbtrie_iterator_init(struct hbtrie *trie,
                                    struct hbtrie_iterator *it,
                                    void *initial_key,
@@ -351,26 +358,27 @@ hbtrie_result hbtrie_iterator_init(struct hbtrie *trie,
     it->trie = *trie;
 
     // MUST NOT affect the original trie due to sharing the same memory segment
-    it->trie.last_map_chunk = (void *)malloc(it->trie.chunksize);
-    memset(it->trie.last_map_chunk, 0xff, it->trie.chunksize);
+    it->trie.last_map_chunk.assign(it->trie.chunksize, 0xff);
 
-    it->curkey = (void *)malloc(HBTRIE_MAX_KEYLEN);
+    it->curkey.resize(HBTRIE_MAX_KEYLEN);
 
     if (initial_key) {
-        it->keylen = _hbtrie_reform_key(trie, initial_key, keylen, it->curkey);
+        it->keylen = _hbtrie_reform_key(
+                trie, initial_key, keylen, it->curkey.data());
         if ((int)it->keylen == -1){
+            it->curkey.clear();
             return HBTRIE_CORRUPTED_RECOVERING_ERR;
         }
         if (it->keylen >= HBTRIE_MAX_KEYLEN) {
-            free(it->curkey);
+            it->curkey.clear();
             DBG("Error: HBTrie iterator init fails because the init key length %d is "
                 "greater than the max key length %d\n", it->keylen, HBTRIE_MAX_KEYLEN);
             return HBTRIE_RESULT_FAIL;
         }
-        memset((uint8_t*)it->curkey + it->keylen, 0, trie->chunksize);
+        memset(it->curkey.data() + it->keylen, 0, trie->chunksize);
     }else{
         it->keylen = 0;
-        memset(it->curkey, 0, trie->chunksize);
+        memset(it->curkey.data(), 0, trie->chunksize);
     }
     list_init(&it->btreeit_list);
     it->flags = 0;
@@ -389,28 +397,22 @@ hbtrie_result hbtrie_iterator_free(struct hbtrie_iterator *it)
         btree_iterator_free(&item->btree_it);
         mempool_free(item);
     }
-    free(it->trie.last_map_chunk);
-    if (it->curkey) free(it->curkey);
+    it->trie.last_map_chunk.clear();
+    it->curkey.clear();
     return HBTRIE_RESULT_SUCCESS;
 }
 
 // move iterator's cursor to the end of the key range.
 // hbtrie_prev() call after hbtrie_last() will return the last key.
-hbtrie_result hbtrie_last(struct hbtrie_iterator *it)
-{
-    struct hbtrie_iterator temp;
-
-    temp = *it;
+hbtrie_result hbtrie_last(struct hbtrie_iterator* it) {
     hbtrie_iterator_free(it);
 
-    it->trie = temp.trie;
     // MUST NOT affect the original trie due to sharing the same memory segment
-    it->trie.last_map_chunk = (void *)malloc(it->trie.chunksize);
-    memset(it->trie.last_map_chunk, 0xff, it->trie.chunksize);
+    it->trie.last_map_chunk.assign(it->trie.chunksize, 0xff);
 
-    it->curkey = (void *)malloc(HBTRIE_MAX_KEYLEN);
+    it->curkey.resize(HBTRIE_MAX_KEYLEN);
     // init with the infinite (0xff..) key without reforming
-    memset(it->curkey, 0xff, it->trie.chunksize);
+    memset(it->curkey.data(), 0xff, it->trie.chunksize);
     it->keylen = it->trie.chunksize;
 
     list_init(&it->btreeit_list);
@@ -450,7 +452,7 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
         // create iterator for root b-tree
         if (it->trie.root_bid == BLK_NOT_FOUND) return HBTRIE_RESULT_FAIL;
         // set current chunk (key for b-tree)
-        chunk = it->curkey;
+        chunk = it->curkey.data();
         // load b-tree
         btree_init_from_bid(
             &btree, trie->btreeblk_handle, trie->btree_blk_ops,
@@ -494,7 +496,7 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
         if (item->leaf) {
             _free_leaf_key(k);
         } else {
-            chunk = (uint8_t*)it->curkey + item->chunkno * trie->chunksize;
+            chunk = it->curkey.data() + item->chunkno * trie->chunksize;
             if (item->btree_it.btree.kv_ops->cmp(k, chunk,
                     item->btree_it.btree.aux) != 0) {
                 // not exact match key .. the rest of string is not necessary anymore
@@ -534,14 +536,18 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                 fdb_custom_cmp_variable custom_cmp;
 
                 if (trie->map) { // custom cmp functions exist
-                    if (!memcmp(trie->last_map_chunk, it->curkey, trie->chunksize)) {
+                    if (!memcmp(trie->last_map_chunk.data(),
+                                it->curkey.data(),
+                                trie->chunksize)) {
                         // same custom function was used in the last call ..
                         // do nothing
                     } else {
                         // get cmp function corresponding to the key
-                        custom_cmp = trie->map(it->curkey, (void*)trie);
+                        custom_cmp = trie->map(it->curkey.data(), (void*)trie);
                         if (custom_cmp) {
-                            memcpy(trie->last_map_chunk, it->curkey, trie->chunksize);
+                            memcpy(trie->last_map_chunk.data(),
+                                   it->curkey.data(),
+                                   trie->chunksize);
                             // set aux for _fdb_custom_cmp_wrap()
                             trie->cmp_args.custom_cmp = custom_cmp;
                             trie->aux = &trie->cmp_args;
@@ -565,8 +571,7 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
             if ( (unsigned)((item_new->chunkno+1) * trie->chunksize) <=
                  it->keylen) {
                 // happen only once for the first call (for each level of b-trees)
-                chunk = (uint8_t*)it->curkey +
-                        item_new->chunkno*trie->chunksize;
+                chunk = it->curkey.data() + item_new->chunkno * trie->chunksize;
                 if (item->chunkno+1 < item_new->chunkno) {
                     // skipped prefix exists
                     // Note: all skipped chunks should be compared using the default
@@ -576,9 +581,9 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                         offset_meta = trie->chunksize * (i - (item->chunkno+1));
                         offset_key = trie->chunksize * i;
                         chunkcmp = trie->btree_kv_ops->cmp(
-                            (uint8_t*)it->curkey + offset_key,
-                            (uint8_t*)hbmeta.prefix + offset_meta,
-                            trie->aux);
+                                it->curkey.data() + offset_key,
+                                (uint8_t*)hbmeta.prefix + offset_meta,
+                                trie->aux);
                         if (chunkcmp < 0) {
                             // start_key's prefix is smaller than the skipped prefix
                             // we have to go back to parent B+tree and pick prev entry
@@ -655,8 +660,8 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
                 offset = trie->btree_kv_ops->value2bid(hbmeta.value);
                 if (!(flag & HBTRIE_PREFIX_MATCH_ONLY)) {
                     *keylen = trie->readkey(trie->doc_handle, offset, key_buf);
-                    it->keylen = _hbtrie_reform_key(trie, key_buf, *keylen,
-                                                    it->curkey);
+                    it->keylen = _hbtrie_reform_key(
+                            trie, key_buf, *keylen, it->curkey.data());
                     if ((int)it->keylen == -1){
                         mempool_free(bmeta.data);
                         return HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -689,7 +694,8 @@ static hbtrie_result _hbtrie_prev(struct hbtrie_iterator *it,
             offset = trie->btree_kv_ops->value2bid(v);
             if (!(flag & HBTRIE_PREFIX_MATCH_ONLY)) {
                 *keylen = trie->readkey(trie->doc_handle, offset, key_buf);
-                it->keylen = _hbtrie_reform_key(trie, key_buf, *keylen, it->curkey);
+                it->keylen = _hbtrie_reform_key(
+                        trie, key_buf, *keylen, it->curkey.data());
                 if ((int)it->keylen == -1){
                     return HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
@@ -755,7 +761,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
         // create iterator for root b-tree
         if (it->trie.root_bid == BLK_NOT_FOUND) return HBTRIE_RESULT_FAIL;
         // set current chunk (key for b-tree)
-        chunk = it->curkey;
+        chunk = it->curkey.data();
         // load b-tree
         btree_init_from_bid(
             &btree, trie->btreeblk_handle, trie->btree_blk_ops, trie->btree_kv_ops,
@@ -800,7 +806,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
         if (item->leaf) {
             _free_leaf_key(k);
         } else {
-            chunk = (uint8_t*)it->curkey + item->chunkno * trie->chunksize;
+            chunk = it->curkey.data() + item->chunkno * trie->chunksize;
             if (item->btree_it.btree.kv_ops->cmp(k, chunk,
                     item->btree_it.btree.aux) != 0) {
                 // not exact match key .. the rest of string is not necessary anymore
@@ -820,8 +826,9 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
         if (flag & HBTRIE_PARTIAL_MATCH) {
             // in partial match mode, we don't read actual doc key,
             // and just store & return indexed part of key.
-            memcpy((uint8_t*)it->curkey + item->chunkno * trie->chunksize,
-                   k, trie->chunksize);
+            memcpy(it->curkey.data() + item->chunkno * trie->chunksize,
+                   k,
+                   trie->chunksize);
         }
 
         // check whether v points to doc or sub b-tree
@@ -847,14 +854,18 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                 fdb_custom_cmp_variable custom_cmp;
 
                 if (trie->map) { // custom cmp functions exist
-                    if (!memcmp(trie->last_map_chunk, it->curkey, trie->chunksize)) {
+                    if (!memcmp(trie->last_map_chunk.data(),
+                                it->curkey.data(),
+                                trie->chunksize)) {
                         // same custom function was used in the last call ..
                         // do nothing
                     } else {
                         // get cmp function corresponding to the key
-                        custom_cmp = trie->map(it->curkey, (void*)trie);
+                        custom_cmp = trie->map(it->curkey.data(), (void*)trie);
                         if (custom_cmp) {
-                            memcpy(trie->last_map_chunk, it->curkey, trie->chunksize);
+                            memcpy(trie->last_map_chunk.data(),
+                                   it->curkey.data(),
+                                   trie->chunksize);
                             // set aux for _fdb_custom_cmp_wrap()
                             trie->cmp_args.custom_cmp = custom_cmp;
                             trie->aux = &trie->cmp_args;
@@ -878,8 +889,7 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
             if ( (unsigned)((item_new->chunkno+1) * trie->chunksize)
                  <= it->keylen) {
                 // happen only once for the first call (for each level of b-trees)
-                chunk = (uint8_t*)it->curkey +
-                        item_new->chunkno*trie->chunksize;
+                chunk = it->curkey.data() + item_new->chunkno * trie->chunksize;
                 if (item->chunkno+1 < item_new->chunkno) {
                     // skipped prefix exists
                     // Note: all skipped chunks should be compared using the default
@@ -889,9 +899,9 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                         offset_meta = trie->chunksize * (i - (item->chunkno+1));
                         offset_key = trie->chunksize * i;
                         chunkcmp = trie->btree_kv_ops->cmp(
-                            (uint8_t*)it->curkey + offset_key,
-                            (uint8_t*)hbmeta.prefix + offset_meta,
-                            trie->aux);
+                                it->curkey.data() + offset_key,
+                                (uint8_t*)hbmeta.prefix + offset_meta,
+                                trie->aux);
                         if (chunkcmp < 0) {
                             // start_key's prefix is smaller than the skipped prefix
                             // set smallest key for next B+tree
@@ -974,11 +984,12 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
                 if (flag & HBTRIE_PARTIAL_MATCH) {
                     // return indexed key part only
                     *keylen = (item->chunkno+1) * trie->chunksize;
-                    memcpy(key_buf, it->curkey, *keylen);
+                    memcpy(key_buf, it->curkey.data(), *keylen);
                 } else if (!(flag & HBTRIE_PREFIX_MATCH_ONLY)) {
                     // read entire key from doc's meta
                     *keylen = trie->readkey(trie->doc_handle, offset, key_buf);
-                    it->keylen = _hbtrie_reform_key(trie, key_buf, *keylen, it->curkey);
+                    it->keylen = _hbtrie_reform_key(
+                            trie, key_buf, *keylen, it->curkey.data());
                     if ((int)it->keylen == -1){
                         mempool_free(bmeta.data);
                         return HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -1007,11 +1018,12 @@ static hbtrie_result _hbtrie_next(struct hbtrie_iterator *it,
             if (flag & HBTRIE_PARTIAL_MATCH) {
                 // return indexed key part only
                 *keylen = (item->chunkno+1) * trie->chunksize;
-                memcpy(key_buf, it->curkey, *keylen);
+                memcpy(key_buf, it->curkey.data(), *keylen);
             } else if (!(flag & HBTRIE_PREFIX_MATCH_ONLY)) {
                 // read entire key from doc's meta
                 *keylen = trie->readkey(trie->doc_handle, offset, key_buf);
-                it->keylen = _hbtrie_reform_key(trie, key_buf, *keylen, it->curkey);
+                it->keylen = _hbtrie_reform_key(
+                        trie, key_buf, *keylen, it->curkey.data());
                 if ((int)it->keylen == -1){
                     return HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
@@ -1056,7 +1068,8 @@ hbtrie_result hbtrie_next_value_only(struct hbtrie_iterator *it,
 {
     hbtrie_result hr;
 
-    if (it->curkey == NULL) return HBTRIE_RESULT_FAIL;
+    if (it->curkey.empty())
+        return HBTRIE_RESULT_FAIL;
 
     struct list_elem *e = list_begin(&it->btreeit_list);
     struct btreeit_item *item = NULL;
@@ -1065,8 +1078,7 @@ hbtrie_result hbtrie_next_value_only(struct hbtrie_iterator *it,
     hr = _hbtrie_next(it, item, NULL, 0, value_buf, HBTRIE_PREFIX_MATCH_ONLY);
     if (hr != HBTRIE_RESULT_SUCCESS) {
         // this iterator reaches the end of hb-trie
-        free(it->curkey);
-        it->curkey = NULL;
+        it->curkey.clear();
     }
     return hr;
 }
@@ -1158,14 +1170,14 @@ static hbtrie_result _hbtrie_find(struct hbtrie *trie, void *key, int keylen,
     curchunkno = 0;
 
     if (trie->map) { // custom cmp functions exist
-        if (!memcmp(trie->last_map_chunk, key, trie->chunksize)) {
+        if (!memcmp(trie->last_map_chunk.data(), key, trie->chunksize)) {
             // same custom function was used in the last call .. do nothing
         } else {
             // get cmp function corresponding to the key
             custom_cmp = trie->map(key, (void*)trie);
             if (custom_cmp) { // custom cmp function matches .. turn on leaf
                               // b+tree mode
-                memcpy(trie->last_map_chunk, key, trie->chunksize);
+                memcpy(trie->last_map_chunk.data(), key, trie->chunksize);
                 // set aux for _fdb_custom_cmp_wrap()
                 trie->cmp_args.custom_cmp = custom_cmp;
                 trie->aux = &trie->cmp_args;
@@ -1304,18 +1316,10 @@ static hbtrie_result _hbtrie_find(struct hbtrie *trie, void *key, int keylen,
             } else {
                 // this is offset of document (as it is), read entire key
 
-                // Allocate docrawkey, dockey on the heap just for windows
-                // as stack over flow issues are sometimes seen (because of
-                // smaller process stack size).
-                // TODO: Maintaining a simple global buffer pool and reusing
-                // it would be better than allocating space for every operation.
-#if defined(WIN32) || defined(_WIN32)
-                uint8_t *docrawkey = (uint8_t *) malloc(HBTRIE_MAX_KEYLEN);
-                uint8_t *dockey = (uint8_t *) malloc(HBTRIE_MAX_KEYLEN);
-#else
-                uint8_t *docrawkey = alca(uint8_t, HBTRIE_MAX_KEYLEN);
-                uint8_t *dockey = alca(uint8_t, HBTRIE_MAX_KEYLEN);
-#endif
+                std::vector<uint8_t> docrawkey_buf(HBTRIE_MAX_KEYLEN);
+                std::vector<uint8_t> dockey_buf(HBTRIE_MAX_KEYLEN);
+                uint8_t* docrawkey = docrawkey_buf.data();
+                uint8_t* dockey = dockey_buf.data();
                 uint32_t docrawkeylen, dockeylen;
                 uint64_t offset;
                 int docnchunk, diffchunkno;
@@ -1352,11 +1356,6 @@ static hbtrie_result _hbtrie_find(struct hbtrie *trie, void *key, int keylen,
                     memcpy(valuebuf, btree_value, trie->valuelen);
                 }
 
-#if defined(WIN32) || defined(_WIN32)
-                // Free heap memory that was allocated only for windows
-                free(docrawkey);
-                free(dockey);
-#endif
                 return result;
             }
         }
@@ -1704,7 +1703,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
     (void)keylen;
 
     if (trie->map) { // custom cmp functions exist
-        if (!memcmp(trie->last_map_chunk, key, trie->chunksize)) {
+        if (!memcmp(trie->last_map_chunk.data(), key, trie->chunksize)) {
             // same custom function was used in the last call .. leaf b+tree
             leaf_cond = 1;
         } else {
@@ -1713,7 +1712,7 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
             if (custom_cmp) {
                 // custom cmp function matches .. turn on leaf b+tree mode
                 leaf_cond = 1;
-                memcpy(trie->last_map_chunk, key, trie->chunksize);
+                memcpy(trie->last_map_chunk.data(), key, trie->chunksize);
                 // set aux for _fdb_custom_cmp_wrap()
                 trie->cmp_args.custom_cmp = custom_cmp;
                 trie->aux = &trie->cmp_args;
@@ -1768,13 +1767,10 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
     // smaller process stack size).
     // TODO: Maintaining a simple global buffer pool and reusing
     // it would be better than allocating space for every operation.
-#if defined(WIN32) || defined(_WIN32)
-    uint8_t *docrawkey = (uint8_t *) malloc(HBTRIE_MAX_KEYLEN);
-    uint8_t *dockey = (uint8_t *) malloc(HBTRIE_MAX_KEYLEN);
-#else
-    uint8_t *docrawkey = alca(uint8_t, HBTRIE_MAX_KEYLEN);
-    uint8_t *dockey = alca(uint8_t, HBTRIE_MAX_KEYLEN);
-#endif
+    std::vector<uint8_t> docrawkey_buf(HBTRIE_MAX_KEYLEN);
+    std::vector<uint8_t> dockey_buf(HBTRIE_MAX_KEYLEN);
+    uint8_t* docrawkey = docrawkey_buf.data();
+    uint8_t* dockey = dockey_buf.data();
 
     while (curchunkno < nchunk) {
         // get current chunk number
@@ -1838,11 +1834,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                                trie->btree_nodesize, trie->chunksize,
                                trie->valuelen, 0x0, &meta);
                 if (r != BTREE_RESULT_SUCCESS) {
-#if defined(WIN32) || defined(_WIN32)
-                    // Free heap memory that was allocated only for windows
-                    free(docrawkey);
-                    free(dockey);
-#endif
                     return HBTRIE_RESULT_FAIL;
                 }
                 btreeitem_new->btree.aux = trie->aux;
@@ -1854,11 +1845,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                                   trie->chunksize;
                 r = btree_insert(&btreeitem_new->btree, chunk_new, value);
                 if (r == BTREE_RESULT_FAIL) {
-#if defined(WIN32) || defined(_WIN32)
-                    // Free heap memory that was allocated only for windows
-                    free(docrawkey);
-                    free(dockey);
-#endif
                     return HBTRIE_RESULT_FAIL;
                 }
                 // insert chunk for existing btree
@@ -1872,11 +1858,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                 r = btree_insert(&btreeitem_new->btree,
                                  chunk_new, (void*)&_bid);
                 if (r == BTREE_RESULT_FAIL) {
-#if defined(WIN32) || defined(_WIN32)
-                    // Free heap memory that was allocated only for windows
-                    free(docrawkey);
-                    free(dockey);
-#endif
                     return HBTRIE_RESULT_FAIL;
                 }
 
@@ -1930,13 +1911,11 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
 
                 if (btreeitem->btree.height > trie->leaf_height_limit) {
                     // height growth .. extend!
-                    _hbtrie_extend_leaf_tree(trie, &btreelist, btreeitem,
-                        key, curchunkno * trie->chunksize);
-#if defined(WIN32) || defined(_WIN32)
-                    // Free heap memory that was allocated only for windows
-                    free(docrawkey);
-                    free(dockey);
-#endif
+                    _hbtrie_extend_leaf_tree(trie,
+                                             &btreelist,
+                                             btreeitem,
+                                             key,
+                                             curchunkno * trie->chunksize);
                     return ret_result;
                 }
             } else {
@@ -2118,11 +2097,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
                            trie->btree_nodesize, trie->chunksize,
                            trie->valuelen, 0x0, &meta);
             if (r == BTREE_RESULT_FAIL) {
-#if defined(WIN32) || defined(_WIN32)
-                // Free heap memory that was allocated only for windows
-                free(docrawkey);
-                free(dockey);
-#endif
                 return HBTRIE_RESULT_FAIL;
             }
 
@@ -2297,12 +2271,6 @@ INLINE hbtrie_result _hbtrie_insert(struct hbtrie *trie,
 
         break;
     } // 1st while
-
-#if defined(WIN32) || defined(_WIN32)
-    // Free heap memory that was allocated only for windows
-    free(docrawkey);
-    free(dockey);
-#endif
 
     _hbtrie_btree_cascaded_update(trie, &btreelist, key, 1);
 
