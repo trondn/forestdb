@@ -154,9 +154,9 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     // should grab mutex to avoid race with other writer
     file->lock_writer();
 
-    btree_iterator_init(handle->staletree, &bit, nullptr);
+    bit.init(handle->staletree, nullptr);
     do {
-        br = btree_next(&bit, (void*)&_revnum, (void*)&_offset);
+        br = bit.next((void*)&_revnum, (void*)&_offset);
         btreeblk_end(handle->bhandle);
         if (br != btree_result::BTREE_RESULT_SUCCESS) {
             break;
@@ -197,7 +197,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
             offset = prev_offset;
         }
     } while (true);
-    btree_iterator_free(&bit);
+    bit.reset();
 
     file->unlock_writer();
 }
@@ -374,7 +374,7 @@ void fdb_gather_stale_blocks(
 
                 // insert into stale-block tree
                 _doc_offset = _endian_encode(doc_offset);
-                btree_insert(handle->staletree, (void *)&_revnum, (void *)&_doc_offset);
+                handle->staletree->insert((void*)&_revnum, (void*)&_doc_offset);
                 btreeblk_end(handle->bhandle);
                 btreeblk_reset_subblock_info(handle->bhandle);
 
@@ -696,9 +696,9 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         // scan stale-block tree and get all stale regions
         // corresponding to commit headers whose seq number is
         // equal to or smaller than 'revnum_upto'
-        btree_iterator_init(handle->staletree, &bit, nullptr);
+        bit.init(handle->staletree, nullptr);
         do {
-            br = btree_next(&bit, (void*)&_revnum, (void*)&_offset);
+            br = bit.next((void*)&_revnum, (void*)&_offset);
             btreeblk_end(handle->bhandle);
             if (br != btree_result::BTREE_RESULT_SUCCESS) {
                 break;
@@ -748,13 +748,13 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                 offset = prev_offset;
             }
         } while (true);
-        btree_iterator_free(&bit);
+        bit.reset();
     }
 
     // remove merged commit headers
     for (i = 0; i < revnum_array.size(); ++i) {
         _revnum = _endian_encode(revnum_array[i]);
-        btree_remove(handle->staletree, (void*)&_revnum);
+        handle->staletree->remove((void*)&_revnum);
         btreeblk_end(handle->bhandle);
     }
 
@@ -899,7 +899,7 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
     // remove from on-disk stale-tree
     for (i = handle->rollback_revnum; i < cur_revnum; ++i) {
         _revnum = _endian_encode(i);
-        br = btree_remove(handle->staletree, (void*)&_revnum);
+        br = handle->staletree->remove((void*)&_revnum);
         // don't care the result
         (void)br;
         btreeblk_end(handle->bhandle);

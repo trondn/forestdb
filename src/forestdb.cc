@@ -1497,12 +1497,11 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
             handle_out->seqtree = (struct btree*)malloc(sizeof(struct btree));
             // Init the seq tree using the root bid of the source snapshot.
-            btree_init_from_bid(handle_out->seqtree,
-                                handle_out->bhandle,
-                                handle_out->btreeblkops,
-                                seq_kv_ops,
-                                handle_out->config.blocksize,
-                                handle_in->seqtree->root_bid);
+            handle_out->seqtree->init_from_bid(handle_out->bhandle,
+                                               handle_out->btreeblkops,
+                                               seq_kv_ops,
+                                               handle_out->config.blocksize,
+                                               handle_in->seqtree->root_bid);
         }
     } else{
         handle_out->seqtree = nullptr;
@@ -2135,22 +2134,20 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
 
             handle->seqtree = (struct btree*)malloc(sizeof(struct btree));
             if (seq_root_bid == BLK_NOT_FOUND) {
-                btree_init(handle->seqtree,
-                           handle->bhandle,
-                           handle->btreeblkops,
-                           seq_kv_ops,
-                           handle->config.blocksize,
-                           sizeof(fdb_seqnum_t),
-                           OFFSET_SIZE,
-                           0x0,
-                           nullptr);
+                handle->seqtree->init(handle->bhandle,
+                                      handle->btreeblkops,
+                                      seq_kv_ops,
+                                      handle->config.blocksize,
+                                      sizeof(fdb_seqnum_t),
+                                      OFFSET_SIZE,
+                                      0x0,
+                                      nullptr);
             }else{
-                if (btree_init_from_bid(handle->seqtree,
-                                        handle->bhandle,
-                                        handle->btreeblkops,
-                                        seq_kv_ops,
-                                        handle->config.blocksize,
-                                        seq_root_bid) !=
+                if (handle->seqtree->init_from_bid(handle->bhandle,
+                                                   handle->btreeblkops,
+                                                   seq_kv_ops,
+                                                   handle->config.blocksize,
+                                                   seq_root_bid) !=
                     btree_result::BTREE_RESULT_SUCCESS) {
                     _fdb_invalidate_dbheader(handle);
                     free(prev_filename);
@@ -2174,22 +2171,20 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
 
         handle->staletree = (struct btree*)calloc(1, sizeof(struct btree));
         if (stale_root_bid == BLK_NOT_FOUND) {
-            btree_init(handle->staletree,
-                       handle->bhandle,
-                       handle->btreeblkops,
-                       stale_kv_ops,
-                       handle->config.blocksize,
-                       sizeof(filemgr_header_revnum_t),
-                       OFFSET_SIZE,
-                       0x0,
-                       nullptr);
+            handle->staletree->init(handle->bhandle,
+                                    handle->btreeblkops,
+                                    stale_kv_ops,
+                                    handle->config.blocksize,
+                                    sizeof(filemgr_header_revnum_t),
+                                    OFFSET_SIZE,
+                                    0x0,
+                                    nullptr);
          }else{
-             if (btree_init_from_bid(handle->staletree,
-                                     handle->bhandle,
-                                     handle->btreeblkops,
-                                     stale_kv_ops,
-                                     handle->config.blocksize,
-                                     stale_root_bid) !=
+             if (handle->staletree->init_from_bid(handle->bhandle,
+                                                  handle->btreeblkops,
+                                                  stale_kv_ops,
+                                                  handle->config.blocksize,
+                                                  stale_root_bid) !=
                  btree_result::BTREE_RESULT_SUCCESS) {
                  _fdb_invalidate_dbheader(handle);
                  free(prev_filename);
@@ -2554,7 +2549,7 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
                 return FDB_RECOVERABLE_ERR;
             }
         } else {
-            btree_remove(handle->seqtree, (void*)&_seqnum);
+            handle->seqtree->remove((void*)&_seqnum);
         }
         btreeblk_end(handle->bhandle);
 
@@ -2687,8 +2682,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                                         (void*)&_offset,
                                         (void*)&old_offset_local);
             } else {
-                btree_insert(handle->seqtree, (void *)&_seqnum,
-                             (void *)&_offset);
+                handle->seqtree->insert((void*)&_seqnum, (void*)&_offset);
             }
             fs = btreeblk_end(handle->bhandle);
             if (fs != FDB_RESULT_SUCCESS) {
@@ -2871,23 +2865,22 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
                     if (handle->config.multi_kv_instances) {
                         handle->seqtrie->root_bid = new_seq_root;
                     } else {
-                        btree_init_from_bid(handle->seqtree,
-                                            handle->seqtree->blk_handle,
-                                            handle->seqtree->blk_ops,
-                                            handle->seqtree->kv_ops,
-                                            handle->seqtree->blksize,
-                                            new_seq_root);
+                        handle->seqtree->init_from_bid(
+                                handle->seqtree->blk_handle,
+                                handle->seqtree->blk_ops,
+                                handle->seqtree->kv_ops,
+                                handle->seqtree->blksize,
+                                new_seq_root);
                     }
                 }
             }
 
             if (ver_staletree_support(version)) {
-                btree_init_from_bid(handle->staletree,
-                                    handle->staletree->blk_handle,
-                                    handle->staletree->blk_ops,
-                                    handle->staletree->kv_ops,
-                                    handle->staletree->blksize,
-                                    new_stale_root);
+                handle->staletree->init_from_bid(handle->staletree->blk_handle,
+                                                 handle->staletree->blk_ops,
+                                                 handle->staletree->kv_ops,
+                                                 handle->staletree->blksize,
+                                                 new_stale_root);
             } else {
                 handle->staletree = nullptr;
             }
@@ -3425,7 +3418,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
                          ? (btree_result::BTREE_RESULT_SUCCESS)
                          : (br);
         } else {
-            br = btree_find(handle->seqtree, (void *)&_seqnum, (void *)&offset);
+            br = handle->seqtree->find((void*)&_seqnum, (void*)&offset);
         }
         btreeblk_end(handle->bhandle);
         offset = _endian_decode(offset);
@@ -3585,7 +3578,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
                          ? (btree_result::BTREE_RESULT_SUCCESS)
                          : (br);
         } else {
-            br = btree_find(handle->seqtree, (void *)&_seqnum, (void *)&offset);
+            br = handle->seqtree->find((void*)&_seqnum, (void*)&offset);
         }
         btreeblk_end(handle->bhandle);
         offset = _endian_decode(offset);
@@ -6315,15 +6308,14 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 
             old_seqtree = handle->seqtree;
 
-            btree_init(new_seqtree,
-                       new_bhandle.get(),
-                       old_seqtree->blk_ops,
-                       seq_kv_ops,
-                       old_seqtree->blksize,
-                       old_seqtree->ksize,
-                       old_seqtree->vsize,
-                       0x0,
-                       nullptr);
+            new_seqtree->init(new_bhandle.get(),
+                              old_seqtree->blk_ops,
+                              seq_kv_ops,
+                              old_seqtree->blksize,
+                              old_seqtree->ksize,
+                              old_seqtree->vsize,
+                              0x0,
+                              nullptr);
         }
     }
 
@@ -6345,15 +6337,14 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
         old_staletree = handle->staletree;
         new_staletree = (struct btree*)calloc(1, sizeof(struct btree));
 
-        btree_init(new_staletree,
-                   new_bhandle.get(),
-                   old_staletree->blk_ops,
-                   stale_kv_ops,
-                   old_staletree->blksize,
-                   old_staletree->ksize,
-                   old_staletree->vsize,
-                   0x0,
-                   nullptr);
+        new_staletree->init(new_bhandle.get(),
+                            old_staletree->blk_ops,
+                            stale_kv_ops,
+                            old_staletree->blksize,
+                            old_staletree->ksize,
+                            old_staletree->vsize,
+                            0x0,
+                            nullptr);
     }
 
     // Switch over to the empty index structs in handle
@@ -6502,15 +6493,14 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
             new_seqtree = (struct btree *)calloc(1, sizeof(struct btree));
             old_seqtree = handle->seqtree;
 
-            btree_init(new_seqtree,
-                       new_bhandle,
-                       old_seqtree->blk_ops,
-                       old_seqtree->kv_ops,
-                       old_seqtree->blksize,
-                       old_seqtree->ksize,
-                       old_seqtree->vsize,
-                       0x0,
-                       nullptr);
+            new_seqtree->init(new_bhandle,
+                              old_seqtree->blk_ops,
+                              old_seqtree->kv_ops,
+                              old_seqtree->blksize,
+                              old_seqtree->ksize,
+                              old_seqtree->vsize,
+                              0x0,
+                              nullptr);
         }
     }
 
@@ -6527,15 +6517,14 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
         }
 
         new_staletree = (struct btree*)calloc(1, sizeof(struct btree));
-        btree_init(new_staletree,
-                   new_bhandle,
-                   handle->btreeblkops,
-                   stale_kv_ops,
-                   handle->config.blocksize,
-                   sizeof(filemgr_header_revnum_t),
-                   OFFSET_SIZE,
-                   0x0,
-                   nullptr);
+        new_staletree->init(new_bhandle,
+                            handle->btreeblkops,
+                            stale_kv_ops,
+                            handle->config.blocksize,
+                            sizeof(filemgr_header_revnum_t),
+                            OFFSET_SIZE,
+                            0x0,
+                            nullptr);
     } else {
         new_staletree = nullptr;
     }
