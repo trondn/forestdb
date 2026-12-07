@@ -1857,7 +1857,7 @@ fdb_kvs_remove_start:
     }
 
     // discard all WAL entries
-    wal_close_kv_ins(file, kv_id, &root_handle->log_callback);
+    file->wal->close_kv_ins(kv_id, &root_handle->log_callback);
 
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;

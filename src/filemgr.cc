@@ -787,6 +787,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     // (::wal names the type: 'wal' alone is the filemgr member here)
     file->wal = std::make_unique<::wal>();
+    file->wal->file = file.get();
 
     file->ops = ops;
     file->blocksize = global_config.blocksize;
@@ -857,8 +858,8 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     } while (true);
 
     // initialize WAL
-    if (!wal_is_initialized(file.get())) {
-        wal_init(file.get());
+    if (!file->wal->is_initialized()) {
+        file->wal->init();
     }
 
     // init global transaction for the file
@@ -1279,8 +1280,8 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             file_lock.unlock();
         }
 
-        if (wal_is_initialized(this)) {
-            wal_close(this, log_callback);
+        if (this->wal->is_initialized()) {
+            this->wal->close(log_callback);
         }
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
         dump_latency_stat(log_callback);
@@ -1419,9 +1420,9 @@ filemgr::~filemgr() {
 
     if (wal) {
         // destroy WAL
-        if (wal_is_initialized(this)) {
-            wal_shutdown(this, nullptr);
-            wal_destroy(this);
+        if (this->wal->is_initialized()) {
+            this->wal->shutdown(nullptr);
+            this->wal->destroy();
         }
         wal.reset();
     }
@@ -2095,8 +2096,9 @@ fdb_status filemgr::commit_bid(bid_t bid,
         }
 
         // delta size since prior commit
-        _deltasize = _endian_encode(header.stat.deltasize // index+data
-                                    + wal_get_datasize(this)); // wal datasize
+        _deltasize =
+                _endian_encode(header.stat.deltasize // index+data
+                               + this->wal->get_datasize()); // wal datasize
         memcpy((uint8_t*)buf + (blocksize - sizeof(filemgr_magic_t) -
                                 sizeof(header_len) - sizeof(_prev_bid) * 2 -
                                 BLK_MARKER_SIZE),

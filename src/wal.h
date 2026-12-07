@@ -248,7 +248,83 @@ struct wal_shard {
     std::mutex mutex;
 };
 
+/** How an item update changes the WAL statistics of a KV store. */
+typedef enum _wal_update_type_t {
+    _WAL_NEW_DEL, // A new deleted item inserted into WAL
+    _WAL_NEW_SET, // A new non-deleted item inserted into WAL
+    _WAL_SET_TO_DEL, // A set item updated to be deleted
+    _WAL_DEL_TO_SET, // A deleted item updated to a set
+    _WAL_DROP_DELETE, // A deleted item is de-duplicated or dropped
+    _WAL_DROP_SET // A set item is de-duplicated or dropped
+} _wal_update_type;
+
+/** Which WAL items to discard when closing the WAL. */
+typedef enum wal_discard_type {
+    WAL_DISCARD_UNCOMMITTED_ONLY,
+    WAL_DISCARD_ALL,
+    WAL_DISCARD_KV_INS,
+} wal_discard_t;
+
 struct wal {
+    /** Set up the shards and the snapshot tree of an empty WAL. */
+    fdb_status init();
+    bool is_initialized();
+    /** Free all WAL shards. */
+    fdb_status destroy();
+    bool try_restore();
+
+    fdb_status insert(fdb_txn* txn,
+                      struct _fdb_key_cmp_info* cmp_info,
+                      fdb_doc* doc,
+                      uint64_t offset,
+                      wal_insert_by caller);
+    fdb_status immediate_remove(fdb_txn* txn,
+                                struct _fdb_key_cmp_info* cmp_info,
+                                fdb_doc* doc,
+                                uint64_t offset,
+                                wal_insert_by caller);
+    fdb_status find(fdb_txn* txn,
+                    struct _fdb_key_cmp_info* cmp_info,
+                    struct snap_handle* shandle,
+                    fdb_doc* doc,
+                    uint64_t* offset);
+    fdb_status find_kv_id(fdb_txn* txn,
+                          fdb_kvs_id_t kv_id,
+                          struct _fdb_key_cmp_info* cmp_info,
+                          struct snap_handle* shandle,
+                          fdb_doc* doc,
+                          uint64_t* offset);
+    fdb_status commit(fdb_txn* txn, err_log_callback* log_callback);
+    fdb_status release_flushed_items(union wal_flush_items* flush_items);
+    fdb_status flush(fdb_kvs_handle* handle,
+                     wal_flush_func* flush_func,
+                     wal_get_old_offset_func* get_old_offset,
+                     wal_flush_seq_purge_func* seq_purge_func,
+                     wal_flush_kvs_delta_stats_func* delta_stats_func,
+                     union wal_flush_items* flush_items);
+    fdb_status flush_by_compactor(
+            fdb_kvs_handle* handle,
+            wal_flush_func* flush_func,
+            wal_get_old_offset_func* get_old_offset,
+            wal_flush_seq_purge_func* seq_purge_func,
+            wal_flush_kvs_delta_stats_func* delta_stats_func,
+            union wal_flush_items* flush_items);
+    fdb_status close(err_log_callback* log_callback);
+    /** Discard all WAL entries. */
+    fdb_status shutdown(err_log_callback* log_callback);
+    fdb_status close_kv_ins(fdb_kvs_id_t kv_id, err_log_callback* log_callback);
+
+    size_t get_size();
+    size_t get_num_shards();
+    size_t get_num_flushable();
+    size_t get_num_docs();
+    size_t get_num_deletes();
+    size_t get_datasize();
+    void set_dirty_status(wal_dirty_t status, bool set_on_non_pending = false);
+    wal_dirty_t get_dirty_status();
+
+    /** The file owning this WAL (set by filemgr::open()). */
+    struct filemgr* file = nullptr;
     bool initialized = false;
     std::atomic<uint8_t>
             isPopulated; // Set when WAL is first populated OR restored
@@ -267,6 +343,39 @@ struct wal {
     struct avl_tree wal_snapshot_tree;
     // protects the transaction list and the snapshot tree
     std::mutex mutex;
+
+private:
+    struct snap_handle* get_latest_snapshot(fdb_kvs_id_t kv_id);
+    struct snap_handle* fetch_snapshot(fdb_kvs_id_t kv_id);
+    void update_stat(fdb_kvs_id_t kv_id, _wal_update_type type);
+    fdb_status insert_impl(fdb_txn* txn,
+                           struct _fdb_key_cmp_info* cmp_info,
+                           fdb_doc* doc,
+                           uint64_t offset,
+                           wal_insert_by caller,
+                           bool immediate_remove);
+    fdb_status find_impl(fdb_txn* txn,
+                         fdb_kvs_id_t kv_id,
+                         struct _fdb_key_cmp_info* cmp_info,
+                         struct snap_handle* shandle,
+                         fdb_doc* doc,
+                         uint64_t* offset);
+    void free_item(struct wal_item* item);
+    void release_item(size_t shard_num,
+                      fdb_kvs_id_t kv_id,
+                      struct wal_item* item);
+    list_elem* release_items(size_t shard_num, struct wal_item* item);
+    void snap_mark_flushed();
+    fdb_status flush_impl(fdb_kvs_handle* handle,
+                          wal_flush_func* flush_func,
+                          wal_get_old_offset_func* get_old_offset,
+                          wal_flush_seq_purge_func* seq_purge_func,
+                          wal_flush_kvs_delta_stats_func* delta_stats_func,
+                          union wal_flush_items* flush_items,
+                          bool by_compactor);
+    fdb_status close_impl(wal_discard_t type,
+                          void* aux,
+                          err_log_callback* log_callback);
 };
 
 struct wal_cursor {
@@ -386,122 +495,5 @@ union wal_flush_items {
     struct avl_tree tree; // if WAL items are to be sorted by offset
     struct list list; // if WAL items need not be sorted
 };
-
-fdb_status wal_init(struct filemgr* file);
-bool wal_is_initialized(struct filemgr* file);
-bool wal_try_restore(struct filemgr *file);
-fdb_status wal_insert(fdb_txn *txn,
-                      struct filemgr *file,
-                      struct _fdb_key_cmp_info *cmp_info,
-                      fdb_doc *doc,
-                      uint64_t offset,
-                      wal_insert_by caller);
-fdb_status wal_immediate_remove(fdb_txn *txn,
-                                struct filemgr *file,
-                                struct _fdb_key_cmp_info *cmp_info,
-                                fdb_doc *doc,
-                                uint64_t offset,
-                                wal_insert_by caller);
-fdb_status wal_find(fdb_txn *txn, struct filemgr *file,
-                    struct _fdb_key_cmp_info *cmp_info,
-                    struct snap_handle *shandle,
-                    fdb_doc *doc, uint64_t *offset);
-fdb_status wal_find_kv_id(fdb_txn *txn,
-                          struct filemgr *file,
-                          fdb_kvs_id_t kv_id,
-                          struct _fdb_key_cmp_info *cmp_info,
-                          struct snap_handle *shandle,
-                          fdb_doc *doc,
-                          uint64_t *offset);
-
-fdb_status wal_commit(fdb_txn* txn,
-                      struct filemgr* file,
-                      err_log_callback* log_callback);
-fdb_status wal_release_flushed_items(struct filemgr *file,
-                                     union wal_flush_items *flush_items);
-
-/**
- * Flush WAL entries into the main indexes (i.e., hbtrie and sequence tree)
- *
- * @param file Pointer to the file manager
- * @param handle Pointer to the KV store handle
- * @param flush_func Pointer of function that flushes each WAL entry into the
- *                   main indexes
- * @param get_old_offset Pointer of function that retrieves an offset of the
- *                       old KV item from the hbtrie
- * @param seq_purge_func Pointer of function that purges an old entry with the
- *                       same key from the sequence tree
- * @param delta_stats_func Pointer of function that updates each KV store's
- * stats
- * @param flush_items Pointer to the list that contains the list of all WAL
- * entries that are flushed into the main indexes
- * @return FDB_RESULT upon successful WAL flush
- */
-fdb_status wal_flush(struct filemgr* file,
-                     fdb_kvs_handle* handle,
-                     wal_flush_func* flush_func,
-                     wal_get_old_offset_func* get_old_offset,
-                     wal_flush_seq_purge_func* seq_purge_func,
-                     wal_flush_kvs_delta_stats_func* delta_stats_func,
-                     union wal_flush_items* flush_items);
-
-/**
- * Flush WAL entries into the main indexes (i.e., hbtrie and sequence tree)
- * by the compactor
- *
- * @param file Pointer to the file manager
- * @param handle Pointer to the KV store handle
- * @param flush_func Pointer of function that flushes each WAL entry into the
- *                   main indexes
- * @param get_old_offset Pointer of function that retrieves an offset of the
- *                       old KV item from the hbtrie
- * @param seq_purge_func Pointer of function that purges an old entry with the
- *                       same key from the sequence tree
- * @param delta_stats_func Pointer of function that updates each KV store's
- * stats
- * @param flush_items Pointer to the list that contains the list of all WAL
- * entries that are flushed into the main indexes
- * @return FDB_RESULT upon successful WAL flush
- */
-fdb_status wal_flush_by_compactor(
-        struct filemgr* file,
-        fdb_kvs_handle* handle,
-        wal_flush_func* flush_func,
-        wal_get_old_offset_func* get_old_offset,
-        wal_flush_seq_purge_func* seq_purge_func,
-        wal_flush_kvs_delta_stats_func* delta_stats_func,
-        union wal_flush_items* flush_items);
-fdb_status wal_close(struct filemgr *file, err_log_callback *log_callback);
-fdb_status wal_shutdown(struct filemgr *file, err_log_callback *log_callback);
-
-/**
- * Free memory associated with wal data structures.
- */
-fdb_status wal_destroy(struct filemgr *file);
-
-fdb_status wal_close_kv_ins(struct filemgr *file,
-                            fdb_kvs_id_t kv_id, err_log_callback *log_callback);
-
-size_t wal_get_size(struct filemgr *file);
-size_t wal_get_num_shards(struct filemgr *file);
-size_t wal_get_num_flushable(struct filemgr *file);
-size_t wal_get_num_docs(struct filemgr *file);
-size_t wal_get_num_deletes(struct filemgr *file);
-size_t wal_get_datasize(struct filemgr *file);
-
-/**
- * Set the dirty status of the WAL
- *
- * @param file Pointer to the file manager instance
- * @param status New dirty status to be set
- * @param set_on_non_pending Flag indicating the status can be only overriden
- *        if the current status is not in FDB_WAL_PENDING
- */
-void wal_set_dirty_status(struct filemgr *file,
-                          wal_dirty_t status,
-                          bool set_on_non_pending = false);
-
-wal_dirty_t wal_get_dirty_status(struct filemgr *file);
-
 
 #endif

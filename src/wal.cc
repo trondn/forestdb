@@ -161,64 +161,60 @@ inline int _wal_snap_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     return 0;
 }
 
-fdb_status wal_init(struct filemgr* file) {
-    size_t num_shards;
-    file->wal->isPopulated.store(0);
-    file->wal->initialized = true;
-    file->wal->size.store(0);
-    file->wal->num_flushable.store(0);
-    file->wal->datasize.store(0);
-    file->wal->wal_dirty = FDB_WAL_CLEAN;
-
+fdb_status wal::init() {
+    size_t num_shards_arg;
+    isPopulated.store(0);
+    initialized = true;
+    size.store(0);
+    num_flushable.store(0);
+    datasize.store(0);
+    wal_dirty = FDB_WAL_CLEAN;
 
     if (file->config->num_wal_shards) {
-        file->wal->num_shards = file->config->num_wal_shards;
+        num_shards = file->config->num_wal_shards;
     } else {
-        file->wal->num_shards = DEFAULT_NUM_WAL_PARTITIONS;
+        num_shards = DEFAULT_NUM_WAL_PARTITIONS;
     }
 
-    num_shards = wal_get_num_shards(file);
-    file->wal->key_shards = std::vector<wal_shard>(num_shards);
+    num_shards_arg = get_num_shards();
+    key_shards = std::vector<wal_shard>(num_shards_arg);
     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-        file->wal->seq_shards = std::vector<wal_shard>(num_shards);
+        seq_shards = std::vector<wal_shard>(num_shards_arg);
     } else {
-        file->wal->seq_shards.clear();
+        seq_shards.clear();
     }
 
-    for (int i = num_shards - 1; i >= 0; --i) {
-        avl_init(&file->wal->key_shards[i]._map, nullptr);
+    for (int i = num_shards_arg - 1; i >= 0; --i) {
+        avl_init(&key_shards[i]._map, nullptr);
         if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-            avl_init(&file->wal->seq_shards[i]._map, nullptr);
+            avl_init(&seq_shards[i]._map, nullptr);
         }
     }
 
-    avl_init(&file->wal->wal_snapshot_tree, nullptr);
+    avl_init(&wal_snapshot_tree, nullptr);
 
     DBG("wal item size %ld\n", sizeof(struct wal_item));
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status wal_destroy(struct filemgr *file)
-{
+fdb_status wal::destroy() {
     // Free all WAL shards
-    file->wal->key_shards = std::vector<wal_shard>();
-    file->wal->seq_shards = std::vector<wal_shard>();
+    key_shards = std::vector<wal_shard>();
+    seq_shards = std::vector<wal_shard>();
     return FDB_RESULT_SUCCESS;
 }
 
-bool wal_is_initialized(struct filemgr* file) {
-    return file->wal->initialized;
+bool wal::is_initialized() {
+    return initialized;
 }
 
-inline struct snap_handle* _wal_get_latest_snapshot(struct wal* _wal,
-                                                    fdb_kvs_id_t kv_id) {
+struct snap_handle* wal::get_latest_snapshot(fdb_kvs_id_t kv_id) {
     struct avl_node *node;
     struct snap_handle query, *shandle;
     // In order to get the highest snapshot id in this kv store..
     query.snap_tag_idx = 0; // search for snapshot id smaller than the smallest
     query.id = kv_id + 1;  // in the next kv store.
-    node = avl_search_smaller(&_wal->wal_snapshot_tree, &query.avl_id,
-                              _wal_snap_cmp);
+    node = avl_search_smaller(&wal_snapshot_tree, &query.avl_id, _wal_snap_cmp);
     if (node) {
         shandle = _get_entry(node, struct snap_handle, avl_id);
         if (shandle->id == kv_id) {
@@ -254,12 +250,11 @@ inline bool _wal_snap_is_immutable(struct snap_handle* shandle) {
  * If the highest snapshot was made immutable by snapshot_open (Write barrier)
  * If the highest snapshot was made un-readable by wal_flush (Read barrier)
  */
-inline struct snap_handle* _wal_fetch_snapshot(struct wal* _wal,
-                                               fdb_kvs_id_t kv_id) {
+struct snap_handle* wal::fetch_snapshot(fdb_kvs_id_t kv_id) {
     struct snap_handle *open_snapshot;
     wal_snapid_t snap_id, snap_flush_id = 0;
-    std::lock_guard<std::mutex> wal_guard(_wal->mutex);
-    open_snapshot = _wal_get_latest_snapshot(_wal, kv_id);
+    std::lock_guard<std::mutex> wal_guard(mutex);
+    open_snapshot = get_latest_snapshot(kv_id);
     if (!open_snapshot || // if first WAL item inserted for KV store
         _wal_snap_is_immutable(open_snapshot) ||//Write barrier (snapshot_open)
         open_snapshot->is_flushed) { // wal_flushed (read-write barrier)
@@ -282,8 +277,7 @@ inline struct snap_handle* _wal_fetch_snapshot(struct wal* _wal,
             }
         }
         open_snapshot = _wal_snapshot_create(kv_id, snap_id, snap_flush_id);
-        avl_insert(&_wal->wal_snapshot_tree, &open_snapshot->avl_id,
-                   _wal_snap_cmp);
+        avl_insert(&wal_snapshot_tree, &open_snapshot->avl_id, _wal_snap_cmp);
     }
     // Increment ndocs for garbage collection of the snapshot
     // When no more docs refer to a snapshot, it can be safely deleted
@@ -315,18 +309,7 @@ inline fdb_status _wal_snapshot_init(struct snap_handle* shandle,
     return FDB_RESULT_SUCCESS;
 }
 
-typedef enum _wal_update_type_t {
-    _WAL_NEW_DEL, // A new deleted item inserted into WAL
-    _WAL_NEW_SET, // A new non-deleted item inserted into WAL
-    _WAL_SET_TO_DEL, // A set item updated to be deleted
-    _WAL_DEL_TO_SET, // A deleted item updated to a set
-    _WAL_DROP_DELETE, // A deleted item is de-duplicated or dropped
-    _WAL_DROP_SET // A set item is de-duplicated or dropped
-} _wal_update_type;
-
-inline void _wal_update_stat(struct filemgr* file,
-                             fdb_kvs_id_t kv_id,
-                             _wal_update_type type) {
+void wal::update_stat(fdb_kvs_id_t kv_id, _wal_update_type type) {
     switch (type) {
         case _WAL_NEW_DEL: // inserted deleted doc: ++wal_ndocs, ++wal_ndeletes
             kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, 1);
@@ -347,13 +330,12 @@ inline void _wal_update_stat(struct filemgr* file,
     }
 }
 
-inline fdb_status _wal_insert(fdb_txn* txn,
-                              struct filemgr* file,
-                              struct _fdb_key_cmp_info* cmp_info,
-                              fdb_doc* doc,
-                              uint64_t offset,
-                              wal_insert_by caller,
-                              bool immediate_remove) {
+fdb_status wal::insert_impl(fdb_txn* txn,
+                            struct _fdb_key_cmp_info* cmp_info,
+                            fdb_doc* doc,
+                            uint64_t offset,
+                            wal_insert_by caller,
+                            bool immediate_remove) {
     struct wal_item *item;
     struct wal_item_header query, *header;
     struct snap_handle *shandle;
@@ -371,24 +353,23 @@ inline fdb_status _wal_insert(fdb_txn* txn,
     } else {
         kv_id = 0;
     }
-    shandle = _wal_fetch_snapshot(file->wal.get(), kv_id);
+    shandle = fetch_snapshot(kv_id);
     snap_tag = shandle->snap_tag_idx;
     query.key = key;
     query.keylen = keylen;
     chk_sum = get_checksum((uint8_t*)key, keylen);
-    shard_num = chk_sum % file->wal->num_shards;
-    std::unique_lock<std::mutex> shard_guard(
-            file->wal->key_shards[shard_num].mutex, std::defer_lock);
+    shard_num = chk_sum % num_shards;
+    std::unique_lock<std::mutex> shard_guard(key_shards[shard_num].mutex,
+                                             std::defer_lock);
     if (caller == wal_insert_by::WAL_INS_WRITER) {
         shard_guard.lock();
     }
 
     // Since we can have a different custom comparison function per kv store
     // set the custom compare aux function every time before a search is done
-    avl_set_aux(&file->wal->key_shards[shard_num]._map,
-                (void *)cmp_info);
-    node = avl_search(&file->wal->key_shards[shard_num]._map,
-                      &query.avl_key, _wal_cmp_bykey);
+    avl_set_aux(&key_shards[shard_num]._map, (void*)cmp_info);
+    node = avl_search(
+            &key_shards[shard_num]._map, &query.avl_key, _wal_cmp_bykey);
 
     if (node) {
         // already exist .. retrieve header
@@ -407,29 +388,27 @@ inline fdb_status _wal_insert(fdb_txn* txn,
 
                 if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                     // Re-index the item by new sequence number..
-                    size_t seq_shard_num = item->seqnum % file->wal->num_shards;
+                    size_t seq_shard_num = item->seqnum % num_shards;
                     std::unique_lock<std::mutex> seq_shard_guard(
-                            file->wal->seq_shards[seq_shard_num].mutex,
-                            std::defer_lock);
+                            seq_shards[seq_shard_num].mutex, std::defer_lock);
                     if (caller == wal_insert_by::WAL_INS_WRITER) {
                         seq_shard_guard.lock();
                     }
-                    avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
-                            &item->avl_seq);
+                    avl_remove(&seq_shards[seq_shard_num]._map, &item->avl_seq);
                     if (caller == wal_insert_by::WAL_INS_WRITER) {
                         seq_shard_guard.unlock();
                     }
 
                     item->seqnum = doc->seqnum;
-                    seq_shard_num = doc->seqnum % file->wal->num_shards;
+                    seq_shard_num = doc->seqnum % num_shards;
                     std::unique_lock<std::mutex> new_seq_shard_guard(
-                            file->wal->seq_shards[seq_shard_num].mutex,
-                            std::defer_lock);
+                            seq_shards[seq_shard_num].mutex, std::defer_lock);
                     if (caller == wal_insert_by::WAL_INS_WRITER) {
                         new_seq_shard_guard.lock();
                     }
-                    avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
-                            &item->avl_seq, _wal_cmp_byseq);
+                    avl_insert(&seq_shards[seq_shard_num]._map,
+                               &item->avl_seq,
+                               _wal_cmp_byseq);
                     if (caller == wal_insert_by::WAL_INS_WRITER) {
                         new_seq_shard_guard.unlock();
                     }
@@ -451,7 +430,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                 if (doc->deleted) {
                     if (item->txn_id == file->global_txn.txn_id &&
                         item->action == WAL_ACT_INSERT) {
-                        _wal_update_stat(file, kv_id, _WAL_SET_TO_DEL);
+                        update_stat(kv_id, _WAL_SET_TO_DEL);
                     }
                     if (offset != BLK_NOT_FOUND && !immediate_remove) {
                         // purge interval not met yet
@@ -470,12 +449,12 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                 } else {
                     if (item->txn_id == file->global_txn.txn_id &&
                         item->action != WAL_ACT_INSERT) {
-                        _wal_update_stat(file, kv_id, _WAL_DEL_TO_SET);
+                        update_stat(kv_id, _WAL_DEL_TO_SET);
                     }
                     item->action = WAL_ACT_INSERT;
                 }
-                file->wal->datasize.fetch_add(doc_size_ondisk - item->doc_size,
-                                              std::memory_order_relaxed);
+                datasize.fetch_add(doc_size_ondisk - item->doc_size,
+                                   std::memory_order_relaxed);
                 item->doc_size = doc->size_ondisk;
                 item->offset = offset;
                 item->shandle = shandle;
@@ -500,14 +479,14 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             item->txn = txn;
             item->txn_id = txn->txn_id;
             if (txn->txn_id == file->global_txn.txn_id) {
-                file->wal->num_flushable.fetch_add(1);
+                num_flushable.fetch_add(1);
             }
             item->header = header;
             item->seqnum = doc->seqnum;
 
             if (doc->deleted) {
                 if (item->txn_id == file->global_txn.txn_id) {
-                    _wal_update_stat(file, kv_id, _WAL_NEW_DEL);
+                    update_stat(kv_id, _WAL_NEW_DEL);
                 }
                 if (offset != BLK_NOT_FOUND && !immediate_remove) {
                     // purge interval not met yet
@@ -524,7 +503,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
                 }
             } else {
                 if (item->txn_id == file->global_txn.txn_id) {
-                    _wal_update_stat(file, kv_id, _WAL_NEW_SET);
+                    update_stat(kv_id, _WAL_NEW_SET);
                 }
                 item->action = WAL_ACT_INSERT;
             }
@@ -532,20 +511,19 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             item->doc_size = doc->size_ondisk;
             item->shandle = shandle;
             if (item->action != WAL_ACT_REMOVE) {
-                file->wal->datasize.fetch_add(doc->size_ondisk,
-                                              std::memory_order_relaxed);
+                datasize.fetch_add(doc->size_ondisk, std::memory_order_relaxed);
             }
 
             if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-                size_t seq_shard_num = doc->seqnum % file->wal->num_shards;
+                size_t seq_shard_num = doc->seqnum % num_shards;
                 std::unique_lock<std::mutex> seq_shard_guard(
-                        file->wal->seq_shards[seq_shard_num].mutex,
-                        std::defer_lock);
+                        seq_shards[seq_shard_num].mutex, std::defer_lock);
                 if (caller == wal_insert_by::WAL_INS_WRITER) {
                     seq_shard_guard.lock();
                 }
-                avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
-                           &item->avl_seq, _wal_cmp_byseq);
+                avl_insert(&seq_shards[seq_shard_num]._map,
+                           &item->avl_seq,
+                           _wal_cmp_byseq);
                 if (caller == wal_insert_by::WAL_INS_WRITER) {
                     seq_shard_guard.unlock();
                 }
@@ -555,7 +533,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             // also insert into transaction's list
             list_push_back(txn->items, &item->list_elem_txn);
 
-            file->wal->size.fetch_add(1);
+            size.fetch_add(1);
         }
     } else {
         // not exist .. create new one
@@ -567,8 +545,8 @@ inline fdb_status _wal_insert(fdb_txn* txn,
         header->key = (void *)malloc(header->keylen);
         memcpy(header->key, key, header->keylen);
 
-        avl_insert(&file->wal->key_shards[shard_num]._map,
-                   &header->avl_key, _wal_cmp_bykey);
+        avl_insert(
+                &key_shards[shard_num]._map, &header->avl_key, _wal_cmp_bykey);
 
         item = (struct wal_item *)malloc(sizeof(struct wal_item));
         // entries inserted by compactor is already committed
@@ -583,7 +561,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
         item->txn = txn;
         item->txn_id = txn->txn_id;
         if (txn->txn_id == file->global_txn.txn_id) {
-            file->wal->num_flushable.fetch_add(1);
+            num_flushable.fetch_add(1);
         }
         item->header = header;
 
@@ -591,7 +569,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
 
         if (doc->deleted) {
             if (item->txn_id == file->global_txn.txn_id) {
-                _wal_update_stat(file, kv_id, _WAL_NEW_DEL);
+                update_stat(kv_id, _WAL_NEW_DEL);
             }
             if (offset != BLK_NOT_FOUND && !immediate_remove) {// purge interval not met yet
                 item->action = WAL_ACT_LOGICAL_REMOVE;// insert deleted
@@ -607,7 +585,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             }
         } else {
             if (item->txn_id == file->global_txn.txn_id) {
-                _wal_update_stat(file, kv_id, _WAL_NEW_SET);
+                update_stat(kv_id, _WAL_NEW_SET);
             }
             item->action = WAL_ACT_INSERT;
         }
@@ -615,20 +593,19 @@ inline fdb_status _wal_insert(fdb_txn* txn,
         item->doc_size = doc->size_ondisk;
         item->shandle = shandle;
         if (item->action != WAL_ACT_REMOVE) {
-            file->wal->datasize.fetch_add(doc->size_ondisk,
-                                          std::memory_order_relaxed);
+            datasize.fetch_add(doc->size_ondisk, std::memory_order_relaxed);
         }
 
         if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-            size_t seq_shard_num = doc->seqnum % file->wal->num_shards;
+            size_t seq_shard_num = doc->seqnum % num_shards;
             std::unique_lock<std::mutex> seq_shard_guard(
-                    file->wal->seq_shards[seq_shard_num].mutex,
-                    std::defer_lock);
+                    seq_shards[seq_shard_num].mutex, std::defer_lock);
             if (caller == wal_insert_by::WAL_INS_WRITER) {
                 seq_shard_guard.lock();
             }
-            avl_insert(&file->wal->seq_shards[seq_shard_num]._map,
-                       &item->avl_seq, _wal_cmp_byseq);
+            avl_insert(&seq_shards[seq_shard_num]._map,
+                       &item->avl_seq,
+                       _wal_cmp_byseq);
             if (caller == wal_insert_by::WAL_INS_WRITER) {
                 seq_shard_guard.unlock();
             }
@@ -642,7 +619,7 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             list_push_back(txn->items, &item->list_elem_txn);
         }
 
-        file->wal->size.fetch_add(1);
+        size.fetch_add(1);
     }
 
     if (caller == wal_insert_by::WAL_INS_WRITER) {
@@ -652,24 +629,20 @@ inline fdb_status _wal_insert(fdb_txn* txn,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status wal_insert(fdb_txn *txn,
-                      struct filemgr *file,
-                      struct _fdb_key_cmp_info *cmp_info,
-                      fdb_doc *doc,
-                      uint64_t offset,
-                      wal_insert_by caller)
-{
-    return _wal_insert(txn, file, cmp_info, doc, offset, caller, false);
+fdb_status wal::insert(fdb_txn* txn,
+                       struct _fdb_key_cmp_info* cmp_info,
+                       fdb_doc* doc,
+                       uint64_t offset,
+                       wal_insert_by caller) {
+    return insert_impl(txn, cmp_info, doc, offset, caller, false);
 }
 
-fdb_status wal_immediate_remove(fdb_txn *txn,
-                                struct filemgr *file,
-                                struct _fdb_key_cmp_info *cmp_info,
-                                fdb_doc *doc,
-                                uint64_t offset,
-                                wal_insert_by caller)
-{
-    return _wal_insert(txn, file, cmp_info, doc, offset, caller, true);
+fdb_status wal::immediate_remove(fdb_txn* txn,
+                                 struct _fdb_key_cmp_info* cmp_info,
+                                 fdb_doc* doc,
+                                 uint64_t offset,
+                                 wal_insert_by caller) {
+    return insert_impl(txn, cmp_info, doc, offset, caller, true);
 }
 
 /**
@@ -725,14 +698,12 @@ inline struct wal_item* _wal_get_snap_item(struct wal_item_header* header,
     return (struct wal_item *)max_shared_item;
 }
 
-static fdb_status _wal_find(fdb_txn *txn,
-                            struct filemgr *file,
-                            fdb_kvs_id_t kv_id,
-                            struct _fdb_key_cmp_info *cmp_info,
-                            struct snap_handle *shandle,
-                            fdb_doc *doc,
-                            uint64_t *offset)
-{
+fdb_status wal::find_impl(fdb_txn* txn,
+                          fdb_kvs_id_t kv_id,
+                          struct _fdb_key_cmp_info* cmp_info,
+                          struct snap_handle* shandle,
+                          fdb_doc* doc,
+                          uint64_t* offset) {
     struct wal_item item_query, *item = nullptr;
     struct wal_item_header query, *header = nullptr;
     struct list_elem *le = nullptr, *_le;
@@ -742,16 +713,14 @@ static fdb_status _wal_find(fdb_txn *txn,
 
     if (doc->seqnum == SEQNUM_NOT_USED || (key && keylen>0)) {
         size_t chk_sum = get_checksum((uint8_t*)key, keylen);
-        size_t shard_num = chk_sum % file->wal->num_shards;
-        std::unique_lock<std::mutex> shard_guard(
-                file->wal->key_shards[shard_num].mutex);
+        size_t shard_num = chk_sum % num_shards;
+        std::unique_lock<std::mutex> shard_guard(key_shards[shard_num].mutex);
         // search by key
         query.key = key;
         query.keylen = keylen;
-        avl_set_aux(&file->wal->key_shards[shard_num]._map,
-                    (void *)cmp_info);
-        node = avl_search(&file->wal->key_shards[shard_num]._map,
-                          &query.avl_key, _wal_cmp_bykey);
+        avl_set_aux(&key_shards[shard_num]._map, (void*)cmp_info);
+        node = avl_search(
+                &key_shards[shard_num]._map, &query.avl_key, _wal_cmp_bykey);
         if (node) {
             struct wal_item* committed_item = nullptr;
             // retrieve header
@@ -837,11 +806,12 @@ static fdb_status _wal_find(fdb_txn *txn,
         }
         item_query.seqnum = doc->seqnum;
 
-        size_t shard_num = doc->seqnum % file->wal->num_shards;
+        size_t shard_num = doc->seqnum % num_shards;
         std::unique_lock<std::mutex> seq_shard_guard(
-                file->wal->seq_shards[shard_num].mutex);
-        node = avl_search(&file->wal->seq_shards[shard_num]._map,
-                          &item_query.avl_seq, _wal_cmp_byseq);
+                seq_shards[shard_num].mutex);
+        node = avl_search(&seq_shards[shard_num]._map,
+                          &item_query.avl_seq,
+                          _wal_cmp_byseq);
         if (node) {
             item = _get_entry(node, struct wal_item, avl_seq);
             if ((item->flag & WAL_ITEM_COMMITTED) ||
@@ -876,56 +846,52 @@ static
 fdb_status _wal_snap_find(struct snap_handle *shandle, fdb_doc *doc,
                           uint64_t *offset);
 
-fdb_status wal_find(fdb_txn *txn, struct filemgr *file,
-                    struct _fdb_key_cmp_info *cmp_info,
-                    struct snap_handle *shandle,
-                    fdb_doc *doc, uint64_t *offset)
-{
+fdb_status wal::find(fdb_txn* txn,
+                     struct _fdb_key_cmp_info* cmp_info,
+                     struct snap_handle* shandle,
+                     fdb_doc* doc,
+                     uint64_t* offset) {
     if (shandle) {
         if (shandle->is_persisted_snapshot) {
             return _wal_snap_find(shandle, doc, offset);
         }
     }
-    return _wal_find(txn, file, 0, cmp_info, shandle, doc, offset);
+    return find_impl(txn, 0, cmp_info, shandle, doc, offset);
 }
 
-fdb_status wal_find_kv_id(fdb_txn *txn,
-                          struct filemgr *file,
-                          fdb_kvs_id_t kv_id,
-                          struct _fdb_key_cmp_info *cmp_info,
-                          struct snap_handle *shandle,
-                          fdb_doc *doc,
-                          uint64_t *offset)
-{
+fdb_status wal::find_kv_id(fdb_txn* txn,
+                           fdb_kvs_id_t kv_id,
+                           struct _fdb_key_cmp_info* cmp_info,
+                           struct snap_handle* shandle,
+                           fdb_doc* doc,
+                           uint64_t* offset) {
     if (shandle) {
         if (shandle->is_persisted_snapshot) {
             return _wal_snap_find(shandle, doc, offset);
         }
     }
-    return _wal_find(txn, file, kv_id, cmp_info, shandle, doc, offset);
+    return find_impl(txn, kv_id, cmp_info, shandle, doc, offset);
 }
 
 // Pre-condition: writer lock (filemgr mutex) must be held for this call
 // Readers can interleave without lock
-inline void _wal_free_item(struct wal_item* item, struct wal* _wal) {
+void wal::free_item(struct wal_item* item) {
     struct snap_handle *shandle = item->shandle;
     if (--shandle->wal_ndocs == 0) {
-        std::lock_guard<std::mutex> wal_guard(_wal->mutex);
+        std::lock_guard<std::mutex> wal_guard(mutex);
         DBG("Last item removed from snapshot %" _F64 "-%" _F64 " %" _F64
             " kv id %" _F64 ". Destroy snapshot handle..\n",
             shandle->snap_stop_idx,
             shandle->snap_tag_idx,
             shandle->seqnum,
             shandle->id);
-        avl_remove(&_wal->wal_snapshot_tree, &shandle->avl_id);
+        avl_remove(&wal_snapshot_tree, &shandle->avl_id);
         delete shandle;
     }
     free(item);
 }
 
-fdb_status wal_commit(fdb_txn* txn,
-                      struct filemgr* file,
-                      err_log_callback* log_callback) {
+fdb_status wal::commit(fdb_txn* txn, err_log_callback* log_callback) {
     struct wal_item *item, *_item;
     struct list_elem *e1, *e2;
     fdb_kvs_id_t kv_id;
@@ -939,9 +905,8 @@ fdb_status wal_commit(fdb_txn* txn,
         // Grab the WAL key shard lock.
         shard_num = get_checksum((uint8_t*)item->header->key,
                                  item->header->keylen) %
-                                 file->wal->num_shards;
-        std::unique_lock<std::mutex> shard_guard(
-                file->wal->key_shards[shard_num].mutex);
+                    num_shards;
+        std::unique_lock<std::mutex> shard_guard(key_shards[shard_num].mutex);
 
         if (!(item->flag & WAL_ITEM_COMMITTED)) {
             // get KVS ID
@@ -970,11 +935,10 @@ fdb_status wal_commit(fdb_txn* txn,
                     // remove from list & hash
                     list_remove(&item->header->items, &_item->list_elem);
                     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
-                        size_t seq_shard_num = _item->seqnum
-                                             % file->wal->num_shards;
+                        size_t seq_shard_num = _item->seqnum % num_shards;
                         std::lock_guard<std::mutex> seq_shard_guard(
-                                file->wal->seq_shards[seq_shard_num].mutex);
-                        avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
+                                seq_shards[seq_shard_num].mutex);
+                        avl_remove(&seq_shards[seq_shard_num]._map,
                                    &_item->avl_seq);
                     }
 
@@ -987,19 +951,19 @@ fdb_status wal_commit(fdb_txn* txn,
                         file->mark_stale(stale_offset, stale_len);
                     }
 
-                    file->wal->size.fetch_sub(1);
-                    file->wal->num_flushable.fetch_sub(1);
+                    size.fetch_sub(1);
+                    num_flushable.fetch_sub(1);
                     if (item->action != WAL_ACT_REMOVE) {
-                        file->wal->datasize.fetch_sub(
-                                _item->doc_size, std::memory_order_relaxed);
+                        datasize.fetch_sub(_item->doc_size,
+                                           std::memory_order_relaxed);
                     }
                     // simply reduce the stat count...
                     if (_item->action == WAL_ACT_INSERT) {
-                        _wal_update_stat(file, kv_id, _WAL_DROP_SET);
+                        update_stat(kv_id, _WAL_DROP_SET);
                     } else {
-                        _wal_update_stat(file, kv_id, _WAL_DROP_DELETE);
+                        update_stat(kv_id, _WAL_DROP_DELETE);
                     }
-                    _wal_free_item(_item, file->wal.get());
+                    free_item(_item);
                 } else {
                     fdb_log(log_callback,
                             status,
@@ -1060,18 +1024,16 @@ static int _wal_flush_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     }
 }
 
-inline void _wal_release_item(struct filemgr* file,
-                              size_t shard_num,
-                              fdb_kvs_id_t kv_id,
-                              struct wal_item* item) {
+void wal::release_item(size_t shard_num,
+                       fdb_kvs_id_t kv_id,
+                       struct wal_item* item) {
     list_remove(&item->header->items, &item->list_elem);
     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
         size_t seq_shard_num;
-        seq_shard_num = item->seqnum % file->wal->num_shards;
+        seq_shard_num = item->seqnum % num_shards;
         std::lock_guard<std::mutex> seq_shard_guard(
-                file->wal->seq_shards[seq_shard_num].mutex);
-        avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
-                &item->avl_seq);
+                seq_shards[seq_shard_num].mutex);
+        avl_remove(&seq_shards[seq_shard_num]._map, &item->avl_seq);
     }
 
     if (item->action == WAL_ACT_LOGICAL_REMOVE ||
@@ -1079,18 +1041,15 @@ inline void _wal_release_item(struct filemgr* file,
         kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
     }
     kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, -1);
-    file->wal->size.fetch_sub(1);
-    file->wal->num_flushable.fetch_sub(1);
+    size.fetch_sub(1);
+    num_flushable.fetch_sub(1);
     if (item->action != WAL_ACT_REMOVE) {
-        file->wal->datasize.fetch_sub(item->doc_size,
-                                      std::memory_order_relaxed);
+        datasize.fetch_sub(item->doc_size, std::memory_order_relaxed);
     }
-    _wal_free_item(item, file->wal.get());
+    free_item(item);
 }
 
-inline list_elem* _wal_release_items(struct filemgr* file,
-                                     size_t shard_num,
-                                     struct wal_item* item) {
+list_elem* wal::release_items(size_t shard_num, struct wal_item* item) {
     fdb_kvs_id_t kv_id;
     struct list_elem *le = &item->list_elem;
     struct wal_item_header *header = item->header;
@@ -1102,7 +1061,7 @@ inline list_elem* _wal_release_items(struct filemgr* file,
         kv_id = 0;
     }
     le = list_prev(le);
-    _wal_release_item(file, shard_num, kv_id, item);
+    release_item(shard_num, kv_id, item);
     // try to cleanup items from prior snapshots as well..
     while (le) {
         struct wal_item *sitem = _get_entry(le, struct wal_item, list_elem);
@@ -1111,13 +1070,12 @@ inline list_elem* _wal_release_items(struct filemgr* file,
             break;
         }
         le = list_prev(le);
-        _wal_release_item(file, shard_num, kv_id, sitem);
+        release_item(shard_num, kv_id, sitem);
     }
     if (list_begin(&header->items) == nullptr) {
         // wal_item_header becomes empty
         // free header and remove from key map
-        avl_remove(&file->wal->key_shards[shard_num]._map,
-                &header->avl_key);
+        avl_remove(&key_shards[shard_num]._map, &header->avl_key);
         free(header->key);
         free(header);
         le = nullptr;
@@ -1127,11 +1085,10 @@ inline list_elem* _wal_release_items(struct filemgr* file,
 
 // Mark all snapshots are flushed to indicate that all items have been
 // reflected in the main index and future snapshots must not access these
-inline void _wal_snap_mark_flushed(struct wal* _wal) {
+void wal::snap_mark_flushed() {
     struct avl_node *a;
-    std::lock_guard<std::mutex> wal_guard(_wal->mutex);
-    for (a = avl_first(&_wal->wal_snapshot_tree);
-         a; a = avl_next(a)) {
+    std::lock_guard<std::mutex> wal_guard(mutex);
+    for (a = avl_first(&wal_snapshot_tree); a; a = avl_next(a)) {
         struct snap_handle *shandle = _get_entry(a, struct snap_handle, avl_id);
         shandle->is_flushed = true;
     }
@@ -1143,14 +1100,11 @@ inline bool _wal_are_items_sorted(union wal_flush_items* flush_items) {
     return (flush_items->tree.aux == WAL_SORTED_FLUSH);
 }
 
-fdb_status wal_release_flushed_items(struct filemgr *file,
-                                     union wal_flush_items *flush_items)
-{
+fdb_status wal::release_flushed_items(union wal_flush_items* flush_items) {
     struct wal_item *item;
     size_t shard_num;
 
-    _wal_snap_mark_flushed(
-            file->wal.get()); // Read-write barrier: items are in trie
+    snap_mark_flushed(); // Read-write barrier: items are in trie
 
     if (_wal_are_items_sorted(flush_items)) {
         struct avl_tree *tree = &flush_items->tree;
@@ -1165,13 +1119,12 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
 
             // Grab the WAL key shard lock.
             shard_num = get_checksum((uint8_t*)item->header->key,
-                                     item->header->keylen)
-                                     % file->wal->num_shards;
+                                     item->header->keylen) %
+                        num_shards;
             std::lock_guard<std::mutex> shard_guard(
-                    file->wal->key_shards[shard_num].mutex);
+                    key_shards[shard_num].mutex);
 
-            _wal_release_items(file, shard_num, item);
-
+            release_items(shard_num, item);
         }
     } else {
         struct list *list_head = &flush_items->list;
@@ -1186,11 +1139,11 @@ fdb_status wal_release_flushed_items(struct filemgr *file,
 
             // Grab the WAL key shard lock.
             shard_num = get_checksum((uint8_t*)item->header->key,
-                                     item->header->keylen)
-                                     % file->wal->num_shards;
+                                     item->header->keylen) %
+                        num_shards;
             std::lock_guard<std::mutex> shard_guard(
-                    file->wal->key_shards[shard_num].mutex);
-            _wal_release_items(file, shard_num, item);
+                    key_shards[shard_num].mutex);
+            release_items(shard_num, item);
         }
     }
 
@@ -1255,14 +1208,13 @@ inline void _wal_restore_root_info(fdb_kvs_handle* handle,
     }
 }
 
-static fdb_status _wal_flush(struct filemgr* file,
-                             fdb_kvs_handle* handle,
-                             wal_flush_func* flush_func,
-                             wal_get_old_offset_func* get_old_offset,
-                             wal_flush_seq_purge_func* seq_purge_func,
-                             wal_flush_kvs_delta_stats_func* delta_stats_func,
-                             union wal_flush_items* flush_items,
-                             bool by_compactor) {
+fdb_status wal::flush_impl(fdb_kvs_handle* handle,
+                           wal_flush_func* flush_func,
+                           wal_get_old_offset_func* get_old_offset,
+                           wal_flush_seq_purge_func* seq_purge_func,
+                           wal_flush_kvs_delta_stats_func* delta_stats_func,
+                           union wal_flush_items* flush_items,
+                           bool by_compactor) {
     struct avl_tree *tree = &flush_items->tree;
     struct list *list_head = &flush_items->list;
     struct list_elem *ee, *ee_prev;
@@ -1271,7 +1223,7 @@ static fdb_status _wal_flush(struct filemgr* file,
     struct wal_item_header *header;
     struct fdb_root_info root_info;
     size_t i = 0;
-    size_t num_shards = file->wal->num_shards;
+    size_t num_shards_arg = num_shards;
     bool do_sort = !file->is_fully_resident();
 
     if (do_sort) {
@@ -1283,10 +1235,9 @@ static fdb_status _wal_flush(struct filemgr* file,
     memset(&root_info, 0xff, sizeof(root_info));
     _wal_backup_root_info(handle, &root_info);
 
-    for (; i < num_shards; ++i) {
-        std::unique_lock<std::mutex> shard_guard(
-                file->wal->key_shards[i].mutex);
-        a = avl_first(&file->wal->key_shards[i]._map);
+    for (; i < num_shards_arg; ++i) {
+        std::unique_lock<std::mutex> shard_guard(key_shards[i].mutex);
+        a = avl_first(&key_shards[i]._map);
         while (a) {
             a_next = avl_next(a);
             header = _get_entry(a, struct wal_item_header, avl_key);
@@ -1300,7 +1251,7 @@ static fdb_status _wal_flush(struct filemgr* file,
                 }
                 // Don't re-flush flushed items, try to free them up instead
                 if (item->flag & WAL_ITEM_FLUSHED_OUT) {
-                    _wal_release_items(file, i, item);
+                    release_items(i, item);
                     break; // most recent item is already reflected in trie
                 }
                 if (!(item->flag & WAL_ITEM_FLUSH_READY)) {
@@ -1409,15 +1360,13 @@ static fdb_status _wal_flush(struct filemgr* file,
     return fs;
 }
 
-fdb_status wal_flush(struct filemgr* file,
-                     fdb_kvs_handle* handle,
-                     wal_flush_func* flush_func,
-                     wal_get_old_offset_func* get_old_offset,
-                     wal_flush_seq_purge_func* seq_purge_func,
-                     wal_flush_kvs_delta_stats_func* delta_stats_func,
-                     union wal_flush_items* flush_items) {
-    return _wal_flush(file,
-                      handle,
+fdb_status wal::flush(fdb_kvs_handle* handle,
+                      wal_flush_func* flush_func,
+                      wal_get_old_offset_func* get_old_offset,
+                      wal_flush_seq_purge_func* seq_purge_func,
+                      wal_flush_kvs_delta_stats_func* delta_stats_func,
+                      union wal_flush_items* flush_items) {
+    return flush_impl(handle,
                       flush_func,
                       get_old_offset,
                       seq_purge_func,
@@ -1426,16 +1375,14 @@ fdb_status wal_flush(struct filemgr* file,
                       false);
 }
 
-fdb_status wal_flush_by_compactor(
-        struct filemgr* file,
+fdb_status wal::flush_by_compactor(
         fdb_kvs_handle* handle,
         wal_flush_func* flush_func,
         wal_get_old_offset_func* get_old_offset,
         wal_flush_seq_purge_func* seq_purge_func,
         wal_flush_kvs_delta_stats_func* delta_stats_func,
         union wal_flush_items* flush_items) {
-    return _wal_flush(file,
-                      handle,
+    return flush_impl(handle,
                       flush_func,
                       get_old_offset,
                       seq_purge_func,
@@ -2302,17 +2249,10 @@ struct wal_item* wal_iterator::last() {
     return nullptr;
 }
 
-typedef enum wal_discard_type {
-    WAL_DISCARD_UNCOMMITTED_ONLY,
-    WAL_DISCARD_ALL,
-    WAL_DISCARD_KV_INS,
-} wal_discard_t;
-
 // discard all entries
-static fdb_status _wal_close(struct filemgr *file,
-                             wal_discard_t type, void *aux,
-                             err_log_callback *log_callback)
-{
+fdb_status wal::close_impl(wal_discard_t type,
+                           void* aux,
+                           err_log_callback* log_callback) {
     struct wal_item *item;
     struct wal_item_header *header;
     struct list_elem *e;
@@ -2322,7 +2262,7 @@ static fdb_status _wal_close(struct filemgr *file,
     fdb_kvs_id_t kv_id, kv_id_req = 0;
     bool committed;
     size_t i = 0, seq_shard_num;
-    size_t num_shards = wal_get_num_shards(file);
+    size_t num_shards_arg = get_num_shards();
     struct snap_handle query;
 
     if (type == WAL_DISCARD_KV_INS) { // multi KV ins mode
@@ -2332,8 +2272,8 @@ static fdb_status _wal_close(struct filemgr *file,
         kv_id_req = *(fdb_kvs_id_t*)aux;
         query.id = kv_id_req;
         query.snap_tag_idx = 0;
-        a = avl_search_greater(&file->wal->wal_snapshot_tree,
-                               &query.avl_id, _wal_snap_cmp);
+        a = avl_search_greater(
+                &wal_snapshot_tree, &query.avl_id, _wal_snap_cmp);
         if (a) {
             shandle = _get_entry(a, struct snap_handle, avl_id);
             if (shandle->id != kv_id_req) {
@@ -2355,12 +2295,12 @@ static fdb_status _wal_close(struct filemgr *file,
                 break;
             }
             next_a = avl_next(a);
-            avl_remove(&file->wal->wal_snapshot_tree, a);
+            avl_remove(&wal_snapshot_tree, a);
             delete shandle;
         }
     } else {
         // cleanup all snapshot handles not reclaimed by wal_flush
-        for (a = avl_first(&file->wal->wal_snapshot_tree), next_a = nullptr; a;
+        for (a = avl_first(&wal_snapshot_tree), next_a = nullptr; a;
              a = next_a) {
             shandle = _get_entry(a, struct snap_handle, avl_id);
             if (_wal_snap_is_immutable(shandle)) {
@@ -2373,15 +2313,14 @@ static fdb_status _wal_close(struct filemgr *file,
                         file->filename.c_str());
             }
             next_a = avl_next(a);
-            avl_remove(&file->wal->wal_snapshot_tree, a);
+            avl_remove(&wal_snapshot_tree, a);
             delete shandle;
         }
     }
 
-    for (; i < num_shards; ++i) {
-        std::unique_lock<std::mutex> shard_guard(
-                file->wal->key_shards[i].mutex);
-        a = avl_first(&file->wal->key_shards[i]._map);
+    for (; i < num_shards_arg; ++i) {
+        std::unique_lock<std::mutex> shard_guard(key_shards[i].mutex);
+        a = avl_first(&key_shards[i]._map);
         while (a) {
             header = _get_entry(a, struct wal_item_header, avl_key);
             if (type == WAL_DISCARD_KV_INS) { // multi KV ins mode
@@ -2417,27 +2356,27 @@ static fdb_status _wal_close(struct filemgr *file,
 
                     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                         // remove from seq hash table
-                        seq_shard_num = item->seqnum % num_shards;
+                        seq_shard_num = item->seqnum % num_shards_arg;
                         std::lock_guard<std::mutex> seq_shard_guard(
-                                file->wal->seq_shards[seq_shard_num].mutex);
-                        avl_remove(&file->wal->seq_shards[seq_shard_num]._map,
+                                seq_shards[seq_shard_num].mutex);
+                        avl_remove(&seq_shards[seq_shard_num]._map,
                                    &item->avl_seq);
                     }
 
                     if (item->action != WAL_ACT_REMOVE) {
-                        file->wal->datasize.fetch_sub(
-                                item->doc_size, std::memory_order_relaxed);
+                        datasize.fetch_sub(item->doc_size,
+                                           std::memory_order_relaxed);
                     }
                     if (item->txn_id == file->global_txn.txn_id || committed) {
                         if (item->action != WAL_ACT_INSERT) {
-                            _wal_update_stat(file, kv_id, _WAL_DROP_DELETE);
+                            update_stat(kv_id, _WAL_DROP_DELETE);
                         } else {
-                            _wal_update_stat(file, kv_id, _WAL_DROP_SET);
+                            update_stat(kv_id, _WAL_DROP_SET);
                         }
-                        file->wal->num_flushable.fetch_sub(1);
+                        num_flushable.fetch_sub(1);
                     }
                     free(item);
-                    file->wal->size.fetch_sub(1);
+                    size.fetch_sub(1);
                 } else {
                     e = list_next(e);
                 }
@@ -2447,8 +2386,7 @@ static fdb_status _wal_close(struct filemgr *file,
             if (list_begin(&header->items) == nullptr) {
                 // wal_item_header becomes empty
                 // free header and remove from key map
-                avl_remove(&file->wal->key_shards[i]._map,
-                           &header->avl_key);
+                avl_remove(&key_shards[i]._map, &header->avl_key);
                 free(header->key);
                 free(header);
             }
@@ -2459,82 +2397,68 @@ static fdb_status _wal_close(struct filemgr *file,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status wal_close(struct filemgr *file, err_log_callback *log_callback)
-{
-    return _wal_close(
-            file, WAL_DISCARD_UNCOMMITTED_ONLY, nullptr, log_callback);
+fdb_status wal::close(err_log_callback* log_callback) {
+    return close_impl(WAL_DISCARD_UNCOMMITTED_ONLY, nullptr, log_callback);
 }
 
 // discard all WAL entries
-fdb_status wal_shutdown(struct filemgr *file, err_log_callback *log_callback)
-{
-    fdb_status wr = _wal_close(file, WAL_DISCARD_ALL, nullptr, log_callback);
-    file->wal->size.store(0);
-    file->wal->num_flushable.store(0);
-    file->wal->datasize.store(0);
-    file->wal->isPopulated.store(0);
+fdb_status wal::shutdown(err_log_callback* log_callback) {
+    fdb_status wr = close_impl(WAL_DISCARD_ALL, nullptr, log_callback);
+    size.store(0);
+    num_flushable.store(0);
+    datasize.store(0);
+    isPopulated.store(0);
     return wr;
 }
 
 // discard all WAL entries belonging to KV_ID
-fdb_status wal_close_kv_ins(struct filemgr *file,
-                            fdb_kvs_id_t kv_id,
-                            err_log_callback *log_callback)
-{
-    return _wal_close(file, WAL_DISCARD_KV_INS, &kv_id, log_callback);
+fdb_status wal::close_kv_ins(fdb_kvs_id_t kv_id,
+                             err_log_callback* log_callback) {
+    return close_impl(WAL_DISCARD_KV_INS, &kv_id, log_callback);
 }
 
-bool wal_try_restore(struct filemgr *file) {
+bool wal::try_restore() {
     uint8_t expected = 0;
-    return file->wal->isPopulated.compare_exchange_strong(expected, 1);
+    return isPopulated.compare_exchange_strong(expected, 1);
 }
 
-size_t wal_get_size(struct filemgr *file)
-{
-    return file->wal->size.load();
+size_t wal::get_size() {
+    return size.load();
 }
 
-size_t wal_get_num_shards(struct filemgr *file)
-{
-    return file->wal->num_shards;
+size_t wal::get_num_shards() {
+    return num_shards;
 }
 
-size_t wal_get_num_flushable(struct filemgr *file)
-{
-    return file->wal->num_flushable.load();
+size_t wal::get_num_flushable() {
+    return num_flushable.load();
 }
 
-size_t wal_get_num_docs(struct filemgr *file) {
+size_t wal::get_num_docs() {
     return kvs_stat_get_sum(file, KVS_STAT_WAL_NDOCS);
 }
 
-size_t wal_get_num_deletes(struct filemgr *file) {
+size_t wal::get_num_deletes() {
     return kvs_stat_get_sum(file, KVS_STAT_WAL_NDELETES);
 }
 
-size_t wal_get_datasize(struct filemgr *file)
-{
-    return file->wal->datasize.load(std::memory_order_relaxed);
+size_t wal::get_datasize() {
+    return datasize.load(std::memory_order_relaxed);
 }
 
-void wal_set_dirty_status(struct filemgr *file,
-                          wal_dirty_t status,
-                          bool set_on_non_pending)
-{
-    std::unique_lock<std::mutex> wal_guard(file->wal->mutex);
-    if (set_on_non_pending && file->wal->wal_dirty == FDB_WAL_PENDING) {
+void wal::set_dirty_status(wal_dirty_t status, bool set_on_non_pending) {
+    std::unique_lock<std::mutex> wal_guard(mutex);
+    if (set_on_non_pending && wal_dirty == FDB_WAL_PENDING) {
         wal_guard.unlock();
         return;
     }
-    file->wal->wal_dirty = status;
+    wal_dirty = status;
     wal_guard.unlock();
 }
 
-wal_dirty_t wal_get_dirty_status(struct filemgr *file)
-{
+wal_dirty_t wal::get_dirty_status() {
     wal_dirty_t ret;
-    std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
-    ret = file->wal->wal_dirty;
+    std::lock_guard<std::mutex> wal_guard(mutex);
+    ret = wal_dirty;
     return ret;
 }
-

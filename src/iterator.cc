@@ -1671,13 +1671,14 @@ start_seq:
         doc_kv.key = _doc.key;
         doc_kv.keylen = _doc.length.keylen;
         doc_kv.seqnum = SEQNUM_NOT_USED;
-        if (wal_find(iterator->handle->shandle->snap_txn,
-                     iterator->handle->file,
-                     &iterator->handle->shandle->cmp_info,
-                     iterator->handle->shandle,
-                     &doc_kv, (uint64_t *) &_offset) == FDB_RESULT_SUCCESS &&
-                     iterator->start_seqnum <= doc_kv.seqnum &&
-                     doc_kv.seqnum <= iterator->end_seqnum) {
+        if (iterator->handle->file->wal->find(
+                    iterator->handle->shandle->snap_txn,
+                    &iterator->handle->shandle->cmp_info,
+                    iterator->handle->shandle,
+                    &doc_kv,
+                    (uint64_t*)&_offset) == FDB_RESULT_SUCCESS &&
+            iterator->start_seqnum <= doc_kv.seqnum &&
+            doc_kv.seqnum <= iterator->end_seqnum) {
             free(_doc.key);
             free(_doc.meta);
             goto start_seq; // B-tree item exists in WAL, skip for now
@@ -1864,13 +1865,14 @@ start_seq:
         doc_kv.key = _doc.key;
         doc_kv.keylen = _doc.length.keylen;
         doc_kv.seqnum = SEQNUM_NOT_USED; // search by key not seqnum
-        if (wal_find(iterator->handle->shandle->snap_txn,
-                    iterator->handle->file,
+        if (iterator->handle->file->wal->find(
+                    iterator->handle->shandle->snap_txn,
                     &iterator->handle->shandle->cmp_info,
                     iterator->handle->shandle,
-                     &doc_kv, (uint64_t *) &_offset) == FDB_RESULT_SUCCESS &&
-                iterator->start_seqnum <= doc_kv.seqnum &&
-                doc_kv.seqnum <= iterator->end_seqnum) {
+                    &doc_kv,
+                    (uint64_t*)&_offset) == FDB_RESULT_SUCCESS &&
+            iterator->start_seqnum <= doc_kv.seqnum &&
+            doc_kv.seqnum <= iterator->end_seqnum) {
             free(_doc.key);
             free(_doc.meta);
             goto start_seq; // B-tree item exists in WAL, skip for now

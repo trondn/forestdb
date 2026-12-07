@@ -2814,7 +2814,7 @@ void compact_deleted_doc_test()
     // At end of phase 1, all documents get deleted
     s = fdb_compact(dbfile, "compact_test2");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
-    TEST_CHK(wal_get_num_flushable(dbfile->root->file) == 0);
+    TEST_CHK(dbfile->root->file->wal->get_num_flushable() == 0);
 
     for (i=0;i<n;++i){
         test_format_buf(keybuf, "key{}", i);
