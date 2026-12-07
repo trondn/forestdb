@@ -44,8 +44,7 @@ typedef uint16_t key_len_t;
 Note that the maximum node size is limited to 2^(8*sizeof(key_len_t)) bytes
 */
 
-static void _get_fast_str_kv(struct bnode *node, idx_t idx, void *key, void *value)
-{
+static void _get_fast_str_kv(BNode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize;
     void *key_ptr, *ptr;
     key_len_t *_offset_arr;
@@ -86,8 +85,7 @@ static void _get_fast_str_kv(struct bnode *node, idx_t idx, void *key, void *val
     }
 }
 
-static void _set_fast_str_kv(struct bnode *node, idx_t idx, void *key, void *value)
-{
+static void _set_fast_str_kv(BNode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize, i;
     void *key_ptr, *ptr;
     key_len_t *_offset_arr, offset;
@@ -167,8 +165,7 @@ static void _set_fast_str_kv(struct bnode *node, idx_t idx, void *key, void *val
     memcpy((uint8_t*)ptr + offset_idx + keylen_ins, value, vsize);
 }
 
-static void _ins_fast_str_kv(struct bnode *node, idx_t idx, void *key, void *value)
-{
+static void _ins_fast_str_kv(BNode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize, i;
     void *key_ptr, *ptr;
     key_len_t *_offset_arr;
@@ -261,12 +258,11 @@ static void _ins_fast_str_kv(struct bnode *node, idx_t idx, void *key, void *val
     }
 }
 
-static void _copy_fast_str_kv(struct bnode *node_dst,
-                         struct bnode *node_src,
-                         idx_t dst_idx,
-                         idx_t src_idx,
-                         idx_t len)
-{
+static void _copy_fast_str_kv(BNode* node_dst,
+                              BNode* node_src,
+                              idx_t dst_idx,
+                              idx_t src_idx,
+                              idx_t len) {
     int i;
     int ksize, vsize;
     void *ptr_src, *ptr_dst, *ptr_swap;
@@ -323,8 +319,7 @@ static void _copy_fast_str_kv(struct bnode *node_dst,
 }
 
 // LCOV_EXCL_START
-static size_t _get_fast_str_kv_size(struct btree *tree, void *key, void *value)
-{
+static size_t _get_fast_str_kv_size(BTree* tree, void* key, void* value) {
     void *key_ptr;
     key_len_t keylen, _keylen;
 
@@ -338,9 +333,11 @@ static size_t _get_fast_str_kv_size(struct btree *tree, void *key, void *value)
 }
 // LCOV_EXCL_STOP
 
-static size_t _get_fast_str_data_size(
-    struct bnode *node, void *new_minkey, void *key_arr, void *value_arr, size_t len)
-{
+static size_t _get_fast_str_data_size(BNode* node,
+                                      void* new_minkey,
+                                      void* key_arr,
+                                      void* value_arr,
+                                      size_t len) {
     int ksize, vsize;
     void *ptr, *key_ptr;
     size_t size, i;
@@ -385,13 +382,12 @@ static size_t _get_fast_str_data_size(
     return size;
 }
 
-inline void _init_fast_str_kv_var(struct btree* tree, void* key, void* value) {
+inline void _init_fast_str_kv_var(BTree* tree, void* key, void* value) {
     if (key) memset(key, 0, sizeof(void *));
     if (value) memset(value, 0, tree->vsize);
 }
 
-static void _free_fast_str_kv_var(struct btree *tree, void *key, void *value)
-{
+static void _free_fast_str_kv_var(BTree* tree, void* key, void* value) {
     void *key_ptr;
 
     memcpy(&key_ptr, key, sizeof(void *));
@@ -402,8 +398,7 @@ static void _free_fast_str_kv_var(struct btree *tree, void *key, void *value)
     }
 }
 
-static void _set_fast_str_key(struct btree *tree, void *dst, void *src)
-{
+static void _set_fast_str_key(BTree* tree, void* dst, void* src) {
     void *key_ptr_old, *key_ptr_new;
     key_len_t keylen_new, _keylen_new, inflen, keylen_alloc;
     size_t size_key = sizeof(key_len_t);
@@ -431,11 +426,11 @@ static void _set_fast_str_key(struct btree *tree, void *dst, void *src)
     memcpy(dst, &key_ptr_old, sizeof(void *));
 }
 
-inline void _set_fast_str_value(struct btree* tree, void* dst, void* src) {
+inline void _set_fast_str_value(BTree* tree, void* dst, void* src) {
     memcpy(dst, src, tree->vsize);
 }
 
-inline void _get_fast_str_nth_idx(struct bnode* node,
+inline void _get_fast_str_nth_idx(BNode* node,
                                   idx_t num,
                                   idx_t den,
                                   idx_t* idx) {
@@ -443,8 +438,8 @@ inline void _get_fast_str_nth_idx(struct bnode* node,
     *idx = (int)(node->nentry / den) * num + ((num < rem)?(num):(rem));
 }
 
-inline void _get_fast_str_nth_splitter(struct bnode* prev_node,
-                                       struct bnode* node,
+inline void _get_fast_str_nth_splitter(BNode* prev_node,
+                                       BNode* node,
                                        void* key) {
     // always return the smallest key of 'node'
     _get_fast_str_kv(node, 0, key, nullptr);
@@ -579,13 +574,12 @@ int _cmp_fast_str64(void *key1, void *key2, void* aux)
     }
 }
 
-struct btree_kv_ops * btree_fast_str_kv_get_kb64_vb64(struct btree_kv_ops *kv_ops)
-{
-    struct btree_kv_ops *btree_kv_ops;
+BTreeKVOps* btree_fast_str_kv_get_kb64_vb64(BTreeKVOps* kv_ops) {
+    BTreeKVOps* btree_kv_ops;
     if (kv_ops) {
         btree_kv_ops = kv_ops;
     }else{
-        btree_kv_ops = (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+        btree_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
     }
 
     btree_kv_ops->get_kv = _get_fast_str_kv;

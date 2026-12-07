@@ -38,11 +38,11 @@ inline uint64_t deref64(const void* ptr) {
     return value;
 }
 
-struct btree_kv_ops;
-struct btree_kv_ops * btree_kv_get_ku64_vu64();
-struct btree_kv_ops * btree_kv_get_ku32_vu64();
-struct btree_kv_ops * btree_kv_get_kb64_vb64(struct btree_kv_ops *kv_ops);
-struct btree_kv_ops * btree_kv_get_kb32_vb64(struct btree_kv_ops *kv_ops);
-struct btree_kv_ops * btree_kv_get_kbn_vb64(struct btree_kv_ops *kv_ops);
+struct BTreeKVOps;
+BTreeKVOps* btree_kv_get_ku64_vu64();
+BTreeKVOps* btree_kv_get_ku32_vu64();
+BTreeKVOps* btree_kv_get_kb64_vb64(BTreeKVOps* kv_ops);
+BTreeKVOps* btree_kv_get_kb32_vb64(BTreeKVOps* kv_ops);
+BTreeKVOps* btree_kv_get_kbn_vb64(BTreeKVOps* kv_ops);
 
 #endif

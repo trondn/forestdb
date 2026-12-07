@@ -34,11 +34,11 @@
 #include <atomic>
 
 struct HBTrie;
-struct btree;
+struct BTree;
 struct filemgr;
 struct btreeblk_handle;
 struct DocioHandle;
-struct btree_blk_ops;
+struct BTreeBlkOps;
 struct snap_handle;
 struct wal_iterator;
 class FileOps;
@@ -352,12 +352,12 @@ struct _fdb_kvs_handle {
      * Stale block B+-Tree instance.
      * Maps from 'commit revision number' to 'stale block info' system document.
      */
-    struct btree* staletree = nullptr;
+    BTree* staletree = nullptr;
     /**
      * Sequence B+-Tree instance.
      */
     union {
-        struct btree* seqtree = nullptr; // single KV instance mode
+        BTree* seqtree = nullptr; // single KV instance mode
         HBTrie* seqtrie; // multi KV instance mode
     };
     /**
@@ -375,7 +375,7 @@ struct _fdb_kvs_handle {
     /**
      * B+-Tree block operation handle.
      */
-    struct btree_blk_ops* btreeblkops = nullptr;
+    BTreeBlkOps* btreeblkops = nullptr;
     /**
      * File manager IO operation handle.
      */
@@ -457,6 +457,7 @@ static_assert(offsetof(_fdb_kvs_handle, kvs) ==
               "kvs offset must match _fdb_key_cmp_info");
 
 struct HBTrieIterator;
+struct BTreeIterator;
 struct avl_tree;
 struct avl_node;
 
@@ -512,7 +513,7 @@ struct _fdb_iterator {
     /**
      * B+Tree iterator for sequence number iteration
      */
-    struct btree_iterator* seqtree_iterator = nullptr;
+    BTreeIterator* seqtree_iterator = nullptr;
     /**
      * HB+Trie iterator for sequence number iteration
      * (for multiple KV instance mode)

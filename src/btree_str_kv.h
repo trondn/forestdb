@@ -25,7 +25,7 @@ void btree_str_kv_set_key(void *key, void *str, size_t len);
 void btree_str_kv_get_key(void *key, void *strbuf, size_t *len);
 void btree_str_kv_free_key(void *key);
 
-struct btree_kv_ops;
-struct btree_kv_ops *btree_str_kv_get_kb64_vb64(struct btree_kv_ops *kv_ops);
+struct BTreeKVOps;
+BTreeKVOps* btree_str_kv_get_kb64_vb64(BTreeKVOps* kv_ops);
 
 #endif

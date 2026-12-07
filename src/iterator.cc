@@ -395,7 +395,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
         iterator->tree_cursor = iterator->wal_itr->search_greater(&query);
     } else {
         // create an iterator handle for b-tree
-        iterator->seqtree_iterator = new btree_iterator{};
+        iterator->seqtree_iterator = new BTreeIterator{};
         iterator->seqtree_iterator->init(
                 iterator->handle->seqtree,
                 (void*)(start_seq ? &_start_seq : nullptr));
@@ -1549,7 +1549,7 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
     size_t size_id, size_seq, seq_kv_len;
     uint8_t *seq_kv;
     uint64_t offset = BLK_NOT_FOUND;
-    btree_result br = btree_result::BTREE_RESULT_FAIL;
+    BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     HBTrieResult hr;
     DocioObject _doc;
     DocioHandle* dhandle;
@@ -1590,21 +1590,21 @@ start_seq:
             }
 
             if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-                br = btree_result::BTREE_RESULT_SUCCESS;
+                br = BTreeResult::BTREE_RESULT_SUCCESS;
                 buf2kvid(size_id, seq_kv, &kv_id);
                 if (kv_id != iterator->handle->kvs->id) {
                     // iterator is beyond the boundary
-                    br = btree_result::BTREE_RESULT_FAIL;
+                    br = BTreeResult::BTREE_RESULT_FAIL;
                 }
                 memcpy(&seqnum, seq_kv + size_id, size_seq);
             } else {
-                br = btree_result::BTREE_RESULT_FAIL;
+                br = BTreeResult::BTREE_RESULT_FAIL;
             }
         } else {
             br = iterator->seqtree_iterator->prev(&seqnum, (void*)&offset);
         }
         btreeblk_end(iterator->handle->bhandle);
-        if (br == btree_result::BTREE_RESULT_SUCCESS) {
+        if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
             seqnum = _endian_decode(seqnum);
             iterator->_seqnum = seqnum;
             if (seqnum < iterator->start_seqnum) {
@@ -1633,7 +1633,7 @@ start_seq:
                     (snap_item->action == WAL_ACT_LOGICAL_REMOVE) &&
                     (iterator->opt & FDB_ITR_NO_DELETES);
             if (snap_item->action == WAL_ACT_REMOVE || drop_logical_deletes) {
-                if (br == btree_result::BTREE_RESULT_FAIL &&
+                if (br == BTreeResult::BTREE_RESULT_FAIL &&
                     !iterator->tree_cursor) {
                     return FDB_RESULT_ITERATOR_FAIL;
                 }
@@ -1650,7 +1650,7 @@ start_seq:
     // To prevent returning duplicate items from sequence iterator, only return
     // those b-tree items that exist in HB-trie but not WAL
     // (WAL items should have already been returned in reverse iteration)
-    if (br == btree_result::BTREE_RESULT_SUCCESS) {
+    if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
         fdb_doc doc_kv;
         _doc.key = nullptr;
         _doc.length.keylen = 0;
@@ -1734,7 +1734,7 @@ static fdb_status _fdb_iterator_seq_next(fdb_iterator *iterator)
     size_t size_id, size_seq, seq_kv_len;
     uint8_t *seq_kv;
     uint64_t offset = BLK_NOT_FOUND;
-    btree_result br = btree_result::BTREE_RESULT_FAIL;
+    BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     HBTrieResult hr;
     DocioObject _doc;
     DocioHandle* dhandle;
@@ -1772,21 +1772,21 @@ start_seq:
                 return FDB_RECOVERABLE_ERR;
             }
             if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-                br = btree_result::BTREE_RESULT_SUCCESS;
+                br = BTreeResult::BTREE_RESULT_SUCCESS;
                 buf2kvid(size_id, seq_kv, &kv_id);
                 if (kv_id != iterator->handle->kvs->id) {
                     // iterator is beyond the boundary
-                    br = btree_result::BTREE_RESULT_FAIL;
+                    br = BTreeResult::BTREE_RESULT_FAIL;
                 }
                 memcpy(&seqnum, seq_kv + size_id, size_seq);
             } else {
-                br = btree_result::BTREE_RESULT_FAIL;
+                br = BTreeResult::BTREE_RESULT_FAIL;
             }
         } else {
             br = iterator->seqtree_iterator->next(&seqnum, (void*)&offset);
         }
         btreeblk_end(iterator->handle->bhandle);
-        if (br == btree_result::BTREE_RESULT_SUCCESS) {
+        if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
             seqnum = _endian_decode(seqnum);
             iterator->_seqnum = seqnum;
             if (seqnum > iterator->end_seqnum) {
@@ -1798,7 +1798,7 @@ start_seq:
         }
     }
 
-    if (br == btree_result::BTREE_RESULT_FAIL) {
+    if (br == BTreeResult::BTREE_RESULT_FAIL) {
         if (iterator->tree_cursor == nullptr) {
             return FDB_RESULT_ITERATOR_FAIL;
         } else {
@@ -1819,7 +1819,7 @@ start_seq:
                     (iterator->opt & FDB_ITR_NO_DELETES);
                 if (snap_item->action == WAL_ACT_REMOVE ||
                     drop_logical_deletes) {
-                    if (br == btree_result::BTREE_RESULT_FAIL &&
+                    if (br == BTreeResult::BTREE_RESULT_FAIL &&
                         !iterator->tree_cursor) {
                         return FDB_RESULT_ITERATOR_FAIL;
                     }
@@ -1845,7 +1845,7 @@ start_seq:
 
     // To prevent returning duplicate items from sequence iterator, only return
     // those b-tree items that exist in HB-trie but not WAL (visit WAL later)
-    if (br == btree_result::BTREE_RESULT_SUCCESS) {
+    if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
         _doc.key = nullptr;
         _doc.length.keylen = 0;
         _doc.meta = nullptr;

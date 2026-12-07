@@ -11,24 +11,22 @@
 #include "list.h"
 #include "option.h"
 
-struct bnode* dummy_node(uint8_t ksize, uint8_t vsize, uint16_t level)
-{
-    struct bnode *node;
-    node = (struct bnode*)malloc(sizeof(bnode) + FDB_BLOCKSIZE);
-    memset(node, 0, sizeof(bnode));
+BNode* dummy_node(uint8_t ksize, uint8_t vsize, uint16_t level) {
+    BNode* node;
+    node = (BNode*)malloc(sizeof(BNode) + FDB_BLOCKSIZE);
+    memset(node, 0, sizeof(BNode));
 
     node->kvsize = ksize<<8 | vsize;
     node->level = level;
-    node->data = (uint8_t *)node + sizeof(bnode);
+    node->data = (uint8_t*)node + sizeof(BNode);
     return node;
 }
-
 
 void kv_init_ops_test(int i)
 {
     TEST_INIT();
 
-    btree_kv_ops *kv_ops = nullptr, *kv_ops_copy;
+    BTreeKVOps *kv_ops = nullptr, *kv_ops_copy;
     kv_ops_copy = nullptr;
 
     if(i == 0){
@@ -38,7 +36,7 @@ void kv_init_ops_test(int i)
         // re-init with existing ops
         kv_ops_copy =  btree_kv_get_kb64_vb64(kv_ops);
         if (kv_ops && kv_ops_copy) {
-            TEST_CHK(memcmp(kv_ops, kv_ops_copy, sizeof(btree_kv_ops)) == 0);
+            TEST_CHK(memcmp(kv_ops, kv_ops_copy, sizeof(BTreeKVOps)) == 0);
         }
     }
     if(i == 1){
@@ -48,7 +46,7 @@ void kv_init_ops_test(int i)
         // re-init with existing ops
         kv_ops_copy =  btree_kv_get_kb32_vb64(kv_ops);
         if (kv_ops && kv_ops_copy) {
-            TEST_CHK(memcmp(kv_ops, kv_ops_copy, sizeof(btree_kv_ops)) == 0);
+            TEST_CHK(memcmp(kv_ops, kv_ops_copy, sizeof(BTreeKVOps)) == 0);
         }
     }
 
@@ -56,12 +54,10 @@ void kv_init_ops_test(int i)
     TEST_RESULT("kv init ops test");
 }
 
-
-void kv_init_var_test(btree_kv_ops *kv_ops)
-{
+void kv_init_var_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
     void *key, *value;
-    btree *tree = alca(struct btree, 1);
+    BTree* tree = alca(BTree, 1);
     uint8_t ksize = 8;
     uint8_t vsize = 8;
 
@@ -84,9 +80,7 @@ void kv_init_var_test(btree_kv_ops *kv_ops)
     TEST_RESULT("kv init var test");
 }
 
-
-void kv_set_var_test(btree_kv_ops *kv_ops)
-{
+void kv_set_var_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -114,15 +108,13 @@ void kv_set_var_test(btree_kv_ops *kv_ops)
     TEST_RESULT("kv set var test");
 }
 
-
 /*
  * Test: kv_set_var_nentry_test
  *
  * verifies multiple key/value entries can be added to bnode
  *
  */
-void kv_set_var_nentry_test(btree_kv_ops *kv_ops)
-{
+void kv_set_var_nentry_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -160,7 +152,6 @@ void kv_set_var_nentry_test(btree_kv_ops *kv_ops)
     TEST_RESULT("kv_set_var_nentry_test");
 }
 
-
 /*
  * Test: kv_set_var_nentry_test
  *
@@ -168,8 +159,7 @@ void kv_set_var_nentry_test(btree_kv_ops *kv_ops)
  * then the same entries can be updated with new kvs
  *
  */
-void kv_set_var_nentry_update_test(btree_kv_ops *kv_ops)
-{
+void kv_set_var_nentry_update_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -233,8 +223,7 @@ void kv_set_var_nentry_update_test(btree_kv_ops *kv_ops)
     TEST_RESULT("kv_set_var_nentry_update_test");
 }
 
-void kv_get_var_test(btree_kv_ops *kv_ops)
-{
+void kv_get_var_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -269,8 +258,7 @@ void kv_get_var_test(btree_kv_ops *kv_ops)
     TEST_RESULT("kv_get_var_test");
 }
 
-void kv_get_var_nentry_test(btree_kv_ops *kv_ops)
-{
+void kv_get_var_nentry_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -315,8 +303,7 @@ void kv_get_var_nentry_test(btree_kv_ops *kv_ops)
  * verifies insert op on empty bnode
  *
  */
-void kv_ins_var(btree_kv_ops *kv_ops)
-{
+void kv_ins_var(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -347,15 +334,13 @@ void kv_ins_var(btree_kv_ops *kv_ops)
     TEST_RESULT("kv_ins_var");
 }
 
-
 /*
  * Test: kv_ins_var_nentry_test
  *
  * verifies inserting twice at index 0 causes entries to shift
  *
  */
-void kv_ins_var_nentry_test(btree_kv_ops *kv_ops)
-{
+void kv_ins_var_nentry_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -397,11 +382,10 @@ void kv_ins_var_nentry_test(btree_kv_ops *kv_ops)
  * verify set key string from src to empty dst and copy back to source
  *
  */
-void kv_set_str_key_test(btree_kv_ops *kv_ops)
-{
+void kv_set_str_key_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
-    btree *tree = alca(struct btree, 1);
+    BTree* tree = alca(BTree, 1);
     char src[] = "srckey";
     char *dst = alca(char, strlen(src));
     tree->ksize = strlen(src);
@@ -417,12 +401,11 @@ void kv_set_str_key_test(btree_kv_ops *kv_ops)
  * verify set kv value from src to empty dst and copy back to source
  *
  */
-void kv_set_str_value_test(btree_kv_ops *kv_ops)
-{
+void kv_set_str_value_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     uint64_t v_dst, v_src = 100;
-    btree *tree = alca(struct btree, 1);
+    BTree* tree = alca(BTree, 1);
     tree->vsize = sizeof(v_dst);
 
     // set dst value
@@ -439,7 +422,6 @@ void kv_set_str_value_test(btree_kv_ops *kv_ops)
     TEST_RESULT("kv_set_str_value_test");
 }
 
-
 /*
  * Test: kv_get_str_data_size_test
  *
@@ -447,8 +429,7 @@ void kv_set_str_value_test(btree_kv_ops *kv_ops)
  *
  */
 
-void kv_get_str_data_size_test(btree_kv_ops *kv_ops)
-{
+void kv_get_str_data_size_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
 
@@ -499,16 +480,15 @@ void kv_get_str_data_size_test(btree_kv_ops *kv_ops)
  *
  */
 
-void kv_get_str_kv_size_test(btree_kv_ops *kv_ops)
-{
+void kv_get_str_kv_size_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
-    btree *tree;
+    BTree* tree;
     int v;
     size_t size;
     char str[] = "teststring";
 
-    tree = alca(struct btree, 1);
+    tree = alca(BTree, 1);
     tree->ksize = strlen(str);
     tree->vsize = sizeof(v);
     v = 1;
@@ -538,9 +518,7 @@ void kv_get_str_kv_size_test(btree_kv_ops *kv_ops)
  * verify single entry from source bnode can be put into destination
  *
  */
-void kv_copy_var_test(btree_kv_ops *kv_ops)
-{
-
+void kv_copy_var_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node_src, node_dst;
@@ -580,8 +558,7 @@ void kv_copy_var_test(btree_kv_ops *kv_ops)
  *   -3, prepend n-entries into occupied destination
  *
  */
-void kv_copy_var_nentry_test(btree_kv_ops *kv_ops)
-{
+void kv_copy_var_nentry_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node, node_dst;
@@ -658,16 +635,13 @@ void kv_copy_var_nentry_test(btree_kv_ops *kv_ops)
     TEST_RESULT("kv_copy_var_nentry_test");
 }
 
-
 /*
  * Test: kv_get_nth_idx_test
  *
  * verifies calculating nth index of bnode entry
  *
  */
-void kv_get_nth_idx_test(btree_kv_ops *kv_ops)
-{
-
+void kv_get_nth_idx_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -704,8 +678,7 @@ void kv_get_nth_idx_test(btree_kv_ops *kv_ops)
  * verifies splitter entry can be retrieved
  *
  */
-void kv_get_nth_splitter_test(btree_kv_ops *kv_ops)
-{
+void kv_get_nth_splitter_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     bnoderef node;
@@ -748,9 +721,7 @@ void kv_get_nth_splitter_test(btree_kv_ops *kv_ops)
  *  - null key_ptrs
  *
  */
-void kv_cmp_key_str_test(btree_kv_ops *kv_ops, int i)
-{
-
+void kv_cmp_key_str_test(BTreeKVOps* kv_ops, int i) {
     TEST_INIT();
 
     idx_t idx;
@@ -758,7 +729,7 @@ void kv_cmp_key_str_test(btree_kv_ops *kv_ops, int i)
     int n = 4;
     char **keys = alca(char*, n);
     void *tmp;
-    btree_kv_ops* kv_ops2 = nullptr;
+    BTreeKVOps* kv_ops2 = nullptr;
 
     if (i == 0){
         kv_ops2 = btree_kv_get_kb64_vb64(nullptr);
@@ -813,8 +784,7 @@ void kv_cmp_key_str_test(btree_kv_ops *kv_ops, int i)
  *
  * verifies conversion of values to bid types and vice-versa
  */
-void kv_bid_to_value_to_bid_test(btree_kv_ops *kv_ops)
-{
+void kv_bid_to_value_to_bid_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     void *value;
@@ -833,13 +803,12 @@ void kv_bid_to_value_to_bid_test(btree_kv_ops *kv_ops)
     TEST_RESULT("kv_bid_to_value_to_bid_test");
 }
 
-
 int main()
 {
     enter_test_directory("btree_kv_test");
     int i;
 
-    btree_kv_ops ** ops = alca(btree_kv_ops*, 2);
+    BTreeKVOps** ops = alca(BTreeKVOps*, 2);
     ops[0] = btree_kv_get_ku64_vu64();
     ops[1] = btree_kv_get_ku32_vu64();
 
