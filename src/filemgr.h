@@ -133,7 +133,7 @@ struct filemgr_header{
     void *data;
 };
 
-struct wal;
+struct Wal;
 struct fnamedic_item;
 struct kvs_header;
 
@@ -814,7 +814,7 @@ struct filemgr {
     std::atomic<uint64_t> last_commit{0};
     std::atomic<uint64_t> last_writable_bmp_revnum{0};
     std::atomic<uint8_t> io_in_prog{0};
-    std::unique_ptr<struct wal> wal;
+    std::unique_ptr<Wal> wal;
     struct filemgr_header header{};
     FileOps* ops = nullptr;
     std::atomic<file_status_t> status{file_status_t::FILE_NORMAL};

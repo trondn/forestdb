@@ -41,13 +41,13 @@ enum{
     WAL_ACT_LOGICAL_REMOVE, // An item is marked as "DELETED" by removing its doc body only.
     WAL_ACT_REMOVE // An item (key, metadata, body) is removed immediately.
 };
-enum class wal_insert_by : uint8_t {
+enum class WalInsertBy : uint8_t {
     WAL_INS_WRITER = 0, // normal writer inserting
     WAL_INS_COMPACT_PHASE1, // compactor in first phase moving unique docs
     WAL_INS_COMPACT_PHASE2 // compactor in delta phase (catchup, uncommitted)
 };
 
-struct wal_item_header{
+struct WalItemHeader {
     struct avl_node avl_key;
     void *key;
     uint16_t keylen;
@@ -56,14 +56,14 @@ struct wal_item_header{
 };
 
 typedef uint64_t wal_snapid_t;
-struct snap_handle {
-    snap_handle() {
+struct SnapHandle {
+    SnapHandle() {
         avl_init(&key_tree, nullptr);
         avl_init(&seq_tree, nullptr);
     }
-    ~snap_handle();
-    snap_handle(const snap_handle&) = delete;
-    snap_handle& operator=(const snap_handle&) = delete;
+    ~SnapHandle();
+    SnapHandle(const SnapHandle&) = delete;
+    SnapHandle& operator=(const SnapHandle&) = delete;
 
     /**
      * Create a persisted (durable) WAL snapshot for a specific KV store.
@@ -78,10 +78,10 @@ struct snap_handle {
      * @param key_cmp_info custom comparison function
      * @return the new snapshot
      */
-    static snap_handle* open_durable(filemgr& file,
-                                     fdb_txn* txn,
-                                     fdb_seqnum_t seqnum,
-                                     _fdb_key_cmp_info& key_cmp_info);
+    static SnapHandle* open_durable(filemgr& file,
+                                    fdb_txn* txn,
+                                    fdb_seqnum_t seqnum,
+                                    _fdb_key_cmp_info& key_cmp_info);
 
     /**
      * Clone this snapshot by taking another reference to it.
@@ -92,7 +92,7 @@ struct snap_handle {
      * @return this snapshot (to be released with release()), or
      *         FDB_RESULT_INVALID_ARGS if the sequence number doesn't match
      */
-    std::expected<snap_handle*, fdb_status> clone(fdb_seqnum_t snap_seqnum);
+    std::expected<SnapHandle*, fdb_status> clone(fdb_seqnum_t snap_seqnum);
 
     /**
      * Copy the latest committed version of every item of this KV store in
@@ -184,20 +184,20 @@ struct snap_handle {
     struct avl_tree seq_tree{};
 };
 
-static_assert(std::is_standard_layout_v<snap_handle>,
+static_assert(std::is_standard_layout_v<SnapHandle>,
               "_get_entry() requires snap_handle to be standard layout");
 
 #define WAL_ITEM_COMMITTED (0x01)
 #define WAL_ITEM_FLUSH_READY (0x02)
 #define WAL_ITEM_MULTI_KV_INS_MODE (0x04)
 #define WAL_ITEM_FLUSHED_OUT (0x08)
-struct wal_item{
+struct WalItem {
     struct list_elem list_elem; // for wal_item_header's 'items'
     struct avl_node avl_seq; // used for indexing by sequence number
-    struct wal_item_header *header;
+    WalItemHeader* header;
     fdb_txn *txn;
     uint64_t txn_id; // used to track closed transactions
-    struct snap_handle *shandle; // Pointer into wal_snapshot_tree for KV Store
+    SnapHandle* shandle; // Pointer into wal_snapshot_tree for KV Store
     wal_item_action action;
     std::atomic<uint8_t> flag;
     uint32_t doc_size;
@@ -213,7 +213,7 @@ struct wal_item{
 };
 
 typedef fdb_status wal_flush_func(fdb_kvs_handle* handle,
-                                  struct wal_item* item,
+                                  WalItem* item,
                                   struct avl_tree* stale_seqnum_list,
                                   struct avl_tree* kvs_delta_stats);
 
@@ -232,7 +232,7 @@ typedef void wal_flush_kvs_delta_stats_func(struct filemgr *file,
                                             avl_tree *kvs_delta_stats);
 
 typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
-                                           struct wal_item* item,
+                                           WalItem* item,
                                            uint64_t* old_offset);
 
 typedef uint8_t wal_dirty_t;
@@ -242,30 +242,32 @@ enum {
     FDB_WAL_PENDING = 2
 };
 
-struct wal_shard {
+struct WalShard {
     struct avl_tree _map{};
     // protects _map
     std::mutex mutex;
 };
 
+union WalFlushItems;
+
 /** How an item update changes the WAL statistics of a KV store. */
-typedef enum _wal_update_type_t {
+typedef enum WalUpdateType {
     _WAL_NEW_DEL, // A new deleted item inserted into WAL
     _WAL_NEW_SET, // A new non-deleted item inserted into WAL
     _WAL_SET_TO_DEL, // A set item updated to be deleted
     _WAL_DEL_TO_SET, // A deleted item updated to a set
     _WAL_DROP_DELETE, // A deleted item is de-duplicated or dropped
     _WAL_DROP_SET // A set item is de-duplicated or dropped
-} _wal_update_type;
+} WalUpdateType;
 
 /** Which WAL items to discard when closing the WAL. */
-typedef enum wal_discard_type {
+typedef enum WalDiscardType {
     WAL_DISCARD_UNCOMMITTED_ONLY,
     WAL_DISCARD_ALL,
     WAL_DISCARD_KV_INS,
-} wal_discard_t;
+} WalDiscardType;
 
-struct wal {
+struct Wal {
     /** Set up the shards and the snapshot tree of an empty WAL. */
     fdb_status init();
     bool is_initialized();
@@ -277,38 +279,38 @@ struct wal {
                       struct _fdb_key_cmp_info* cmp_info,
                       fdb_doc* doc,
                       uint64_t offset,
-                      wal_insert_by caller);
+                      WalInsertBy caller);
     fdb_status immediate_remove(fdb_txn* txn,
                                 struct _fdb_key_cmp_info* cmp_info,
                                 fdb_doc* doc,
                                 uint64_t offset,
-                                wal_insert_by caller);
+                                WalInsertBy caller);
     fdb_status find(fdb_txn* txn,
                     struct _fdb_key_cmp_info* cmp_info,
-                    struct snap_handle* shandle,
+                    SnapHandle* shandle,
                     fdb_doc* doc,
                     uint64_t* offset);
     fdb_status find_kv_id(fdb_txn* txn,
                           fdb_kvs_id_t kv_id,
                           struct _fdb_key_cmp_info* cmp_info,
-                          struct snap_handle* shandle,
+                          SnapHandle* shandle,
                           fdb_doc* doc,
                           uint64_t* offset);
     fdb_status commit(fdb_txn* txn, err_log_callback* log_callback);
-    fdb_status release_flushed_items(union wal_flush_items* flush_items);
+    fdb_status release_flushed_items(WalFlushItems* flush_items);
     fdb_status flush(fdb_kvs_handle* handle,
                      wal_flush_func* flush_func,
                      wal_get_old_offset_func* get_old_offset,
                      wal_flush_seq_purge_func* seq_purge_func,
                      wal_flush_kvs_delta_stats_func* delta_stats_func,
-                     union wal_flush_items* flush_items);
+                     WalFlushItems* flush_items);
     fdb_status flush_by_compactor(
             fdb_kvs_handle* handle,
             wal_flush_func* flush_func,
             wal_get_old_offset_func* get_old_offset,
             wal_flush_seq_purge_func* seq_purge_func,
             wal_flush_kvs_delta_stats_func* delta_stats_func,
-            union wal_flush_items* flush_items);
+            WalFlushItems* flush_items);
     fdb_status close(err_log_callback* log_callback);
     /** Discard all WAL entries. */
     fdb_status shutdown(err_log_callback* log_callback);
@@ -334,10 +336,10 @@ struct wal {
     std::atomic<uint64_t> datasize; // total data size in WAL (uint64_t)
     wal_dirty_t wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard
-    std::vector<wal_shard> key_shards;
+    std::vector<WalShard> key_shards;
     // indexes 'wal_item's seq num in WAL shard (empty if the sequence tree
     // isn't used)
-    std::vector<wal_shard> seq_shards;
+    std::vector<WalShard> seq_shards;
     size_t num_shards;
     // Global shared WAL Snapshot Data
     struct avl_tree wal_snapshot_tree;
@@ -345,44 +347,42 @@ struct wal {
     std::mutex mutex;
 
 private:
-    struct snap_handle* get_latest_snapshot(fdb_kvs_id_t kv_id);
-    struct snap_handle* fetch_snapshot(fdb_kvs_id_t kv_id);
-    void update_stat(fdb_kvs_id_t kv_id, _wal_update_type type);
+    SnapHandle* get_latest_snapshot(fdb_kvs_id_t kv_id);
+    SnapHandle* fetch_snapshot(fdb_kvs_id_t kv_id);
+    void update_stat(fdb_kvs_id_t kv_id, WalUpdateType type);
     fdb_status insert_impl(fdb_txn* txn,
                            struct _fdb_key_cmp_info* cmp_info,
                            fdb_doc* doc,
                            uint64_t offset,
-                           wal_insert_by caller,
+                           WalInsertBy caller,
                            bool immediate_remove);
     fdb_status find_impl(fdb_txn* txn,
                          fdb_kvs_id_t kv_id,
                          struct _fdb_key_cmp_info* cmp_info,
-                         struct snap_handle* shandle,
+                         SnapHandle* shandle,
                          fdb_doc* doc,
                          uint64_t* offset);
-    void free_item(struct wal_item* item);
-    void release_item(size_t shard_num,
-                      fdb_kvs_id_t kv_id,
-                      struct wal_item* item);
-    list_elem* release_items(size_t shard_num, struct wal_item* item);
+    void free_item(WalItem* item);
+    void release_item(size_t shard_num, fdb_kvs_id_t kv_id, WalItem* item);
+    list_elem* release_items(size_t shard_num, WalItem* item);
     void snap_mark_flushed();
     fdb_status flush_impl(fdb_kvs_handle* handle,
                           wal_flush_func* flush_func,
                           wal_get_old_offset_func* get_old_offset,
                           wal_flush_seq_purge_func* seq_purge_func,
                           wal_flush_kvs_delta_stats_func* delta_stats_func,
-                          union wal_flush_items* flush_items,
+                          WalFlushItems* flush_items,
                           bool by_compactor);
-    fdb_status close_impl(wal_discard_t type,
+    fdb_status close_impl(WalDiscardType type,
                           void* aux,
                           err_log_callback* log_callback);
 };
 
-struct wal_cursor {
+struct WalCursor {
     struct avl_node avl_merge; // avl node for merge sort across all shards
-    struct wal_item *item; // pointer to the shared WAL snapshot item
-    struct wal_item *first_item; // first key/seqnum item in snapshot of shard
-    struct wal_item *last_item; // last key/seqnum item in snapshot of shard
+    WalItem* item; // pointer to the shared WAL snapshot item
+    WalItem* first_item; // first key/seqnum item in snapshot of shard
+    WalItem* last_item; // last key/seqnum item in snapshot of shard
 };
 
 /**
@@ -392,7 +392,7 @@ struct wal_cursor {
  * sequence number. For a persisted snapshot it walks the snapshot's own key
  * or sequence tree instead.
  */
-struct wal_iterator {
+struct WalIterator {
 public:
     /**
      * Create an iterator over the WAL items of a snapshot.
@@ -404,11 +404,11 @@ public:
      * @return the new iterator, or FDB_RESULT_INVALID_CONFIG if iterating by
      *         sequence number when the file doesn't use a sequence tree
      */
-    static std::expected<std::unique_ptr<wal_iterator>, fdb_status> create(
-            filemgr& file, snap_handle& shandle, bool by_key);
+    static std::expected<std::unique_ptr<WalIterator>, fdb_status> create(
+            filemgr& file, SnapHandle& shandle, bool by_key);
 
-    wal_iterator(const wal_iterator&) = delete;
-    wal_iterator& operator=(const wal_iterator&) = delete;
+    WalIterator(const WalIterator&) = delete;
+    WalIterator& operator=(const WalIterator&) = delete;
 
     /**
      * Position the iterator at the query key/seqnum, or at the next greater
@@ -417,7 +417,7 @@ public:
      * @param query the item holding the key/seqnum to search for
      * @return the item at the new position, or nullptr if there is none
      */
-    struct wal_item* search_greater(struct wal_item* query);
+    WalItem* search_greater(WalItem* query);
 
     /**
      * Position the iterator at the query key/seqnum, or at the next smaller
@@ -426,56 +426,55 @@ public:
      * @param query the item holding the key/seqnum to search for
      * @return the item at the new position, or nullptr if there is none
      */
-    struct wal_item* search_smaller(struct wal_item* query);
+    WalItem* search_smaller(WalItem* query);
 
     /**
      * Move the iterator to the next key/seqnum.
      *
      * @return the item at the new position, or nullptr if there is none
      */
-    struct wal_item* next();
+    WalItem* next();
 
     /**
      * Move the iterator to the previous key/seqnum.
      *
      * @return the item at the new position, or nullptr if there is none
      */
-    struct wal_item* prev();
+    WalItem* prev();
 
     /**
      * Position the iterator at the first key/seqnum of the KV store snapshot.
      *
      * @return the first item, or nullptr if there is none
      */
-    struct wal_item* first();
+    WalItem* first();
 
     /**
      * Position the iterator at the last key/seqnum of the KV store snapshot.
      *
      * @return the last item, or nullptr if there is none
      */
-    struct wal_item* last();
+    WalItem* last();
 
 private:
-    wal_iterator(filemgr& file, snap_handle& snapshot, bool key_order);
+    WalIterator(filemgr& file, SnapHandle& snapshot, bool key_order);
 
-    bool is_my_kvs(struct wal_item_header* header) const;
-    struct wal_item* search_greater_bykey(struct wal_item* query);
-    struct wal_item* search_greater_byseq(struct wal_item* query);
-    struct wal_item* search_smaller_bykey(struct wal_item* query);
-    struct wal_item* search_smaller_byseq(struct wal_item* query);
-    struct wal_item* next_bykey();
-    struct wal_item* next_byseq();
-    struct wal_item* prev_bykey();
-    struct wal_item* prev_byseq();
-    struct wal_item* first_bykey();
-    struct wal_item* first_byseq();
-    struct wal_item* last_bykey();
-    struct wal_item* last_byseq();
+    bool is_my_kvs(WalItemHeader* header) const;
+    WalItem* search_greater_bykey(WalItem* query);
+    WalItem* search_greater_byseq(WalItem* query);
+    WalItem* search_smaller_bykey(WalItem* query);
+    WalItem* search_smaller_byseq(WalItem* query);
+    WalItem* next_bykey();
+    WalItem* next_byseq();
+    WalItem* prev_bykey();
+    WalItem* prev_byseq();
+    WalItem* first_bykey();
+    WalItem* first_byseq();
+    WalItem* last_bykey();
+    WalItem* last_byseq();
 
-    struct snap_handle* shandle = nullptr; // Pointer to KVS snapshot handle.
-    struct wal_shard* map_shards =
-            nullptr; // pointer to the shared WAL key/seq shards
+    SnapHandle* shandle = nullptr; // Pointer to KVS snapshot handle.
+    WalShard* map_shards = nullptr; // pointer to the shared WAL key/seq shards
     size_t num_shards = 0; // number of shards in the global shared WAL key/seq
     bool by_key =
             false; // if not set means iteration is by sequence number range
@@ -486,12 +485,11 @@ private:
     struct avl_tree merge_tree{}; // AVL tree to perform merge-sort over cursors
     struct avl_node* cursor_pos =
             nullptr; // points to shard that returns current item
-    struct wal_item* item_prev =
-            nullptr; // points to previous iterator item returned
-    std::vector<wal_cursor> cursors; // cursor to item from each shard's tree
+    WalItem* item_prev = nullptr; // points to previous iterator item returned
+    std::vector<WalCursor> cursors; // cursor to item from each shard's tree
 };
 
-union wal_flush_items {
+union WalFlushItems {
     struct avl_tree tree; // if WAL items are to be sorted by offset
     struct list list; // if WAL items need not be sorted
 };

@@ -39,8 +39,8 @@ struct filemgr;
 struct BTreeBlkHandle;
 struct DocioHandle;
 struct BTreeBlkOps;
-struct snap_handle;
-struct wal_iterator;
+struct SnapHandle;
+struct WalIterator;
 class FileOps;
 
 #define OFFSET_SIZE (sizeof(uint64_t))
@@ -415,7 +415,7 @@ struct _fdb_kvs_handle {
     /**
      * Snapshot Information.
      */
-    struct snap_handle* shandle = nullptr;
+    SnapHandle* shandle = nullptr;
     /**
      * KV store's current sequence number.
      */
@@ -457,6 +457,7 @@ static_assert(offsetof(_fdb_kvs_handle, kvs) ==
               "kvs offset must match _fdb_key_cmp_info");
 
 struct HBTrieIterator;
+struct WalItem;
 struct BTreeIterator;
 struct avl_tree;
 struct avl_node;
@@ -526,19 +527,19 @@ struct _fdb_iterator {
     /**
      * WAL Iterator to iterate over the shared sharded global WAL
      */
-    std::unique_ptr<wal_iterator> wal_itr;
+    std::unique_ptr<WalIterator> wal_itr;
     /**
      * Cursor instance of WAL iterator.
      */
-    struct wal_item* tree_cursor = nullptr;
+    WalItem* tree_cursor = nullptr;
     /**
      * Unique starting AVL node indicating the WAL iterator's start node.
      */
-    struct wal_item* tree_cursor_start = nullptr;
+    WalItem* tree_cursor_start = nullptr;
     /**
      * Previous position of WAL cursor.
      */
-    struct wal_item* tree_cursor_prev = nullptr;
+    WalItem* tree_cursor_prev = nullptr;
     /**
      * Iterator start key.
      */

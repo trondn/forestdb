@@ -241,7 +241,7 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     }
     assert(hr == HBTrieResult::HBTRIE_RESULT_SUCCESS);
 
-    auto wal_itr = wal_iterator::create(
+    auto wal_itr = WalIterator::create(
             *iterator->handle->file, *iterator->handle->shandle, true);
     if (!wal_itr) {
         return wal_itr.error();
@@ -249,8 +249,8 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     iterator->wal_itr = std::move(*wal_itr);
 
     if (start_key) {
-        struct wal_item query;
-        struct wal_item_header query_key;
+        WalItem query;
+        WalItemHeader query_key;
         query.header = &query_key;
         query_key.key = iterator->start_key;
         query_key.keylen = iterator->start_keylen;
@@ -297,8 +297,8 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     fdb_kvs_id_t _kv_id;
     size_t size_id, size_seq;
     uint8_t *start_seq_kv;
-    struct wal_item query;
-    struct wal_item_header query_key;
+    WalItem query;
+    WalItemHeader query_key;
     LATENCY_STAT_START();
 
     query.header = &query_key;
@@ -363,7 +363,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     iterator->start_key = nullptr;
     iterator->end_key = nullptr;
 
-    auto wal_itr = wal_iterator::create(
+    auto wal_itr = WalIterator::create(
             *handle->file, *iterator->handle->shandle, false);
     if (!wal_itr) {
         return wal_itr.error();
@@ -432,7 +432,7 @@ static fdb_status _fdb_iterator_prev(fdb_iterator *iterator)
     uint64_t offset;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
     DocioHandle* dhandle;
-    struct wal_item* snap_item = nullptr;
+    WalItem* snap_item = nullptr;
 
     if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_REVERSE) {
         iterator->_offset = BLK_NOT_FOUND; // need to re-examine Trie/trees
@@ -599,7 +599,7 @@ static fdb_status _fdb_iterator_next(fdb_iterator *iterator)
     uint64_t offset;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
     DocioHandle* dhandle;
-    struct wal_item* snap_item = nullptr;
+    WalItem* snap_item = nullptr;
 
     if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_FORWARD) {
         iterator->_offset = BLK_NOT_FOUND; // need to re-examine Trie/trees
@@ -800,8 +800,8 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     size_t seek_keylen_kv;
     bool skip_wal = false, fetch_next = true, fetch_wal = true;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
-    struct wal_item *snap_item = nullptr, query;
-    struct wal_item_header query_header;
+    WalItem *snap_item = nullptr, query;
+    WalItemHeader query_header;
     DocioObject _doc;
     fdb_status ret;
     LATENCY_STAT_START();
@@ -1435,8 +1435,8 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
     }
 
     // also move WAL tree's cursor to the last entry
-    struct wal_item_header hdr;
-    struct wal_item query;
+    WalItemHeader hdr;
+    WalItem query;
     query.header = &hdr;
     hdr.key = iterator->end_key;
     hdr.keylen = iterator->end_keylen;
@@ -1483,8 +1483,8 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
     }
 
     if (iterator->end_seqnum != SEQNUM_NOT_USED) {
-        struct wal_item query;
-        struct wal_item_header query_key;
+        WalItem query;
+        WalItemHeader query_key;
         size_t size_seq = sizeof(fdb_seqnum_t);
         size_t size_chunk = iterator->handle->config.chunksize;
         uint8_t *end_seq_kv = alca(uint8_t, size_chunk + size_seq);
@@ -1507,7 +1507,7 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
     }
 
     if (iterator->tree_cursor) {
-        struct wal_item *snap_item = iterator->tree_cursor;
+        WalItem* snap_item = iterator->tree_cursor;
         if (snap_item->seqnum == iterator->end_seqnum &&
             iterator->opt & FDB_ITR_SKIP_MAX_KEY) {
             iterator->tree_cursor = iterator->wal_itr->prev();
@@ -1553,7 +1553,7 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
     HBTrieResult hr;
     DocioObject _doc;
     DocioHandle* dhandle;
-    struct wal_item* snap_item = nullptr;
+    WalItem* snap_item = nullptr;
     fdb_seqnum_t seqnum;
     fdb_kvs_id_t kv_id;
 
@@ -1739,7 +1739,7 @@ static fdb_status _fdb_iterator_seq_next(fdb_iterator *iterator)
     HBTrieResult hr;
     DocioObject _doc;
     DocioHandle* dhandle;
-    struct wal_item* snap_item = nullptr;
+    WalItem* snap_item = nullptr;
     fdb_seqnum_t seqnum;
     fdb_kvs_id_t kv_id;
 
