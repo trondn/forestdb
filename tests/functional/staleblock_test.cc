@@ -22,6 +22,7 @@
 #include <time.h>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <signal.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -1543,8 +1544,11 @@ void superblock_recovery_test() {
     // wait 3s
     sleep(3);
 
-    // kill child
+    // kill child, and wait for it to exit so it no longer writes to the
+    // file while it is being recovered
     kill(child_id, SIGUSR1);
+    TEST_CHK(waitpid(child_id, nullptr, 0) == child_id);
+
     // reopen and recover
 
     status = fdb_open(&dbfile, "./staleblktest1", &fconfig);
