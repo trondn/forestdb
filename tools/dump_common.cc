@@ -139,10 +139,10 @@ void print_header(fdb_kvs_handle *db)
             ndocs = kvs_stat_get_sum(db->file, KVS_STAT_NDOCS);
             ndeletes = kvs_stat_get_sum(db->file, KVS_STAT_NDELETES);
             nlivenodes = kvs_stat_get_sum(db->file, KVS_STAT_NLIVENODES);
-            ndocs_wal_inserted = wal_get_size(db->file);
-            ndocs_wal_deleted = wal_get_num_deletes(db->file);
+            ndocs_wal_inserted = db->file->wal->get_size();
+            ndocs_wal_deleted = db->file->wal->get_num_deletes();
             datasize = kvs_stat_get_sum(db->file, KVS_STAT_DATASIZE);
-            datasize_wal = wal_get_datasize(db->file);
+            datasize_wal = db->file->wal->get_datasize();
 
             printf("    # documents in the main index: %" _F64
                    ", %" _F64 "deleted / "
@@ -204,9 +204,9 @@ void print_header(fdb_kvs_handle *db)
         } else {
             // single KV instance mode
             seqnum = db->file->get_seqnum();
-            ndocs_wal_inserted = wal_get_size(db->file);
-            ndocs_wal_deleted = wal_get_num_deletes(db->file);
-            datasize_wal = wal_get_datasize(db->file);
+            ndocs_wal_inserted = db->file->wal->get_size();
+            ndocs_wal_deleted = db->file->wal->get_num_deletes();
+            datasize_wal = db->file->wal->get_datasize();
 
             printf("    # documents in the main index: %" _F64
             ", %" _F64 "deleted / "
