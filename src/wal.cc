@@ -161,15 +161,13 @@ inline int _wal_snap_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     return 0;
 }
 
-fdb_status wal_init(struct filemgr *file, int nbucket)
-{
+fdb_status wal_init(struct filemgr* file) {
     size_t num_shards;
     file->wal->isPopulated.store(0);
     file->wal->flag = WAL_FLAG_INITIALIZED;
     file->wal->size.store(0);
     file->wal->num_flushable.store(0);
     file->wal->datasize.store(0);
-    file->wal->mem_overhead.store(0);
     file->wal->wal_dirty = FDB_WAL_CLEAN;
 
 
@@ -316,12 +314,6 @@ inline fdb_status _wal_snapshot_init(struct snap_handle* shandle,
     avl_init(&shandle->seq_tree, nullptr);
 
     return FDB_RESULT_SUCCESS;
-}
-
-inline bool _wal_can_discard(struct wal* _wal,
-                             struct wal_item* _item,
-                             struct wal_item* covering_item) {
-    return true; // the WAL is never shared, so an item can always be discarded
 }
 
 typedef enum _wal_update_type_t {
@@ -565,8 +557,6 @@ inline fdb_status _wal_insert(fdb_txn* txn,
             list_push_back(txn->items, &item->list_elem_txn);
 
             file->wal->size.fetch_add(1);
-            file->wal->mem_overhead.fetch_add(sizeof(struct wal_item),
-                                              std::memory_order_relaxed);
         }
     } else {
         // not exist .. create new one
@@ -654,10 +644,6 @@ inline fdb_status _wal_insert(fdb_txn* txn,
         }
 
         file->wal->size.fetch_add(1);
-        file->wal->mem_overhead.fetch_add(
-                sizeof(struct wal_item) + sizeof(struct wal_item_header) +
-                        keylen,
-                std::memory_order_relaxed);
     }
 
     if (caller == wal_insert_by::WAL_INS_WRITER) {
@@ -941,13 +927,11 @@ inline void _wal_free_item(struct wal_item* item, struct wal* _wal) {
 fdb_status wal_commit(fdb_txn* txn,
                       struct filemgr* file,
                       err_log_callback* log_callback) {
-    int can_overwrite;
     struct wal_item *item, *_item;
     struct list_elem *e1, *e2;
     fdb_kvs_id_t kv_id;
     fdb_status status = FDB_RESULT_SUCCESS;
     size_t shard_num;
-    uint64_t mem_overhead = 0;
 
     e1 = list_begin(txn->items);
     while(e1) {
@@ -981,13 +965,6 @@ fdb_status wal_commit(fdb_txn* txn,
                     break;
                 }
                 e2 = list_prev(e2);
-                can_overwrite =
-                        (item->shandle == _item->shandle ||
-                         _wal_can_discard(file->wal.get(), _item, item));
-                if (!can_overwrite) {
-                    item = _item; // new covering item found
-                    continue;
-                }
                 // committed but not flush-ready
                 // (flush-readied item will be removed by flushing)
                 if (!(_item->flag & WAL_ITEM_FLUSH_READY)) {
@@ -1023,7 +1000,6 @@ fdb_status wal_commit(fdb_txn* txn,
                     } else {
                         _wal_update_stat(file, kv_id, _WAL_DROP_DELETE);
                     }
-                    mem_overhead += sizeof(struct wal_item);
                     _wal_free_item(_item, file->wal.get());
                 } else {
                     fdb_log(log_callback,
@@ -1045,7 +1021,6 @@ fdb_status wal_commit(fdb_txn* txn,
         e1 = list_remove(txn->items, e1);
         shard_guard.unlock();
     }
-    file->wal->mem_overhead.fetch_sub(mem_overhead, std::memory_order_relaxed);
 
     return status;
 }
@@ -1118,7 +1093,6 @@ inline list_elem* _wal_release_items(struct filemgr* file,
                                      size_t shard_num,
                                      struct wal_item* item) {
     fdb_kvs_id_t kv_id;
-    uint64_t mem_overhead = 0;
     struct list_elem *le = &item->list_elem;
     struct wal_item_header *header = item->header;
 
@@ -1129,14 +1103,7 @@ inline list_elem* _wal_release_items(struct filemgr* file,
         kv_id = 0;
     }
     le = list_prev(le);
-    if (_wal_can_discard(file->wal.get(), item, nullptr)) {
-        _wal_release_item(file, shard_num, kv_id, item);
-        mem_overhead += sizeof(struct wal_item);
-        item = nullptr;
-    } else {
-        item->flag &= ~WAL_ITEM_FLUSH_READY;
-        item->flag |= WAL_ITEM_FLUSHED_OUT;
-    }
+    _wal_release_item(file, shard_num, kv_id, item);
     // try to cleanup items from prior snapshots as well..
     while (le) {
         struct wal_item *sitem = _get_entry(le, struct wal_item, list_elem);
@@ -1145,27 +1112,17 @@ inline list_elem* _wal_release_items(struct filemgr* file,
             break;
         }
         le = list_prev(le);
-        if (_wal_can_discard(file->wal.get(), sitem, item)) {
-            _wal_release_item(file, shard_num, kv_id, sitem);
-            mem_overhead += sizeof(struct wal_item);
-        } else {
-            item = sitem; // this is the latest and greatest item
-            item->flag &= ~WAL_ITEM_FLUSH_READY;
-            item->flag |= WAL_ITEM_FLUSHED_OUT;
-        }
+        _wal_release_item(file, shard_num, kv_id, sitem);
     }
     if (list_begin(&header->items) == nullptr) {
         // wal_item_header becomes empty
         // free header and remove from key map
         avl_remove(&file->wal->key_shards[shard_num]._map,
                 &header->avl_key);
-        mem_overhead = sizeof(wal_item_header) + header->keylen;
         free(header->key);
         free(header);
         le = nullptr;
     }
-    file->wal->mem_overhead.fetch_sub(mem_overhead + sizeof(struct wal_item),
-                                      std::memory_order_relaxed);
     return le;
 }
 
@@ -2487,7 +2444,6 @@ static fdb_status _wal_close(struct filemgr *file,
     bool committed;
     size_t i = 0, seq_shard_num;
     size_t num_shards = wal_get_num_shards(file);
-    uint64_t mem_overhead = 0;
     struct snap_handle query;
 
     if (type == WAL_DISCARD_KV_INS) { // multi KV ins mode
@@ -2603,7 +2559,6 @@ static fdb_status _wal_close(struct filemgr *file,
                     }
                     free(item);
                     file->wal->size.fetch_sub(1);
-                    mem_overhead += sizeof(struct wal_item);
                 } else {
                     e = list_next(e);
                 }
@@ -2615,14 +2570,12 @@ static fdb_status _wal_close(struct filemgr *file,
                 // free header and remove from key map
                 avl_remove(&file->wal->key_shards[i]._map,
                            &header->avl_key);
-                mem_overhead += sizeof(struct wal_item_header) + header->keylen;
                 free(header->key);
                 free(header);
             }
         }
         shard_guard.unlock();
     }
-    file->wal->mem_overhead.fetch_sub(mem_overhead, std::memory_order_relaxed);
 
     return FDB_RESULT_SUCCESS;
 }
@@ -2640,7 +2593,6 @@ fdb_status wal_shutdown(struct filemgr *file, err_log_callback *log_callback)
     file->wal->size.store(0);
     file->wal->num_flushable.store(0);
     file->wal->datasize.store(0);
-    file->wal->mem_overhead.store(0);
     file->wal->isPopulated.store(0);
     return wr;
 }

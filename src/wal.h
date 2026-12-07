@@ -54,7 +54,6 @@ struct wal_item_header{
 };
 
 typedef uint64_t wal_snapid_t;
-#define OPEN_SNAPSHOT_TAG ((wal_snapid_t)(-1)) // any latest snapshot item
 struct snap_handle {
     snap_handle() {
         avl_init(&key_tree, nullptr);
@@ -200,7 +199,6 @@ struct wal {
     std::atomic<uint32_t>
             num_flushable; // # flushable entries in WAL (uint32_t)
     std::atomic<uint64_t> datasize; // total data size in WAL (uint64_t)
-    std::atomic<uint64_t> mem_overhead; // memory overhead of all WAL entries
     wal_dirty_t wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard
     std::vector<wal_shard> key_shards;
@@ -246,8 +244,7 @@ union wal_flush_items {
     struct list list; // if WAL items need not be sorted
 };
 
-
-fdb_status wal_init(struct filemgr *file, int nbucket);
+fdb_status wal_init(struct filemgr* file);
 int wal_is_initialized(struct filemgr *file);
 bool wal_try_restore(struct filemgr *file);
 fdb_status wal_insert(fdb_txn *txn,

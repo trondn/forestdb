@@ -859,7 +859,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     // initialize WAL
     if (!wal_is_initialized(file.get())) {
-        wal_init(file.get(), FDB_WAL_NBUCKET);
+        wal_init(file.get());
     }
 
     // init global transaction for the file
