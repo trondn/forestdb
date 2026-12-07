@@ -1486,70 +1486,45 @@ fdb_status wal_flush_by_compactor(
                       true);
 }
 
-fdb_status wal_snapshot_clone(struct snap_handle *shandle_in,
-                              struct snap_handle **shandle_out,
-                              fdb_seqnum_t seqnum)
-{
-    if (seqnum == FDB_SNAPSHOT_INMEM ||
-        shandle_in->seqnum == seqnum) {
-        shandle_in->ref_cnt_kvs.fetch_add(1);
-        *shandle_out = shandle_in;
-        return FDB_RESULT_SUCCESS;
+std::expected<snap_handle*, fdb_status> snap_handle::clone(
+        fdb_seqnum_t snap_seqnum) {
+    if (snap_seqnum == FDB_SNAPSHOT_INMEM || seqnum == snap_seqnum) {
+        ref_cnt_kvs.fetch_add(1);
+        return this;
     }
-    return FDB_RESULT_INVALID_ARGS;
+    return std::unexpected(FDB_RESULT_INVALID_ARGS);
 }
 
-fdb_status snap_get_stat(struct snap_handle *shandle, struct kvs_stat *stat)
-{
-    *stat = shandle->stat;
-    return FDB_RESULT_SUCCESS;
+snap_handle* snap_handle::open_durable(filemgr& file,
+                                       fdb_txn* txn,
+                                       fdb_seqnum_t seqnum,
+                                       _fdb_key_cmp_info& key_cmp_info) {
+    fdb_assert(seqnum != FDB_SNAPSHOT_INMEM, seqnum, key_cmp_info.kvs);
+    const fdb_kvs_id_t kv_id = key_cmp_info.kvs ? key_cmp_info.kvs->id : 0;
+    auto* shandle = _wal_snapshot_create(kv_id, 0, 0);
+    std::lock_guard<std::mutex> wal_guard(file.wal->mutex);
+    _wal_snapshot_init(shandle, &file, txn, seqnum, &key_cmp_info);
+    return shandle;
 }
 
-fdb_status wal_dur_snapshot_open(fdb_seqnum_t seqnum,
-                                 _fdb_key_cmp_info *key_cmp_info,
-                                 struct filemgr *file, fdb_txn *txn,
-                                 struct snap_handle **shandle)
-{
-    struct snap_handle *_shandle;
-    fdb_kvs_id_t kv_id;
-    fdb_assert(seqnum != FDB_SNAPSHOT_INMEM, seqnum, key_cmp_info->kvs);
-    if (!key_cmp_info->kvs) {
-        kv_id = 0;
-    } else {
-        kv_id = key_cmp_info->kvs->id;
-    }
-    _shandle = _wal_snapshot_create(kv_id, 0, 0);
-    if (!_shandle) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
-    {
-        std::lock_guard<std::mutex> wal_guard(file->wal->mutex);
-        _wal_snapshot_init(_shandle, file, txn, seqnum, key_cmp_info);
-    }
-    *shandle = _shandle;
-    return FDB_RESULT_SUCCESS;
-}
-
-fdb_status wal_snap_insert(struct snap_handle *shandle, fdb_doc *doc,
-                           uint64_t offset)
-{
+void snap_handle::insert(const fdb_doc& doc, uint64_t offset) {
     struct wal_item query;
     struct wal_item_header query_hdr;
     struct wal_item *item;
     struct avl_node *node;
-    query_hdr.key = doc->key;
-    query_hdr.keylen = doc->keylen;
+    query_hdr.key = doc.key;
+    query_hdr.keylen = doc.keylen;
     query.header = &query_hdr;
-    node = avl_search(&shandle->key_tree, &query.avl_keysnap, _snap_cmp_bykey);
+    node = avl_search(&key_tree, &query.avl_keysnap, _snap_cmp_bykey);
 
     if (!node) {
         item = (struct wal_item *) calloc(1, sizeof(struct wal_item));
         item->header = (struct wal_item_header *) malloc(
                                   sizeof(struct wal_item_header));
-        item->header->key = doc->key;
-        item->header->keylen = doc->keylen;
-        item->seqnum = doc->seqnum;
-        if (doc->deleted) {
+        item->header->key = doc.key;
+        item->header->keylen = doc.keylen;
+        item->seqnum = doc.seqnum;
+        if (doc.deleted) {
             if (!offset) { // deleted item can never be at offset 0
                 item->action = WAL_ACT_REMOVE; // must be a purged item
             } else {
@@ -1559,46 +1534,40 @@ fdb_status wal_snap_insert(struct snap_handle *shandle, fdb_doc *doc,
             item->action = WAL_ACT_INSERT;
         }
         item->offset = offset;
-        avl_insert(&shandle->key_tree, &item->avl_keysnap, _snap_cmp_bykey);
-        avl_insert(&shandle->seq_tree, &item->avl_seq, _wal_cmp_byseq);
+        avl_insert(&key_tree, &item->avl_keysnap, _snap_cmp_bykey);
+        avl_insert(&seq_tree, &item->avl_seq, _wal_cmp_byseq);
 
         // Note: same logic in wal_commit
-        shandle->stat.wal_ndocs++;
-        if (doc->deleted) {
-            shandle->stat.wal_ndeletes++;
+        stat.wal_ndocs++;
+        if (doc.deleted) {
+            stat.wal_ndeletes++;
         }
-        item->shandle = shandle;
+        item->shandle = this;
     } else {
         // replace existing node with new values so there are no duplicates
         item = _get_entry(node, struct wal_item, avl_keysnap);
         free(item->header->key);
-        item->header->key = doc->key;
-        item->header->keylen = doc->keylen;
-        if (item->seqnum != doc->seqnum) { // Re-index duplicate into seqtree
-            item->seqnum = doc->seqnum;
-            avl_remove(&shandle->seq_tree, &item->avl_seq);
-            avl_insert(&shandle->seq_tree, &item->avl_seq, _wal_cmp_byseq);
+        item->header->key = doc.key;
+        item->header->keylen = doc.keylen;
+        if (item->seqnum != doc.seqnum) { // Re-index duplicate into seqtree
+            item->seqnum = doc.seqnum;
+            avl_remove(&seq_tree, &item->avl_seq);
+            avl_insert(&seq_tree, &item->avl_seq, _wal_cmp_byseq);
         }
 
         // Note: same logic in wal_commit
-        if (item->action == WAL_ACT_INSERT &&
-            doc->deleted) {
-            shandle->stat.wal_ndeletes++;
-        } else if (item->action == WAL_ACT_LOGICAL_REMOVE &&
-                   !doc->deleted) {
-            shandle->stat.wal_ndeletes--;
+        if (item->action == WAL_ACT_INSERT && doc.deleted) {
+            stat.wal_ndeletes++;
+        } else if (item->action == WAL_ACT_LOGICAL_REMOVE && !doc.deleted) {
+            stat.wal_ndeletes--;
         }
 
-        item->action = doc->deleted ? WAL_ACT_LOGICAL_REMOVE : WAL_ACT_INSERT;
+        item->action = doc.deleted ? WAL_ACT_LOGICAL_REMOVE : WAL_ACT_INSERT;
         item->offset = offset;
     }
-    return FDB_RESULT_SUCCESS;
 }
 
-fdb_status wal_copyto_snapshot(struct filemgr *file,
-                               struct snap_handle *shandle,
-                               bool is_multi_kv)
-{
+void snap_handle::copy_from_wal(filemgr& file, bool is_multi_kv) {
     struct list_elem *ee;
     struct avl_node *a;
     struct wal_item *item;
@@ -1606,21 +1575,20 @@ fdb_status wal_copyto_snapshot(struct filemgr *file,
     fdb_kvs_id_t kv_id = 0;
     fdb_doc doc;
     size_t i = 0;
-    size_t num_shards = file->wal->num_shards;
+    size_t num_shards = file.wal->num_shards;
 
-    shandle->stat.wal_ndocs = 0; // WAL copy will populate
-    shandle->stat.wal_ndeletes = 0; // these 2 stats
+    stat.wal_ndocs = 0; // WAL copy will populate
+    stat.wal_ndeletes = 0; // these 2 stats
 
     // Get the list of active transactions now
     for (; i < num_shards; ++i) {
-        std::unique_lock<std::mutex> shard_guard(
-                file->wal->key_shards[i].mutex);
-        a = avl_first(&file->wal->key_shards[i]._map);
+        std::unique_lock<std::mutex> shard_guard(file.wal->key_shards[i].mutex);
+        a = avl_first(&file.wal->key_shards[i]._map);
         while (a) {
             header = _get_entry(a, struct wal_item_header, avl_key);
             if (is_multi_kv) {
                 buf2kvid(header->chunksize, header->key, &kv_id);
-                if (kv_id != shandle->id) {
+                if (kv_id != id) {
                     a = avl_next(a);
                     continue;
                 }
@@ -1632,13 +1600,12 @@ fdb_status wal_copyto_snapshot(struct filemgr *file,
                 // Skip any uncommitted item, if not part of either global or
                 // the current transaction
                 if (!(item->flag & WAL_ITEM_COMMITTED) &&
-                        item->txn != &file->global_txn &&
-                        item->txn != shandle->snap_txn) {
+                    item->txn != &file.global_txn && item->txn != snap_txn) {
                     ee = list_next(ee);
                     continue;
                 }
 
-                if (item->seqnum > shandle->seqnum) {
+                if (item->seqnum > seqnum) {
                     ee = list_next(ee);
                     continue;
                 }
@@ -1655,14 +1622,13 @@ fdb_status wal_copyto_snapshot(struct filemgr *file,
                     offset = item->offset;
                 }
 
-                wal_snap_insert(shandle, &doc, offset);
+                insert(doc, offset);
                 break; // We just require a single latest copy in the snapshot
             }
             a = avl_next(a);
         }
         shard_guard.unlock();
     }
-    return FDB_RESULT_SUCCESS;
 }
 
 static
@@ -1721,27 +1687,23 @@ fdb_status _wal_snap_find(struct snap_handle *shandle, fdb_doc *doc,
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
-fdb_status wal_snapshot_close(struct snap_handle *shandle,
-                              struct filemgr *file)
-{
-    if (--shandle->ref_cnt_kvs == 0) {
+void snap_handle::release() {
+    if (--ref_cnt_kvs == 0) {
         struct avl_node *a, *nexta;
-        if (!shandle->is_persisted_snapshot &&
-            shandle->snap_tag_idx) { // the KVS did have items in WAL..
-            return FDB_RESULT_SUCCESS;
+        if (!is_persisted_snapshot &&
+            snap_tag_idx) { // the KVS did have items in WAL..
+            return;
         }
-        for (a = avl_first(&shandle->key_tree);
-             a; a = nexta) {
+        for (a = avl_first(&key_tree); a; a = nexta) {
             struct wal_item *item = _get_entry(a, struct wal_item, avl_keysnap);
             nexta = avl_next(a);
-            avl_remove(&shandle->key_tree, &item->avl_keysnap);
+            avl_remove(&key_tree, &item->avl_keysnap);
             free(item->header->key);
             free(item->header);
             free(item);
         }
-        delete shandle;
+        delete this;
     }
-    return FDB_RESULT_SUCCESS;
 }
 
 wal_iterator::wal_iterator(filemgr& file, snap_handle& snapshot, bool key_order)

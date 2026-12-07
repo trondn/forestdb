@@ -2221,7 +2221,7 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
 
     if (handle->shandle) {
         // snapshot .. get its local stats
-        snap_get_stat(handle->shandle, &stat);
+        stat = handle->shandle->stat;
     } else {
         kvs_stat_get(file, kv_id, &stat);
     }

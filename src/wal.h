@@ -67,6 +67,64 @@ struct snap_handle {
     snap_handle& operator=(const snap_handle&) = delete;
 
     /**
+     * Create a persisted (durable) WAL snapshot for a specific KV store.
+     *
+     * The snapshot starts out with a reference count of one, and must be
+     * released with release().
+     *
+     * @param file the underlying file
+     * @param txn the active transaction at the time of snapshot creation
+     * @param seqnum the highest sequence number for this persisted snapshot
+     *               (must not be FDB_SNAPSHOT_INMEM)
+     * @param key_cmp_info custom comparison function
+     * @return the new snapshot
+     */
+    static snap_handle* open_durable(filemgr& file,
+                                     fdb_txn* txn,
+                                     fdb_seqnum_t seqnum,
+                                     _fdb_key_cmp_info& key_cmp_info);
+
+    /**
+     * Clone this snapshot by taking another reference to it.
+     *
+     * @param snap_seqnum the sequence number at which the snapshot is to be
+     *                    taken; must be FDB_SNAPSHOT_INMEM or the sequence
+     *                    number of this snapshot
+     * @return this snapshot (to be released with release()), or
+     *         FDB_RESULT_INVALID_ARGS if the sequence number doesn't match
+     */
+    std::expected<snap_handle*, fdb_status> clone(fdb_seqnum_t snap_seqnum);
+
+    /**
+     * Copy the latest committed version of every item of this KV store in
+     * the WAL into the snapshot's immutable trees.
+     *
+     * @param file the underlying file
+     * @param is_multi_kv whether the WAL holds multiple KV stores
+     */
+    void copy_from_wal(filemgr& file, bool is_multi_kv);
+
+    /**
+     * Insert an immutable document into the snapshot's own trees.
+     *
+     * Used by _fdb_restore_wal() to load the items of a persisted snapshot
+     * opened from disk. The snapshot takes ownership of doc.key.
+     *
+     * @param doc the document to insert
+     * @param offset the offset of the document
+     */
+    void insert(const fdb_doc& doc, uint64_t offset);
+
+    /**
+     * Release a reference to the snapshot, and free it when the last
+     * reference is gone (unless it is a snapshot of items still in the WAL,
+     * which the WAL frees).
+     *
+     * The snapshot must not be used after this call.
+     */
+    void release();
+
+    /**
      * Link to the tree of snapshots indexed by (kvs_id, snap_id) pair.
      */
     struct avl_node avl_id{};
@@ -415,62 +473,6 @@ fdb_status wal_flush_by_compactor(
         wal_flush_seq_purge_func* seq_purge_func,
         wal_flush_kvs_delta_stats_func* delta_stats_func,
         union wal_flush_items* flush_items);
-/**
- * Clone from an existing WAL snapshot
- * @param shandle_in - incoming snapshot handle
- * @param shandle_out - cloned snapshot handle out
- * @param seqnum - The sequence number at which the snapshot is to be taken
- */
-fdb_status wal_snapshot_clone(struct snap_handle *shandle_in,
-                              struct snap_handle **shandle_out,
-                              fdb_seqnum_t seqnum);
-/**
- * Create a persisted (durable) WAL snapshot for a specific KV Store
- * @param seqnum - the highest sequence number for this persisted snapshot.
- * @param key_cmp_info - custom comparison function.
- * @param file - the underlying file
- * @param txn - the current active transaction at time of snapshot creation
- * @param shandle - WAL snapshot handle result
- */
-fdb_status wal_dur_snapshot_open(fdb_seqnum_t seqnum,
-                                 _fdb_key_cmp_info *key_cmp_info,
-                                 struct filemgr *file, fdb_txn *txn,
-                                 struct snap_handle **shandle);
-/**
- * Create an exclusive Snapshot of the WAL by copying all entries to
- * immutable AVL trees
- * @param file - the underlying file
- * @param shandle - WAL snapshot handle created by wal_dur_snapshot_open()
- * @param is_multi_kv - Does the WAL have multiple KV Stores
- */
-
-fdb_status wal_copyto_snapshot(struct filemgr *file,
-                               struct snap_handle *shandle,
-                               bool is_multi_kv);
-
-/**
- * Closes a WAL snapshot
- * @param shandle - the snapshot handle to be closed
- * @param file - the underlying file for the database
- */
-fdb_status wal_snapshot_close(struct snap_handle *shandle,
-                              struct filemgr *file);
-/**
- * Retrieve the KV Store stats of this KV Store from the WAL Snapshot
- * @param shandle - the WAL snapshot handle
- * @param stat - (OUT) returned stat
- */
-fdb_status snap_get_stat(struct snap_handle *shandle, struct kvs_stat *stat);
-
-/**
- * Persisted snapshots opened from disk needs to have its own immutable tree
- * This routine is used by _fdb_restore_wal() to load immutable items into it
- * @param shandle - the WAL snapshot handle
- * @param doc - the immutable document to be inserted into the snapshot
- * @param offset - offset of the immutable doc
- */
-fdb_status wal_snap_insert(struct snap_handle *shandle, fdb_doc *doc,
-                           uint64_t offset);
 fdb_status wal_close(struct filemgr *file, err_log_callback *log_callback);
 fdb_status wal_shutdown(struct filemgr *file, err_log_callback *log_callback);
 
