@@ -524,14 +524,13 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                                          wal_doc.key, &kv_id);
                                 if (kv_id == handle->kvs->id) {
                                     // snapshot: insert ID matched documents only
-                                    wal_snap_insert(handle->shandle,
-                                                    &wal_doc, doc_offset);
+                                    handle->shandle->insert(wal_doc,
+                                                            doc_offset);
                                 } else {
                                     free(doc.key);
                                 }
                             } else {
-                                wal_snap_insert(handle->shandle, &wal_doc,
-                                                doc_offset);
+                                handle->shandle->insert(wal_doc, doc_offset);
                             }
                         }
                         free(doc.meta);
@@ -980,11 +979,13 @@ fdb_snapshot_open_start:
     if (handle_in->shandle) {
         handle->last_hdr_bid.store( // do fast rewind
                 handle_in->last_hdr_bid.load());
-        fs = wal_snapshot_clone(handle_in->shandle, &handle->shandle, seqnum);
-        if (fs == FDB_RESULT_SUCCESS) {
+        auto clone = handle_in->shandle->clone(seqnum);
+        if (clone) {
+            handle->shandle = *clone;
             clone_snapshot = true;
             handle->max_seqnum = FDB_SNAPSHOT_INMEM; // temp value to skip WAL
         } else {
+            fs = clone.error();
             fdb_log(&handle_in->log_callback,
                     fs,
                     "Warning: Snapshot clone at sequence number %" _F64
@@ -1005,11 +1006,8 @@ fdb_snapshot_open_start:
             // tmp value to denote snapshot & not rollback to _fdb_open
             handle->shandle = &dummy_shandle; // dummy
         } else {
-            fs = wal_dur_snapshot_open(seqnum, &cmp_info, file, txn,
-                                       &handle->shandle);
-        }
-        if (fs != FDB_RESULT_SUCCESS) {
-            return fs;
+            handle->shandle =
+                    snap_handle::open_durable(*file, txn, seqnum, cmp_info);
         }
     }
 
@@ -1057,12 +1055,9 @@ fdb_snapshot_open_start:
             }
             // Having synced the dirty root, make an in-memory WAL snapshot
             // TODO: Re-enable WAL sharing once ready...
-            fs = wal_dur_snapshot_open(handle->seqnum, &cmp_info, file, txn,
-                                       &handle->shandle);
-            if (fs == FDB_RESULT_SUCCESS) {
-                fs = wal_copyto_snapshot(file, handle->shandle,
-                                        (bool)handle_in->kvs);
-            }
+            handle->shandle = snap_handle::open_durable(
+                    *file, txn, handle->seqnum, cmp_info);
+            handle->shandle->copy_from_wal(*file, handle_in->kvs != nullptr);
         } else if (clone_snapshot) {
             // Snapshot is created on the other snapshot handle
 
@@ -1093,7 +1088,7 @@ fdb_snapshot_open_start:
     } else {
         *ptr_handle = nullptr;
         if (clone_snapshot || seqnum != FDB_SNAPSHOT_INMEM) {
-            wal_snapshot_close(handle->shandle, handle->file);
+            handle->shandle->release();
         }
         handle_owner.reset();
         // If compactor thread had finished compaction just before this routine
@@ -7214,7 +7209,7 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
     btreeblk_free(handle->bhandle);
 
     if (handle->shandle) { // must close wal_snapshot before file
-        wal_snapshot_close(handle->shandle, handle->file);
+        handle->shandle->release();
         handle->file->dirty_update_close_node(
                 btreeblk_get_dirty_update(handle->bhandle));
         btreeblk_clear_dirty_update(handle->bhandle);
