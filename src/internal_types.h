@@ -36,7 +36,7 @@
 struct HBTrie;
 struct BTree;
 struct filemgr;
-struct btreeblk_handle;
+struct BTreeBlkHandle;
 struct DocioHandle;
 struct BTreeBlkOps;
 struct snap_handle;
@@ -371,7 +371,7 @@ struct _fdb_kvs_handle {
     /**
      * B+-Tree handle instance.
      */
-    struct btreeblk_handle* bhandle = nullptr;
+    BTreeBlkHandle* bhandle = nullptr;
     /**
      * B+-Tree block operation handle.
      */

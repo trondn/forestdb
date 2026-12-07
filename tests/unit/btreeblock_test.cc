@@ -39,7 +39,7 @@ void basic_test()
     int nodesize = (ksize + vsize) * 4 + sizeof(BNode);
     int blocksize = nodesize * 2;
     struct filemgr *file;
-    struct btreeblk_handle btree_handle;
+    BTreeBlkHandle btree_handle;
     BTree btree;
     struct filemgr_config config;
     int i;
@@ -137,7 +137,7 @@ void iterator_test()
     int nodesize = (ksize + vsize) * 4 + sizeof(BNode);
     int blocksize = nodesize * 2;
     struct filemgr *file;
-    struct btreeblk_handle btree_handle;
+    BTreeBlkHandle btree_handle;
     BTree btree;
     BTreeIterator bi;
     struct filemgr_config config;
@@ -227,7 +227,7 @@ void two_btree_test()
     int nodesize = sizeof(BNode) + 16 * 4;
     int blocksize = nodesize * 4;
     struct filemgr *file;
-    struct btreeblk_handle btreeblk_handle;
+    BTreeBlkHandle btreeblk_handle;
     BTree btree_a, btree_b;
     struct filemgr_config config;
     uint64_t k,v;
@@ -287,7 +287,7 @@ void range_test()
     int i, n = 16, den = 5;
     int blocksize = 512;
     struct filemgr *file;
-    struct btreeblk_handle bhandle;
+    BTreeBlkHandle bhandle;
     BTree btree;
     struct filemgr_config fconfig;
     uint64_t key, value, key_end;
@@ -363,7 +363,7 @@ void subblock_test()
     bid_t bid;
     size_t subblock_no, idx;
     struct filemgr *file;
-    struct btreeblk_handle bhandle;
+    BTreeBlkHandle bhandle;
     BTreeKVOps* ops;
     BTree btree, btree_arr[64];
     struct filemgr_config fconfig;
@@ -674,7 +674,7 @@ void btree_reverse_iterator_test()
     int ksize = 8, vsize = 8, c;
     int nodesize = 256;
     struct filemgr *file;
-    struct btreeblk_handle bhandle;
+    BTreeBlkHandle bhandle;
     BTree btree;
     BTreeIterator bi;
     struct filemgr_config config;

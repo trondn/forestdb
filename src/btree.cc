@@ -296,7 +296,7 @@ void BTree::update_meta(BTreeMeta* meta) {
     }
 }
 
-BTreeResult BTree::init_from_bid(struct btreeblk_handle* blk_handle_arg,
+BTreeResult BTree::init_from_bid(BTreeBlkHandle* blk_handle_arg,
                                  BTreeBlkOps* blk_ops_arg,
                                  BTreeKVOps* kv_ops_arg,
                                  uint32_t nodesize,
@@ -322,7 +322,7 @@ BTreeResult BTree::init_from_bid(struct btreeblk_handle* blk_handle_arg,
     return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
-BTreeResult BTree::init(struct btreeblk_handle* blk_handle_arg,
+BTreeResult BTree::init(BTreeBlkHandle* blk_handle_arg,
                         BTreeBlkOps* blk_ops_arg,
                         BTreeKVOps* kv_ops_arg,
                         uint32_t nodesize,

@@ -58,28 +58,26 @@ struct BTreeMeta {
     void *data;
 };
 
-struct btreeblk_handle;
+struct BTreeBlkHandle;
 struct BTreeKVOps;
 
 typedef void* voidref;
 typedef BNode* bnoderef;
 
 struct BTreeBlkOps {
-    voidref (*blk_alloc)(struct btreeblk_handle* handle, bid_t* bid);
-    voidref (*blk_alloc_sub)(struct btreeblk_handle* handle, bid_t* bid);
-    voidref (*blk_enlarge_node)(struct btreeblk_handle* handle,
+    voidref (*blk_alloc)(BTreeBlkHandle* handle, bid_t* bid);
+    voidref (*blk_alloc_sub)(BTreeBlkHandle* handle, bid_t* bid);
+    voidref (*blk_enlarge_node)(BTreeBlkHandle* handle,
                                 bid_t old_bid,
                                 size_t req_size,
                                 bid_t* new_bid);
-    voidref (*blk_read)(struct btreeblk_handle* handle, bid_t bid);
-    voidref (*blk_move)(struct btreeblk_handle* handle,
-                        bid_t bid,
-                        bid_t* new_bid);
-    void (*blk_remove)(struct btreeblk_handle* handle, bid_t bid);
-    int (*blk_is_writable)(struct btreeblk_handle* handle, bid_t bid);
-    size_t (*blk_get_size)(struct btreeblk_handle* handle, bid_t bid);
-    void (*blk_set_dirty)(struct btreeblk_handle* handle, bid_t bid);
-    void (*blk_operation_end)(struct btreeblk_handle* handle); // optional
+    voidref (*blk_read)(BTreeBlkHandle* handle, bid_t bid);
+    voidref (*blk_move)(BTreeBlkHandle* handle, bid_t bid, bid_t* new_bid);
+    void (*blk_remove)(BTreeBlkHandle* handle, bid_t bid);
+    int (*blk_is_writable)(BTreeBlkHandle* handle, bid_t bid);
+    size_t (*blk_get_size)(BTreeBlkHandle* handle, bid_t bid);
+    void (*blk_set_dirty)(BTreeBlkHandle* handle, bid_t bid);
+    void (*blk_operation_end)(BTreeBlkHandle* handle); // optional
 };
 
 struct BTree;
@@ -87,12 +85,12 @@ struct KVInsItem;
 typedef void btree_print_func(BTree* btree, void* key, void* value);
 
 struct BTree {
-    BTreeResult init_from_bid(struct btreeblk_handle* blk_handle_arg,
+    BTreeResult init_from_bid(BTreeBlkHandle* blk_handle_arg,
                               BTreeBlkOps* blk_ops_arg,
                               BTreeKVOps* kv_ops_arg,
                               uint32_t nodesize,
                               bid_t root_bid_arg);
-    BTreeResult init(struct btreeblk_handle* blk_handle_arg,
+    BTreeResult init(BTreeBlkHandle* blk_handle_arg,
                      BTreeBlkOps* blk_ops_arg,
                      BTreeKVOps* kv_ops_arg,
                      uint32_t nodesize,
@@ -118,7 +116,7 @@ struct BTree {
     uint16_t height;
     uint32_t blksize;
     bid_t root_bid;
-    struct btreeblk_handle* blk_handle;
+    BTreeBlkHandle* blk_handle;
     BTreeBlkOps* blk_ops;
     BTreeKVOps* kv_ops;
     bnode_flag_t root_flag;

@@ -89,7 +89,7 @@ void basic_test()
     TEST_INIT();
 
     int blocksize = 256;
-    struct btreeblk_handle bhandle;
+    BTreeBlkHandle bhandle;
     struct filemgr *file;
     HBTrie trie;
     DocioObject doc;
@@ -218,7 +218,7 @@ void large_test()
     TEST_INIT();
 
     int blocksize = 4096 * 1;
-    struct btreeblk_handle bhandle;
+    BTreeBlkHandle bhandle;
     struct filemgr *file;
     HBTrie trie;
     DocioObject doc;
@@ -388,7 +388,7 @@ void skew_basic_test()
     TEST_INIT();
 
     int blocksize = 256;
-    struct btreeblk_handle bhandle;
+    BTreeBlkHandle bhandle;
     struct filemgr *file;
     HBTrie trie;
     struct filemgr_config config;
@@ -611,7 +611,7 @@ void hbtrie_reverse_iterator_test()
     char key[256], key_temp[256];
     size_t keylen;
     struct filemgr *file;
-    struct btreeblk_handle bhandle;
+    BTreeBlkHandle bhandle;
     HBTrie trie;
     HBTrieIterator hit;
     struct filemgr_config config;
@@ -780,7 +780,7 @@ void hbtrie_partial_update_test()
     char key[256];
     char keystr[] = "key{:05d}{:08d}{:08d}";
     struct filemgr *file;
-    struct btreeblk_handle bhandle;
+    BTreeBlkHandle bhandle;
     HBTrie trie;
     struct filemgr_config config;
     HBTrieResult hr;

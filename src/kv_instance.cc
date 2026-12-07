@@ -338,7 +338,7 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_name(fdb_kvs_handle *handle,
 fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
     fdb_kvs_id_t kv_id;
     HBTrie* trie = (HBTrie*)aux;
-    struct btreeblk_handle *bhandle;
+    BTreeBlkHandle* bhandle;
     struct filemgr *file;
     struct avl_node *a;
     struct kvs_node query, *node;
