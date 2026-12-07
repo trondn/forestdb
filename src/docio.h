@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_DOCIO_H
-#define _JSAHN_DOCIO_H
+#pragma once
 
 #include <expected>
 #include <memory>
@@ -25,36 +24,41 @@
 #include "filemgr.h"
 #include "raii_utils.h"
 
-typedef uint16_t keylen_t;
-typedef uint32_t timestamp_t;
+using keylen_t = uint16_t;
+using timestamp_t = uint32_t;
 
-#define DOCIO_NORMAL (0x00)
-#define DOCIO_COMPACT (0x01)
-#define DOCIO_COMPRESSED (0x02)
-#define DOCIO_DELETED (0x04)
-#define DOCIO_TXN_DIRTY (0x08)
-#define DOCIO_TXN_COMMITTED (0x10)
-#define DOCIO_SYSTEM (0x20) /* system document */
-    // this structure will occupy 16 bytes
-    struct docio_length {
-        keylen_t keylen;
-        uint16_t metalen;
-        uint32_t bodylen;
-        uint32_t bodylen_ondisk;
-        uint8_t flag;
-        uint8_t checksum;
-    };
+/** Flags stored in docio_length::flag (part of the on-disk format). */
+constexpr uint8_t DOCIO_NORMAL = 0x00;
+constexpr uint8_t DOCIO_COMPACT = 0x01;
+constexpr uint8_t DOCIO_COMPRESSED = 0x02;
+constexpr uint8_t DOCIO_DELETED = 0x04;
+constexpr uint8_t DOCIO_TXN_DIRTY = 0x08;
+constexpr uint8_t DOCIO_TXN_COMMITTED = 0x10;
+/** A system document. */
+constexpr uint8_t DOCIO_SYSTEM = 0x20;
+
+/** The length header stored in front of every document in the file. */
+struct docio_length {
+    keylen_t keylen;
+    uint16_t metalen;
+    uint32_t bodylen;
+    uint32_t bodylen_ondisk;
+    uint8_t flag;
+    uint8_t checksum;
+};
+static_assert(sizeof(docio_length) == 16,
+              "docio_length is part of the on-disk format");
 
 struct docio_object {
-    struct docio_length length;
+    docio_length length;
     timestamp_t timestamp;
-    void *key;
+    void* key;
     union {
         fdb_seqnum_t seqnum;
         uint64_t doc_offset;
     };
-    void *meta;
-    void *body;
+    void* meta;
+    void* body;
 };
 
 struct docio_handle {
@@ -73,7 +77,7 @@ struct docio_handle {
      *         FDB_RESULT_ALLOC_FAIL.
      */
     static std::expected<std::unique_ptr<docio_handle>, fdb_status> create(
-            struct filemgr* file,
+            filemgr* file,
             bool compress_document_body,
             err_log_callback* log_callback = nullptr);
 
@@ -84,7 +88,7 @@ struct docio_handle {
      * @param deleted non-zero if the document is a deletion
      * @return the file offset of the document, or BLK_NOT_FOUND on error
      */
-    bid_t append_doc(struct docio_object* doc, uint8_t deleted);
+    bid_t append_doc(docio_object* doc, uint8_t deleted);
 
     /**
      * Append a system document to the file.
@@ -92,7 +96,7 @@ struct docio_handle {
      * @param doc the document to append
      * @return the file offset of the document, or BLK_NOT_FOUND on error
      */
-    bid_t append_doc_system(struct docio_object* doc);
+    bid_t append_doc_system(docio_object* doc);
 
     /**
      * Retrieve the length info of a KV item at a given file offset.
@@ -101,7 +105,7 @@ struct docio_handle {
      * @param offset file offset to a KV item
      * @return FDB_RESULT_SUCCESS on success
      */
-    fdb_status read_doc_length(struct docio_length* length, uint64_t offset);
+    fdb_status read_doc_length(docio_length* length, uint64_t offset);
 
     /**
      * Read a key and its length at a given file offset.
@@ -124,7 +128,7 @@ struct docio_handle {
      *         otherwise the corresponding error code
      */
     int64_t read_doc_key_meta(uint64_t offset,
-                              struct docio_object* doc,
+                              docio_object* doc,
                               bool read_on_cache_miss);
 
     /**
@@ -138,7 +142,7 @@ struct docio_handle {
      *         otherwise the corresponding error code
      */
     int64_t read_doc(uint64_t offset,
-                     struct docio_object* doc,
+                     docio_object* doc,
                      bool read_on_cache_miss);
 
     /**
@@ -153,7 +157,7 @@ struct docio_handle {
      * @return the number of documents read
      */
     size_t batch_read_docs(uint64_t* offset_array,
-                           struct docio_object* doc_array,
+                           docio_object* doc_array,
                            size_t array_size,
                            size_t data_size_threshold,
                            size_t batch_size_threshold,
@@ -172,7 +176,7 @@ struct docio_handle {
      */
     bool check_buffer(bid_t bid, uint64_t sb_bmp_revnum);
 
-    struct filemgr* file = nullptr;
+    filemgr* file = nullptr;
     bid_t curblock = BLK_NOT_FOUND;
     uint32_t curpos = 0;
     uint16_t cur_bmp_revnum_hash = 0;
@@ -186,12 +190,12 @@ struct docio_handle {
 private:
     fdb_status fill_zero(bid_t bid, size_t pos);
     bid_t append_doc_raw(uint64_t size, void* buf);
-    bid_t append_doc_impl(struct docio_object* doc);
-    uint8_t length_checksum(struct docio_length length) const;
+    bid_t append_doc_impl(docio_object* doc);
+    uint8_t length_checksum(docio_length length) const;
     fdb_status read_through_buffer(bid_t bid, bool read_on_cache_miss);
     bool is_valid_read_buffer(uint64_t bmp_revnum);
     int64_t read_length(uint64_t offset,
-                        struct docio_length* length,
+                        docio_length* length,
                         bool read_on_cache_miss);
     int64_t read_doc_component(uint64_t offset, uint32_t len, void* buf_out);
     int64_t read_doc_component_comp(uint64_t offset,
@@ -201,7 +205,7 @@ private:
                                     void* comp_data_out);
 };
 
-void free_docio_object(struct docio_object *doc, uint8_t key_alloc,
-                       uint8_t meta_alloc, uint8_t body_alloc);
-
-#endif
+void free_docio_object(docio_object* doc,
+                       uint8_t key_alloc,
+                       uint8_t meta_alloc,
+                       uint8_t body_alloc);
