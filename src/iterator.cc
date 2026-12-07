@@ -473,7 +473,7 @@ start:
                 return FDB_RECOVERABLE_ERR;
             }
 
-            btreeblk_end(iterator->handle->bhandle);
+            iterator->handle->bhandle->end();
             iterator->_offset = _endian_decode(iterator->_offset);
             if (!(iterator->opt & FDB_ITR_NO_DELETES) ||
                 hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
@@ -640,7 +640,7 @@ start:
                 _fdb_invalidate_dbheader(iterator->handle);
                 return FDB_RECOVERABLE_ERR;
             }
-            btreeblk_end(iterator->handle->bhandle);
+            iterator->handle->bhandle->end();
             iterator->_offset = _endian_decode(iterator->_offset);
             if (!(iterator->opt & FDB_ITR_NO_DELETES) ||
                 hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
@@ -889,7 +889,7 @@ fetch_hbtrie:
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
         }
-        btreeblk_end(iterator->handle->bhandle);
+        iterator->handle->bhandle->end();
 
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             cmp = _fdb_key_cmp(iterator,
@@ -904,7 +904,7 @@ fetch_hbtrie:
                     _fdb_invalidate_dbheader(iterator->handle);
                     return FDB_RECOVERABLE_ERR;
                 }
-                btreeblk_end(iterator->handle->bhandle);
+                iterator->handle->bhandle->end();
             }
             iterator->_offset = _endian_decode(iterator->_offset);
 
@@ -933,7 +933,7 @@ fetch_hbtrie:
                         _fdb_invalidate_dbheader(iterator->handle);
                         return FDB_RECOVERABLE_ERR;
                     }
-                    btreeblk_end(iterator->handle->bhandle);
+                    iterator->handle->bhandle->end();
                     iterator->_offset = _endian_decode(iterator->_offset);
                 }
             }
@@ -947,7 +947,7 @@ fetch_hbtrie:
             return FDB_RECOVERABLE_ERR;
         }
 
-        btreeblk_end(iterator->handle->bhandle);
+        iterator->handle->bhandle->end();
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             cmp = _fdb_key_cmp(iterator,
                                iterator->_key, iterator->_keylen,
@@ -962,7 +962,7 @@ fetch_hbtrie:
                     return FDB_RECOVERABLE_ERR;
                 }
 
-                btreeblk_end(iterator->handle->bhandle);
+                iterator->handle->bhandle->end();
             }
             iterator->_offset = _endian_decode(iterator->_offset);
 
@@ -992,7 +992,7 @@ fetch_hbtrie:
                         return FDB_RECOVERABLE_ERR;
                     }
 
-                    btreeblk_end(iterator->handle->bhandle);
+                    iterator->handle->bhandle->end();
                     iterator->_offset = _endian_decode(iterator->_offset);
                 }
             }
@@ -1603,7 +1603,7 @@ start_seq:
         } else {
             br = iterator->seqtree_iterator->prev(&seqnum, (void*)&offset);
         }
-        btreeblk_end(iterator->handle->bhandle);
+        iterator->handle->bhandle->end();
         if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
             seqnum = _endian_decode(seqnum);
             iterator->_seqnum = seqnum;
@@ -1691,7 +1691,7 @@ start_seq:
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
         }
-        btreeblk_end(iterator->handle->bhandle);
+        iterator->handle->bhandle->end();
 
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             free(_doc.key);
@@ -1785,7 +1785,7 @@ start_seq:
         } else {
             br = iterator->seqtree_iterator->next(&seqnum, (void*)&offset);
         }
-        btreeblk_end(iterator->handle->bhandle);
+        iterator->handle->bhandle->end();
         if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
             seqnum = _endian_decode(seqnum);
             iterator->_seqnum = seqnum;
@@ -1884,7 +1884,7 @@ start_seq:
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
         }
-        btreeblk_end(iterator->handle->bhandle);
+        iterator->handle->bhandle->end();
 
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             free(_doc.key);

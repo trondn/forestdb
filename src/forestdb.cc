@@ -613,7 +613,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
         // compaction has completed successfully. Mark self for deletion
         new_file->lock_writer();
 
-        status = btreeblk_end(handle->bhandle);
+        status = handle->bhandle->end();
         if (status != FDB_RESULT_SUCCESS) {
             new_file->unlock_writer();
             _fdb_close(&new_db);
@@ -1046,14 +1046,14 @@ fdb_snapshot_open_start:
             struct filemgr_dirty_update_node *dirty_update;
 
             dirty_update = handle->file->dirty_update_get_latest();
-            btreeblk_set_dirty_update(handle->bhandle, dirty_update);
+            handle->bhandle->set_dirty_update(dirty_update);
 
             if (dirty_update) {
                 handle->file->dirty_update_get_root(
                         dirty_update, &dirty_idtree_root, &dirty_seqtree_root);
                 _fdb_import_dirty_root(handle, dirty_idtree_root,
                                        dirty_seqtree_root);
-                btreeblk_discard_blocks(handle->bhandle);
+                handle->bhandle->discard_blocks();
             }
             // Having synced the dirty root, make an in-memory WAL snapshot
             // TODO: Re-enable WAL sharing once ready...
@@ -1077,13 +1077,13 @@ fdb_snapshot_open_start:
                         handle->seqtree->root_bid = handle_in->seqtree->root_bid;
                     }
                 }
-                btreeblk_discard_blocks(handle->bhandle);
+                handle->bhandle->discard_blocks();
 
                 // increase ref count for dirty update
                 struct filemgr_dirty_update_node *dirty_update;
-                dirty_update = btreeblk_get_dirty_update(handle_in->bhandle);
+                dirty_update = handle_in->bhandle->get_dirty_update();
                 filemgr_dirty_update_inc_ref_count(dirty_update);
-                btreeblk_set_dirty_update(handle->bhandle, dirty_update);
+                handle->bhandle->set_dirty_update(dirty_update);
             }
         }
         *ptr_handle = handle_owner.release();
@@ -1506,7 +1506,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
         handle_out->seqtree = nullptr;
     }
 
-    status = btreeblk_end(handle_out->bhandle);
+    status = handle_out->bhandle->end();
     if (status != FDB_RESULT_SUCCESS) {
         const char *msg = "Snapshot clone operation fails due to the errors in "
             "btreeblk_end() in a database file '%s'\n";
@@ -1570,7 +1570,7 @@ static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
  */
 static void _fdb_open_abort(fdb_kvs_handle* handle, bool created_kvs) {
     if (handle->bhandle) {
-        btreeblk_free(handle->bhandle);
+        handle->bhandle->reset();
     }
     handle->file->close(false, nullptr, &handle->log_callback);
     _fdb_free_handle_members(handle);
@@ -2256,7 +2256,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         free(prev_filename);
     }
 
-    status = btreeblk_end(handle->bhandle);
+    status = handle->bhandle->end();
     if (status != FDB_RESULT_SUCCESS) {
         // When fdb_kvs_open() is being issued in parallel with fdb_open()
         // it is possible that this call (fdb_open()) hits a write failure
@@ -2455,7 +2455,7 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
             return FDB_RECOVERABLE_ERR;
         }
     }
-    btreeblk_end(handle->bhandle);
+    handle->bhandle->end();
     *ret_old_offset = _endian_decode(old_offset);
 
     return FDB_RESULT_SUCCESS;
@@ -2548,7 +2548,7 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
         } else {
             handle->seqtree->remove((void*)&_seqnum);
         }
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
 
         kvs_delta_query.kv_id = seq_entry->kv_id;
         avl_node *delta_stat_node = avl_search(kvs_delta_stats,
@@ -2657,7 +2657,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             return FDB_RECOVERABLE_ERR;
         }
 
-        fs = btreeblk_end(handle->bhandle);
+        fs = handle->bhandle->end();
         if (fs != FDB_RESULT_SUCCESS) {
             return fs;
         }
@@ -2681,7 +2681,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             } else {
                 handle->seqtree->insert((void*)&_seqnum, (void*)&_offset);
             }
-            fs = btreeblk_end(handle->bhandle);
+            fs = handle->bhandle->end();
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
@@ -2758,7 +2758,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
-        fs = btreeblk_end(handle->bhandle);
+        fs = handle->bhandle->end();
         if (fs != FDB_RESULT_SUCCESS) {
             return fs;
         }
@@ -2852,7 +2852,7 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
             if (handle->dirty_updates) {
                 // discard all cached writable b+tree nodes
                 // to avoid data inconsistency with other writers
-                btreeblk_discard_blocks(handle->bhandle);
+                handle->bhandle->discard_blocks();
             }
 
             handle->trie->root_bid = idtree_root;
@@ -3027,13 +3027,13 @@ static void _fdb_sync_dirty_root(fdb_kvs_handle *handle)
 
     struct filemgr_dirty_update_node *dirty_update;
     dirty_update = handle->file->dirty_update_get_latest();
-    btreeblk_set_dirty_update(handle->bhandle, dirty_update);
+    handle->bhandle->set_dirty_update(dirty_update);
 
     if (dirty_update) {
         handle->file->dirty_update_get_root(
                 dirty_update, &dirty_idtree_root, &dirty_seqtree_root);
         _fdb_import_dirty_root(handle, dirty_idtree_root, dirty_seqtree_root);
-        btreeblk_discard_blocks(handle->bhandle);
+        handle->bhandle->discard_blocks();
     }
 
     return;
@@ -3043,10 +3043,10 @@ static void _fdb_release_dirty_root(fdb_kvs_handle *handle)
 {
     if (!handle->shandle) {
         struct filemgr_dirty_update_node *dirty_update;
-        dirty_update = btreeblk_get_dirty_update(handle->bhandle);
+        dirty_update = handle->bhandle->get_dirty_update();
         if (dirty_update) {
             handle->file->dirty_update_close_node(dirty_update);
-            btreeblk_clear_dirty_update(handle->bhandle);
+            handle->bhandle->clear_dirty_update();
         }
     }
 }
@@ -3136,7 +3136,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
                 return FDB_RECOVERABLE_ERR;
             }
         }
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
         offset = _endian_decode(offset);
 
         _fdb_release_dirty_root(handle);
@@ -3276,7 +3276,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
                 return FDB_RECOVERABLE_ERR;
             }
         }
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
         offset = _endian_decode(offset);
 
         _fdb_release_dirty_root(handle);
@@ -3417,7 +3417,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
         } else {
             br = handle->seqtree->find((void*)&_seqnum, (void*)&offset);
         }
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
         offset = _endian_decode(offset);
 
         _fdb_release_dirty_root(handle);
@@ -3577,7 +3577,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
         } else {
             br = handle->seqtree->find((void*)&_seqnum, (void*)&offset);
         }
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
         offset = _endian_decode(offset);
 
         _fdb_release_dirty_root(handle);
@@ -3994,7 +3994,7 @@ fdb_set_start:
                            &flush_items);
 
             if (wr != FDB_RESULT_SUCCESS) {
-                btreeblk_clear_dirty_update(handle->bhandle);
+                handle->bhandle->clear_dirty_update();
                 handle->file->dirty_update_close_node(prev_node);
                 handle->file->dirty_update_remove_node(new_node);
                 file->unlock_writer();
@@ -4012,7 +4012,7 @@ fdb_set_start:
             wal_release_flushed_items(file, &flush_items);
 
             wal_flushed = true;
-            btreeblk_reset_subblock_info(handle->bhandle);
+            handle->bhandle->reset_subblock_info();
         }
     }
 
@@ -4340,7 +4340,7 @@ fdb_commit_start:
         goto fdb_commit_start;
     }
 
-    fs = btreeblk_end(handle->bhandle);
+    fs = handle->bhandle->end();
     if (fs != FDB_RESULT_SUCCESS) {
         handle->file->unlock_writer();
         handle->release_busy();
@@ -4374,7 +4374,7 @@ fdb_commit_start:
                        &flush_items);
 
         if (wr != FDB_RESULT_SUCCESS) {
-            btreeblk_clear_dirty_update(handle->bhandle);
+            handle->bhandle->clear_dirty_update();
             handle->file->dirty_update_close_node(prev_node);
             handle->file->dirty_update_remove_node(new_node);
             handle->file->unlock_writer();
@@ -4446,7 +4446,7 @@ fdb_commit_start:
             decision = sb_check_block_reusing(handle);
             if (decision == SBD_RECLAIM) {
                 // gather reusable blocks
-                btreeblk_discard_blocks(handle->bhandle);
+                handle->bhandle->discard_blocks();
                 block_reclaimed = sb_reclaim_reusable_blocks(handle);
                 if (block_reclaimed) {
                     fs = sb_bmp_append_doc(handle);
@@ -4458,7 +4458,7 @@ fdb_commit_start:
                 }
             } else if (decision == SBD_RESERVE) {
                 // reserve reusable blocks
-                btreeblk_discard_blocks(handle->bhandle);
+                handle->bhandle->discard_blocks();
                 block_reclaimed = sb_reserve_next_reusable_blocks(handle);
                 if (block_reclaimed) {
                     fs = sb_rsv_append_doc(handle);
@@ -4470,7 +4470,7 @@ fdb_commit_start:
                 }
             } else if (decision == SBD_SWITCH) {
                 // switch reserved reusable blocks
-                btreeblk_discard_blocks(handle->bhandle);
+                handle->bhandle->discard_blocks();
                 sb_switch_reserved_blocks(handle->file);
             }
             // header should be updated one more time
@@ -4494,7 +4494,7 @@ fdb_commit_start:
         wal_release_flushed_items(handle->file, &flush_items);
     }
 
-    btreeblk_reset_subblock_info(handle->bhandle);
+    handle->bhandle->reset_subblock_info();
 
     handle->dirty_updates = 0;
     handle->file->unlock_writer();
@@ -4518,7 +4518,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     fdb_status status = FDB_RESULT_SUCCESS;
     struct filemgr *very_old_file;
 
-    btreeblk_end(handle->bhandle);
+    handle->bhandle->end();
 
     // sync dirty root nodes
     struct filemgr_dirty_update_node *prev_node = nullptr, *new_node = nullptr;
@@ -4629,7 +4629,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     // They will be cleaned up later.
     old_file->close(0, handle->filename, &handle->log_callback);
 
-    btreeblk_reset_subblock_info(handle->bhandle);
+    handle->bhandle->reset_subblock_info();
 
     new_file->unlock_writer();
 
@@ -5120,7 +5120,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         hr = it.next_value_only((void*)&offset);
-        fs = btreeblk_end(handle->bhandle);
+        fs = handle->bhandle->end();
         if (fs != FDB_RESULT_SUCCESS) {
             break;
         }
@@ -5485,7 +5485,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
                                 new_bhandle,
                                 prob);
     if (fs != FDB_RESULT_SUCCESS) {
-        btreeblk_end(handle.bhandle);
+        handle.bhandle->end();
         _fdb_close(&handle);
         return fs;
     }
@@ -5509,7 +5509,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
                                 new_dhandle,
                                 new_bhandle);
         if (fs != FDB_RESULT_SUCCESS) {
-            btreeblk_end(handle.bhandle);
+            handle.bhandle->end();
             _fdb_close(&handle);
             return fs;
         }
@@ -5545,8 +5545,8 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     // Commit a new file.
     fs = new_handle.file->commit(false, // asynchronous commit is ok
                                  log_callback);
-    btreeblk_end(handle.bhandle);
-    btreeblk_reset_subblock_info(new_handle.bhandle);
+    handle.bhandle->end();
+    new_handle.bhandle->reset_subblock_info();
 
     handle.shandle = nullptr;
     _fdb_close(&handle);
@@ -5854,7 +5854,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                               delay_us);
                     c = sum_docsize = 0;
                 }
-                btreeblk_end(handle->bhandle);
+                handle->bhandle->end();
 
                 if (new_handle.kvs) {
                     // multi KV instance mode .. append up-to-date KV header
@@ -5887,7 +5887,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                             new_file->filename.c_str());
                     return fs;
                 }
-                btreeblk_reset_subblock_info(new_handle.bhandle);
+                new_handle.bhandle->reset_subblock_info();
             }
 
         } else {
@@ -6607,7 +6607,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     handle->last_wal_flush_hdr_bid = handle->last_hdr_bid;
 
     handle->cur_header_revnum = fdb_set_file_header(handle, true);
-    btreeblk_end(handle->bhandle);
+    handle->bhandle->end();
 
     // Commit the current file handle to record the compaction filename
     fdb_status fs = handle->file->commit(
@@ -6624,7 +6624,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         return fs;
     }
 
-    btreeblk_reset_subblock_info(handle->bhandle);
+    handle->bhandle->reset_subblock_info();
 
     if (handle->file->sb) {
         // sync superblock
@@ -6684,7 +6684,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     if (fs != FDB_RESULT_SUCCESS) {
         handle->file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
 
-        btreeblk_reset_subblock_info(new_bhandle);
+        new_bhandle->reset_subblock_info();
         _fdb_cleanup_compact_err(handle, new_file, true, false, new_bhandle,
                                  new_dhandle, new_trie, new_seqtrie,
                                  new_seqtree, new_staletree);
@@ -6760,7 +6760,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
             if (got_lock) {
                 handle->file->unlock_writer();
             }
-            btreeblk_reset_subblock_info(new_bhandle);
+            new_bhandle->reset_subblock_info();
             _fdb_cleanup_compact_err(handle, new_file, true, false,
                                      new_bhandle, new_dhandle, new_trie,
                                      new_seqtrie, new_seqtree, new_staletree);
@@ -6793,7 +6793,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         _fdb_invalidate_dbheader(handle);
         return FDB_RECOVERABLE_ERR;
     }
-    btreeblk_end(handle->bhandle);
+    handle->bhandle->end();
 
     _fdb_dirty_update_finalize(handle, prev_node, new_node,
                                &dirty_idtree_root, &dirty_seqtree_root, true);
@@ -6832,7 +6832,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         handle->file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
         handle->file->unlock_writer();
         new_file->unlock_writer();
-        btreeblk_reset_subblock_info(new_bhandle);
+        new_bhandle->reset_subblock_info();
         _fdb_cleanup_compact_err(handle, new_file, true, false, new_bhandle,
                                  new_dhandle, new_trie, new_seqtrie,
                                  new_seqtree, new_staletree);
@@ -7173,14 +7173,14 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
         }
     }
 
-    btreeblk_end(handle->bhandle);
-    btreeblk_free(handle->bhandle);
+    handle->bhandle->end();
+    handle->bhandle->reset();
 
     if (handle->shandle) { // must close wal_snapshot before file
         handle->shandle->release();
         handle->file->dirty_update_close_node(
-                btreeblk_get_dirty_update(handle->bhandle));
-        btreeblk_clear_dirty_update(handle->bhandle);
+                handle->bhandle->get_dirty_update());
+        handle->bhandle->clear_dirty_update();
     }
 
     fs = handle->file->close(handle->config.cleanup_cache_onclose,

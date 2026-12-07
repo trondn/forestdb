@@ -1306,7 +1306,7 @@ fdb_kvs_create_start:
                 cur_bmp_revnum,
                 !(root_handle->config.durability_opt & FDB_DRB_ASYNC),
                 &root_handle->log_callback);
-        btreeblk_reset_subblock_info(root_handle->bhandle);
+        root_handle->bhandle->reset_subblock_info();
     }
 
     file->unlock_writer();
@@ -1873,7 +1873,7 @@ fdb_kvs_remove_start:
     _kv_id = alca(uint8_t, size_chunk);
     kvid2buf(size_chunk, kv_id, _kv_id);
     hr = root_handle->trie->remove_partial(_kv_id, size_chunk);
-    btreeblk_end(root_handle->bhandle);
+    root_handle->bhandle->end();
     if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         file->unlock_writer();
         _fdb_invalidate_dbheader(root_handle);
@@ -1884,7 +1884,7 @@ fdb_kvs_remove_start:
         _kv_id = alca(uint8_t, size_id);
         kvid2buf(size_id, kv_id, _kv_id);
         hr = root_handle->seqtrie->remove_partial(_kv_id, size_id);
-        btreeblk_end(root_handle->bhandle);
+        root_handle->bhandle->end();
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             file->unlock_writer();
             _fdb_invalidate_dbheader(root_handle);
@@ -1908,7 +1908,7 @@ fdb_kvs_remove_start:
                 cur_bmp_revnum,
                 !(root_handle->config.durability_opt & FDB_DRB_ASYNC),
                 &root_handle->log_callback);
-        btreeblk_reset_subblock_info(root_handle->bhandle);
+        root_handle->bhandle->reset_subblock_info();
     }
 
     file->unlock_writer();
@@ -2058,7 +2058,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         _kv_id = alca(uint8_t, size_chunk);
         kvid2buf(size_chunk, handle->kvs->id, _kv_id);
         hr = handle->trie->find_partial(_kv_id, size_chunk, &id_root);
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle_in);
             _fdb_kvs_close(handle);
@@ -2083,14 +2083,14 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                 return FDB_RECOVERABLE_ERR;
             }
         }
-        btreeblk_end(super_handle->bhandle);
+        super_handle->bhandle->end();
 
         if (config.seqtree_opt == FDB_SEQTREE_USE) {
             // same as above for seq-trie
             _kv_id = alca(uint8_t, size_id);
             kvid2buf(size_id, handle->kvs->id, _kv_id);
             hr = handle->seqtrie->find_partial(_kv_id, size_id, &seq_root);
-            btreeblk_end(handle->bhandle);
+            handle->bhandle->end();
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle_in);
                 _fdb_kvs_close(handle);
@@ -2116,7 +2116,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                     return FDB_RECOVERABLE_ERR;
                 }
             }
-            btreeblk_end(super_handle->bhandle);
+            super_handle->bhandle->end();
         }
 
         old_seqnum = fdb_kvs_get_seqnum(handle_in->file,
