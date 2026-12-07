@@ -59,6 +59,45 @@ struct btreeblk_handle {
             uint32_t nodesize,
             err_log_callback* log_callback = nullptr);
 
+    /**
+     * Initialize the handle.
+     *
+     * @param file_arg the file the B+tree nodes are stored in
+     * @param nodesize_arg the B+tree node size in bytes
+     */
+    void init(struct filemgr* file_arg, uint32_t nodesize_arg);
+    /** Release the resources set up by init(). */
+    void reset();
+    void reset_subblock_info();
+    void discard_blocks();
+    /** Write all dirty blocks to the file. */
+    fdb_status end();
+    fdb_status operation_end();
+
+    void set_dirty_update(struct filemgr_dirty_update_node* node) {
+        dirty_update = node;
+    }
+    void set_dirty_update_writer(struct filemgr_dirty_update_node* node) {
+        dirty_update_writer = node;
+    }
+    void clear_dirty_update() {
+        dirty_update = dirty_update_writer = nullptr;
+    }
+    struct filemgr_dirty_update_node* get_dirty_update() {
+        return dirty_update;
+    }
+
+    // The block operations used by the B+trees (see btreeblk_get_ops())
+    void* alloc(bid_t* bid);
+    void* alloc_sub(bid_t* bid);
+    void* enlarge_node(bid_t old_bid, size_t req_size, bid_t* new_bid);
+    void* read(bid_t bid);
+    void* move(bid_t bid, bid_t* new_bid);
+    void remove(bid_t bid);
+    int is_writable(bid_t bid);
+    size_t get_size(bid_t bid);
+    void set_dirty(bid_t bid);
+
     uint32_t nodesize = 0;
     uint16_t nnodeperblock = 0;
     int64_t nlivenodes = 0;
@@ -76,35 +115,20 @@ struct btreeblk_handle {
     struct filemgr_dirty_update_node* dirty_update = nullptr;
     // dirty update entry for the current WAL flushing
     struct filemgr_dirty_update_node* dirty_update_writer = nullptr;
+
+private:
+    void get_aligned_block(struct btreeblk_block* block);
+    void free_aligned_block(struct btreeblk_block* block);
+    void* alloc_impl(bid_t* bid, int sb_no);
+    void encode(struct btreeblk_block* block);
+    void decode(struct btreeblk_block* block);
+    void* read_impl(bid_t bid, int sb_no);
+    void add_stale_block(uint64_t pos, uint32_t len);
+    void set_sb_no(bid_t bid, int sb_no);
+    void free_dirty_block(struct btreeblk_block* block);
+    fdb_status write_dirty_block(struct btreeblk_block* block);
 };
 
 BTreeBlkOps* btreeblk_get_ops();
-void btreeblk_init(struct btreeblk_handle *handle, struct filemgr *file,
-                   uint32_t nodesize);
-
-inline void btreeblk_set_dirty_update(struct btreeblk_handle* handle,
-                                      struct filemgr_dirty_update_node* node) {
-    handle->dirty_update = node;
-}
-
-inline void btreeblk_set_dirty_update_writer(
-        struct btreeblk_handle* handle,
-        struct filemgr_dirty_update_node* node) {
-    handle->dirty_update_writer = node;
-}
-
-inline void btreeblk_clear_dirty_update(struct btreeblk_handle* handle) {
-    handle->dirty_update = handle->dirty_update_writer = nullptr;
-}
-
-inline struct filemgr_dirty_update_node* btreeblk_get_dirty_update(
-        struct btreeblk_handle* handle) {
-    return handle->dirty_update;
-}
-
-void btreeblk_reset_subblock_info(struct btreeblk_handle *handle);
-void btreeblk_free(struct btreeblk_handle *handle);
-void btreeblk_discard_blocks(struct btreeblk_handle *handle);
-fdb_status btreeblk_end(struct btreeblk_handle *handle);
 
 #endif

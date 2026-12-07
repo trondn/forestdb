@@ -157,7 +157,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     bit.init(handle->staletree, nullptr);
     do {
         br = bit.next((void*)&_revnum, (void*)&_offset);
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
         if (br != BTreeResult::BTREE_RESULT_SUCCESS) {
             break;
         }
@@ -375,8 +375,8 @@ void fdb_gather_stale_blocks(
                 // insert into stale-block tree
                 _doc_offset = _endian_encode(doc_offset);
                 handle->staletree->insert((void*)&_revnum, (void*)&_doc_offset);
-                btreeblk_end(handle->bhandle);
-                btreeblk_reset_subblock_info(handle->bhandle);
+                handle->bhandle->end();
+                handle->bhandle->reset_subblock_info();
 
                 if (from_mergetree && first_loop) {
                     // if from_mergetree flag is set and this is the first loop,
@@ -420,7 +420,7 @@ void fdb_gather_stale_blocks(
         delta *= handle->config.blocksize;
         kvs_stat_update_attr(handle->file, 0, KVS_STAT_DELTASIZE, delta);
     } else {
-        btreeblk_reset_subblock_info(handle->bhandle);
+        handle->bhandle->reset_subblock_info();
     }
 }
 
@@ -699,7 +699,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         bit.init(handle->staletree, nullptr);
         do {
             br = bit.next((void*)&_revnum, (void*)&_offset);
-            btreeblk_end(handle->bhandle);
+            handle->bhandle->end();
             if (br != BTreeResult::BTREE_RESULT_SUCCESS) {
                 break;
             }
@@ -755,7 +755,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     for (i = 0; i < revnum_array.size(); ++i) {
         _revnum = _endian_encode(revnum_array[i]);
         handle->staletree->remove((void*)&_revnum);
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
     }
 
     delta = handle->bhandle->nlivenodes - stat.nlivenodes;
@@ -902,7 +902,7 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
         br = handle->staletree->remove((void*)&_revnum);
         // don't care the result
         (void)br;
-        btreeblk_end(handle->bhandle);
+        handle->bhandle->end();
     }
 
     // also remove from in-memory stale-tree
