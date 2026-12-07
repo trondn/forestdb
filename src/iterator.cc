@@ -233,9 +233,8 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
 
     // create an iterator handle for hb-trie
     iterator->hbtrie_iterator = new hbtrie_iterator();
-    hr = hbtrie_iterator_init(iterator->handle->trie,
-                              iterator->hbtrie_iterator,
-                              (void *)start_key, start_keylen);
+    hr = iterator->hbtrie_iterator->init(
+            iterator->handle->trie, (void*)start_key, start_keylen);
     if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         _fdb_invalidate_dbheader(iterator->handle);
         return FDB_RECOVERABLE_ERR;
@@ -380,10 +379,9 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
         memcpy(start_seq_kv + size_id, &_start_seq, size_seq);
 
         iterator->seqtrie_iterator = new hbtrie_iterator();
-        if (hbtrie_iterator_init(iterator->handle->seqtrie,
-                                 iterator->seqtrie_iterator,
-                                 start_seq_kv,
-                                 size_id + size_seq) ==
+        if (iterator->seqtrie_iterator->init(iterator->handle->seqtrie,
+                                             start_seq_kv,
+                                             size_id + size_seq) ==
             hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -468,8 +466,8 @@ start:
         // Move Main index Cursor backward...
         int64_t _offset;
         do {
-            hr = hbtrie_prev(iterator->hbtrie_iterator, key,
-                             &iterator->_keylen, (void*)&iterator->_offset);
+            hr = iterator->hbtrie_iterator->prev(
+                    key, &iterator->_keylen, (void*)&iterator->_offset);
             if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(iterator->handle);
                 return FDB_RECOVERABLE_ERR;
@@ -636,8 +634,8 @@ start:
         // Move Main index Cursor forward...
         int64_t _offset;
         do {
-            hr = hbtrie_next(iterator->hbtrie_iterator, key,
-                             &iterator->_keylen, (void*)&iterator->_offset);
+            hr = iterator->hbtrie_iterator->next(
+                    key, &iterator->_keylen, (void*)&iterator->_offset);
             if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(iterator->handle);
                 return FDB_RECOVERABLE_ERR;
@@ -874,11 +872,9 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     iterator->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
 
     // reset HB+trie's iterator
-    hbtrie_iterator_free(iterator->hbtrie_iterator);
-    if (hbtrie_iterator_init(iterator->handle->trie,
-                             iterator->hbtrie_iterator,
-                             seek_key_kv,
-                             seek_keylen_kv) ==
+    iterator->hbtrie_iterator->reset();
+    if (iterator->hbtrie_iterator->init(
+                iterator->handle->trie, seek_key_kv, seek_keylen_kv) ==
         hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         _fdb_invalidate_dbheader(iterator->handle);
         return FDB_RECOVERABLE_ERR;
@@ -887,8 +883,8 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
 fetch_hbtrie:
     if (seek_pref == FDB_ITR_SEEK_HIGHER) {
         // fetch next key
-        hr = hbtrie_next(iterator->hbtrie_iterator, iterator->_key,
-                         &iterator->_keylen, (void*)&iterator->_offset);
+        hr = iterator->hbtrie_iterator->next(
+                iterator->_key, &iterator->_keylen, (void*)&iterator->_offset);
         if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -901,8 +897,9 @@ fetch_hbtrie:
                                seek_key_kv, seek_keylen_kv);
             if (cmp < 0) {
                 // key[HB+trie] < seek_key .. move forward
-                hr = hbtrie_next(iterator->hbtrie_iterator, iterator->_key,
-                                 &iterator->_keylen, (void*)&iterator->_offset);
+                hr = iterator->hbtrie_iterator->next(iterator->_key,
+                                                     &iterator->_keylen,
+                                                     (void*)&iterator->_offset);
                 if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                     _fdb_invalidate_dbheader(iterator->handle);
                     return FDB_RECOVERABLE_ERR;
@@ -928,9 +925,10 @@ fetch_hbtrie:
                     free(_doc.meta);
                 }
                 if (fetch_next) {
-                    hr = hbtrie_next(iterator->hbtrie_iterator, iterator->_key,
-                                     &iterator->_keylen,
-                                     (void*)&iterator->_offset);
+                    hr = iterator->hbtrie_iterator->next(
+                            iterator->_key,
+                            &iterator->_keylen,
+                            (void*)&iterator->_offset);
                     if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                         _fdb_invalidate_dbheader(iterator->handle);
                         return FDB_RECOVERABLE_ERR;
@@ -942,8 +940,8 @@ fetch_hbtrie:
         }
     } else {
         // fetch prev key
-        hr = hbtrie_prev(iterator->hbtrie_iterator, iterator->_key,
-                         &iterator->_keylen, (void*)&iterator->_offset);
+        hr = iterator->hbtrie_iterator->prev(
+                iterator->_key, &iterator->_keylen, (void*)&iterator->_offset);
         if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -956,8 +954,9 @@ fetch_hbtrie:
                                seek_key_kv, seek_keylen_kv);
             if (cmp > 0) {
                 // key[HB+trie] > seek_key .. move backward
-                hr = hbtrie_prev(iterator->hbtrie_iterator, iterator->_key,
-                                 &iterator->_keylen, (void*)&iterator->_offset);
+                hr = iterator->hbtrie_iterator->prev(iterator->_key,
+                                                     &iterator->_keylen,
+                                                     (void*)&iterator->_offset);
                 if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                     _fdb_invalidate_dbheader(iterator->handle);
                     return FDB_RECOVERABLE_ERR;
@@ -984,9 +983,10 @@ fetch_hbtrie:
                     free(_doc.meta);
                 }
                 if (fetch_next) {
-                    hr = hbtrie_prev(iterator->hbtrie_iterator, iterator->_key,
-                                     &iterator->_keylen,
-                                     (void*)&iterator->_offset);
+                    hr = iterator->hbtrie_iterator->prev(
+                            iterator->_key,
+                            &iterator->_keylen,
+                            (void*)&iterator->_offset);
                     if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                         _fdb_invalidate_dbheader(iterator->handle);
                         return FDB_RECOVERABLE_ERR;
@@ -1244,11 +1244,10 @@ fetch_hbtrie:
                     discard_hbtrie = true;
                     // reset HB+trie's iterator to get the current
                     // key[HB+trie] one more time
-                    hbtrie_iterator_free(iterator->hbtrie_iterator);
-                    if (hbtrie_iterator_init(iterator->handle->trie,
-                                             iterator->hbtrie_iterator,
-                                             seek_key_kv,
-                                             seek_keylen_kv) ==
+                    iterator->hbtrie_iterator->reset();
+                    if (iterator->hbtrie_iterator->init(iterator->handle->trie,
+                                                        seek_key_kv,
+                                                        seek_keylen_kv) ==
                         hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                         _fdb_invalidate_dbheader(iterator->handle);
                         return FDB_RECOVERABLE_ERR;
@@ -1342,11 +1341,10 @@ fdb_status fdb_iterator_seek_to_min(fdb_iterator *iterator)
     }
 
     // reset HB+trie iterator using start key
-    hbtrie_iterator_free(iterator->hbtrie_iterator);
-    if (hbtrie_iterator_init(iterator->handle->trie,
-                             iterator->hbtrie_iterator,
-                             iterator->start_key,
-                             iterator->start_keylen) ==
+    iterator->hbtrie_iterator->reset();
+    if (iterator->hbtrie_iterator->init(iterator->handle->trie,
+                                        iterator->start_key,
+                                        iterator->start_keylen) ==
         hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         _fdb_invalidate_dbheader(iterator->handle);
         return FDB_RECOVERABLE_ERR;
@@ -1411,14 +1409,14 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
         // end_key is automatically assigned due to multi KVS mode.
 
         // reset HB+trie's iterator using end_key
-        hbtrie_iterator_free(iterator->hbtrie_iterator);
-        hbtrie_iterator_init(iterator->handle->trie, iterator->hbtrie_iterator,
-                             iterator->end_key, iterator->end_keylen);
+        iterator->hbtrie_iterator->reset();
+        iterator->hbtrie_iterator->init(iterator->handle->trie,
+                                        iterator->end_key,
+                                        iterator->end_keylen);
         // get first key
-        if (hbtrie_prev(iterator->hbtrie_iterator,
-                        iterator->_key,
-                        &iterator->_keylen,
-                        (void*)&iterator->_offset) ==
+        if (iterator->hbtrie_iterator->prev(iterator->_key,
+                                            &iterator->_keylen,
+                                            (void*)&iterator->_offset) ==
             hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;;
@@ -1433,7 +1431,7 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
         }
     } else {
         // move HB+trie iterator's cursor to the last entry
-        hbtrie_last(iterator->hbtrie_iterator);
+        iterator->hbtrie_iterator->last();
     }
 
     // also move WAL tree's cursor to the last entry
@@ -1468,11 +1466,10 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
                 sizeof(size_t));
 
         // reset HB+trie's seqtrie iterator using end_seq_kv
-        hbtrie_iterator_free(iterator->seqtrie_iterator);
-        if (hbtrie_iterator_init(iterator->handle->seqtrie,
-                                 iterator->seqtrie_iterator,
-                                 end_seq_kv,
-                                 sizeof(size_t) * 2) ==
+        iterator->seqtrie_iterator->reset();
+        if (iterator->seqtrie_iterator->init(iterator->handle->seqtrie,
+                                             end_seq_kv,
+                                             sizeof(size_t) * 2) ==
             hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -1586,8 +1583,8 @@ start_seq:
     if (iterator->_offset == BLK_NOT_FOUND || // was iterating over btree
         !iterator->tree_cursor) { // WAL exhausted
         if (iterator->handle->kvs) { // multi KV instance mode
-            hr = hbtrie_prev(iterator->seqtrie_iterator, seq_kv, &seq_kv_len,
-                             (void *)&offset);
+            hr = iterator->seqtrie_iterator->prev(
+                    seq_kv, &seq_kv_len, (void*)&offset);
             if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(iterator->handle);
                 return FDB_RECOVERABLE_ERR;
@@ -1690,8 +1687,8 @@ start_seq:
         // Also look in HB-Trie to eliminate duplicates
         uint64_t hboffset;
         DocioObject _hbdoc;
-        hr = hbtrie_find(iterator->handle->trie, _doc.key, _doc.length.keylen,
-                         (void *)&hboffset);
+        hr = iterator->handle->trie->find(
+                _doc.key, _doc.length.keylen, (void*)&hboffset);
         if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -1770,8 +1767,8 @@ start_seq:
     // retrieve from sequence b-tree first
     if (iterator->_offset == BLK_NOT_FOUND) {
         if (iterator->handle->kvs) { // multi KV instance mode
-            hr = hbtrie_next(iterator->seqtrie_iterator, seq_kv, &seq_kv_len,
-                             (void *)&offset);
+            hr = iterator->seqtrie_iterator->next(
+                    seq_kv, &seq_kv_len, (void*)&offset);
             if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(iterator->handle);
                 return FDB_RECOVERABLE_ERR;
@@ -1884,8 +1881,8 @@ start_seq:
         // Also look in HB-Trie to eliminate duplicates
         uint64_t hboffset;
         DocioObject _hbdoc;
-        hr = hbtrie_find(iterator->handle->trie, _doc.key, _doc.length.keylen,
-                         (void *)&hboffset);
+        hr = iterator->handle->trie->find(
+                _doc.key, _doc.length.keylen, (void*)&hboffset);
         if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
