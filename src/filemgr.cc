@@ -787,7 +787,6 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     // (::wal names the type: 'wal' alone is the filemgr member here)
     file->wal = std::make_unique<::wal>();
-    file->wal->flag = 0;
 
     file->ops = ops;
     file->blocksize = global_config.blocksize;
