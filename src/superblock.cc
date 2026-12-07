@@ -321,7 +321,7 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
         }
         sb->bmp_docs[i].seqnum = 0;
         sb->bmp_doc_offset[i] =
-            docio_append_doc_system(handle->dhandle, &sb->bmp_docs[i]);
+                handle->dhandle->append_doc_system(&sb->bmp_docs[i]);
         if (sb->bmp_doc_offset[i] == BLK_NOT_FOUND){
             return FDB_RESULT_WRITE_FAIL;
         }
@@ -370,7 +370,7 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
         }
         rsv->bmp_docs[i].seqnum = 0;
         rsv->bmp_doc_offset[i] =
-            docio_append_doc_system(handle->dhandle, &rsv->bmp_docs[i]);
+                handle->dhandle->append_doc_system(&rsv->bmp_docs[i]);
         if (rsv->bmp_doc_offset[i] == BLK_NOT_FOUND){
             return FDB_RESULT_WRITE_FAIL;
         }
@@ -421,8 +421,8 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
         // directly point to the bitmap
         sb->bmp_docs[i].body = sb->bmp + (i * SB_MAX_BITMAP_DOC_SIZE);
 
-        r_offset = docio_read_doc(handle->dhandle, sb->bmp_doc_offset[i],
-                                  &sb->bmp_docs[i], true);
+        r_offset = handle->dhandle->read_doc(
+                sb->bmp_doc_offset[i], &sb->bmp_docs[i], true);
         if (r_offset <= 0) {
             // read fail
             free(sb->bmp);
@@ -453,8 +453,8 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
             // directly point to the (reserved) bitmap
             rsv->bmp_docs[i].body = rsv->bmp + (i * SB_MAX_BITMAP_DOC_SIZE);
 
-            r_offset = docio_read_doc(handle->dhandle, rsv->bmp_doc_offset[i],
-                                      &rsv->bmp_docs[i], true);
+            r_offset = handle->dhandle->read_doc(
+                    rsv->bmp_doc_offset[i], &rsv->bmp_docs[i], true);
             if (r_offset <= 0) {
                 // read fail
                 free(rsv->bmp);

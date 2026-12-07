@@ -102,7 +102,7 @@ size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf)
     struct docio_handle *dhandle = (struct docio_handle*)handle;
 
     offset = _endian_decode(offset);
-    fs = docio_read_doc_key(dhandle, offset, &keylen, buf);
+    fs = dhandle->read_doc_key(offset, &keylen, buf);
     if (fs == FDB_RESULT_SUCCESS) {
         return keylen;
     } else {
@@ -146,8 +146,8 @@ size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf)
     memset(&doc, 0, sizeof(struct docio_object));
 
     offset = _endian_decode(offset);
-    if (docio_read_doc_key_meta((struct docio_handle *)handle, offset,
-                                &doc, true) <= 0) {
+    if (static_cast<docio_handle*>(handle)->read_doc_key_meta(
+                offset, &doc, true) <= 0) {
         return 0;
     }
     buf2buf(size_chunk, doc.key, size_id, buf);
@@ -351,9 +351,10 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
         wal_set_dirty_status(handle->file, FDB_WAL_DIRTY, true);
     }
 
-    // Temporarily disable the error logging callback as there are false positive
-    // checksum errors in docio_read_doc.
-    // TODO: Need to adapt docio_read_doc to separate false checksum errors.
+    // Temporarily disable the error logging callback as there are false
+    // positive checksum errors in docio_handle::read_doc.
+    // TODO: Need to adapt docio_handle::read_doc to separate false checksum
+    // errors.
     err_log_callback dummy_cb;
     log_callback = handle->dhandle->log_callback;
     dummy_cb.callback = fdb_dummy_log_callback;
@@ -407,8 +408,8 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
             doc_scan_limit = filesize;
         }
 
-        if (!docio_check_buffer(handle->dhandle, offset / blocksize,
-                                cur_bmp_revnum)) {
+        if (!handle->dhandle->check_buffer(offset / blocksize,
+                                           cur_bmp_revnum)) {
             // not a document block .. move to next block
         } else {
             do {
@@ -416,7 +417,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                 int64_t _offset;
                 uint64_t doc_offset;
                 memset(&doc, 0, sizeof(doc));
-                _offset = docio_read_doc(handle->dhandle, offset, &doc, true);
+                _offset = handle->dhandle->read_doc(offset, &doc, true);
                 if (_offset <= 0) { // reached unreadable doc, skip block
                     // TODO: Need to have this function return fdb_status, so that
                     // WAL restore operation should fail if offset < 0
@@ -447,7 +448,8 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                             // commit mark .. read doc offset
                             doc_offset = doc.doc_offset;
                             // read the previously skipped doc
-                            if (docio_read_doc(handle->dhandle, doc_offset, &doc, true) <= 0) {
+                            if (handle->dhandle->read_doc(
+                                        doc_offset, &doc, true) <= 0) {
                                 // doc read error
                                 free(doc.key);
                                 free(doc.meta);
@@ -1910,8 +1912,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
 
                 _fdb_kvs_header_create(&kv_header);
                 memset(&doc, 0, sizeof(struct docio_object));
-                doc_offset = docio_read_doc(handle->dhandle,
-                                            kv_info_offset, &doc, true);
+                doc_offset =
+                        handle->dhandle->read_doc(kv_info_offset, &doc, true);
 
                 if (doc_offset <= 0) {
                     header_len = 0; // fail
@@ -2718,8 +2720,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             char dummy_key[FDB_MAX_KEYLEN];
             _doc.meta = _doc.body = nullptr;
             _doc.key = &dummy_key;
-            _offset = docio_read_doc_key_meta(handle->dhandle, old_offset,
-                                              &_doc, true);
+            _offset =
+                    handle->dhandle->read_doc_key_meta(old_offset, &_doc, true);
             if (_offset < 0) {
                 return (fdb_status) _offset;
             } else if (_offset == 0) {
@@ -2781,8 +2783,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             char dummy_key[FDB_MAX_KEYLEN];
             _doc.meta = _doc.body = nullptr;
             _doc.key = &dummy_key;
-            _offset = docio_read_doc_key_meta(handle->dhandle, old_offset,
-                                              &_doc, true);
+            _offset =
+                    handle->dhandle->read_doc_key_meta(old_offset, &_doc, true);
             if (_offset < 0) {
                 return (fdb_status) _offset;
             } else if (_offset == 0) {
@@ -3177,7 +3179,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
             return FDB_RESULT_KEY_NOT_FOUND;
         }
 
-        _offset = docio_read_doc(dhandle, offset, &_doc, true);
+        _offset = dhandle->read_doc(offset, &_doc, true);
         if (_offset <= 0) {
             handle->release_busy();
             return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
@@ -3312,8 +3314,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
         _doc.meta = doc->meta;
         _doc.body = doc->body;
 
-        int64_t body_offset = docio_read_doc_key_meta(dhandle, offset, &_doc,
-                                                       true);
+        int64_t body_offset = dhandle->read_doc_key_meta(offset, &_doc, true);
         if (body_offset <= 0){
             handle->release_busy();
             return body_offset < 0 ? (fdb_status)body_offset : FDB_RESULT_KEY_NOT_FOUND;
@@ -3462,7 +3463,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
             return FDB_RESULT_KEY_NOT_FOUND;
         }
 
-        _offset = docio_read_doc(dhandle, offset, &_doc, true);
+        _offset = dhandle->read_doc(offset, &_doc, true);
         if (_offset <= 0) {
             handle->release_busy();
             return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
@@ -3616,8 +3617,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
         alloc_meta = doc->meta ? false : true;
         _doc.body = doc->body;
 
-        int64_t body_offset = docio_read_doc_key_meta(dhandle, offset, &_doc,
-                                                       true);
+        int64_t body_offset = dhandle->read_doc_key_meta(offset, &_doc, true);
         if (body_offset <= 0 ) {
             handle->release_busy();
             return body_offset < 0 ? (fdb_status)body_offset : FDB_RESULT_KEY_NOT_FOUND;
@@ -3714,7 +3714,7 @@ fdb_status fdb_get_byoffset(fdb_kvs_handle *handle, fdb_doc *doc)
     handle->op_stats->num_gets.fetch_add(1, std::memory_order_relaxed);
     memset(&_doc, 0, sizeof(struct docio_object));
 
-    int64_t _offset = docio_read_doc(handle->dhandle, offset, &_doc, true);
+    int64_t _offset = handle->dhandle->read_doc(offset, &_doc, true);
     if (_offset <= 0 || !_doc.key || (_doc.length.flag & DOCIO_TXN_COMMITTED)) {
         handle->release_busy();
         return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
@@ -3917,7 +3917,7 @@ fdb_set_start:
         _doc.timestamp = 0;
     }
 
-    offset = docio_append_doc(dhandle, &_doc, doc->deleted);
+    offset = dhandle->append_doc(&_doc, doc->deleted);
     if (offset == BLK_NOT_FOUND) {
         file->unlock_writer();
         handle->release_busy();
@@ -4713,7 +4713,8 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
         offset = (start_bid + 1) * blocksize;
     }
 
-    // TODO: Need to adapt docio_read_doc to separate false checksum errors.
+    // TODO: Need to adapt docio_handle::read_doc to separate false checksum
+    // errors.
     log_callback = handle->dhandle->log_callback;
     handle->dhandle->log_callback = nullptr;
     cmp_info.kvs_config = handle->kvs_config;
@@ -4735,8 +4736,8 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
             doc_scan_limit = filesize;
         }
 
-        if (!docio_check_buffer(handle->dhandle, offset / blocksize,
-                                cur_bmp_revnum)) {
+        if (!handle->dhandle->check_buffer(offset / blocksize,
+                                           cur_bmp_revnum)) {
             // not a document block .. move to next block
         } else {
             uint64_t offset_original = offset;
@@ -4746,7 +4747,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
                 struct docio_object doc;
                 int64_t _offset;
                 memset(&doc, 0, sizeof(doc));
-                _offset = docio_read_doc(handle->dhandle, offset, &doc, true);
+                _offset = handle->dhandle->read_doc(offset, &doc, true);
                 if (_offset < 0) {
                     // Read error
                     free(doc.key);
@@ -4783,7 +4784,8 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
                 }
                 if (doc.length.flag & DOCIO_TXN_COMMITTED) {
                     // commit mark .. read the previously skipped doc
-                    _offset = docio_read_doc(handle->dhandle, doc.doc_offset, &doc, true);
+                    _offset = handle->dhandle->read_doc(
+                            doc.doc_offset, &doc, true);
                     if (_offset <= 0) { // doc read error
                         // Should terminate the compaction
                         free(doc.key);
@@ -4864,7 +4866,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
                 }
                 if (decision == FDB_CS_KEEP_DOC) {
                     // Re-Write Document to new_file based on decision above
-                    new_offset = docio_append_doc(new_dhandle, &doc, deleted);
+                    new_offset = new_dhandle->append_doc(&doc, deleted);
                     if (new_offset == BLK_NOT_FOUND) {
                         free(doc.key);
                         free(doc.meta);
@@ -5165,14 +5167,13 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
             do {
                 // === read docs from the old file ===
                 size_t start_idx = i;
-                size_t num_batch_reads =
-                        docio_batch_read_docs(handle->dhandle,
-                                              &offset_array[start_idx],
-                                              doc.get(),
-                                              c - start_idx,
-                                              FDB_COMP_MOVE_UNIT,
-                                              doc_array_size,
-                                              false);
+                size_t num_batch_reads = handle->dhandle->batch_read_docs(
+                        &offset_array[start_idx],
+                        doc.get(),
+                        c - start_idx,
+                        FDB_COMP_MOVE_UNIT,
+                        doc_array_size,
+                        false);
                 i += num_batch_reads;
 
                 // === write docs into the new file ===
@@ -5230,8 +5231,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                         }
                     }
                     if (decision == FDB_CS_KEEP_DOC) {
-                        new_offset =
-                                docio_append_doc(new_dhandle, &doc[j], deleted);
+                        new_offset = new_dhandle->append_doc(&doc[j], deleted);
                         old_offset = offset_array[start_idx + j];
 
                         wal_doc.body = doc[j].body;
@@ -5636,9 +5636,8 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
         }
         if (decision == FDB_CS_KEEP_DOC) {
             // append into the new file
-            doc_offset = docio_append_doc(new_handle->dhandle,
-                                          &doc[i],
-                                          doc[i].length.flag & DOCIO_DELETED);
+            doc_offset = new_handle->dhandle->append_doc(
+                    &doc[i], doc[i].length.flag & DOCIO_DELETED);
         } else {
             doc_offset = BLK_NOT_FOUND;
         }
@@ -5803,8 +5802,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
             doc_scan_limit = file_limit;
         }
 
-        if (!docio_check_buffer(handle->dhandle, offset / blocksize,
-                                cur_bmp_revnum)) {
+        if (!handle->dhandle->check_buffer(offset / blocksize,
+                                           cur_bmp_revnum)) {
             if (compact_upto &&
                 filemgr::is_commit_header(std::span<const uint8_t>(
                         handle->dhandle->readbuffer.get(), blocksize))) {
@@ -5934,7 +5933,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                     handle->dhandle->log_callback = original_cb;
                 }
 
-                _offset = docio_read_doc(handle->dhandle, offset, &doc[c], true);
+                _offset = handle->dhandle->read_doc(offset, &doc[c], true);
                 if (_offset < 0) {
                     // Read error
 
@@ -6004,8 +6003,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                             // commit mark .. read doc offset
                             doc_offset = doc[c].doc_offset;
                             // read the previously skipped doc
-                            _offset = docio_read_doc(handle->dhandle, doc_offset,
-                                                     &doc[c], true);
+                            _offset = handle->dhandle->read_doc(
+                                    doc_offset, &doc[c], true);
                             if (_offset <= 0) { // doc read error
                                 // Should terminate the compaction
                                 for (size_t i = 0; i <= c; ++i) {
@@ -7428,8 +7427,8 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
                 int64_t doc_offset;
                 struct docio_object doc;
                 memset(&doc, 0, sizeof(struct docio_object));
-                doc_offset = docio_read_doc(handle->dhandle, kv_info_offset,
-                                            &doc, true);
+                doc_offset =
+                        handle->dhandle->read_doc(kv_info_offset, &doc, true);
                 if (doc_offset <= 0) {
                     fdb_log(&handle->log_callback, (fdb_status) doc_offset,
                             "Read failure estimate_space_used.");
@@ -7651,8 +7650,7 @@ fdb_status fdb_get_all_snap_markers(fdb_file_handle *fhandle,
             int64_t doc_offset;
             struct docio_object doc;
             memset(&doc, 0, sizeof(struct docio_object));
-            doc_offset = docio_read_doc(handle->dhandle, kv_info_offset, &doc,
-                                        true);
+            doc_offset = handle->dhandle->read_doc(kv_info_offset, &doc, true);
             if (doc_offset <= 0) {
                 fdb_free_snap_markers(markers, i);
                 return doc_offset < 0 ? (fdb_status) doc_offset : FDB_RESULT_READ_FAIL;

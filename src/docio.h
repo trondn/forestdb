@@ -28,38 +28,6 @@
 typedef uint16_t keylen_t;
 typedef uint32_t timestamp_t;
 
-struct docio_handle {
-    docio_handle() = default;
-    ~docio_handle() = default;
-    docio_handle(const docio_handle&) = delete;
-    docio_handle& operator=(const docio_handle&) = delete;
-
-    /**
-     * Create and initialize a new docio_handle.
-     *
-     * @param file File manager instance backing this handle.
-     * @param compress_document_body Whether to compress document bodies.
-     * @param log_callback Optional error logging callback.
-     * @return Owning pointer to the initialized handle, or
-     *         FDB_RESULT_ALLOC_FAIL.
-     */
-    static std::expected<std::unique_ptr<docio_handle>, fdb_status> create(
-            struct filemgr* file,
-            bool compress_document_body,
-            err_log_callback* log_callback = nullptr);
-
-    struct filemgr* file = nullptr;
-    bid_t curblock = BLK_NOT_FOUND;
-    uint32_t curpos = 0;
-    uint16_t cur_bmp_revnum_hash = 0;
-    // for buffer purpose
-    bid_t lastbid = BLK_NOT_FOUND;
-    uint64_t lastBmpRevnum = 0;
-    AlignedBufferPtr readbuffer;
-    err_log_callback* log_callback = nullptr;
-    bool compress_document_body = false;
-};
-
 #define DOCIO_NORMAL (0x00)
 #define DOCIO_COMPACT (0x01)
 #define DOCIO_COMPRESSED (0x02)
@@ -89,91 +57,149 @@ struct docio_object {
     void *body;
 };
 
-bid_t docio_append_doc(struct docio_handle* handle,
-                       struct docio_object* doc,
-                       uint8_t deleted);
-bid_t docio_append_doc_system(struct docio_handle *handle, struct docio_object *doc);
+struct docio_handle {
+    docio_handle() = default;
+    ~docio_handle() = default;
+    docio_handle(const docio_handle&) = delete;
+    docio_handle& operator=(const docio_handle&) = delete;
 
-/**
- * Retrieve the length info of a KV item at a given file offset.
- *
- * @param handle Pointer to the doc I/O handle
- * @Param length Pointer to docio_length instance to be populated
- * @param offset File offset to a KV item
- * @return FDB_RESULT_SUCCESS on success
- */
-fdb_status docio_read_doc_length(struct docio_handle *handle,
-                                 struct docio_length *length,
-                                 uint64_t offset);
+    /**
+     * Create and initialize a new docio_handle.
+     *
+     * @param file File manager instance backing this handle.
+     * @param compress_document_body Whether to compress document bodies.
+     * @param log_callback Optional error logging callback.
+     * @return Owning pointer to the initialized handle, or
+     *         FDB_RESULT_ALLOC_FAIL.
+     */
+    static std::expected<std::unique_ptr<docio_handle>, fdb_status> create(
+            struct filemgr* file,
+            bool compress_document_body,
+            err_log_callback* log_callback = nullptr);
 
-/**
- * Read a key and its length at a given file offset.
- *
- * @param handle Pointer to the doc I/O handle
- * @param offset File offset to a KV item
- * @param keylen Pointer to a key length variable
- * @param keybuf Pointer to a key buffer
- * @return FDB_RESULT_SUCCESS on success
- */
-fdb_status docio_read_doc_key(struct docio_handle *handle,
-                              uint64_t offset,
-                              keylen_t *keylen,
-                              void *keybuf);
+    /**
+     * Append a document to the file.
+     *
+     * @param doc the document to append
+     * @param deleted non-zero if the document is a deletion
+     * @return the file offset of the document, or BLK_NOT_FOUND on error
+     */
+    bid_t append_doc(struct docio_object* doc, uint8_t deleted);
 
-/**
- * Read a key and its metadata at a given file offset.
- *
- * @param handle Pointer to the doc I/O handle
- * @param offset File offset to a KV item
- * @param doc Pointer to docio_object instance
- * @param read_on_cache_miss Flag indicating if a disk read should be performed
- *        on cache miss
- * @return next offset right after a key and its metadata on succcessful read,
- *         otherwise, the corresponding error code is returned.
- */
-int64_t docio_read_doc_key_meta(struct docio_handle *handle,
-                                uint64_t offset,
-                                struct docio_object *doc,
-                                bool read_on_cache_miss);
+    /**
+     * Append a system document to the file.
+     *
+     * @param doc the document to append
+     * @return the file offset of the document, or BLK_NOT_FOUND on error
+     */
+    bid_t append_doc_system(struct docio_object* doc);
 
-/**
- * Read a KV item at a given file offset.
- *
- * @param handle Pointer to the doc I/O handle
- * @param offset File offset to a KV item
- * @param doc Pointer to docio_object instance
- * @param read_on_cache_miss Flag indicating if a disk read should be performed
- *        on cache miss
- * @return next offset right after a key and its value on succcessful read,
- *         otherwise, the corresponding error code is returned.
- */
-int64_t docio_read_doc(struct docio_handle *handle,
-                       uint64_t offset,
-                       struct docio_object *doc,
-                       bool read_on_cache_miss);
+    /**
+     * Retrieve the length info of a KV item at a given file offset.
+     *
+     * @param length the docio_length instance to be populated
+     * @param offset file offset to a KV item
+     * @return FDB_RESULT_SUCCESS on success
+     */
+    fdb_status read_doc_length(struct docio_length* length, uint64_t offset);
 
-size_t docio_batch_read_docs(struct docio_handle *handle,
-                             uint64_t *offset_array,
-                             struct docio_object *doc_array,
-                             size_t array_size,
-                             size_t data_size_threshold,
-                             size_t batch_size_threshold,
-                             bool keymeta_only);
+    /**
+     * Read a key and its length at a given file offset.
+     *
+     * @param offset file offset to a KV item
+     * @param keylen the key length variable to populate
+     * @param keybuf the key buffer to populate
+     * @return FDB_RESULT_SUCCESS on success
+     */
+    fdb_status read_doc_key(uint64_t offset, keylen_t* keylen, void* keybuf);
 
-/**
- * Check if the given block is a valid document block. The bitmap revision number of
- * the document block should match the passed revision number.
- *
- * @param handle Pointer to DocIO handle.
- * @param bid ID of the block.
- * @param sb_bmp_revnum Revision number of bitmap in superblock. If the value is
- *        -1, this function does not care about revision number.
- * @return True if valid.
- */
-bool docio_check_buffer(struct docio_handle *handle,
-                        bid_t bid,
-                        uint64_t sb_bmp_revnum);
+    /**
+     * Read a key and its metadata at a given file offset.
+     *
+     * @param offset file offset to a KV item
+     * @param doc the docio_object instance to populate
+     * @param read_on_cache_miss whether a disk read should be performed on
+     *                           cache miss
+     * @return the offset right after the key and its metadata on success,
+     *         otherwise the corresponding error code
+     */
+    int64_t read_doc_key_meta(uint64_t offset,
+                              struct docio_object* doc,
+                              bool read_on_cache_miss);
 
+    /**
+     * Read a KV item at a given file offset.
+     *
+     * @param offset file offset to a KV item
+     * @param doc the docio_object instance to populate
+     * @param read_on_cache_miss whether a disk read should be performed on
+     *                           cache miss
+     * @return the offset right after the key and its value on success,
+     *         otherwise the corresponding error code
+     */
+    int64_t read_doc(uint64_t offset,
+                     struct docio_object* doc,
+                     bool read_on_cache_miss);
+
+    /**
+     * Read a batch of documents.
+     *
+     * @param offset_array file offsets of the documents to read
+     * @param doc_array the docio_object instances to populate
+     * @param array_size number of entries in the arrays
+     * @param data_size_threshold stop when this much data has been read
+     * @param batch_size_threshold stop after this many documents
+     * @param keymeta_only read only the keys and metadata
+     * @return the number of documents read
+     */
+    size_t batch_read_docs(uint64_t* offset_array,
+                           struct docio_object* doc_array,
+                           size_t array_size,
+                           size_t data_size_threshold,
+                           size_t batch_size_threshold,
+                           bool keymeta_only);
+
+    /**
+     * Check if the given block is a valid document block.
+     *
+     * The bitmap revision number of the document block should match the
+     * passed revision number.
+     *
+     * @param bid ID of the block
+     * @param sb_bmp_revnum revision number of the bitmap in the superblock,
+     *                      or -1 to not check the revision number
+     * @return true if valid
+     */
+    bool check_buffer(bid_t bid, uint64_t sb_bmp_revnum);
+
+    struct filemgr* file = nullptr;
+    bid_t curblock = BLK_NOT_FOUND;
+    uint32_t curpos = 0;
+    uint16_t cur_bmp_revnum_hash = 0;
+    // for buffer purpose
+    bid_t lastbid = BLK_NOT_FOUND;
+    uint64_t lastBmpRevnum = 0;
+    AlignedBufferPtr readbuffer;
+    err_log_callback* log_callback = nullptr;
+    bool compress_document_body = false;
+
+private:
+    fdb_status fill_zero(bid_t bid, size_t pos);
+    bid_t append_doc_raw(uint64_t size, void* buf);
+    bid_t append_doc_impl(struct docio_object* doc);
+    uint8_t length_checksum(struct docio_length length) const;
+    fdb_status read_through_buffer(bid_t bid, bool read_on_cache_miss);
+    bool is_valid_read_buffer(uint64_t bmp_revnum);
+    int64_t read_length(uint64_t offset,
+                        struct docio_length* length,
+                        bool read_on_cache_miss);
+    int64_t read_doc_component(uint64_t offset, uint32_t len, void* buf_out);
+    int64_t read_doc_component_comp(uint64_t offset,
+                                    uint32_t len,
+                                    uint32_t comp_len,
+                                    void* buf_out,
+                                    void* comp_data_out);
+};
 
 void free_docio_object(struct docio_object *doc, uint8_t key_alloc,
                        uint8_t meta_alloc, uint8_t body_alloc);

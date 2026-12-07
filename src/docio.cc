@@ -54,18 +54,16 @@ std::expected<std::unique_ptr<docio_handle>, fdb_status> docio_handle::create(
                          (false),                                       \
                          (log_callback))
 
-inline fdb_status _docio_fill_zero(struct docio_handle* handle,
-                                   bid_t bid,
-                                   size_t pos) {
+fdb_status docio_handle::fill_zero(bid_t bid, size_t pos) {
     // Fill next few bytes (sizeof(struct docio_length)) with zero
     // to avoid false positive docio_length checksum during file scanning.
     // (Note that the checksum value of zero-filled docio_length is 0x6F.)
 
-    size_t blocksize = handle->file->blocksize;
+    size_t blocksize = file->blocksize;
     size_t len_size = sizeof(struct docio_length);
     uint8_t *zerobuf = alca(uint8_t, len_size);
 
-    if (ver_non_consecutive_doc(handle->file->version)) {
+    if (ver_non_consecutive_doc(file->version)) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
     } else {
@@ -76,27 +74,24 @@ inline fdb_status _docio_fill_zero(struct docio_handle* handle,
     if (pos + len_size <= blocksize) {
         // enough space in the block
         memset(zerobuf, 0x0, len_size);
-        return handle->file->write_offset(bid,
-                                          pos,
-                                          std::span<uint8_t>(zerobuf, len_size),
-                                          false,
-                                          handle->log_callback);
+        return file->write_offset(bid,
+                                  pos,
+                                  std::span<uint8_t>(zerobuf, len_size),
+                                  false,
+                                  log_callback);
     } else {
         // lack of space .. we don't need to fill zero bytes.
         return FDB_RESULT_SUCCESS;
     }
 }
 
-static bid_t docio_append_doc_raw(struct docio_handle* handle,
-                                  uint64_t size,
-                                  void* buf) {
+bid_t docio_handle::append_doc_raw(uint64_t size, void* buf) {
     uint32_t offset;
     uint8_t marker[BLK_MARKER_SIZE];
-    size_t blocksize = handle->file->blocksize;
+    size_t blocksize = file->blocksize;
     size_t real_blocksize = blocksize;
     size_t remaining_space;
-    err_log_callback *log_callback = handle->log_callback;
-    bool non_consecutive = ver_non_consecutive_doc(handle->file->version);
+    bool non_consecutive = ver_non_consecutive_doc(file->version);
     struct docblk_meta blk_meta;
 
     memset(&blk_meta, 0x0, sizeof(blk_meta));
@@ -112,49 +107,46 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
     }
     memset(marker, BLK_MARKER_DOC, BLK_MARKER_SIZE);
 
-    if (handle->curblock == BLK_NOT_FOUND) {
+    if (curblock == BLK_NOT_FOUND) {
         // allocate new block
-        handle->cur_bmp_revnum_hash =
-                handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
-        handle->curblock = handle->file->alloc(log_callback);
-        handle->curpos = 0;
+        cur_bmp_revnum_hash = file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
+        curblock = file->alloc(log_callback);
+        curpos = 0;
     }
-    if (!handle->file->is_writable(handle->curblock)) {
+    if (!file->is_writable(curblock)) {
         // mark remaining space in old block as stale
-        if (handle->curpos < real_blocksize) {
+        if (curpos < real_blocksize) {
             // this function will calculate block marker size automatically.
-            handle->file->mark_stale(
-                    real_blocksize * handle->curblock + handle->curpos,
-                    blocksize - handle->curpos);
+            file->mark_stale(real_blocksize * curblock + curpos,
+                             blocksize - curpos);
         }
         // allocate new block
-        handle->cur_bmp_revnum_hash =
-                handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
-        handle->curblock = handle->file->alloc(log_callback);
-        handle->curpos = 0;
+        cur_bmp_revnum_hash = file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
+        curblock = file->alloc(log_callback);
+        curpos = 0;
     }
-    blk_meta.sb_bmp_revnum_hash = _endian_encode(handle->cur_bmp_revnum_hash);
+    blk_meta.sb_bmp_revnum_hash = _endian_encode(cur_bmp_revnum_hash);
 
-    remaining_space = blocksize - handle->curpos;
+    remaining_space = blocksize - curpos;
     if (size <= remaining_space) {
         fdb_status fs = FDB_RESULT_SUCCESS;
         // simply append to current block
-        offset = handle->curpos;
+        offset = curpos;
 
         if (non_consecutive) {
             // set next BID
             blk_meta.next_bid = BLK_NOT_FOUND;
             // write meta
-            fs = handle->file->write_offset(
-                    handle->curblock,
+            fs = file->write_offset(
+                    curblock,
                     blocksize,
                     std::span<uint8_t>(reinterpret_cast<uint8_t*>(&blk_meta),
                                        sizeof(blk_meta)),
                     false,
                     log_callback);
         } else {
-            fs = _add_blk_marker(handle->file, handle->curblock, blocksize, marker,
-                                 log_callback);
+            fs = _add_blk_marker(
+                    file, curblock, blocksize, marker, log_callback);
         }
 
 
@@ -163,12 +155,12 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                     fs,
                     "Error in appending a doc block marker for a block id "
                     "%" _F64 " into a database file '%s'",
-                    handle->curblock,
-                    handle->file->filename.c_str());
+                    curblock,
+                    file->filename.c_str());
             return BLK_NOT_FOUND;
         }
-        fs = handle->file->write_offset(
-                handle->curblock,
+        fs = file->write_offset(
+                curblock,
                 offset,
                 std::span<uint8_t>(static_cast<uint8_t*>(buf), size),
                 (size == remaining_space),
@@ -178,20 +170,19 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                     fs,
                     "Error in writing a doc block with id %" _F64
                     ", offset %d, size %" _F64 " to a database file '%s'",
-                    handle->curblock,
+                    curblock,
                     offset,
                     size,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
             return BLK_NOT_FOUND;
         }
-        handle->curpos += size;
+        curpos += size;
 
-        if (_docio_fill_zero(handle, handle->curblock, handle->curpos) !=
-            FDB_RESULT_SUCCESS) {
+        if (fill_zero(curblock, curpos) != FDB_RESULT_SUCCESS) {
             return BLK_NOT_FOUND;
         }
 
-        return handle->curblock * real_blocksize + offset;
+        return curblock * real_blocksize + offset;
 
     } else { // insufficient space to fit entire document into current block
         bid_t begin, end, i, startpos;
@@ -210,7 +201,7 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
         // Simple append mode
         // The given doc is appended at the byte offset right next the last doc.
         // Note that block allocation can be non-consecutive.
-        offset = blocksize - handle->curpos;
+        offset = blocksize - curpos;
 
         if (non_consecutive) {
             // new version: support non-consecutive allocation
@@ -227,11 +218,11 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
             block_list_size = nblock + ((new_block)?1:0);
             for (i=0; i<block_list_size; ++i) {
                 bmp_revnum_list[i] =
-                        handle->file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
-                block_list[i] = handle->file->alloc(log_callback);
+                        file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
+                block_list[i] = file->alloc(log_callback);
 
-                if (i == 0 && handle->curblock != BLK_NOT_FOUND &&
-                    block_list[i] > handle->curblock+1) {
+                if (i == 0 && curblock != BLK_NOT_FOUND &&
+                    block_list[i] > curblock + 1) {
                     // if the first new allocated block is not consecutive
                     // from the current block, start writing document from
                     // the new block.
@@ -251,8 +242,8 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                 // set next BID
                 blk_meta.next_bid = _endian_encode(block_list[0]);
                 // write meta
-                fs = handle->file->write_offset(
-                        handle->curblock,
+                fs = file->write_offset(
+                        curblock,
                         blocksize,
                         std::span<uint8_t>(
                                 reinterpret_cast<uint8_t*>(&blk_meta),
@@ -264,16 +255,16 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                             fs,
                             "Error in appending a doc block metadata for a "
                             "block id %" _F64 " into a database file '%s'",
-                            handle->curblock,
-                            handle->file->filename.c_str());
+                            curblock,
+                            file->filename.c_str());
                     return BLK_NOT_FOUND;
                 }
 
                 // write the front part of the doc
                 if (offset > 0) {
-                    fs = handle->file->write_offset(
-                            handle->curblock,
-                            handle->curpos,
+                    fs = file->write_offset(
+                            curblock,
+                            curpos,
                             std::span<uint8_t>(static_cast<uint8_t*>(buf),
                                                offset),
                             true, // mark block as immutable
@@ -284,23 +275,21 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                                 "Error in writing a doc block with id %" _F64
                                 ", offset %d, "
                                 "size %" _F64 " to a database file '%s'",
-                                handle->curblock,
+                                curblock,
                                 offset,
                                 size,
-                                handle->file->filename.c_str());
+                                file->filename.c_str());
                         return BLK_NOT_FOUND;
                     }
                 }
                 remainsize -= offset;
 
-                startpos = handle->curblock * real_blocksize + handle->curpos;
+                startpos = curblock * real_blocksize + curpos;
             } else {
                 // mark remaining space in the current block as stale
-                if (handle->curblock != BLK_NOT_FOUND &&
-                    handle->curpos < real_blocksize) {
-                    handle->file->mark_stale(
-                            real_blocksize * handle->curblock + handle->curpos,
-                            blocksize - handle->curpos);
+                if (curblock != BLK_NOT_FOUND && curpos < real_blocksize) {
+                    file->mark_stale(real_blocksize * curblock + curpos,
+                                     blocksize - curpos);
                 }
                 offset = 0;
                 startpos = block_list[0] * real_blocksize;
@@ -309,38 +298,37 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
         } else {
             // old version: consecutive allocation only
 
-            if (handle->file->alloc_multiple_cond(
-                        handle->curblock + 1,
-                        nblock + ((remain > offset) ? 1 : 0),
-                        &begin,
-                        &end,
-                        log_callback) == handle->curblock + 1) {
+            if (file->alloc_multiple_cond(curblock + 1,
+                                          nblock + ((remain > offset) ? 1 : 0),
+                                          &begin,
+                                          &end,
+                                          log_callback) == curblock + 1) {
                 // start from current block
-                if (begin != (handle->curblock + 1)) {
+                if (begin != (curblock + 1)) {
                     fdb_log(log_callback,
                             fs,
                             "Error in allocating blocks starting from block id "
                             "%" _F64 " in a database file '%s'",
-                            handle->curblock + 1,
-                            handle->file->filename.c_str());
+                            curblock + 1,
+                            file->filename.c_str());
                     return BLK_NOT_FOUND;
                 }
 
-                fs = _add_blk_marker(handle->file, handle->curblock, blocksize,
-                                     marker, log_callback);
+                fs = _add_blk_marker(
+                        file, curblock, blocksize, marker, log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,
                             "Error in appending a doc block marker for a block "
                             "id %" _F64 " into a database file '%s'",
-                            handle->curblock,
-                            handle->file->filename.c_str());
+                            curblock,
+                            file->filename.c_str());
                     return BLK_NOT_FOUND;
                 }
                 if (offset > 0) {
-                    fs = handle->file->write_offset(
-                            handle->curblock,
-                            handle->curpos,
+                    fs = file->write_offset(
+                            curblock,
+                            curpos,
                             std::span<uint8_t>(static_cast<uint8_t*>(buf),
                                                offset),
                             true, // mark block as immutable
@@ -351,30 +339,28 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                                 "Error in writing a doc block with id %" _F64
                                 ", offset %d, "
                                 "size %" _F64 " to a database file '%s'",
-                                handle->curblock,
+                                curblock,
                                 offset,
                                 size,
-                                handle->file->filename.c_str());
+                                file->filename.c_str());
                         return BLK_NOT_FOUND;
                     }
                 }
                 remainsize -= offset;
 
-                startpos = handle->curblock * real_blocksize + handle->curpos;
+                startpos = curblock * real_blocksize + curpos;
             } else {
                 // next block to be allocated is not continuous
                 // mark remaining space in the old block as stale
-                if (handle->curblock != BLK_NOT_FOUND &&
-                    handle->curpos < real_blocksize) {
-                    handle->file->mark_stale(
-                            real_blocksize * handle->curblock + handle->curpos,
-                            blocksize - handle->curpos);
+                if (curblock != BLK_NOT_FOUND && curpos < real_blocksize) {
+                    file->mark_stale(real_blocksize * curblock + curpos,
+                                     blocksize - curpos);
                 }
                 // allocate new multiple blocks
-                handle->file->alloc_multiple(nblock + ((remain > 0) ? 1 : 0),
-                                             &begin,
-                                             &end,
-                                             log_callback);
+                file->alloc_multiple(nblock + ((remain > 0) ? 1 : 0),
+                                     &begin,
+                                     &end,
+                                     log_callback);
                 offset = 0;
 
                 startpos = begin * real_blocksize;
@@ -388,9 +374,9 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
         } // if (non_consecutive)
 
         for (i=0; i<block_list_size; ++i) {
-            handle->curblock = block_list[i];
-            handle->cur_bmp_revnum_hash = bmp_revnum_list[i];
-            blk_meta.sb_bmp_revnum_hash = _endian_encode(handle->cur_bmp_revnum_hash);
+            curblock = block_list[i];
+            cur_bmp_revnum_hash = bmp_revnum_list[i];
+            blk_meta.sb_bmp_revnum_hash = _endian_encode(cur_bmp_revnum_hash);
 
             if (non_consecutive) {
                 if (i < block_list_size - 1) {
@@ -403,8 +389,8 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
 
             // write meta (new) or block marker (old)
             if (non_consecutive) {
-                fs = handle->file->write_offset(
-                        handle->curblock,
+                fs = file->write_offset(
+                        curblock,
                         blocksize,
                         std::span<uint8_t>(
                                 reinterpret_cast<uint8_t*>(&blk_meta),
@@ -412,8 +398,8 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                         false,
                         log_callback);
             } else {
-                fs = _add_blk_marker(handle->file, block_list[i], blocksize, marker,
-                                     log_callback);
+                fs = _add_blk_marker(
+                        file, block_list[i], blocksize, marker, log_callback);
             }
             if (fs != FDB_RESULT_SUCCESS) {
                 fdb_log(log_callback,
@@ -421,14 +407,14 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                         "Error in appending a doc block marker for a block "
                         "id %" _F64 " into a database file '%s'",
                         block_list[i],
-                        handle->file->filename.c_str());
+                        file->filename.c_str());
                 return BLK_NOT_FOUND;
             }
 
             if (remainsize >= blocksize) {
                 // write entire block
 
-                fs = handle->file->write_offset(
+                fs = file->write_offset(
                         block_list[i],
                         0,
                         std::span<uint8_t>(static_cast<uint8_t*>(buf) + offset,
@@ -442,18 +428,18 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                             "%" _F64 ", size %" _F64 " to a database file '%s'",
                             block_list[i],
                             blocksize,
-                            handle->file->filename.c_str());
+                            file->filename.c_str());
                     return BLK_NOT_FOUND;
                 }
                 offset += blocksize;
                 remainsize -= blocksize;
-                handle->curpos = blocksize;
+                curpos = blocksize;
 
             } else {
                 // write rest of document
                 fdb_assert(i==block_list_size-1, i, block_list_size-1);
 
-                fs = handle->file->write_offset(
+                fs = file->write_offset(
                         block_list[i],
                         0,
                         std::span<uint8_t>(static_cast<uint8_t*>(buf) + offset,
@@ -468,14 +454,13 @@ static bid_t docio_append_doc_raw(struct docio_handle* handle,
                             "size %" _F64 " to a database file '%s'",
                             block_list[i],
                             remainsize,
-                            handle->file->filename.c_str());
+                            file->filename.c_str());
                     return BLK_NOT_FOUND;
                 }
                 offset += remainsize;
-                handle->curpos = remainsize;
+                curpos = remainsize;
 
-                if (_docio_fill_zero(handle, block_list[i], handle->curpos) !=
-                    FDB_RESULT_SUCCESS) {
+                if (fill_zero(block_list[i], curpos) != FDB_RESULT_SUCCESS) {
                     return BLK_NOT_FOUND;
                 }
             }
@@ -506,15 +491,15 @@ inline struct docio_length _docio_length_decode(struct docio_length length) {
     return ret;
 }
 
-inline uint8_t _docio_length_checksum(struct docio_length length,
-                                      struct docio_handle* handle) {
+uint8_t docio_handle::length_checksum(struct docio_length length) const {
     return uint8_t(get_checksum(reinterpret_cast<const uint8_t*>(&length),
-                                sizeof(keylen_t) + sizeof(uint16_t) + sizeof(uint32_t)*2,
-                                handle->file->crc_mode) & 0xff);
+                                sizeof(keylen_t) + sizeof(uint16_t) +
+                                        sizeof(uint32_t) * 2,
+                                file->crc_mode) &
+                   0xff);
 }
 
-inline bid_t _docio_append_doc(struct docio_handle* handle,
-                               struct docio_object* doc) {
+bid_t docio_handle::append_doc_impl(struct docio_object* doc) {
     size_t _len;
     uint32_t offset = 0;
     uint32_t crc;
@@ -524,7 +509,6 @@ inline bid_t _docio_append_doc(struct docio_handle* handle,
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
     struct docio_length length, _length;
-    err_log_callback *log_callback = handle->log_callback;
 
     length = doc->length;
     length.bodylen_ondisk = length.bodylen;
@@ -533,7 +517,7 @@ inline bid_t _docio_append_doc(struct docio_handle* handle,
     int ret;
     void* compbuf = nullptr;
     uint32_t compbuf_len = 0;
-    if (doc->length.bodylen > 0 && handle->compress_document_body) {
+    if (doc->length.bodylen > 0 && compress_document_body) {
         compbuf_len = snappy_max_compressed_length(length.bodylen);
         compbuf = (void *)malloc(compbuf_len);
 
@@ -545,7 +529,7 @@ inline bid_t _docio_append_doc(struct docio_handle* handle,
                     "Error in compressing the doc body of key '%s' from "
                     "a database file '%s'",
                     (char*)doc->key,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
             free(compbuf);
             // we use BLK_NOT_FOUND for error code of appending instead of 0
             // because document can be written at the byte offset 0
@@ -576,7 +560,7 @@ inline bid_t _docio_append_doc(struct docio_handle* handle,
     _length = _docio_length_encode(length);
 
     // calculate checksum of LENGTH using crc
-    _length.checksum = _docio_length_checksum(_length, handle);
+    _length.checksum = length_checksum(_length);
 
     memcpy((uint8_t *)buf + offset, &_length, sizeof(struct docio_length));
     offset += sizeof(struct docio_length);
@@ -623,50 +607,43 @@ inline bid_t _docio_append_doc(struct docio_handle* handle,
 
     crc = get_checksum(reinterpret_cast<const uint8_t*>(buf),
                        docsize - sizeof(crc),
-                       handle->file->crc_mode);
+                       file->crc_mode);
     memcpy((uint8_t *)buf + offset, &crc, sizeof(crc));
 
-    ret_offset = docio_append_doc_raw(handle, docsize, buf);
+    ret_offset = append_doc_raw(docsize, buf);
     free(buf);
 
     return ret_offset;
 }
 
-bid_t docio_append_doc(struct docio_handle* handle,
-                       struct docio_object* doc,
-                       uint8_t deleted) {
+bid_t docio_handle::append_doc(struct docio_object* doc, uint8_t deleted) {
     doc->length.flag = DOCIO_NORMAL;
     if (deleted) {
         doc->length.flag |= DOCIO_DELETED;
     }
-    return _docio_append_doc(handle, doc);
+    return append_doc_impl(doc);
 }
 
-bid_t docio_append_doc_system(struct docio_handle *handle, struct docio_object *doc)
-{
+bid_t docio_handle::append_doc_system(struct docio_object* doc) {
     doc->length.flag = DOCIO_NORMAL | DOCIO_SYSTEM;
-    return _docio_append_doc(handle, doc);
+    return append_doc_impl(doc);
 }
 
-inline fdb_status _docio_read_through_buffer(struct docio_handle* handle,
-                                             bid_t bid,
-                                             err_log_callback* log_callback,
+fdb_status docio_handle::read_through_buffer(bid_t bid,
                                              bool read_on_cache_miss) {
     fdb_status status = FDB_RESULT_SUCCESS;
 
     // if superblock's BMP revnum has been changed,
     // then 'lastbid' should be reset as it might be reused.
-    if (handle->lastbid != BLK_NOT_FOUND &&
-        handle->file->get_sb_bmp_revnum() != handle->lastBmpRevnum) {
-        handle->lastbid = BLK_NOT_FOUND;
+    if (lastbid != BLK_NOT_FOUND &&
+        file->get_sb_bmp_revnum() != lastBmpRevnum) {
+        lastbid = BLK_NOT_FOUND;
     }
 
     // to reduce the overhead from memcpy the same block
-    if (handle->lastbid != bid) {
-        status = handle->file->read(bid,
-                                    handle->readbuffer.get(),
-                                    log_callback,
-                                    read_on_cache_miss);
+    if (lastbid != bid) {
+        status = file->read(
+                bid, readbuffer.get(), log_callback, read_on_cache_miss);
         if (status != FDB_RESULT_SUCCESS) {
             if (read_on_cache_miss) {
                 fdb_log(log_callback,
@@ -675,43 +652,40 @@ inline fdb_status _docio_read_through_buffer(struct docio_handle* handle,
                         " from "
                         "a database file '%s'",
                         bid,
-                        handle->file->filename.c_str());
+                        file->filename.c_str());
             }
             // we must reset 'lastbid' here because now 'readbuffer'
             // may contain other data unrelated to 'lastbid'.
-            handle->lastbid = BLK_NOT_FOUND;
+            lastbid = BLK_NOT_FOUND;
             return status;
         }
 
-        if (handle->file->is_writable(bid)) {
+        if (file->is_writable(bid)) {
             // this block can be modified later .. must be re-read
-            handle->lastbid = BLK_NOT_FOUND;
+            lastbid = BLK_NOT_FOUND;
         } else {
-            handle->lastbid = bid;
-            handle->lastBmpRevnum = handle->file->get_sb_bmp_revnum();
+            lastbid = bid;
+            lastBmpRevnum = file->get_sb_bmp_revnum();
         }
     }
 
     return status;
 }
 
-inline bool _docio_check_buffer(struct docio_handle* handle,
-                                uint64_t bmp_revnum) {
-    size_t blocksize = handle->file->blocksize;
-    bool non_consecutive = ver_non_consecutive_doc(handle->file->version);
+bool docio_handle::is_valid_read_buffer(uint64_t bmp_revnum) {
+    size_t blocksize = file->blocksize;
+    bool non_consecutive = ver_non_consecutive_doc(file->version);
     struct docblk_meta blk_meta;
 
     if (non_consecutive) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
-        memcpy(&blk_meta,
-               handle->readbuffer.get() + blocksize,
-               sizeof(blk_meta));
+        memcpy(&blk_meta, readbuffer.get() + blocksize, sizeof(blk_meta));
     } else {
         // old version: block marker only
         blocksize -= BLK_MARKER_SIZE;
         memcpy(&blk_meta.marker,
-               handle->readbuffer.get() + blocksize,
+               readbuffer.get() + blocksize,
                sizeof(blk_meta.marker));
     }
 
@@ -730,19 +704,16 @@ inline bool _docio_check_buffer(struct docio_handle* handle,
     return true;
 }
 
-static int64_t _docio_read_length(struct docio_handle *handle,
-                                  uint64_t offset,
-                                  struct docio_length *length,
-                                  err_log_callback *log_callback,
-                                  bool read_on_cache_miss)
-{
-    if (handle == nullptr || handle->file == nullptr) {
+int64_t docio_handle::read_length(uint64_t offset,
+                                  struct docio_length* length,
+                                  bool read_on_cache_miss) {
+    if (file == nullptr) {
         fdb_log(log_callback, FDB_RESULT_INVALID_ARGS, "Error in reading a doc length");
         return FDB_RESULT_INVALID_ARGS;
     }
-    size_t blocksize = handle->file->blocksize;
+    size_t blocksize = file->blocksize;
     size_t real_blocksize = blocksize;
-    bool non_consecutive = ver_non_consecutive_doc(handle->file->version);
+    bool non_consecutive = ver_non_consecutive_doc(file->version);
     struct docblk_meta blk_meta;
     if (non_consecutive) {
         // new version: support non-consecutive document block
@@ -754,7 +725,7 @@ static int64_t _docio_read_length(struct docio_handle *handle,
 
     bid_t bid = offset / real_blocksize;
     uint32_t pos = offset % real_blocksize;
-    void* buf = handle->readbuffer.get();
+    void* buf = readbuffer.get();
     uint32_t restsize = 0;
 
     if (blocksize > pos) {
@@ -762,8 +733,7 @@ static int64_t _docio_read_length(struct docio_handle *handle,
     }
 
     // read length structure
-    fdb_status fs = _docio_read_through_buffer(handle, bid, log_callback,
-                                               read_on_cache_miss);
+    fdb_status fs = read_through_buffer(bid, read_on_cache_miss);
     if (fs != FDB_RESULT_SUCCESS) {
         if (read_on_cache_miss) {
             fdb_log(log_callback,
@@ -772,11 +742,11 @@ static int64_t _docio_read_length(struct docio_handle *handle,
                     " in block id %" _F64 " from a database file '%s'",
                     offset,
                     bid,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
         }
         return (int64_t) fs;
     }
-    if (!_docio_check_buffer(handle, (uint64_t)-1)) {
+    if (!is_valid_read_buffer((uint64_t)-1)) {
         return (int64_t) FDB_RESULT_READ_FAIL; // Need to define a better error code
     }
 
@@ -802,7 +772,7 @@ static int64_t _docio_read_length(struct docio_handle *handle,
             bid++;
         }
 
-        fs = _docio_read_through_buffer(handle, bid, log_callback, true);
+        fs = read_through_buffer(bid, true);
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
@@ -811,10 +781,10 @@ static int64_t _docio_read_length(struct docio_handle *handle,
                     " from a database file '%s'",
                     offset,
                     bid,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
             return (int64_t) fs;
         }
-        if (!_docio_check_buffer(handle, (uint64_t)-1)) {
+        if (!is_valid_read_buffer((uint64_t)-1)) {
             return (int64_t) FDB_RESULT_READ_FAIL; // Need to define a better error code
         }
         // memcpy rest of data
@@ -826,16 +796,13 @@ static int64_t _docio_read_length(struct docio_handle *handle,
     return bid * real_blocksize + pos;
 }
 
-static int64_t _docio_read_doc_component(struct docio_handle *handle,
-                                         uint64_t offset,
+int64_t docio_handle::read_doc_component(uint64_t offset,
                                          uint32_t len,
-                                         void *buf_out,
-                                         err_log_callback *log_callback)
-{
+                                         void* buf_out) {
     uint32_t rest_len;
-    size_t blocksize = handle->file->blocksize;
+    size_t blocksize = file->blocksize;
     size_t real_blocksize = blocksize;
-    bool non_consecutive = ver_non_consecutive_doc(handle->file->version);
+    bool non_consecutive = ver_non_consecutive_doc(file->version);
     struct docblk_meta blk_meta;
     if (non_consecutive) {
         // new version: support non-consecutive document block
@@ -847,15 +814,15 @@ static int64_t _docio_read_doc_component(struct docio_handle *handle,
 
     bid_t bid = offset / real_blocksize;
     uint32_t pos = offset % real_blocksize;
-    //uint8_t buf[handle->file->blocksize];
-    void* buf = handle->readbuffer.get();
+    // uint8_t buf[file->blocksize];
+    void* buf = readbuffer.get();
     uint32_t restsize;
     fdb_status fs = FDB_RESULT_SUCCESS;
 
     rest_len = len;
 
     while(rest_len > 0) {
-        fs = _docio_read_through_buffer(handle, bid, log_callback, true);
+        fs = read_through_buffer(bid, true);
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
@@ -863,7 +830,7 @@ static int64_t _docio_read_doc_component(struct docio_handle *handle,
                     " from "
                     "a database file '%s'",
                     bid,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
             return (int64_t)fs;
         }
         restsize = blocksize - pos;
@@ -885,13 +852,12 @@ static int64_t _docio_read_doc_component(struct docio_handle *handle,
             pos = 0;
             rest_len -= restsize;
 
-            if (rest_len > 0 &&
-                bid >= handle->file->get_pos() / handle->file->blocksize) {
+            if (rest_len > 0 && bid >= file->get_pos() / file->blocksize) {
                 // no more data in the file .. the file is corrupted
                 fdb_log(log_callback,
                         FDB_RESULT_FILE_CORRUPTION,
                         "Fatal error!!! Database file '%s' is corrupted.",
-                        handle->file->filename.c_str());
+                        file->filename.c_str());
                 return (int64_t)FDB_RESULT_FILE_CORRUPTION;
             }
         }
@@ -902,20 +868,16 @@ static int64_t _docio_read_doc_component(struct docio_handle *handle,
 
 #ifdef _DOC_COMP
 
-static int64_t _docio_read_doc_component_comp(struct docio_handle *handle,
-                                              uint64_t offset,
+int64_t docio_handle::read_doc_component_comp(uint64_t offset,
                                               uint32_t len,
                                               uint32_t comp_len,
-                                              void *buf_out,
-                                              void *comp_data_out,
-                                              err_log_callback *log_callback)
-{
+                                              void* buf_out,
+                                              void* comp_data_out) {
     int ret;
     size_t uncomp_size;
     int64_t _offset;
 
-    _offset = _docio_read_doc_component(handle, offset,
-                                        comp_len, comp_data_out, log_callback);
+    _offset = read_doc_component(offset, comp_len, comp_data_out);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -924,7 +886,7 @@ static int64_t _docio_read_doc_component_comp(struct docio_handle *handle,
                 "from a database file '%s'",
                 offset,
                 len,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         return _offset;
     }
 
@@ -938,7 +900,7 @@ static int64_t _docio_read_doc_component_comp(struct docio_handle *handle,
                 "offset %" _F64 ", length %d from a database file '%s'",
                 offset,
                 len,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         return (int64_t) FDB_RESULT_COMPRESSION_FAIL;
     }
     if (uncomp_size != len) {
@@ -949,7 +911,7 @@ static int64_t _docio_read_doc_component_comp(struct docio_handle *handle,
                 " in a database file '%s', because the uncompressed length %d "
                 "is not same as the expected length %d",
                 offset,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 uncomp_size,
                 len);
         return (int64_t) FDB_RESULT_COMPRESSION_FAIL;
@@ -959,16 +921,13 @@ static int64_t _docio_read_doc_component_comp(struct docio_handle *handle,
 
 #endif
 
-fdb_status docio_read_doc_length(struct docio_handle *handle,
-                                 struct docio_length *length,
-                                 uint64_t offset)
-{
+fdb_status docio_handle::read_doc_length(struct docio_length* length,
+                                         uint64_t offset) {
     uint8_t checksum;
     int64_t _offset;
     struct docio_length _length, zero_length;
-    err_log_callback *log_callback = handle->log_callback;
 
-    _offset = _docio_read_length(handle, offset, &_length, log_callback, true);
+    _offset = read_length(offset, &_length, true);
     if (_offset < 0) {
         return (fdb_status) _offset;
     }
@@ -982,14 +941,14 @@ fdb_status docio_read_doc_length(struct docio_handle *handle,
     }
 
     // checksum check
-    checksum = _docio_length_checksum(_length, handle);
+    checksum = length_checksum(_length);
     if (checksum != _length.checksum) {
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
                 "doc_length checksum mismatch error in a database file '%s'"
                 " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
                 "bodylen_ondisk %d offset %" _F64,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 checksum,
                 _length.checksum,
                 _length.keylen,
@@ -1007,7 +966,7 @@ fdb_status docio_read_doc_length(struct docio_handle *handle,
                 "Error in decoding the doc length metadata in file %s"
                 " crc %x keylen %d metalen %d bodylen %d "
                 "bodylen_ondisk %d offset %" _F64,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 checksum,
                 _length.keylen,
                 _length.metalen,
@@ -1020,15 +979,14 @@ fdb_status docio_read_doc_length(struct docio_handle *handle,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status docio_read_doc_key(struct docio_handle *handle, uint64_t offset,
-                              keylen_t *keylen, void *keybuf)
-{
+fdb_status docio_handle::read_doc_key(uint64_t offset,
+                                      keylen_t* keylen,
+                                      void* keybuf) {
     uint8_t checksum;
     int64_t _offset;
     struct docio_length length, _length, zero_length;
-    err_log_callback *log_callback = handle->log_callback;
 
-    _offset = _docio_read_length(handle, offset, &_length, log_callback, true);
+    _offset = read_length(offset, &_length, true);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1036,7 +994,7 @@ fdb_status docio_read_doc_key(struct docio_handle *handle, uint64_t offset,
                 " from "
                 "a database file '%s'",
                 offset,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         return (fdb_status) _offset;
     }
 
@@ -1049,14 +1007,14 @@ fdb_status docio_read_doc_key(struct docio_handle *handle, uint64_t offset,
     }
 
     // checksum check
-    checksum = _docio_length_checksum(_length, handle);
+    checksum = length_checksum(_length);
     if (checksum != _length.checksum) {
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
                 "doc_length key checksum mismatch error in a database file '%s'"
                 " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
                 "bodylen_ondisk %d offset %" _F64,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 checksum,
                 _length.checksum,
                 _length.keylen,
@@ -1074,7 +1032,7 @@ fdb_status docio_read_doc_key(struct docio_handle *handle, uint64_t offset,
                 "Error in decoding the doc key length metadata in file %s"
                 " crc %x keylen %d metalen %d bodylen %d "
                 "bodylen_ondisk %d offset %" _F64,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 checksum,
                 _length.keylen,
                 _length.metalen,
@@ -1084,8 +1042,7 @@ fdb_status docio_read_doc_key(struct docio_handle *handle, uint64_t offset,
         return FDB_RESULT_FILE_CORRUPTION;
     }
 
-    _offset = _docio_read_doc_component(handle, _offset, length.keylen,
-                                        keybuf, log_callback);
+    _offset = read_doc_component(_offset, length.keylen, keybuf);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1094,7 +1051,7 @@ fdb_status docio_read_doc_key(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 _offset,
                 length.keylen,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         return (fdb_status) _offset;
     }
 
@@ -1122,10 +1079,9 @@ void free_docio_object(struct docio_object *doc, uint8_t key_alloc,
     }
 }
 
-int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
-                                struct docio_object *doc,
-                                bool read_on_cache_miss)
-{
+int64_t docio_handle::read_doc_key_meta(uint64_t offset,
+                                        struct docio_object* doc,
+                                        bool read_on_cache_miss) {
     uint8_t checksum;
     int64_t _offset;
     int key_alloc = 0;
@@ -1133,10 +1089,8 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
     struct docio_length _length, zero_length;
-    err_log_callback *log_callback = handle->log_callback;
 
-    _offset = _docio_read_length(handle, offset, &_length, log_callback,
-                                 read_on_cache_miss);
+    _offset = read_length(offset, &_length, read_on_cache_miss);
     if (_offset < 0) {
         if (read_on_cache_miss) {
             fdb_log(log_callback,
@@ -1146,7 +1100,7 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
                     " from "
                     "a database file '%s'",
                     offset,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
         }
         return _offset;
     }
@@ -1160,7 +1114,7 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
     }
 
     // checksum check
-    checksum = _docio_length_checksum(_length, handle);
+    checksum = length_checksum(_length);
     if (checksum != _length.checksum) {
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
@@ -1168,7 +1122,7 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
                 "'%s'"
                 " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
                 "bodylen_ondisk %d offset %" _F64,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 checksum,
                 _length.checksum,
                 _length.keylen,
@@ -1187,7 +1141,7 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
                 "from "
                 "a database file '%s'",
                 doc->length.keylen,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         return (int64_t) FDB_RESULT_FILE_CORRUPTION;
     }
 
@@ -1200,8 +1154,7 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
         meta_alloc = 1;
     }
 
-    _offset = _docio_read_doc_component(handle, _offset, doc->length.keylen,
-                                        doc->key, log_callback);
+    _offset = read_doc_component(_offset, doc->length.keylen, doc->key);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1210,15 +1163,13 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 doc->length.keylen,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, 0);
         return _offset;
     }
 
     // read timestamp
-    _offset = _docio_read_doc_component(handle, _offset,
-                                        sizeof(timestamp_t),
-                                        &_timestamp, log_callback);
+    _offset = read_doc_component(_offset, sizeof(timestamp_t), &_timestamp);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1227,15 +1178,15 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 sizeof(timestamp_t),
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, 0);
         return _offset;
     }
     doc->timestamp = _endian_decode(_timestamp);
 
     // copy sequence number (optional)
-    _offset = _docio_read_doc_component(handle, _offset, sizeof(fdb_seqnum_t),
-                                        (void *)&_seqnum, log_callback);
+    _offset =
+            read_doc_component(_offset, sizeof(fdb_seqnum_t), (void*)&_seqnum);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1244,14 +1195,13 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 sizeof(fdb_seqnum_t),
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, 0);
         return _offset;
     }
     doc->seqnum = _endian_decode(_seqnum);
 
-    _offset = _docio_read_doc_component(handle, _offset, doc->length.metalen,
-                                        doc->meta, log_callback);
+    _offset = read_doc_component(_offset, doc->length.metalen, doc->meta);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1260,7 +1210,7 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 doc->length.metalen,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, 0);
         return _offset;
     }
@@ -1271,10 +1221,9 @@ int64_t docio_read_doc_key_meta(struct docio_handle *handle, uint64_t offset,
     return _offset;
 }
 
-int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
-                       struct docio_object *doc,
-                       bool read_on_cache_miss)
-{
+int64_t docio_handle::read_doc(uint64_t offset,
+                               struct docio_object* doc,
+                               bool read_on_cache_miss) {
     uint8_t checksum;
     int64_t _offset;
     int key_alloc = 0;
@@ -1284,10 +1233,8 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
     timestamp_t _timestamp;
     void* comp_body = nullptr;
     struct docio_length _length, zero_length;
-    err_log_callback *log_callback = handle->log_callback;
 
-    _offset = _docio_read_length(handle, offset, &_length, log_callback,
-                                 read_on_cache_miss);
+    _offset = read_length(offset, &_length, read_on_cache_miss);
     if (_offset < 0) {
         if (read_on_cache_miss) {
             fdb_log(log_callback,
@@ -1297,7 +1244,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                     " from "
                     "a database file '%s'",
                     offset,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
         }
         return _offset;
     }
@@ -1311,7 +1258,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
     }
 
     // checksum check
-    checksum = _docio_length_checksum(_length, handle);
+    checksum = length_checksum(_length);
     if (checksum != _length.checksum) {
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
@@ -1319,7 +1266,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "'%s'"
                 " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
                 "bodylen_ondisk %d offset %" _F64,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 checksum,
                 _length.checksum,
                 _length.keylen,
@@ -1344,30 +1291,28 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                     "File corruption: Doc length fields in a transaction "
                     "commit marker "
                     "was not zero in a database file '%s' offset %" _F64,
-                    handle->file->filename.c_str(),
+                    file->filename.c_str(),
                     offset);
             free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
             return (int64_t) FDB_RESULT_FILE_CORRUPTION;
         }
 
         uint64_t doc_offset;
-        _offset = _docio_read_doc_component(handle, _offset,
-                                            sizeof(doc_offset), &doc_offset,
-                                            log_callback);
+        _offset = read_doc_component(_offset, sizeof(doc_offset), &doc_offset);
         if (_offset < 0) {
             fdb_log(log_callback,
                     (fdb_status)_offset,
                     "Error in reading an offset of a committed doc from an "
                     "offset %" _F64 " in a database file '%s'",
                     offset,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
             free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
             return _offset;
         }
         doc->doc_offset = _endian_decode(doc_offset);
         // The offset of the actual document that pointed by this commit marker
         // should not be greater than the file size.
-        if (doc->doc_offset > handle->file->get_pos()) {
+        if (doc->doc_offset > file->get_pos()) {
             fdb_log(log_callback,
                     FDB_RESULT_FILE_CORRUPTION,
                     "File corruption: Offset %" _F64
@@ -1375,8 +1320,8 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                     "commit marker is greater than the size %" _F64
                     " of a database file '%s'",
                     doc->doc_offset,
-                    handle->file->get_pos(),
-                    handle->file->filename.c_str());
+                    file->get_pos(),
+                    file->filename.c_str());
             free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
             return (int64_t) FDB_RESULT_FILE_CORRUPTION;
         }
@@ -1390,7 +1335,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "from "
                 "a database file '%s' offset %" _F64,
                 doc->length.keylen,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 offset);
         return (int64_t) FDB_RESULT_FILE_CORRUPTION;
     }
@@ -1408,10 +1353,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
         body_alloc = 1;
     }
 
-    _offset = _docio_read_doc_component(handle, _offset,
-                                        doc->length.keylen,
-                                        doc->key,
-                                        log_callback);
+    _offset = read_doc_component(_offset, doc->length.keylen, doc->key);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1420,16 +1362,13 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 doc->length.keylen,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
         return _offset;
     }
 
     // read timestamp
-    _offset = _docio_read_doc_component(handle, _offset,
-                                        sizeof(timestamp_t),
-                                        &_timestamp,
-                                        log_callback);
+    _offset = read_doc_component(_offset, sizeof(timestamp_t), &_timestamp);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1438,17 +1377,15 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 sizeof(timestamp_t),
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
         return _offset;
     }
     doc->timestamp = _endian_decode(_timestamp);
 
     // copy seqeunce number (optional)
-    _offset = _docio_read_doc_component(handle, _offset,
-                                        sizeof(fdb_seqnum_t),
-                                        (void *)&_seqnum,
-                                        log_callback);
+    _offset =
+            read_doc_component(_offset, sizeof(fdb_seqnum_t), (void*)&_seqnum);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1457,14 +1394,13 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 sizeof(fdb_seqnum_t),
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
         return _offset;
     }
     doc->seqnum = _endian_decode(_seqnum);
 
-    _offset = _docio_read_doc_component(handle, _offset, doc->length.metalen,
-                                        doc->meta, log_callback);
+    _offset = read_doc_component(_offset, doc->length.metalen, doc->meta);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1473,7 +1409,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 doc->length.metalen,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
         return _offset;
     }
@@ -1481,9 +1417,11 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
 #ifdef _DOC_COMP
     if (doc->length.flag & DOCIO_COMPRESSED) {
         comp_body = (void*)malloc(doc->length.bodylen_ondisk);
-        _offset = _docio_read_doc_component_comp(handle, _offset, doc->length.bodylen,
-                                                 doc->length.bodylen_ondisk, doc->body,
-                                                 comp_body, log_callback);
+        _offset = read_doc_component_comp(_offset,
+                                          doc->length.bodylen,
+                                          doc->length.bodylen_ondisk,
+                                          doc->body,
+                                          comp_body);
         if (_offset < 0) {
             fdb_log(log_callback,
                     (fdb_status)_offset,
@@ -1492,7 +1430,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                     "from a database file '%s'",
                     offset,
                     doc->length.bodylen,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
             if (comp_body) {
                 free(comp_body);
             }
@@ -1500,8 +1438,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
             return _offset;
         }
     } else {
-        _offset = _docio_read_doc_component(handle, _offset, doc->length.bodylen,
-                                            doc->body, log_callback);
+        _offset = read_doc_component(_offset, doc->length.bodylen, doc->body);
         if (_offset < 0) {
             fdb_log(log_callback,
                     (fdb_status)_offset,
@@ -1510,14 +1447,13 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                     "from a database file '%s'",
                     offset,
                     doc->length.bodylen,
-                    handle->file->filename.c_str());
+                    file->filename.c_str());
             free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
             return _offset;
         }
     }
 #else
-    _offset = _docio_read_doc_component(handle, _offset, doc->length.bodylen,
-                                        doc->body, log_callback);
+    _offset = read_doc_component(_offset, doc->length.bodylen, doc->body);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1526,15 +1462,14 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 doc->length.bodylen,
-                handle->file->filename.c_str());
+                file->filename.c_str());
         free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
         return _offset;
     }
 #endif
 
     uint32_t crc_file, crc;
-    _offset = _docio_read_doc_component(handle, _offset, sizeof(crc_file),
-                                        (void *)&crc_file, log_callback);
+    _offset = read_doc_component(_offset, sizeof(crc_file), (void*)&crc_file);
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
@@ -1543,7 +1478,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "from a database file '%s'",
                 offset,
                 sizeof(crc_file),
-                handle->file->filename.c_str());
+                file->filename.c_str());
         if (comp_body) {
             free(comp_body);
         }
@@ -1553,29 +1488,29 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
 
     crc = get_checksum(reinterpret_cast<const uint8_t*>(&_length),
                        sizeof(_length),
-                       handle->file->crc_mode);
+                       file->crc_mode);
     crc = get_checksum(reinterpret_cast<const uint8_t*>(doc->key),
                        doc->length.keylen,
                        crc,
-                       handle->file->crc_mode);
+                       file->crc_mode);
     crc = get_checksum(reinterpret_cast<const uint8_t*>(&_timestamp),
                        sizeof(timestamp_t),
                        crc,
-                       handle->file->crc_mode);
+                       file->crc_mode);
     crc = get_checksum(reinterpret_cast<const uint8_t*>(&_seqnum),
                        sizeof(fdb_seqnum_t),
                        crc,
-                       handle->file->crc_mode);
+                       file->crc_mode);
     crc = get_checksum(reinterpret_cast<const uint8_t*>(doc->meta),
                        doc->length.metalen,
                        crc,
-                       handle->file->crc_mode);
+                       file->crc_mode);
 
     if (doc->length.flag & DOCIO_COMPRESSED) {
         crc = get_checksum(reinterpret_cast<const uint8_t*>(comp_body),
                            doc->length.bodylen_ondisk,
                            crc,
-                           handle->file->crc_mode);
+                           file->crc_mode);
         if (comp_body) {
             free(comp_body);
         }
@@ -1583,7 +1518,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
         crc = get_checksum(reinterpret_cast<const uint8_t*>(doc->body),
                            doc->length.bodylen,
                            crc,
-                           handle->file->crc_mode);
+                           file->crc_mode);
     }
     if (crc != crc_file) {
         fdb_log(log_callback,
@@ -1591,7 +1526,7 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
                 "doc_body checksum mismatch error in a database file '%s'"
                 " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
                 "bodylen_ondisk %d offset %" _F64,
-                handle->file->filename.c_str(),
+                file->filename.c_str(),
                 crc,
                 crc_file,
                 _length.keylen,
@@ -1610,14 +1545,12 @@ int64_t docio_read_doc(struct docio_handle *handle, uint64_t offset,
     return _offset;
 }
 
-size_t docio_batch_read_docs(struct docio_handle *handle,
-                             uint64_t *offset_array,
-                             struct docio_object *doc_array,
-                             size_t array_size,
-                             size_t data_size_threshold,
-                             size_t batch_size_threshold,
-                             bool keymeta_only)
-{
+size_t docio_handle::batch_read_docs(uint64_t* offset_array,
+                                     struct docio_object* doc_array,
+                                     size_t array_size,
+                                     size_t data_size_threshold,
+                                     size_t batch_size_threshold,
+                                     bool keymeta_only) {
     size_t i = 0;
     size_t sum_doc_size = 0;
     size_t doc_idx = 0;
@@ -1627,11 +1560,10 @@ size_t docio_batch_read_docs(struct docio_handle *handle,
            sum_doc_size < data_size_threshold; ++i) {
         memset(&doc_array[doc_idx], 0x0, sizeof(struct docio_object));
         if (keymeta_only) {
-            _offset = docio_read_doc_key_meta(
-                    handle, offset_array[i], &doc_array[doc_idx], true);
+            _offset = read_doc_key_meta(
+                    offset_array[i], &doc_array[doc_idx], true);
         } else {
-            _offset = docio_read_doc(
-                    handle, offset_array[i], &doc_array[doc_idx], true);
+            _offset = read_doc(offset_array[i], &doc_array[doc_idx], true);
         }
         if (_offset <= 0) {
             ++doc_idx; // Error in reading a doc.
@@ -1647,12 +1579,7 @@ size_t docio_batch_read_docs(struct docio_handle *handle,
     return doc_idx;
 }
 
-bool docio_check_buffer(struct docio_handle *handle,
-                        bid_t bid,
-                        uint64_t sb_bmp_revnum)
-{
-    err_log_callback *log_callback = handle->log_callback;
-    _docio_read_through_buffer(handle, bid, log_callback, true);
-    return _docio_check_buffer(handle, sb_bmp_revnum);
+bool docio_handle::check_buffer(bid_t bid, uint64_t sb_bmp_revnum) {
+    read_through_buffer(bid, true);
+    return is_valid_read_buffer(sb_bmp_revnum);
 }
-
