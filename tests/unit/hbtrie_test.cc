@@ -91,7 +91,6 @@ void basic_test()
 
     int blocksize = 256;
     struct btreeblk_handle bhandle;
-    struct docio_handle dhandle;
     struct filemgr *file;
     struct hbtrie trie;
     struct docio_object doc;
@@ -132,7 +131,8 @@ void basic_test()
                          &config,
                          nullptr)
                    .value();
-    docio_init(&dhandle, file, false);
+    auto dhandle_owner = docio_handle::create(file, false).value();
+    auto& dhandle = *dhandle_owner;
     btreeblk_init(&bhandle, file, blocksize);
 
     hbtrie_init(&trie,
@@ -219,7 +219,6 @@ void large_test()
 
     int blocksize = 4096 * 1;
     struct btreeblk_handle bhandle;
-    struct docio_handle dhandle;
     struct filemgr *file;
     struct hbtrie trie;
     struct docio_object doc;
@@ -258,7 +257,8 @@ void large_test()
                          &config,
                          nullptr)
                    .value();
-    docio_init(&dhandle, file, false);
+    auto dhandle_owner = docio_handle::create(file, false).value();
+    auto& dhandle = *dhandle_owner;
     btreeblk_init(&bhandle, file, blocksize);
 
     hbtrie_init(&trie,
@@ -387,7 +387,6 @@ void skew_basic_test()
 
     int blocksize = 256;
     struct btreeblk_handle bhandle;
-    struct docio_handle dhandle;
     struct filemgr *file;
     struct hbtrie trie;
     struct filemgr_config config;
@@ -447,7 +446,8 @@ void skew_basic_test()
                          &config,
                          nullptr)
                    .value();
-    docio_init(&dhandle, file, false);
+    auto dhandle_owner = docio_handle::create(file, false).value();
+    auto& dhandle = *dhandle_owner;
     btreeblk_init(&bhandle, file, blocksize);
 
     hbtrie_init(&trie,

@@ -89,14 +89,6 @@ struct docio_object {
     void *body;
 };
 
-fdb_status docio_init(struct docio_handle* handle,
-                      struct filemgr* file,
-                      bool compress_document_body);
-
-bid_t docio_append_doc_raw(struct docio_handle *handle,
-                           uint64_t size,
-                           void *buf);
-
 bid_t docio_append_doc(struct docio_handle* handle,
                        struct docio_object* doc,
                        uint8_t deleted);

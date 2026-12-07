@@ -43,7 +43,6 @@ void basic_test()
     uint64_t offset;
     uint32_t docsize;
     int blocksize = 128;
-    struct docio_handle handle;
     struct filemgr *file;
     char keybuf[1024];
     char metabuf[1024];
@@ -51,8 +50,6 @@ void basic_test()
     struct docio_object doc;
     struct filemgr_config config;
     char *fname = (char *) "./docio_testfile";
-
-    handle.log_callback = nullptr;
 
     doc.key = (void*)keybuf;
     doc.meta = (void*)metabuf;
@@ -65,7 +62,8 @@ void basic_test()
     config.num_wal_shards = 8;
     remove_path("docio_testfile");
     file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
-    docio_init(&handle, file, false);
+    auto handle_owner = docio_handle::create(file, false).value();
+    auto& handle = *handle_owner;
 
     docsize = _set_doc(&doc, (char *) "this_is_key", (char *) "this_is_metadata",
                        (char *) "this_is_body_lawiefjaawleif");

@@ -32,36 +32,19 @@ std::expected<std::unique_ptr<docio_handle>, fdb_status> docio_handle::create(
         bool compress_document_body,
         err_log_callback* log_callback) {
     auto handle = std::make_unique<docio_handle>();
-    handle->log_callback = log_callback;
-    const fdb_status status =
-            docio_init(handle.get(), file, compress_document_body);
-    if (status != FDB_RESULT_SUCCESS) {
-        return std::unexpected(status);
-    }
-    return handle;
-}
-
-fdb_status docio_init(struct docio_handle *handle,
-                      struct filemgr *file,
-                      bool compress_document_body)
-{
     handle->file = file;
-    handle->curblock = BLK_NOT_FOUND;
-    handle->curpos = 0;
-    handle->cur_bmp_revnum_hash = 0;
-    handle->lastbid = BLK_NOT_FOUND;
-    handle->lastBmpRevnum = 0;
+    handle->log_callback = log_callback;
     handle->compress_document_body = compress_document_body;
     handle->readbuffer = make_aligned_buffer(file->blocksize);
     if (!handle->readbuffer) {
         fdb_log(nullptr,
                 FDB_RESULT_ALLOC_FAIL,
-                "(docio_init) make_aligned_buffer failed: "
+                "(docio_handle::create) make_aligned_buffer failed: "
                 "database file '%s'\n",
-                handle->file->filename.c_str());
-        return FDB_RESULT_ALLOC_FAIL;
+                file->filename.c_str());
+        return std::unexpected(FDB_RESULT_ALLOC_FAIL);
     }
-    return FDB_RESULT_SUCCESS;
+    return handle;
 }
 
 #define _add_blk_marker(file, bid, blocksize, marker, log_callback)     \
@@ -104,8 +87,9 @@ inline fdb_status _docio_fill_zero(struct docio_handle* handle,
     }
 }
 
-bid_t docio_append_doc_raw(struct docio_handle *handle, uint64_t size, void *buf)
-{
+static bid_t docio_append_doc_raw(struct docio_handle* handle,
+                                  uint64_t size,
+                                  void* buf) {
     uint32_t offset;
     uint8_t marker[BLK_MARKER_SIZE];
     size_t blocksize = handle->file->blocksize;
