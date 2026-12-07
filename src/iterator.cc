@@ -396,9 +396,9 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     } else {
         // create an iterator handle for b-tree
         iterator->seqtree_iterator = new btree_iterator{};
-        btree_iterator_init(iterator->handle->seqtree,
-                            iterator->seqtree_iterator,
-                            (void*)(start_seq ? &_start_seq : nullptr));
+        iterator->seqtree_iterator->init(
+                iterator->handle->seqtree,
+                (void*)(start_seq ? &_start_seq : nullptr));
         query_key.key = (void*)nullptr;
         query_key.keylen = 0;
         query.seqnum = start_seq;
@@ -1476,11 +1476,10 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
         }
     } else {
         // reset Btree iterator to end_seqnum
-        btree_iterator_free(iterator->seqtree_iterator);
+        iterator->seqtree_iterator->reset();
         // create an iterator handle for b-tree
-        btree_iterator_init(iterator->handle->seqtree,
-                            iterator->seqtree_iterator,
-                            (void *)(&iterator->end_seqnum));
+        iterator->seqtree_iterator->init(iterator->handle->seqtree,
+                                         (void*)(&iterator->end_seqnum));
     }
 
     if (iterator->end_seqnum != SEQNUM_NOT_USED) {
@@ -1602,8 +1601,7 @@ start_seq:
                 br = btree_result::BTREE_RESULT_FAIL;
             }
         } else {
-            br = btree_prev(iterator->seqtree_iterator, &seqnum,
-                            (void *)&offset);
+            br = iterator->seqtree_iterator->prev(&seqnum, (void*)&offset);
         }
         btreeblk_end(iterator->handle->bhandle);
         if (br == btree_result::BTREE_RESULT_SUCCESS) {
@@ -1785,8 +1783,7 @@ start_seq:
                 br = btree_result::BTREE_RESULT_FAIL;
             }
         } else {
-            br = btree_next(iterator->seqtree_iterator, &seqnum,
-                            (void *)&offset);
+            br = iterator->seqtree_iterator->next(&seqnum, (void*)&offset);
         }
         btreeblk_end(iterator->handle->bhandle);
         if (br == btree_result::BTREE_RESULT_SUCCESS) {
@@ -2204,7 +2201,7 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
 _fdb_iterator::~_fdb_iterator() {
     delete hbtrie_iterator;
     if (seqtree_iterator) {
-        btree_iterator_free(seqtree_iterator);
+        seqtree_iterator->reset();
         delete seqtree_iterator;
     }
     delete seqtrie_iterator;

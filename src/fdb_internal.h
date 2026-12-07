@@ -227,12 +227,11 @@ inline void _fdb_import_dirty_root(fdb_kvs_handle* handle,
             if (handle->kvs) {
                 handle->seqtrie->root_bid = dirty_seqtree_root;
             } else {
-                btree_init_from_bid(handle->seqtree,
-                                    handle->seqtree->blk_handle,
-                                    handle->seqtree->blk_ops,
-                                    handle->seqtree->kv_ops,
-                                    handle->seqtree->blksize,
-                                    dirty_seqtree_root);
+                handle->seqtree->init_from_bid(handle->seqtree->blk_handle,
+                                               handle->seqtree->blk_ops,
+                                               handle->seqtree->kv_ops,
+                                               handle->seqtree->blksize,
+                                               dirty_seqtree_root);
             }
         }
     }
