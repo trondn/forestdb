@@ -15,11 +15,13 @@
  *   limitations under the License.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
+#include <algorithm>
+#include <string>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #include <errno.h>
@@ -1042,6 +1044,139 @@ void compaction_failure_recompact_test()
     TEST_RESULT(bodybuf);
 }
 
+/**
+ * File operations which corrupt one byte of a given pattern in the data read
+ * from the file at or after a given offset, leaving the file itself intact.
+ */
+class CorruptReadOps : public ForwardingFileOps {
+public:
+    std::expected<size_t, std::error_code> pread(int fd,
+                                                 void* buf,
+                                                 size_t count,
+                                                 cs_off_t offset) override {
+        auto result = next.pread(fd, buf, count, offset);
+        if (result && active && offset >= min_offset) {
+            auto* begin = static_cast<char*>(buf);
+            auto* end = begin + *result;
+            auto* found =
+                    std::search(begin, end, pattern.begin(), pattern.end());
+            if (found != end) {
+                *found ^= 0x1;
+                ++num_corruptions;
+            }
+        }
+        return result;
+    }
+
+    /** Only corrupt data read while this is set. */
+    bool active = false;
+    /** Only corrupt data read at or after this file offset. */
+    cs_off_t min_offset = 0;
+    /** The bytes to corrupt the first byte of. */
+    std::string pattern;
+    /** Number of reads which got corrupted. */
+    int num_corruptions = 0;
+};
+
+/**
+ * Verify that fdb_compact_upto() reports the actual error if a document
+ * written after the marker can't be read while moving the delta.
+ *
+ * The document read error used to be returned as the document's file offset
+ * instead of the error code, which isn't a valid fdb_status (and would have
+ * been FDB_RESULT_SUCCESS for a document at offset 0).
+ */
+void compact_upto_delta_read_failure_test() {
+    TEST_INIT();
+
+    constexpr int num_docs = 10;
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+    fdb_file_info file_info;
+    fdb_snapshot_info_t* markers;
+    uint64_t num_markers;
+    fdb_status status;
+    char keybuf[32];
+    char bodybuf[32];
+
+    CorruptReadOps corrupt_ops;
+    ScopedFileOps scoped_ops(corrupt_ops);
+
+    remove_files_with_prefix("anomaly_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    // Make every read go to the file (through pread()) instead of the cache
+    fconfig.buffercache_size = 0;
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+    fconfig.purging_interval = 0;
+    fconfig.compaction_threshold = 0;
+
+    status = fdb_open(&dbfile, "./anomaly_test_upto", &fconfig);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    // The documents up to the marker
+    for (int idx = 0; idx < num_docs; ++idx) {
+        test_format_buf(keybuf, "base{:04d}", idx);
+        test_format_buf(bodybuf, "body{:04d}", idx);
+        status = fdb_set_kv(
+                db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    }
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    const auto marker_seqnum = static_cast<fdb_seqnum_t>(num_docs);
+
+    // Everything written from here on is the delta after the marker
+    status = fdb_get_file_info(dbfile, &file_info);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    corrupt_ops.min_offset = static_cast<cs_off_t>(file_info.file_size);
+
+    for (int idx = 0; idx < num_docs; ++idx) {
+        test_format_buf(keybuf, "delta{:04d}", idx);
+        test_format_buf(bodybuf, "body{:04d}", idx);
+        status = fdb_set_kv(
+                db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    }
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    fdb_snapshot_marker_t marker = BLK_NOT_FOUND;
+    for (uint64_t idx = 0; idx < num_markers; ++idx) {
+        if (markers[idx].num_kvs_markers > 0 &&
+            markers[idx].kvs_markers[0].seqnum == marker_seqnum) {
+            marker = markers[idx].marker;
+        }
+    }
+    status = fdb_free_snap_markers(markers, num_markers);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    TEST_CHK(marker != BLK_NOT_FOUND);
+
+    // Corrupt the second delta document, so that its read fails when it
+    // isn't the first document read from its block (where read errors are
+    // tolerated)
+    corrupt_ops.pattern = "delta0001";
+    corrupt_ops.active = true;
+    status = fdb_compact_upto(dbfile, "./anomaly_test_upto_new", marker);
+    corrupt_ops.active = false;
+
+    TEST_CHK(corrupt_ops.num_corruptions > 0);
+    TEST_CHK_EQ(FDB_RESULT_CHECKSUM_ERROR, status);
+
+    status = fdb_kvs_close(db);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_close(dbfile);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    fdb_shutdown();
+
+    TEST_RESULT("compact upto delta read failure test");
+}
+
 int main(){
     enter_test_directory("fdb_anomaly_test");
 
@@ -1054,5 +1189,6 @@ int main(){
     compaction_failure_hangs_rollback_test();
     compaction_failure_recompact_test();
     compaction_failure_recompact_remove_test();
+    compact_upto_delta_read_failure_test();
     return 0;
 }

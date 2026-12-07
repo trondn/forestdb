@@ -5976,7 +5976,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                             free(doc[i].meta);
                             free(doc[i].body);
                         }
-                        return (fdb_status) offset;
+                        return (fdb_status)_offset;
                     } else {
                         // MAGIC_000, 001: due to garbage (allocated but not written)
                         // block, false alarm should be tolerable.
