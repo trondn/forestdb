@@ -33,7 +33,7 @@
 #include "list.h"
 #include <atomic>
 
-struct hbtrie;
+struct HBTrie;
 struct btree;
 struct filemgr;
 struct btreeblk_handle;
@@ -347,7 +347,7 @@ struct _fdb_kvs_handle {
     /**
      * HB+-Tree Trie instance.
      */
-    struct hbtrie* trie = nullptr;
+    HBTrie* trie = nullptr;
     /**
      * Stale block B+-Tree instance.
      * Maps from 'commit revision number' to 'stale block info' system document.
@@ -358,7 +358,7 @@ struct _fdb_kvs_handle {
      */
     union {
         struct btree* seqtree = nullptr; // single KV instance mode
-        struct hbtrie *seqtrie; // multi KV instance mode
+        HBTrie* seqtrie; // multi KV instance mode
     };
     /**
      * File manager instance.
@@ -456,7 +456,7 @@ static_assert(offsetof(_fdb_kvs_handle, kvs) ==
                       offsetof(_fdb_key_cmp_info, kvs),
               "kvs offset must match _fdb_key_cmp_info");
 
-struct hbtrie_iterator;
+struct HBTrieIterator;
 struct avl_tree;
 struct avl_node;
 
@@ -508,7 +508,7 @@ struct _fdb_iterator {
     /**
      * HB+Trie iterator instance.
      */
-    struct hbtrie_iterator* hbtrie_iterator = nullptr;
+    HBTrieIterator* hbtrie_iterator = nullptr;
     /**
      * B+Tree iterator for sequence number iteration
      */
@@ -517,7 +517,7 @@ struct _fdb_iterator {
      * HB+Trie iterator for sequence number iteration
      * (for multiple KV instance mode)
      */
-    struct hbtrie_iterator* seqtrie_iterator = nullptr;
+    HBTrieIterator* seqtrie_iterator = nullptr;
     /**
      * Current seqnum pointed by the iterator.
      */

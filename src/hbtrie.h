@@ -33,7 +33,7 @@ typedef int hbtrie_cmp_func(void *key1, void *key2, void* aux);
 // a function pointer to a routine that returns a function pointer
 typedef fdb_custom_cmp_variable hbtrie_cmp_map(void* chunk, void* aux);
 
-enum class hbtrie_result : uint8_t {
+enum class HBTrieResult : uint8_t {
     /**
      * HB+trie operation success.
      */
@@ -63,19 +63,19 @@ typedef uint16_t chunkno_t;
 struct btree_blk_ops;
 struct btreeblk_handle;
 struct btree_kv_ops;
-struct btreelist_item;
-struct hbtrie_meta;
+struct BtreeListItem;
+struct HBTrieMeta;
 
 /** How the meta data of a b-tree node in the trie is stored. */
-enum hbmeta_opt {
+enum HBMetaOpt {
     HBMETA_NORMAL,
     HBMETA_LEAF,
 };
 
-struct hbtrie {
-    hbtrie() = default;
-    ~hbtrie() = default;
-    hbtrie(const hbtrie& other)
+struct HBTrie {
+    HBTrie() = default;
+    ~HBTrie() = default;
+    HBTrie(const HBTrie& other)
         : chunksize(other.chunksize),
           valuelen(other.valuelen),
           flag(other.flag),
@@ -95,7 +95,7 @@ struct hbtrie {
           cmp_args(other.cmp_args),
           last_map_chunk(other.last_map_chunk) {
     }
-    hbtrie& operator=(const hbtrie& other) {
+    HBTrie& operator=(const HBTrie& other) {
         if (this != &other) {
             chunksize = other.chunksize;
             valuelen = other.valuelen;
@@ -148,20 +148,20 @@ struct hbtrie {
     void set_leaf_cmp(btree_cmp_func* cmp);
     void set_map_function(hbtrie_cmp_map* map_func);
 
-    hbtrie_result find(void* rawkey, int rawkeylen, void* valuebuf);
-    hbtrie_result find_offset(void* rawkey, int rawkeylen, void* valuebuf);
-    hbtrie_result find_partial(void* rawkey, int rawkeylen, void* valuebuf);
+    HBTrieResult find(void* rawkey, int rawkeylen, void* valuebuf);
+    HBTrieResult find_offset(void* rawkey, int rawkeylen, void* valuebuf);
+    HBTrieResult find_partial(void* rawkey, int rawkeylen, void* valuebuf);
 
-    hbtrie_result remove(void* rawkey, int rawkeylen);
-    hbtrie_result remove_partial(void* rawkey, int rawkeylen);
-    hbtrie_result insert(void* rawkey,
-                         int rawkeylen,
-                         void* value,
-                         void* oldvalue_out);
-    hbtrie_result insert_partial(void* rawkey,
-                                 int rawkeylen,
-                                 void* value,
-                                 void* oldvalue_out);
+    HBTrieResult remove(void* rawkey, int rawkeylen);
+    HBTrieResult remove_partial(void* rawkey, int rawkeylen);
+    HBTrieResult insert(void* rawkey,
+                        int rawkeylen,
+                        void* value,
+                        void* oldvalue_out);
+    HBTrieResult insert_partial(void* rawkey,
+                                int rawkeylen,
+                                void* value,
+                                void* oldvalue_out);
 
     /**
      * Convert a raw key into the chunked key format used in the trie.
@@ -194,10 +194,10 @@ private:
     int get_nchunk_raw(void* rawkey, int rawkeylen);
     int get_nchunk(void* key, int keylen);
     int reform_key_reverse(void* key, int keylen);
-    void fetch_meta(int metasize, struct hbtrie_meta* hbmeta, void* buf);
+    void fetch_meta(int metasize, HBTrieMeta* hbmeta, void* buf);
     void store_meta(metasize_t* metasize_out,
                     chunkno_t chunkno,
-                    hbmeta_opt opt,
+                    HBMetaOpt opt,
                     void* prefix,
                     int prefixlen,
                     void* value,
@@ -206,39 +206,39 @@ private:
     void set_msb(void* value);
     void clear_msb(void* value);
     int is_msb_set(void* value);
-    void btree_cascaded_update(std::list<btreelist_item>& btreelist,
+    void btree_cascaded_update(std::list<BtreeListItem>& btreelist,
                                void* key,
                                int free_opt);
-    hbtrie_result find_impl(void* key,
-                            int keylen,
-                            void* valuebuf,
-                            std::list<btreelist_item>* btreelist,
-                            uint8_t flag_arg);
-    hbtrie_result remove_impl(void* rawkey, int rawkeylen, uint8_t flag_arg);
-    hbtrie_result extend_leaf_tree(std::list<btreelist_item>& btreelist,
-                                   struct btreelist_item* btreeitem,
-                                   void* pre_str,
-                                   size_t pre_str_len);
-    hbtrie_result insert_impl(void* rawkey,
-                              int rawkeylen,
-                              void* value,
-                              void* oldvalue_out,
-                              uint8_t flag_arg);
+    HBTrieResult find_impl(void* key,
+                           int keylen,
+                           void* valuebuf,
+                           std::list<BtreeListItem>* btreelist,
+                           uint8_t flag_arg);
+    HBTrieResult remove_impl(void* rawkey, int rawkeylen, uint8_t flag_arg);
+    HBTrieResult extend_leaf_tree(std::list<BtreeListItem>& btreelist,
+                                  BtreeListItem* btreeitem,
+                                  void* pre_str,
+                                  size_t pre_str_len);
+    HBTrieResult insert_impl(void* rawkey,
+                             int rawkeylen,
+                             void* value,
+                             void* oldvalue_out,
+                             uint8_t flag_arg);
 
-    friend struct hbtrie_iterator;
+    friend struct HBTrieIterator;
 };
 
-struct btreeit_item {
+struct HBTrieIteratorItem {
     struct btree_iterator btree_it{};
     chunkno_t chunkno = 0;
     uint8_t leaf = 0;
 };
 
-struct hbtrie_iterator {
-    hbtrie_iterator() = default;
-    ~hbtrie_iterator();
-    hbtrie_iterator(const hbtrie_iterator&) = delete;
-    hbtrie_iterator& operator=(const hbtrie_iterator&) = delete;
+struct HBTrieIterator {
+    HBTrieIterator() = default;
+    ~HBTrieIterator();
+    HBTrieIterator(const HBTrieIterator&) = delete;
+    HBTrieIterator& operator=(const HBTrieIterator&) = delete;
 
     /**
      * Initialize the iterator on a copy of the given trie.
@@ -247,19 +247,17 @@ struct hbtrie_iterator {
      * @param initial_key the key to start at, or nullptr for the first key
      * @param keylen_arg the length of initial_key
      */
-    hbtrie_result init(struct hbtrie* trie_arg,
-                       void* initial_key,
-                       size_t keylen_arg);
+    HBTrieResult init(HBTrie* trie_arg, void* initial_key, size_t keylen_arg);
     /** Release the resources of the iterator. */
-    hbtrie_result reset();
+    HBTrieResult reset();
     /** Move the cursor to the end; prev() then returns the last key. */
-    hbtrie_result last();
-    hbtrie_result prev(void* key_buf, size_t* keylen_arg, void* value_buf);
-    hbtrie_result next(void* key_buf, size_t* keylen_arg, void* value_buf);
-    hbtrie_result next_value_only(void* value_buf);
+    HBTrieResult last();
+    HBTrieResult prev(void* key_buf, size_t* keylen_arg, void* value_buf);
+    HBTrieResult next(void* key_buf, size_t* keylen_arg, void* value_buf);
+    HBTrieResult next_value_only(void* value_buf);
 
-    struct hbtrie trie;
-    std::list<btreeit_item> btreeit_list;
+    HBTrie trie;
+    std::list<HBTrieIteratorItem> btreeit_list;
     std::vector<uint8_t> curkey;
     size_t keylen = 0;
     uint8_t flags = 0;
@@ -268,16 +266,16 @@ struct hbtrie_iterator {
 #define HBTRIE_ITERATOR_MOVED  0x04
 
 private:
-    hbtrie_result prev_impl(std::list<btreeit_item>::iterator item_it,
-                            void* key_buf,
-                            size_t* keylen_arg,
-                            void* value_buf,
-                            uint8_t flag);
-    hbtrie_result next_impl(std::list<btreeit_item>::iterator item_it,
-                            void* key_buf,
-                            size_t* keylen_arg,
-                            void* value_buf,
-                            uint8_t flag);
+    HBTrieResult prev_impl(std::list<HBTrieIteratorItem>::iterator item_it,
+                           void* key_buf,
+                           size_t* keylen_arg,
+                           void* value_buf,
+                           uint8_t flag);
+    HBTrieResult next_impl(std::list<HBTrieIteratorItem>::iterator item_it,
+                           void* key_buf,
+                           size_t* keylen_arg,
+                           void* value_buf,
+                           uint8_t flag);
 };
 
 #define HBTRIE_ITR_IS_REV(iterator) \

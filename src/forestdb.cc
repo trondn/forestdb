@@ -1454,7 +1454,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     handle_out->op_stats = handle_in->op_stats;
 
     // initialize the trie handle
-    handle_out->trie = new hbtrie();
+    handle_out->trie = new HBTrie();
     handle_out->trie->init(
             handle_out->config.chunksize,
             OFFSET_SIZE,
@@ -1476,7 +1476,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     if (handle_out->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle_out->config.multi_kv_instances) {
             // multi KV instance mode .. HB+trie
-            handle_out->seqtrie = new hbtrie();
+            handle_out->seqtrie = new HBTrie();
             handle_out->seqtrie->init(
                     sizeof(fdb_kvs_id_t),
                     OFFSET_SIZE,
@@ -2095,7 +2095,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         return FDB_RESULT_OPEN_FAIL;
     }
 
-    handle->trie = new hbtrie();
+    handle->trie = new HBTrie();
     handle->trie->init(config->chunksize,
                        OFFSET_SIZE,
                        handle->file->blocksize,
@@ -2116,7 +2116,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->config.multi_kv_instances) {
             // multi KV instance mode .. HB+trie
-            handle->seqtrie = new hbtrie();
+            handle->seqtrie = new HBTrie();
             handle->seqtrie->init(sizeof(fdb_kvs_id_t),
                                   OFFSET_SIZE,
                                   handle->file->blocksize,
@@ -2450,7 +2450,7 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
         if (handle->trie->find(item->header->key,
                                item->header->keylen,
                                (void*)&old_offset) ==
-            hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -2458,7 +2458,7 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
         if (handle->trie->find_offset(item->header->key,
                                       item->header->keylen,
                                       (void*)&old_offset) ==
-            hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -2549,7 +2549,7 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
             if (handle->seqtrie->remove(
                         (void*)kvid_seqnum,
                         sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t)) ==
-                hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+                HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
@@ -2612,7 +2612,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                                       struct wal_item* item,
                                       struct avl_tree* stale_seqnum_list,
                                       struct avl_tree* kvs_delta_stats) {
-    hbtrie_result hr;
+    HBTrieResult hr;
     fdb_seqnum_t _seqnum;
     fdb_kvs_id_t kv_id = 0;
     fdb_status fs = FDB_RESULT_SUCCESS;
@@ -2660,7 +2660,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                                  item->header->keylen,
                                  (void*)&_offset,
                                  (void*)&old_offset) ==
-            hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -2763,7 +2763,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
         // Immediate remove
         old_offset = item->old_offset;
         hr = handle->trie->remove(item->header->key, item->header->keylen);
-        if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+        if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
@@ -2772,7 +2772,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             return fs;
         }
 
-        if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+        if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             // This block is already cached when we call _fdb_wal_get_old_offset
             // No additional block access should be done.
             char dummy_key[FDB_MAX_KEYLEN];
@@ -3071,7 +3071,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     DocioHandle* dhandle;
     struct _fdb_key_cmp_info cmp_info;
     fdb_status wr;
-    hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_FAIL;
+    HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
     fdb_txn *txn;
     fdb_doc doc_kv;
     LATENCY_STAT_START();
@@ -3133,14 +3133,14 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
 
         if (handle->kvs) {
             hr = handle->trie->find(doc_kv.key, doc_kv.keylen, (void*)&offset);
-            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
         } else {
             hr = handle->trie->find(doc->key, doc->keylen, (void*)&offset);
-            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
@@ -3153,7 +3153,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
-        hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+        hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         bool alloced_meta = doc->meta ? false : true;
         bool alloced_body = doc->body ? false : true;
         if (handle->kvs) {
@@ -3212,7 +3212,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     DocioHandle* dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
-    hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_FAIL;
+    HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
     fdb_txn *txn;
     struct _fdb_key_cmp_info cmp_info;
     fdb_doc doc_kv;
@@ -3273,14 +3273,14 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
 
         if (handle->kvs) {
             hr = handle->trie->find(doc_kv.key, doc_kv.keylen, (void*)&offset);
-            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
         } else {
             hr = handle->trie->find(doc->key, doc->keylen, (void*)&offset);
-            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
@@ -3293,7 +3293,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
-        hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+        hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         if (handle->kvs) {
             _doc.key = doc_kv.key;
             _doc.length.keylen = doc_kv.keylen;
@@ -3405,7 +3405,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
         if (handle->kvs) {
             int size_id, size_seq;
             uint8_t *kv_seqnum;
-            hbtrie_result hr;
+            HBTrieResult hr;
             fdb_kvs_id_t _kv_id;
 
             _kv_id = _endian_encode(handle->kvs->id);
@@ -3416,12 +3416,12 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
             memcpy(kv_seqnum + size_id, &_seqnum, size_seq);
             hr = handle->seqtrie->find(
                     (void*)kv_seqnum, size_id + size_seq, (void*)&offset);
-            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
-            br = (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            br = (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS)
                          ? (btree_result::BTREE_RESULT_SUCCESS)
                          : (br);
         } else {
@@ -3565,7 +3565,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
         if (handle->kvs) {
             int size_id, size_seq;
             uint8_t *kv_seqnum;
-            hbtrie_result hr;
+            HBTrieResult hr;
             fdb_kvs_id_t _kv_id;
 
             _kv_id = _endian_encode(handle->kvs->id);
@@ -3576,12 +3576,12 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
             memcpy(kv_seqnum + size_id, &_seqnum, size_seq);
             hr = handle->seqtrie->find(
                     (void*)kv_seqnum, size_id + size_seq, (void*)&offset);
-            if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 handle->release_busy();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
-            br = (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            br = (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS)
                          ? (btree_result::BTREE_RESULT_SUCCESS)
                          : (br);
         } else {
@@ -4673,7 +4673,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                      bid_t start_bid,
                                      bid_t stop_bid,
                                      struct filemgr* new_file,
-                                     struct hbtrie* new_trie,
+                                     HBTrie* new_trie,
                                      struct btree* new_idtree,
                                      struct btree* new_seqtree,
                                      struct btree* new_staletree,
@@ -4905,7 +4905,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
         new_handle.file = new_file;
         new_handle.trie = new_trie;
         if (handle->kvs) {
-            new_handle.seqtrie = (struct hbtrie *)new_seqtree;
+            new_handle.seqtrie = (HBTrie*)new_seqtree;
         } else {
             new_handle.seqtree = new_seqtree;
         }
@@ -5009,7 +5009,7 @@ inline void _fdb_update_block_distance(bid_t writer_curr_bid,
 
 static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                                          struct filemgr* new_file,
-                                         struct hbtrie* new_trie,
+                                         HBTrie* new_trie,
                                          struct btree* new_idtree,
                                          struct btree* new_seqtree,
                                          struct btree* new_staletree,
@@ -5023,8 +5023,8 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     uint64_t n_moved_docs;
     size_t i, j, c, count, rv;
     size_t offset_array_max;
-    hbtrie_result hr;
-    struct hbtrie_iterator it;
+    HBTrieResult hr;
+    HBTrieIterator it;
     struct _fdb_key_cmp_info cmp_info;
     fdb_doc wal_doc;
     fdb_kvs_handle new_handle;
@@ -5061,7 +5061,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     new_handle.file = new_file;
     new_handle.trie = new_trie;
     if (handle->kvs) {
-        new_handle.seqtrie = (struct hbtrie *)new_seqtree;
+        new_handle.seqtrie = (HBTrie*)new_seqtree;
     } else {
         new_handle.seqtree = new_seqtree;
     }
@@ -5123,12 +5123,12 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     c = count = n_moved_docs = old_offset = new_offset = 0;
 
     hr = it.init(handle->trie, nullptr, 0);
-    if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+    if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         _fdb_invalidate_dbheader(handle);
         return FDB_RECOVERABLE_ERR;
     }
 
-    while (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+    while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         hr = it.next_value_only((void*)&offset);
         fs = btreeblk_end(handle->bhandle);
         if (fs != FDB_RESULT_SUCCESS) {
@@ -5136,17 +5136,17 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
         }
         offset = _endian_decode(offset);
 
-        if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+        if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             // add to offset array
             offset_array[c] = offset;
             c++;
         }
 
         // if array exceeds the threshold, OR
-        // there's no next item (hr == hbtrie_result::HBTRIE_RESULT_FAIL),
+        // there's no next item (hr == HBTrieResult::HBTRIE_RESULT_FAIL),
         // sort and move the documents in the array
         if (c >= offset_array_max ||
-            (c > 0 && hr != hbtrie_result::HBTRIE_RESULT_SUCCESS)) {
+            (c > 0 && hr != HBTrieResult::HBTRIE_RESULT_SUCCESS)) {
             // Sort offsets to minimize random accesses.
             qsort(offset_array.get(), c, sizeof(uint64_t), _fdb_cmp_uint64_t);
 
@@ -5358,7 +5358,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 static fdb_status _fdb_compact_move_docs_upto_marker(
         fdb_kvs_handle* rhandle,
         struct filemgr* new_file,
-        struct hbtrie* new_trie,
+        HBTrie* new_trie,
         struct btree* new_idtree,
         struct btree* new_seqtree,
         struct btree* new_staletree,
@@ -5542,7 +5542,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     if (new_handle.kvs) {
         // multi KV instance mode .. append up-to-date KV header
         new_handle.kv_info_offset = fdb_kvs_header_append(&new_handle);
-        new_handle.seqtrie = (struct hbtrie *) new_seqtree;
+        new_handle.seqtrie = (HBTrie*)new_seqtree;
     } else {
         new_handle.seqtree = new_seqtree;
     }
@@ -5694,7 +5694,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
 
 static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                           struct filemgr* new_file,
-                                          struct hbtrie* new_trie,
+                                          HBTrie* new_trie,
                                           struct btree* new_idtree,
                                           struct btree* new_seqtree,
                                           struct btree* new_staletree,
@@ -5747,7 +5747,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
     new_handle.file = new_file;
     new_handle.trie = new_trie;
     if (handle->kvs) {
-        new_handle.seqtrie = (struct hbtrie *)new_seqtree;
+        new_handle.seqtrie = (HBTrie*)new_seqtree;
     } else {
         new_handle.seqtree = new_seqtree;
     }
@@ -6195,8 +6195,8 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
                                      bool got_lock,
                                      struct btreeblk_handle* new_bhandle,
                                      DocioHandle* new_dhandle,
-                                     struct hbtrie* new_trie,
-                                     struct hbtrie* new_seqtrie,
+                                     HBTrie* new_trie,
+                                     HBTrie* new_seqtrie,
                                      struct btree* new_seqtree,
                                      struct btree* new_staletree) {
     new_file->set_compaction_state(nullptr,
@@ -6224,10 +6224,10 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
 static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 {
     struct filemgr_config fconfig;
-    struct hbtrie* new_trie = nullptr;
+    HBTrie* new_trie = nullptr;
     struct btree *new_seqtree = nullptr, *old_seqtree;
     struct btree *new_staletree = nullptr, *old_staletree;
-    struct hbtrie* new_seqtrie = nullptr;
+    HBTrie* new_seqtrie = nullptr;
     struct kvs_stat kvs_stat;
     size_t filename_len;
     // Copy the incoming handle into the handle that is being reset
@@ -6255,7 +6255,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     } // LCOV_EXCL_STOP
     auto new_dhandle = std::move(*created_dhandle);
 
-    new_trie = new hbtrie();
+    new_trie = new HBTrie();
     if (!new_trie) { // LCOV_EXCL_START
         free(handle->filename);
         return FDB_RESULT_ALLOC_FAIL;
@@ -6278,7 +6278,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         // if we use sequence number tree
         if (handle->kvs) { // multi KV instance mode
-            new_seqtrie = new hbtrie();
+            new_seqtrie = new HBTrie();
             if (!new_seqtrie) { // LCOV_EXCL_START
                 free(handle->filename);
                 delete new_trie;
@@ -6401,8 +6401,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              struct filemgr* new_file,
                              struct btreeblk_handle* new_bhandle,
                              DocioHandle* new_dhandle,
-                             struct hbtrie* new_trie,
-                             struct hbtrie* new_seqtrie,
+                             HBTrie* new_trie,
+                             HBTrie* new_seqtrie,
                              struct btree* new_seqtree,
                              struct btree* new_staletree,
                              bid_t marker_bid);
@@ -6413,10 +6413,10 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             bid_t marker_bid) {
     struct filemgr *new_file;
     struct filemgr_config fconfig;
-    struct hbtrie* new_trie = nullptr;
+    HBTrie* new_trie = nullptr;
     struct btree *new_seqtree = nullptr, *old_seqtree;
     struct btree* new_staletree = nullptr;
-    struct hbtrie* new_seqtrie = nullptr;
+    HBTrie* new_seqtrie = nullptr;
     fdb_kvs_handle *handle = fhandle->root;
     fdb_status status;
     LATENCY_STAT_START();
@@ -6469,7 +6469,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     auto* new_bhandle = created_bhandle.release();
     auto* new_dhandle = created_dhandle->release();
 
-    new_trie = new hbtrie();
+    new_trie = new HBTrie();
     new_trie->init(handle->trie->chunksize,
                    handle->trie->valuelen,
                    new_file->blocksize,
@@ -6488,7 +6488,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         // if we use sequence number tree
         if (handle->kvs) { // multi KV instance mode
-            new_seqtrie = new hbtrie();
+            new_seqtrie = new HBTrie();
 
             new_seqtrie->init(sizeof(fdb_kvs_id_t),
                               OFFSET_SIZE,
@@ -6558,8 +6558,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              struct filemgr* new_file,
                              struct btreeblk_handle* new_bhandle,
                              DocioHandle* new_dhandle,
-                             struct hbtrie* new_trie,
-                             struct hbtrie* new_seqtrie,
+                             HBTrie* new_trie,
+                             HBTrie* new_seqtrie,
                              struct btree* new_seqtree,
                              struct btree* new_staletree,
                              bid_t marker_bid) {

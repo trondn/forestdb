@@ -39,7 +39,7 @@
 #define HBTRIE_EOK (0xF0)
 
 #define CHUNK_FLAG (0x8000)
-struct hbtrie_meta {
+struct HBTrieMeta {
     chunkno_t chunkno;
     uint16_t prefix_len;
     void *value;
@@ -49,15 +49,15 @@ struct hbtrie_meta {
 #define _l2c(trie, len) (( (len) + ((trie)->chunksize-1) ) / (trie)->chunksize)
 
 // MUST return same value to '_get_nchunk(_hbtrie_reform_key(RAWKEY))'
-int hbtrie::get_nchunk_raw(void* rawkey, int rawkeylen) {
+int HBTrie::get_nchunk_raw(void* rawkey, int rawkeylen) {
     return _l2c(this, rawkeylen) + 1;
 }
 
-int hbtrie::get_nchunk(void* key, int keylen) {
+int HBTrie::get_nchunk(void* key, int keylen) {
     return (keylen - 1) / chunksize + 1;
 }
 
-int hbtrie::reform_key(void* rawkey, int rawkeylen, void* outkey) {
+int HBTrie::reform_key(void* rawkey, int rawkeylen, void* outkey) {
     int outkeylen;
     int nchunk;
     int i;
@@ -100,7 +100,7 @@ int hbtrie::reform_key(void* rawkey, int rawkeylen, void* outkey) {
 }
 
 // this function only returns (raw) key length
-int hbtrie::reform_key_reverse(void* key, int keylen) {
+int HBTrie::reform_key_reverse(void* key, int keylen) {
     uint8_t rsize;
     rsize = *((uint8_t*)key + keylen - 1);
     if (!rsize){
@@ -126,7 +126,7 @@ int hbtrie::reform_key_reverse(void* key, int keylen) {
 #define _set_leaf_inf_key btree_fast_str_kv_set_inf_key
 #define _free_leaf_key btree_fast_str_kv_free_key
 
-void hbtrie::init(int chunksize_arg,
+void HBTrie::init(int chunksize_arg,
                   int valuelen_arg,
                   int btree_nodesize_arg,
                   bid_t root_bid_arg,
@@ -176,7 +176,7 @@ void hbtrie::init(int chunksize_arg,
     last_map_chunk.assign(chunksize_arg, 0xff); // set 0xffff...
 }
 
-void hbtrie::reset() {
+void HBTrie::reset() {
     btree_kv_ops_owner.reset();
     btree_leaf_kv_ops_owner.reset();
     btree_kv_ops = nullptr;
@@ -184,27 +184,27 @@ void hbtrie::reset() {
     last_map_chunk.clear();
 }
 
-void hbtrie::set_flag(uint8_t flag_arg) {
+void HBTrie::set_flag(uint8_t flag_arg) {
     flag = flag_arg;
     if (leaf_height_limit == 0) {
         leaf_height_limit = 1;
     }
 }
 
-void hbtrie::set_leaf_height_limit(uint8_t limit) {
+void HBTrie::set_leaf_height_limit(uint8_t limit) {
     leaf_height_limit = limit;
 }
 
-void hbtrie::set_leaf_cmp(btree_cmp_func* cmp) {
+void HBTrie::set_leaf_cmp(btree_cmp_func* cmp) {
     btree_leaf_kv_ops->cmp = cmp;
 }
 
-void hbtrie::set_map_function(hbtrie_cmp_map* map_func) {
+void HBTrie::set_map_function(hbtrie_cmp_map* map_func) {
     map = map_func;
 }
 
 // IMPORTANT: hbmeta doesn't have own allocated memory space (pointers only)
-void hbtrie::fetch_meta(int metasize, struct hbtrie_meta* hbmeta, void* buf) {
+void HBTrie::fetch_meta(int metasize, HBTrieMeta* hbmeta, void* buf) {
     // read hbmeta from buf
     int offset = 0;
     uint32_t valuelen_arg = 0;
@@ -240,9 +240,9 @@ void hbtrie::fetch_meta(int metasize, struct hbtrie_meta* hbmeta, void* buf) {
  * [Value (optional)]:  x bytes
  * [Prefix (optional)]: y bytes
  */
-void hbtrie::store_meta(metasize_t* metasize_out,
+void HBTrie::store_meta(metasize_t* metasize_out,
                         chunkno_t chunkno,
-                        hbmeta_opt opt,
+                        HBMetaOpt opt,
                         void* prefix,
                         int prefixlen,
                         void* value,
@@ -276,7 +276,7 @@ void hbtrie::store_meta(metasize_t* metasize_out,
     }
 }
 
-int hbtrie::find_diff_chunk(void* key1,
+int HBTrie::find_diff_chunk(void* key1,
                             void* key2,
                             int start_chunk,
                             int end_chunk) {
@@ -295,17 +295,17 @@ int hbtrie::find_diff_chunk(void* key1,
 
 // endian safe option is turned on, OR,
 // the architecture is based on big endian
-void hbtrie::set_msb(void* value) {
+void HBTrie::set_msb(void* value) {
     *((uint8_t*)value) |= (uint8_t)0x80;
 }
-void hbtrie::clear_msb(void* value) {
+void HBTrie::clear_msb(void* value) {
     *((uint8_t*)value) &= ~((uint8_t)0x80);
 }
-int hbtrie::is_msb_set(void* value) {
+int HBTrie::is_msb_set(void* value) {
     return *((uint8_t*)value) & ((uint8_t)0x80);
 }
 
-struct btreelist_item {
+struct BtreeListItem {
     struct btree btree{};
     chunkno_t chunkno = 0;
     bid_t child_rootbid = BLK_NOT_FOUND;
@@ -315,13 +315,13 @@ struct btreelist_item {
 #define _is_leaf_btree(chunkno) ((chunkno) & CHUNK_FLAG)
 #define _get_chunkno(chunkno) ((chunkno) & (~(CHUNK_FLAG)))
 
-hbtrie_iterator::~hbtrie_iterator() {
+HBTrieIterator::~HBTrieIterator() {
     reset();
 }
 
-hbtrie_result hbtrie_iterator::init(struct hbtrie* trie_arg,
-                                    void* initial_key,
-                                    size_t keylen_arg) {
+HBTrieResult HBTrieIterator::init(HBTrie* trie_arg,
+                                  void* initial_key,
+                                  size_t keylen_arg) {
     trie = *trie_arg;
 
     // MUST NOT affect the original trie due to sharing the same memory segment
@@ -333,7 +333,7 @@ hbtrie_result hbtrie_iterator::init(struct hbtrie* trie_arg,
         keylen = trie_arg->reform_key(initial_key, keylen_arg, curkey.data());
         if ((int)keylen == -1) {
             curkey.clear();
-            return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+            return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
         }
         if (keylen >= HBTRIE_MAX_KEYLEN) {
             curkey.clear();
@@ -342,7 +342,7 @@ hbtrie_result hbtrie_iterator::init(struct hbtrie* trie_arg,
                 "greater than the max key length %d\n",
                 keylen,
                 HBTRIE_MAX_KEYLEN);
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
         memset(curkey.data() + keylen, 0, trie_arg->chunksize);
     }else{
@@ -352,22 +352,22 @@ hbtrie_result hbtrie_iterator::init(struct hbtrie* trie_arg,
     btreeit_list.clear();
     flags = 0;
 
-    return hbtrie_result::HBTRIE_RESULT_SUCCESS;
+    return HBTrieResult::HBTRIE_RESULT_SUCCESS;
 }
 
-hbtrie_result hbtrie_iterator::reset() {
+HBTrieResult HBTrieIterator::reset() {
     for (auto& item : btreeit_list) {
         btree_iterator_free(&item.btree_it);
     }
     btreeit_list.clear();
     trie.last_map_chunk.clear();
     curkey.clear();
-    return hbtrie_result::HBTRIE_RESULT_SUCCESS;
+    return HBTrieResult::HBTRIE_RESULT_SUCCESS;
 }
 
 // move iterator's cursor to the end of the key range.
 // hbtrie_prev() call after hbtrie_last() will return the last key.
-hbtrie_result hbtrie_iterator::last() {
+HBTrieResult HBTrieIterator::last() {
     reset();
 
     // MUST NOT affect the original trie due to sharing the same memory segment
@@ -381,23 +381,23 @@ hbtrie_result hbtrie_iterator::last() {
     btreeit_list.clear();
     flags = 0;
 
-    return hbtrie_result::HBTRIE_RESULT_SUCCESS;
+    return HBTrieResult::HBTRIE_RESULT_SUCCESS;
 }
 
 // recursive function
 #define HBTRIE_PREFIX_MATCH_ONLY (0x1)
 #define HBTRIE_PARTIAL_MATCH (0x2)
-hbtrie_result hbtrie_iterator::prev_impl(
-        std::list<btreeit_item>::iterator item_it,
+HBTrieResult HBTrieIterator::prev_impl(
+        std::list<HBTrieIteratorItem>::iterator item_it,
         void* key_buf,
         size_t* keylen_arg,
         void* value_buf,
         uint8_t flag) {
-    struct hbtrie* trie_arg = &trie;
+    HBTrie* trie_arg = &trie;
     struct btree btree;
-    hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_FAIL;
+    HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
     btree_result br;
-    struct hbtrie_meta hbmeta;
+    HBTrieMeta hbmeta;
     struct btree_meta bmeta;
     void *chunk;
     uint8_t* k = alca(uint8_t, trie_arg->chunksize);
@@ -411,7 +411,7 @@ hbtrie_result hbtrie_iterator::prev_impl(
         // this happens only when first call
         // create iterator for root b-tree
         if (trie.root_bid == BLK_NOT_FOUND)
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         // set current chunk (key for b-tree)
         chunk = curkey.data();
         // load b-tree
@@ -427,10 +427,10 @@ hbtrie_result hbtrie_iterator::prev_impl(
             if (((trie_arg->chunksize << 4) | trie_arg->valuelen) ==
                 btree.ksize) {
                 // this is an old meta format
-                return hbtrie_result::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
+                return HBTrieResult::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
             }
             // B+tree root node is corrupted.
-            return hbtrie_result::HBTRIE_RESULT_INDEX_CORRUPTED;
+            return HBTrieResult::HBTRIE_RESULT_INDEX_CORRUPTED;
         }
 
         item_it = btreeit_list.emplace(btreeit_list.end());
@@ -440,7 +440,7 @@ hbtrie_result hbtrie_iterator::prev_impl(
         br = btree_iterator_init(&btree, &item_it->btree_it, chunk);
         if (br == btree_result::BTREE_RESULT_FAIL) {
             btreeit_list.erase(item_it);
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
     }
 
@@ -449,13 +449,13 @@ hbtrie_result hbtrie_iterator::prev_impl(
     if (next_it != btreeit_list.end()) {
         // if prev sub b-tree exists
         hr = prev_impl(next_it, key_buf, keylen_arg, value_buf, flag);
-        if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS ||
-            hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR)
+        if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS ||
+            hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR)
             return hr;
         keylen = (item->chunkno + 1) * trie_arg->chunksize;
     }
 
-    while (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+    while (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         // get key-value from current b-tree iterator
         memset(k, 0, trie_arg->chunksize);
         br = btree_prev(&item->btree_it, k, v);
@@ -475,7 +475,7 @@ hbtrie_result hbtrie_iterator::prev_impl(
             // no more KV pair in the b-tree
             btree_iterator_free(&item->btree_it);
             btreeit_list.erase(item_it);
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
 
         // check whether v points to doc or sub b-tree
@@ -498,7 +498,7 @@ hbtrie_result hbtrie_iterator::prev_impl(
             bmeta.size = btree_read_meta(&btree, bmeta.data);
             trie_arg->fetch_meta(bmeta.size, &hbmeta, bmeta.data);
 
-            btreeit_item item_new_val{};
+            HBTrieIteratorItem item_new_val{};
             auto* item_new = &item_new_val;
             if (_is_leaf_btree(hbmeta.chunkno)) {
                 fdb_custom_cmp_variable custom_cmp;
@@ -559,7 +559,7 @@ hbtrie_result hbtrie_iterator::prev_impl(
                             // we have to go back to parent B+tree and pick prev entry
                             mempool_free(bmeta.data);
                             keylen = offset_key;
-                            hr = hbtrie_result::HBTRIE_RESULT_FAIL;
+                            hr = HBTrieResult::HBTRIE_RESULT_FAIL;
                             HBTRIE_ITR_SET_MOVED(this);
                             break;
                         } else if (chunkcmp > 0 && trie_arg->chunksize > 0) {
@@ -610,7 +610,7 @@ hbtrie_result hbtrie_iterator::prev_impl(
                             trie_arg->reform_key_reverse(chunk, _leaf_keylen);
                     if ((int)_leaf_keylen_raw == -1) {
                         btreeit_list.erase(item_new_it);
-                        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                     }
                     _set_leaf_key(k_temp, chunk, _leaf_keylen_raw);
                     if (_leaf_keylen_raw) {
@@ -640,21 +640,21 @@ hbtrie_result hbtrie_iterator::prev_impl(
                             key_buf, *keylen_arg, curkey.data());
                     if ((int)keylen == -1) {
                         mempool_free(bmeta.data);
-                        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                     }
                 }
                 memcpy(value_buf, &offset, trie_arg->valuelen);
-                hr = hbtrie_result::HBTRIE_RESULT_SUCCESS;
+                hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
             } else {
                 hr = prev_impl(
                         item_new_it, key_buf, keylen_arg, value_buf, flag);
-                if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+                if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                     mempool_free(bmeta.data);
-                    return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                    return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
             }
             mempool_free(bmeta.data);
-            if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS)
+            if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS)
                 return hr;
 
             // fail searching .. get back to parent tree
@@ -674,29 +674,29 @@ hbtrie_result hbtrie_iterator::prev_impl(
                 keylen = trie_arg->reform_key(
                         key_buf, *keylen_arg, curkey.data());
                 if ((int)keylen == -1) {
-                    return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                    return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
             }
             memcpy(value_buf, &offset, trie_arg->valuelen);
 
-            return hbtrie_result::HBTRIE_RESULT_SUCCESS;
+            return HBTrieResult::HBTRIE_RESULT_SUCCESS;
         }
     }
-    return hbtrie_result::HBTRIE_RESULT_FAIL;
+    return HBTrieResult::HBTRIE_RESULT_FAIL;
 }
 
-hbtrie_result hbtrie_iterator::prev(void* key_buf,
-                                    size_t* keylen_arg,
-                                    void* value_buf) {
-    hbtrie_result hr;
+HBTrieResult HBTrieIterator::prev(void* key_buf,
+                                  size_t* keylen_arg,
+                                  void* value_buf) {
+    HBTrieResult hr;
 
     if (HBTRIE_ITR_IS_REV(this) && HBTRIE_ITR_IS_FAILED(this)) {
-        return hbtrie_result::HBTRIE_RESULT_FAIL;
+        return HBTrieResult::HBTRIE_RESULT_FAIL;
     }
 
     hr = prev_impl(btreeit_list.begin(), key_buf, keylen_arg, value_buf, 0x0);
     HBTRIE_ITR_SET_REV(this);
-    if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+    if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         HBTRIE_ITR_CLR_FAILED(this);
         HBTRIE_ITR_SET_MOVED(this);
     } else {
@@ -706,17 +706,17 @@ hbtrie_result hbtrie_iterator::prev(void* key_buf,
 }
 
 // recursive function
-hbtrie_result hbtrie_iterator::next_impl(
-        std::list<btreeit_item>::iterator item_it,
+HBTrieResult HBTrieIterator::next_impl(
+        std::list<HBTrieIteratorItem>::iterator item_it,
         void* key_buf,
         size_t* keylen_arg,
         void* value_buf,
         uint8_t flag) {
-    struct hbtrie* trie_arg = &trie;
+    HBTrie* trie_arg = &trie;
     struct btree btree;
-    hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_FAIL;
+    HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
     btree_result br;
-    struct hbtrie_meta hbmeta;
+    HBTrieMeta hbmeta;
     struct btree_meta bmeta;
     void *chunk;
     uint8_t* k = alca(uint8_t, trie_arg->chunksize);
@@ -728,7 +728,7 @@ hbtrie_result hbtrie_iterator::next_impl(
         // this happens only when first call
         // create iterator for root b-tree
         if (trie.root_bid == BLK_NOT_FOUND)
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         // set current chunk (key for b-tree)
         chunk = curkey.data();
         // load b-tree
@@ -744,10 +744,10 @@ hbtrie_result hbtrie_iterator::next_impl(
             if (((trie_arg->chunksize << 4) | trie_arg->valuelen) ==
                 btree.ksize) {
                 // this is an old meta format
-                return hbtrie_result::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
+                return HBTrieResult::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
             }
             // B+tree root node is corrupted.
-            return hbtrie_result::HBTRIE_RESULT_INDEX_CORRUPTED;
+            return HBTrieResult::HBTRIE_RESULT_INDEX_CORRUPTED;
         }
 
         item_it = btreeit_list.emplace(btreeit_list.end());
@@ -757,7 +757,7 @@ hbtrie_result hbtrie_iterator::next_impl(
         br = btree_iterator_init(&btree, &item_it->btree_it, chunk);
         if (br == btree_result::BTREE_RESULT_FAIL) {
             btreeit_list.erase(item_it);
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
     }
 
@@ -766,15 +766,15 @@ hbtrie_result hbtrie_iterator::next_impl(
     if (next_it != btreeit_list.end()) {
         // if next sub b-tree exists
         hr = next_impl(next_it, key_buf, keylen_arg, value_buf, flag);
-        if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
-            return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+        if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
         }
-        if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+        if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             keylen = (item->chunkno + 1) * trie_arg->chunksize;
         }
     }
 
-    while (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+    while (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         // get key-value from current b-tree iterator
         memset(k, 0, trie_arg->chunksize);
         br = btree_next(&item->btree_it, k, v);
@@ -794,7 +794,7 @@ hbtrie_result hbtrie_iterator::next_impl(
             // no more KV pair in the b-tree
             btree_iterator_free(&item->btree_it);
             btreeit_list.erase(item_it);
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
 
         if (flag & HBTRIE_PARTIAL_MATCH) {
@@ -825,7 +825,7 @@ hbtrie_result hbtrie_iterator::next_impl(
             bmeta.size = btree_read_meta(&btree, bmeta.data);
             trie_arg->fetch_meta(bmeta.size, &hbmeta, bmeta.data);
 
-            btreeit_item item_new_val{};
+            HBTrieIteratorItem item_new_val{};
             auto* item_new = &item_new_val;
             if (_is_leaf_btree(hbmeta.chunkno)) {
                 fdb_custom_cmp_variable custom_cmp;
@@ -892,7 +892,7 @@ hbtrie_result hbtrie_iterator::next_impl(
                             // we have to go back to parent B+tree and pick next entry
                             mempool_free(bmeta.data);
                             keylen = offset_key;
-                            hr = hbtrie_result::HBTRIE_RESULT_FAIL;
+                            hr = HBTrieResult::HBTRIE_RESULT_FAIL;
                             HBTRIE_ITR_SET_MOVED(this);
                             break;
                         }
@@ -925,7 +925,7 @@ hbtrie_result hbtrie_iterator::next_impl(
                 }
                 if ((int)_leaf_keylen_raw == -1) {
                     btreeit_list.erase(item_new_it);
-                    return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                    return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
                 if (_leaf_keylen_raw) {
                     _set_leaf_key(k_temp, chunk, _leaf_keylen_raw);
@@ -979,17 +979,17 @@ hbtrie_result hbtrie_iterator::next_impl(
                             key_buf, *keylen_arg, curkey.data());
                     if ((int)keylen == -1) {
                         mempool_free(bmeta.data);
-                        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                     }
                 }
                 memcpy(value_buf, &offset, trie_arg->valuelen);
-                hr = hbtrie_result::HBTRIE_RESULT_SUCCESS;
+                hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
             } else {
                 hr = next_impl(
                         item_new_it, key_buf, keylen_arg, value_buf, flag);
             }
             mempool_free(bmeta.data);
-            if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+            if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
                 return hr;
             }
 
@@ -1014,30 +1014,30 @@ hbtrie_result hbtrie_iterator::next_impl(
                 keylen = trie_arg->reform_key(
                         key_buf, *keylen_arg, curkey.data());
                 if ((int)keylen == -1) {
-                    return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                    return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
             }
             memcpy(value_buf, &offset, trie_arg->valuelen);
 
-            return hbtrie_result::HBTRIE_RESULT_SUCCESS;
+            return HBTrieResult::HBTRIE_RESULT_SUCCESS;
         }
     }
 
     return hr;
 }
 
-hbtrie_result hbtrie_iterator::next(void* key_buf,
-                                    size_t* keylen_arg,
-                                    void* value_buf) {
-    hbtrie_result hr;
+HBTrieResult HBTrieIterator::next(void* key_buf,
+                                  size_t* keylen_arg,
+                                  void* value_buf) {
+    HBTrieResult hr;
 
     if (HBTRIE_ITR_IS_FWD(this) && HBTRIE_ITR_IS_FAILED(this)) {
-        return hbtrie_result::HBTRIE_RESULT_FAIL;
+        return HBTrieResult::HBTRIE_RESULT_FAIL;
     }
 
     hr = next_impl(btreeit_list.begin(), key_buf, keylen_arg, value_buf, 0x0);
     HBTRIE_ITR_SET_FWD(this);
-    if (hr == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+    if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         HBTRIE_ITR_CLR_FAILED(this);
         HBTRIE_ITR_SET_MOVED(this);
     } else {
@@ -1046,25 +1046,25 @@ hbtrie_result hbtrie_iterator::next(void* key_buf,
     return hr;
 }
 
-hbtrie_result hbtrie_iterator::next_value_only(void* value_buf) {
-    hbtrie_result hr;
+HBTrieResult HBTrieIterator::next_value_only(void* value_buf) {
+    HBTrieResult hr;
 
     if (curkey.empty())
-        return hbtrie_result::HBTRIE_RESULT_FAIL;
+        return HBTrieResult::HBTRIE_RESULT_FAIL;
 
     hr = next_impl(btreeit_list.begin(),
                    nullptr,
                    0,
                    value_buf,
                    HBTRIE_PREFIX_MATCH_ONLY);
-    if (hr != hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+    if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         // this iterator reaches the end of hb-trie
         curkey.clear();
     }
     return hr;
 }
 
-void hbtrie::btree_cascaded_update(std::list<btreelist_item>& btreelist,
+void HBTrie::btree_cascaded_update(std::list<BtreeListItem>& btreelist,
                                    void* key,
                                    int free_opt) {
     bid_t bid_new, _bid;
@@ -1098,20 +1098,20 @@ void hbtrie::btree_cascaded_update(std::list<btreelist_item>& btreelist,
     }
 }
 
-hbtrie_result hbtrie::find_impl(void* key,
-                                int keylen,
-                                void* valuebuf,
-                                std::list<btreelist_item>* btreelist,
-                                uint8_t flag_arg) {
+HBTrieResult HBTrie::find_impl(void* key,
+                               int keylen,
+                               void* valuebuf,
+                               std::list<BtreeListItem>* btreelist,
+                               uint8_t flag_arg) {
     int nchunk;
     int rawkeylen;
     int prevchunkno, curchunkno, cpt_node = 0;
     struct btree* btree = nullptr;
     struct btree btree_static;
     btree_result r;
-    struct hbtrie_meta hbmeta;
+    HBTrieMeta hbmeta;
     struct btree_meta meta;
-    struct btreelist_item* btreeitem = nullptr;
+    BtreeListItem* btreeitem = nullptr;
     uint8_t* k = alca(uint8_t, chunksize);
     uint8_t* buf = alca(uint8_t, btree_nodesize);
     uint8_t* btree_value = alca(uint8_t, valuelen);
@@ -1149,7 +1149,7 @@ hbtrie_result hbtrie::find_impl(void* key,
 
     if (root_bid == BLK_NOT_FOUND) {
         // retrieval fail
-        return hbtrie_result::HBTRIE_RESULT_FAIL;
+        return HBTrieResult::HBTRIE_RESULT_FAIL;
     } else {
         // read from root_bid
         r = btree_init_from_bid(btree,
@@ -1159,16 +1159,16 @@ hbtrie_result hbtrie::find_impl(void* key,
                                 btree_nodesize,
                                 root_bid);
         if (r != btree_result::BTREE_RESULT_SUCCESS) {
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
         btree->aux = aux;
         if (btree->ksize != chunksize || btree->vsize != valuelen) {
             if (((chunksize << 4) | valuelen) == btree->ksize) {
                 // this is an old meta format
-                return hbtrie_result::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
+                return HBTrieResult::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
             }
             // B+tree root node is corrupted.
-            return hbtrie_result::HBTRIE_RESULT_INDEX_CORRUPTED;
+            return HBTrieResult::HBTRIE_RESULT_INDEX_CORRUPTED;
         }
     }
 
@@ -1200,14 +1200,14 @@ hbtrie_result hbtrie::find_impl(void* key,
                     curchunkno - (prevchunkno + 1));
             if (diffchunkno < curchunkno - (prevchunkno+1)) {
                 // prefix does not match -> retrieval fail
-                return hbtrie_result::HBTRIE_RESULT_FAIL;
+                return HBTrieResult::HBTRIE_RESULT_FAIL;
             }
         }
 
         //3 search b-tree using current chunk (or postfix)
         rawkeylen = reform_key_reverse(key, keylen);
         if ((int)rawkeylen == -1)
-            return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+            return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
 
         if ((cpt_node && rawkeylen == curchunkno * chunksize) ||
             (!cpt_node && nchunk == curchunkno)) {
@@ -1215,7 +1215,7 @@ hbtrie_result hbtrie::find_impl(void* key,
             if (hbmeta.value && valuelen > 0) {
                 memcpy(valuebuf, hbmeta.value, valuelen);
             }
-            return hbtrie_result::HBTRIE_RESULT_SUCCESS;
+            return HBTrieResult::HBTRIE_RESULT_SUCCESS;
         } else {
             chunk = (uint8_t*)key + curchunkno * chunksize;
             if (cpt_node) {
@@ -1223,7 +1223,7 @@ hbtrie_result hbtrie::find_impl(void* key,
                 size_t rawchunklen = reform_key_reverse(
                         chunk, (nchunk - curchunkno) * chunksize);
                 if ((int)rawchunklen == -1)
-                    return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                    return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
 
                 _set_leaf_key(k, chunk, rawchunklen);
                 r = btree_find(btree, k, btree_value);
@@ -1235,7 +1235,7 @@ hbtrie_result hbtrie::find_impl(void* key,
 
         if (r == btree_result::BTREE_RESULT_FAIL) {
             // retrieval fail
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         } else {
             // same chunk exists
             if (flag_arg & HBTRIE_PARTIAL_MATCH &&
@@ -1243,7 +1243,7 @@ hbtrie_result hbtrie::find_impl(void* key,
                 // partial match mode & the last meaningful chunk
                 // return btree value
                 memcpy(valuebuf, btree_value, valuelen);
-                return hbtrie_result::HBTRIE_RESULT_SUCCESS;
+                return HBTrieResult::HBTRIE_RESULT_SUCCESS;
             }
 
             // check whether the value points to sub-tree or document
@@ -1268,7 +1268,7 @@ hbtrie_result hbtrie::find_impl(void* key,
                                         btree_nodesize,
                                         bid_new);
                 if (r != btree_result::BTREE_RESULT_SUCCESS) {
-                    return hbtrie_result::HBTRIE_RESULT_FAIL;
+                    return HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
                 btree->aux = aux;
             } else {
@@ -1282,7 +1282,7 @@ hbtrie_result hbtrie::find_impl(void* key,
                 uint64_t offset;
                 int docnchunk, diffchunkno;
 
-                hbtrie_result result = hbtrie_result::HBTRIE_RESULT_SUCCESS;
+                HBTrieResult result = HBTrieResult::HBTRIE_RESULT_SUCCESS;
 
                 // get offset value from btree_value
                 offset = btree_kv_ops->value2bid(btree_value);
@@ -1291,7 +1291,7 @@ hbtrie_result hbtrie::find_impl(void* key,
                     docrawkeylen = readkey(doc_handle, offset, docrawkey);
                     dockeylen = reform_key(docrawkey, docrawkeylen, dockey);
                     if ((int)dockeylen == -1){
-                        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                     }
 
                     // find first different chunk
@@ -1304,10 +1304,10 @@ hbtrie_result hbtrie::find_impl(void* key,
                             // success
                             memcpy(valuebuf, btree_value, valuelen);
                         } else {
-                            result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                            result = HBTrieResult::HBTRIE_RESULT_FAIL;
                         }
                     } else {
-                        result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                        result = HBTrieResult::HBTRIE_RESULT_FAIL;
                     }
                 } else {
                     // just return value
@@ -1319,67 +1319,65 @@ hbtrie_result hbtrie::find_impl(void* key,
         }
     }
 
-    return hbtrie_result::HBTRIE_RESULT_FAIL;
+    return HBTrieResult::HBTRIE_RESULT_FAIL;
 }
 
-hbtrie_result hbtrie::find(void* rawkey, int rawkeylen, void* valuebuf) {
+HBTrieResult HBTrie::find(void* rawkey, int rawkeylen, void* valuebuf) {
     int nchunk = get_nchunk_raw(rawkey, rawkeylen);
     uint8_t* key = alca(uint8_t, nchunk* chunksize);
     int keylen;
 
     keylen = reform_key(rawkey, rawkeylen, key);
     if (keylen == -1){
-        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
     return find_impl(key, keylen, valuebuf, nullptr, 0x0);
 }
 
-hbtrie_result hbtrie::find_offset(void* rawkey, int rawkeylen, void* valuebuf) {
+HBTrieResult HBTrie::find_offset(void* rawkey, int rawkeylen, void* valuebuf) {
     int nchunk = get_nchunk_raw(rawkey, rawkeylen);
     uint8_t* key = alca(uint8_t, nchunk* chunksize);
     int keylen;
 
     keylen = reform_key(rawkey, rawkeylen, key);
     if (keylen == -1){
-        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
     return find_impl(key, keylen, valuebuf, nullptr, HBTRIE_PREFIX_MATCH_ONLY);
 }
 
-hbtrie_result hbtrie::find_partial(void* rawkey,
-                                   int rawkeylen,
-                                   void* valuebuf) {
+HBTrieResult HBTrie::find_partial(void* rawkey, int rawkeylen, void* valuebuf) {
     int nchunk = get_nchunk_raw(rawkey, rawkeylen);
     uint8_t* key = alca(uint8_t, nchunk* chunksize);
     int keylen;
 
     keylen = reform_key(rawkey, rawkeylen, key);
     if (keylen == -1){
-        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
     return find_impl(key, keylen, valuebuf, nullptr, HBTRIE_PARTIAL_MATCH);
 }
 
-hbtrie_result hbtrie::remove_impl(void* rawkey,
-                                  int rawkeylen,
-                                  uint8_t flag_arg) {
+HBTrieResult HBTrie::remove_impl(void* rawkey,
+                                 int rawkeylen,
+                                 uint8_t flag_arg) {
     int nchunk = get_nchunk_raw(rawkey, rawkeylen);
     int keylen;
     uint8_t* key = alca(uint8_t, nchunk* chunksize);
     uint8_t* valuebuf = alca(uint8_t, valuelen);
-    hbtrie_result r;
+    HBTrieResult r;
     btree_result br = btree_result::BTREE_RESULT_SUCCESS;
-    std::list<btreelist_item> btreelist;
-    struct btreelist_item* btreeitem;
+    std::list<BtreeListItem> btreelist;
+    BtreeListItem* btreeitem;
 
     keylen = reform_key(rawkey, rawkeylen, key);
     if (keylen == -1){
-        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
 
     r = find_impl(key, keylen, valuebuf, &btreelist, flag_arg);
 
-    if (r == hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+    if (r == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         fdb_assert(!btreelist.empty(), this, flag_arg);
 
         btreeitem = &btreelist.back();
@@ -1387,9 +1385,9 @@ hbtrie_result hbtrie::remove_impl(void* rawkey,
             ((btreeitem->leaf && rawkeylen == btreeitem->chunkno * chunksize) ||
              (!(btreeitem->leaf) && nchunk == btreeitem->chunkno))) {
             // key is exactly same as b-tree's prefix .. remove from metasection
-            struct hbtrie_meta hbmeta;
+            HBTrieMeta hbmeta;
             struct btree_meta meta;
-            hbmeta_opt opt;
+            HBMetaOpt opt;
             uint8_t* buf = alca(uint8_t, btree_nodesize);
 
             meta.data = buf;
@@ -1422,7 +1420,7 @@ hbtrie_result hbtrie::remove_impl(void* rawkey,
                                   key + chunksize * btreeitem->chunkno);
             }
             if (br == btree_result::BTREE_RESULT_FAIL) {
-                r = hbtrie_result::HBTRIE_RESULT_FAIL;
+                r = HBTrieResult::HBTRIE_RESULT_FAIL;
             }
         }
         btree_cascaded_update(btreelist, key, 1);
@@ -1431,11 +1429,11 @@ hbtrie_result hbtrie::remove_impl(void* rawkey,
     return r;
 }
 
-hbtrie_result hbtrie::remove(void* rawkey, int rawkeylen) {
+HBTrieResult HBTrie::remove(void* rawkey, int rawkeylen) {
     return remove_impl(rawkey, rawkeylen, 0x0);
 }
 
-hbtrie_result hbtrie::remove_partial(void* rawkey, int rawkeylen) {
+HBTrieResult HBTrie::remove_partial(void* rawkey, int rawkeylen) {
     return remove_impl(rawkey, rawkeylen, HBTRIE_PARTIAL_MATCH);
 }
 
@@ -1444,16 +1442,16 @@ struct _key_item {
     std::vector<uint8_t> value;
 };
 
-hbtrie_result hbtrie::extend_leaf_tree(std::list<btreelist_item>& btreelist,
-                                       struct btreelist_item* btreeitem,
-                                       void* pre_str,
-                                       size_t pre_str_len) {
+HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
+                                      BtreeListItem* btreeitem,
+                                      void* pre_str,
+                                      size_t pre_str_len) {
     std::list<_key_item> keys;
     _key_item* smallest = nullptr;
     struct btree_iterator it;
     struct btree new_btree;
     struct btree_meta meta;
-    struct hbtrie_meta hbmeta;
+    HBTrieMeta hbmeta;
     btree_result br;
     void *prefix = nullptr, *meta_value = nullptr;
     uint8_t *key_str = alca(uint8_t, HBTRIE_MAX_KEYLEN);
@@ -1569,21 +1567,21 @@ hbtrie_result hbtrie::extend_leaf_tree(std::list<btreelist_item>& btreelist,
                        pre_str_len + item.key.size(),
                        item.value.data(),
                        value_buf) ==
-                hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
-                return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+                HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+                return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
             }
         }
     }
-    return hbtrie_result::HBTRIE_RESULT_SUCCESS;
+    return HBTrieResult::HBTRIE_RESULT_SUCCESS;
 }
 
 // suppose that VALUE and OLDVALUE_OUT are based on the same endian in hb+trie
 #define HBTRIE_PARTIAL_UPDATE (0x1)
-hbtrie_result hbtrie::insert_impl(void* rawkey,
-                                  int rawkeylen,
-                                  void* value,
-                                  void* oldvalue_out,
-                                  uint8_t flag_arg) {
+HBTrieResult HBTrie::insert_impl(void* rawkey,
+                                 int rawkeylen,
+                                 void* value,
+                                 void* oldvalue_out,
+                                 uint8_t flag_arg) {
     /*
     <insertion cases>
     1. normal insert: there is no creation of new b-tree
@@ -1601,15 +1599,15 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
     int leaf_cond = 0;
     uint8_t* k = alca(uint8_t, chunksize);
 
-    std::list<btreelist_item> btreelist;
-    struct btreelist_item *btreeitem, *btreeitem_new;
-    hbtrie_result ret_result = hbtrie_result::HBTRIE_RESULT_SUCCESS;
+    std::list<BtreeListItem> btreelist;
+    BtreeListItem *btreeitem, *btreeitem_new;
+    HBTrieResult ret_result = HBTrieResult::HBTRIE_RESULT_SUCCESS;
     btree_result r;
     struct btree_kv_ops *kv_ops;
 
-    struct hbtrie_meta hbmeta;
+    HBTrieMeta hbmeta;
     struct btree_meta meta;
-    hbmeta_opt opt;
+    HBMetaOpt opt;
     fdb_custom_cmp_variable custom_cmp;
 
     nchunk = get_nchunk_raw(rawkey, rawkeylen);
@@ -1624,7 +1622,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
     curchunkno = 0;
     keylen = reform_key(rawkey, rawkeylen, key);
     if (keylen == -1){
-        return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
     (void)keylen;
 
@@ -1662,7 +1660,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                        0x0,
                        &meta);
         if (r != btree_result::BTREE_RESULT_SUCCESS) {
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
     } else {
         // read from root_bid
@@ -1673,16 +1671,16 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                                 btree_nodesize,
                                 root_bid);
         if (r != btree_result::BTREE_RESULT_SUCCESS) {
-            return hbtrie_result::HBTRIE_RESULT_FAIL;
+            return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
         if (btreeitem->btree.ksize != chunksize ||
             btreeitem->btree.vsize != valuelen) {
             if (((chunksize << 4) | valuelen) == btreeitem->btree.ksize) {
                 // this is an old meta format
-                return hbtrie_result::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
+                return HBTrieResult::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
             }
             // B+tree root node is corrupted.
-            return hbtrie_result::HBTRIE_RESULT_INDEX_CORRUPTED;
+            return HBTrieResult::HBTRIE_RESULT_INDEX_CORRUPTED;
         }
     }
     btreeitem->btree.aux = aux;
@@ -1782,7 +1780,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                                0x0,
                                &meta);
                 if (r != btree_result::BTREE_RESULT_SUCCESS) {
-                    return hbtrie_result::HBTRIE_RESULT_FAIL;
+                    return HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
                 btreeitem_new->btree.aux = aux;
 
@@ -1790,7 +1788,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                 chunk_new = key + (prevchunkno + diffchunkno + 1) * chunksize;
                 r = btree_insert(&btreeitem_new->btree, chunk_new, value);
                 if (r == btree_result::BTREE_RESULT_FAIL) {
-                    return hbtrie_result::HBTRIE_RESULT_FAIL;
+                    return HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
                 // insert chunk for existing btree
                 chunk_new = (uint8_t*)old_prefix + diffchunkno * chunksize;
@@ -1802,7 +1800,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                 r = btree_insert(&btreeitem_new->btree,
                                  chunk_new, (void*)&_bid);
                 if (r == btree_result::BTREE_RESULT_FAIL) {
-                    return hbtrie_result::HBTRIE_RESULT_FAIL;
+                    return HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
 
                 break;
@@ -1838,7 +1836,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
             //3 1. normal insert: same chunk does not exist -> just insert
             if (flag_arg & HBTRIE_PARTIAL_UPDATE) {
                 // partial update doesn't allow inserting a new key
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
                 break; // while loop
             }
 
@@ -1848,7 +1846,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                 r = btree_insert(&btreeitem->btree, k, value);
                 if (r == btree_result::BTREE_RESULT_FAIL) {
                     _free_leaf_key(k);
-                    ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                    ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
                     break; // while loop
                 }
                 _free_leaf_key(k);
@@ -1862,7 +1860,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
             } else {
                 r = btree_insert(&btreeitem->btree, chunk, value);
                 if (r == btree_result::BTREE_RESULT_FAIL) {
-                    ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                    ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
             }
             break; // while loop
@@ -1878,9 +1876,9 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
             // assume that always normal b-tree
             r = btree_insert(&btreeitem->btree, chunk, value);
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
             } else {
-                ret_result = hbtrie_result::HBTRIE_RESULT_SUCCESS;
+                ret_result = HBTrieResult::HBTRIE_RESULT_SUCCESS;
             }
             break;
         }
@@ -1904,7 +1902,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                                     btree_nodesize,
                                     bid_new);
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
             }
             btreeitem->btree.aux = aux;
             continue;
@@ -1924,7 +1922,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
         docrawkeylen = readkey(doc_handle, offset, docrawkey);
         dockeylen = reform_key(docrawkey, docrawkeylen, dockey);
         if ((int)dockeylen == -1){
-            return hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR;
+            return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
         }
         // find first different chunk
         docnchunk = get_nchunk(dockey, dockeylen);
@@ -2004,9 +2002,9 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                 r = btree_insert(&btreeitem->btree, chunk, value);
             }
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
             } else {
-                ret_result = hbtrie_result::HBTRIE_RESULT_SUCCESS;
+                ret_result = HBTrieResult::HBTRIE_RESULT_SUCCESS;
             }
 
             break;
@@ -2041,7 +2039,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                            0x0,
                            &meta);
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                return hbtrie_result::HBTRIE_RESULT_FAIL;
+                return HBTrieResult::HBTRIE_RESULT_FAIL;
             }
 
             btreeitem_new->btree.aux = aux;
@@ -2054,7 +2052,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
             set_msb((void*)&_bid);
             r = btree_insert(&btreeitem->btree, chunk, &_bid);
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
                 break;
             }
 
@@ -2064,7 +2062,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
             btreeitem = btreeitem_new;
         } // 2nd while
 
-        if (ret_result != hbtrie_result::HBTRIE_RESULT_SUCCESS) {
+        if (ret_result != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             break;
         }
 
@@ -2122,7 +2120,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                            0x0,
                            &meta);
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
                 break;
             }
             btreeitem_new->btree.aux = aux;
@@ -2135,7 +2133,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                         k, chunk_new, rawkeylen_long - newchunkno * chunksize);
                 r = btree_insert(&btreeitem_new->btree, k, value_long);
                 if (r == btree_result::BTREE_RESULT_FAIL) {
-                    ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                    ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
                 _free_leaf_key(k);
             } else {
@@ -2143,7 +2141,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                 r = btree_insert(&btreeitem_new->btree,
                                  chunk_new, value_long);
                 if (r == btree_result::BTREE_RESULT_FAIL) {
-                    ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                    ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
             }
 
@@ -2170,7 +2168,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                            0x0,
                            &meta);
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
             }
             btreeitem_new->btree.aux = aux;
             // insert KEY
@@ -2184,7 +2182,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                 r = btree_insert(&btreeitem_new->btree, chunk_new, value);
             }
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
             }
 
             // insert the original DOCKEY
@@ -2200,7 +2198,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
                                  chunk_new, btree_value);
             }
             if (r == btree_result::BTREE_RESULT_FAIL) {
-                ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+                ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
             }
         }
 
@@ -2214,7 +2212,7 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
         // ASSUMPTION: parent b-tree always MUST be non-leaf b-tree
         r = btree_insert(&btreeitem->btree, chunk, (void*)&_bid);
         if (r == btree_result::BTREE_RESULT_FAIL) {
-            ret_result = hbtrie_result::HBTRIE_RESULT_FAIL;
+            ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
         }
 
         break;
@@ -2225,17 +2223,17 @@ hbtrie_result hbtrie::insert_impl(void* rawkey,
     return ret_result;
 }
 
-hbtrie_result hbtrie::insert(void* rawkey,
-                             int rawkeylen,
-                             void* value,
-                             void* oldvalue_out) {
+HBTrieResult HBTrie::insert(void* rawkey,
+                            int rawkeylen,
+                            void* value,
+                            void* oldvalue_out) {
     return insert_impl(rawkey, rawkeylen, value, oldvalue_out, 0x0);
 }
 
-hbtrie_result hbtrie::insert_partial(void* rawkey,
-                                     int rawkeylen,
-                                     void* value,
-                                     void* oldvalue_out) {
+HBTrieResult HBTrie::insert_partial(void* rawkey,
+                                    int rawkeylen,
+                                    void* value,
+                                    void* oldvalue_out) {
     return insert_impl(
             rawkey, rawkeylen, value, oldvalue_out, HBTRIE_PARTIAL_UPDATE);
 }
