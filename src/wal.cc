@@ -316,12 +316,6 @@ inline fdb_status _wal_snapshot_init(struct snap_handle* shandle,
     return FDB_RESULT_SUCCESS;
 }
 
-inline bool _wal_can_discard(struct wal* _wal,
-                             struct wal_item* _item,
-                             struct wal_item* covering_item) {
-    return true; // the WAL is never shared, so an item can always be discarded
-}
-
 typedef enum _wal_update_type_t {
     _WAL_NEW_DEL, // A new deleted item inserted into WAL
     _WAL_NEW_SET, // A new non-deleted item inserted into WAL
@@ -939,7 +933,6 @@ inline void _wal_free_item(struct wal_item* item, struct wal* _wal) {
 fdb_status wal_commit(fdb_txn* txn,
                       struct filemgr* file,
                       err_log_callback* log_callback) {
-    int can_overwrite;
     struct wal_item *item, *_item;
     struct list_elem *e1, *e2;
     fdb_kvs_id_t kv_id;
@@ -979,13 +972,6 @@ fdb_status wal_commit(fdb_txn* txn,
                     break;
                 }
                 e2 = list_prev(e2);
-                can_overwrite =
-                        (item->shandle == _item->shandle ||
-                         _wal_can_discard(file->wal.get(), _item, item));
-                if (!can_overwrite) {
-                    item = _item; // new covering item found
-                    continue;
-                }
                 // committed but not flush-ready
                 // (flush-readied item will be removed by flushing)
                 if (!(_item->flag & WAL_ITEM_FLUSH_READY)) {
@@ -1127,14 +1113,8 @@ inline list_elem* _wal_release_items(struct filemgr* file,
         kv_id = 0;
     }
     le = list_prev(le);
-    if (_wal_can_discard(file->wal.get(), item, nullptr)) {
-        _wal_release_item(file, shard_num, kv_id, item);
-        mem_overhead += sizeof(struct wal_item);
-        item = nullptr;
-    } else {
-        item->flag &= ~WAL_ITEM_FLUSH_READY;
-        item->flag |= WAL_ITEM_FLUSHED_OUT;
-    }
+    _wal_release_item(file, shard_num, kv_id, item);
+    mem_overhead += sizeof(struct wal_item);
     // try to cleanup items from prior snapshots as well..
     while (le) {
         struct wal_item *sitem = _get_entry(le, struct wal_item, list_elem);
@@ -1143,14 +1123,8 @@ inline list_elem* _wal_release_items(struct filemgr* file,
             break;
         }
         le = list_prev(le);
-        if (_wal_can_discard(file->wal.get(), sitem, item)) {
-            _wal_release_item(file, shard_num, kv_id, sitem);
-            mem_overhead += sizeof(struct wal_item);
-        } else {
-            item = sitem; // this is the latest and greatest item
-            item->flag &= ~WAL_ITEM_FLUSH_READY;
-            item->flag |= WAL_ITEM_FLUSHED_OUT;
-        }
+        _wal_release_item(file, shard_num, kv_id, sitem);
+        mem_overhead += sizeof(struct wal_item);
     }
     if (list_begin(&header->items) == nullptr) {
         // wal_item_header becomes empty
