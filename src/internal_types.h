@@ -20,6 +20,7 @@
 
 #include <stdint.h>
 #include <cstddef>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -39,6 +40,7 @@ struct btreeblk_handle;
 struct docio_handle;
 struct btree_blk_ops;
 struct snap_handle;
+struct wal_iterator;
 class FileOps;
 
 #define OFFSET_SIZE (sizeof(uint64_t))
@@ -523,7 +525,7 @@ struct _fdb_iterator {
     /**
      * WAL Iterator to iterate over the shared sharded global WAL
      */
-    struct wal_iterator* wal_itr = nullptr;
+    std::unique_ptr<wal_iterator> wal_itr;
     /**
      * Cursor instance of WAL iterator.
      */

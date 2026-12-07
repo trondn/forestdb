@@ -20,7 +20,9 @@
 
 #include <stdint.h>
 
+#include <expected>
 #include <list>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -218,8 +220,94 @@ struct wal_cursor {
     struct wal_item *last_item; // last key/seqnum item in snapshot of shard
 };
 
+/**
+ * Iterator over the items of a KV store snapshot in the shared, sharded WAL.
+ *
+ * The iterator merge-sorts the items of all WAL shards, ordered by key or by
+ * sequence number. For a persisted snapshot it walks the snapshot's own key
+ * or sequence tree instead.
+ */
 struct wal_iterator {
-    struct wal* _wal = nullptr; // Pointer to global WAL
+public:
+    /**
+     * Create an iterator over the WAL items of a snapshot.
+     *
+     * @param file the underlying ForestDB database file shared by all KV
+     *             stores
+     * @param shandle the snapshot to iterate (must outlive the iterator)
+     * @param by_key iterate by key if true, otherwise by sequence number
+     * @return the new iterator, or FDB_RESULT_INVALID_CONFIG if iterating by
+     *         sequence number when the file doesn't use a sequence tree
+     */
+    static std::expected<std::unique_ptr<wal_iterator>, fdb_status> create(
+            filemgr& file, snap_handle& shandle, bool by_key);
+
+    wal_iterator(const wal_iterator&) = delete;
+    wal_iterator& operator=(const wal_iterator&) = delete;
+
+    /**
+     * Position the iterator at the query key/seqnum, or at the next greater
+     * one if the query doesn't exist.
+     *
+     * @param query the item holding the key/seqnum to search for
+     * @return the item at the new position, or nullptr if there is none
+     */
+    struct wal_item* search_greater(struct wal_item* query);
+
+    /**
+     * Position the iterator at the query key/seqnum, or at the next smaller
+     * one if the query doesn't exist.
+     *
+     * @param query the item holding the key/seqnum to search for
+     * @return the item at the new position, or nullptr if there is none
+     */
+    struct wal_item* search_smaller(struct wal_item* query);
+
+    /**
+     * Move the iterator to the next key/seqnum.
+     *
+     * @return the item at the new position, or nullptr if there is none
+     */
+    struct wal_item* next();
+
+    /**
+     * Move the iterator to the previous key/seqnum.
+     *
+     * @return the item at the new position, or nullptr if there is none
+     */
+    struct wal_item* prev();
+
+    /**
+     * Position the iterator at the first key/seqnum of the KV store snapshot.
+     *
+     * @return the first item, or nullptr if there is none
+     */
+    struct wal_item* first();
+
+    /**
+     * Position the iterator at the last key/seqnum of the KV store snapshot.
+     *
+     * @return the last item, or nullptr if there is none
+     */
+    struct wal_item* last();
+
+private:
+    wal_iterator(filemgr& file, snap_handle& snapshot, bool key_order);
+
+    bool is_my_kvs(struct wal_item_header* header) const;
+    struct wal_item* search_greater_bykey(struct wal_item* query);
+    struct wal_item* search_greater_byseq(struct wal_item* query);
+    struct wal_item* search_smaller_bykey(struct wal_item* query);
+    struct wal_item* search_smaller_byseq(struct wal_item* query);
+    struct wal_item* next_bykey();
+    struct wal_item* next_byseq();
+    struct wal_item* prev_bykey();
+    struct wal_item* prev_byseq();
+    struct wal_item* first_bykey();
+    struct wal_item* first_byseq();
+    struct wal_item* last_bykey();
+    struct wal_item* last_byseq();
+
     struct snap_handle* shandle = nullptr; // Pointer to KVS snapshot handle.
     struct wal_shard* map_shards =
             nullptr; // pointer to the shared WAL key/seq shards
@@ -383,60 +471,6 @@ fdb_status snap_get_stat(struct snap_handle *shandle, struct kvs_stat *stat);
  */
 fdb_status wal_snap_insert(struct snap_handle *shandle, fdb_doc *doc,
                            uint64_t offset);
-/**
- * Initialize a WAL iterator snapshot by creating a barrier to future writes
- * @param file - underlying ForestDB database file shared by all KV Stores
- * @param shandle - pointer to snap_handle created by snapshot_open
- * @param by_key - is the iteration done by key or by sequence number
- * @param wal_iterator - Return pointer to initialized wal_iterator
- */
-fdb_status wal_itr_init(struct filemgr *file,
-                        struct snap_handle *shandle,
-                        bool by_key,
-                        struct wal_iterator **wal_iterator);
-/**
- * Position the sharded WAL iterator to a key/seqnum greater than the query
- * if the queried key/seqnum does not exist.
- * @param wal_itr - the wal iterator snapshot whose cursor needs to be set.
- * @param wal_item - the avl pointer of the query wal_item.
- */
-struct wal_item *wal_itr_search_greater(struct wal_iterator *wal_itr,
-                                        struct wal_item *query_item);
-/**
- * Position the sharded WAL iterator to a key/seqnum smaller than the query
- * if the queried key/seqnum does not exist.
- * @param wal_itr - the wal iterator snapshot whose cursor needs to be set.
- * @param wal_item - the pointer of the query wal_item.
- */
-struct wal_item *wal_itr_search_smaller(struct wal_iterator *wal_itr,
-                                        struct wal_item *query_item);
-/**
- * Position the sharded WAL iterator to the next key/seqnum than current pos
- * @param wal_itr - the wal iterator snapshot whose cursor needs to be set.
- */
-struct wal_item *wal_itr_next(struct wal_iterator *wal_itr);
-
-/**
- * Position the sharded WAL iterator to the previous key/seqnum from current pos
- * @param wal_itr - the wal iterator snapshot whose cursor needs to be set.
- */
-struct wal_item *wal_itr_prev(struct wal_iterator *wal_itr);
-/**
- * Position the sharded WAL iterator to the first key/seqnum in KV Store snapshot
- * @param wal_itr - the wal iterator snapshot whose cursor needs to be set.
- */
-struct wal_item *wal_itr_first(struct wal_iterator *wal_itr);
-/**
- * Position the sharded WAL iterator to the last key/seqnum in KV Store snapshot
- * @param wal_itr - the wal iterator snapshot whose cursor needs to be set.
- */
-struct wal_item *wal_itr_last(struct wal_iterator *wal_itr);
-/**
- * Free memory associated with the wal iteration
- * @param wal_itr - the wal iterator whose memory needs to be freed.
- */
-fdb_status wal_itr_close(struct wal_iterator *wal_itr);
-
 fdb_status wal_close(struct filemgr *file, err_log_callback *log_callback);
 fdb_status wal_shutdown(struct filemgr *file, err_log_callback *log_callback);
 
