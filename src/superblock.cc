@@ -297,12 +297,12 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
     uint64_t sb_bmp_size = sb->bmp_size.load();
     sb->num_bmp_docs = num_docs = _bmp_size_to_num_docs(sb_bmp_size);
     sb->bmp_doc_offset.assign(num_docs, 0);
-    sb->bmp_docs.assign(num_docs, docio_object{});
+    sb->bmp_docs.assign(num_docs, DocioObject{});
 
     // bitmap doc offsets
     for (i=0; i<num_docs; ++i) {
         // append a system doc for bitmap chunk
-        memset(&sb->bmp_docs[i], 0x0, sizeof(struct docio_object));
+        memset(&sb->bmp_docs[i], 0x0, sizeof(DocioObject));
         const auto doc_key =
                 fmt::format("bitmap_{}_{}", sb->bmp_revnum.load(), i);
         sb->bmp_docs[i].key = const_cast<char*>(doc_key.c_str());
@@ -347,12 +347,12 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
 
     rsv->num_bmp_docs = num_docs = _bmp_size_to_num_docs(rsv->bmp_size);
     rsv->bmp_doc_offset.assign(num_docs, 0);
-    rsv->bmp_docs.assign(num_docs, docio_object{});
+    rsv->bmp_docs.assign(num_docs, DocioObject{});
 
     // bitmap doc offsets
     for (i=0; i<num_docs; ++i) {
         // append a system doc for bitmap chunk
-        memset(&rsv->bmp_docs[i], 0x0, sizeof(struct docio_object));
+        memset(&rsv->bmp_docs[i], 0x0, sizeof(DocioObject));
         const auto doc_key = fmt::format("bitmap_{}_{}", rsv->bmp_revnum, i);
         rsv->bmp_docs[i].key = const_cast<char*>(doc_key.c_str());
         rsv->bmp_docs[i].meta = nullptr;
@@ -415,7 +415,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
     sb->bmp = (uint8_t*)calloc(1, (sb_bmp_size+7) / 8);
 
     for (i=0; i<num_docs; ++i) {
-        memset(&sb->bmp_docs[i], 0x0, sizeof(struct docio_object));
+        memset(&sb->bmp_docs[i], 0x0, sizeof(DocioObject));
         // pre-allocated buffer for key
         sb->bmp_docs[i].key = (void*)doc_key;
         // directly point to the bitmap
@@ -446,8 +446,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
         rsv->bmp = (uint8_t*)calloc(1, (rsv->bmp_size+7) / 8);
 
         for (i=0; i<num_docs; ++i) {
-
-            memset(&rsv->bmp_docs[i], 0x0, sizeof(struct docio_object));
+            memset(&rsv->bmp_docs[i], 0x0, sizeof(DocioObject));
             // pre-allocated buffer for key
             rsv->bmp_docs[i].key = (void*)doc_key;
             // directly point to the (reserved) bitmap
@@ -1486,7 +1485,7 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
 
     sb->num_bmp_docs = num_docs = _bmp_size_to_num_docs(sb_bmp_size);
     sb->bmp_doc_offset.assign(num_docs, 0);
-    sb->bmp_docs.assign(num_docs, docio_object{});
+    sb->bmp_docs.assign(num_docs, DocioObject{});
 
     // read doc offsets
     for (i=0; i<num_docs; ++i) {
@@ -1499,7 +1498,7 @@ static fdb_status _sb_read_given_no(struct filemgr *file,
     if (rsv) {
         rsv->num_bmp_docs = num_docs = _bmp_size_to_num_docs(rsv->bmp_size);
         rsv->bmp_doc_offset.assign(num_docs, 0);
-        rsv->bmp_docs.assign(num_docs, docio_object{});
+        rsv->bmp_docs.assign(num_docs, DocioObject{});
 
         // read doc offsets
         for (i=0; i<num_docs; ++i) {

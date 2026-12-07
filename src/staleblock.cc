@@ -51,12 +51,11 @@ static int _inmem_stale_cmp(struct avl_node *a, struct avl_node *b, void *aux)
     }
 }
 
-static void fdb_add_inmem_stale_info(fdb_kvs_handle *handle,
+static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
                                      filemgr_header_revnum_t revnum,
-                                     struct docio_object *doc,
+                                     DocioObject* doc,
                                      uint64_t doc_offset,
-                                     bool system_doc_only)
-{
+                                     bool system_doc_only) {
     int ret;
     size_t buflen = 0;
     struct filemgr *file = handle->file;
@@ -142,7 +141,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     btree_iterator bit;
     btree_result br;
     struct filemgr *file = handle->file;
-    struct docio_object doc;
+    DocioObject doc;
     bool expected = false;
 
     if (!std::atomic_compare_exchange_strong(&file->stale_info_tree_loaded,
@@ -351,7 +350,7 @@ void fdb_gather_stale_blocks(
 
             gather_staleblocks = false;
             if (count) {
-                struct docio_object doc;
+                DocioObject doc;
 
                 // store count
                 _count = _endian_encode(count);
@@ -567,7 +566,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     bid_t offset, _offset, prev_offset;
     bid_t prev_hdr = BLK_NOT_FOUND;
     bool stale_tree_scan = true;
-    struct docio_object doc;
+    DocioObject doc;
     struct avl_tree *mergetree = &handle->file->mergetree;
     struct avl_node *avl;
     struct stale_data* item;

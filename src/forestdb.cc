@@ -99,7 +99,7 @@ size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf)
 {
     fdb_status fs;
     keylen_t keylen;
-    struct docio_handle *dhandle = (struct docio_handle*)handle;
+    DocioHandle* dhandle = (DocioHandle*)handle;
 
     offset = _endian_decode(offset);
     fs = dhandle->read_doc_key(offset, &keylen, buf);
@@ -137,16 +137,16 @@ size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf)
 {
     int size_id, size_seq, size_chunk;
     fdb_seqnum_t _seqnum;
-    struct docio_object doc;
-    struct docio_handle *dhandle = (struct docio_handle *)handle;
+    DocioObject doc;
+    DocioHandle* dhandle = (DocioHandle*)handle;
 
     size_id = sizeof(fdb_kvs_id_t);
     size_seq = sizeof(fdb_seqnum_t);
     size_chunk = dhandle->file->config->chunksize;
-    memset(&doc, 0, sizeof(struct docio_object));
+    memset(&doc, 0, sizeof(DocioObject));
 
     offset = _endian_decode(offset);
-    if (static_cast<docio_handle*>(handle)->read_doc_key_meta(
+    if (static_cast<DocioHandle*>(handle)->read_doc_key_meta(
                 offset, &doc, true) <= 0) {
         return 0;
     }
@@ -352,8 +352,8 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     }
 
     // Temporarily disable the error logging callback as there are false
-    // positive checksum errors in docio_handle::read_doc.
-    // TODO: Need to adapt docio_handle::read_doc to separate false checksum
+    // positive checksum errors in DocioHandle::read_doc.
+    // TODO: Need to adapt DocioHandle::read_doc to separate false checksum
     // errors.
     err_log_callback dummy_cb;
     log_callback = handle->dhandle->log_callback;
@@ -413,7 +413,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
             // not a document block .. move to next block
         } else {
             do {
-                struct docio_object doc;
+                DocioObject doc;
                 int64_t _offset;
                 uint64_t doc_offset;
                 memset(&doc, 0, sizeof(doc));
@@ -553,7 +553,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                     offset = _offset;
                     break;
                 }
-            } while (offset + sizeof(struct docio_length) < doc_scan_limit);
+            } while (offset + sizeof(DocioLength) < doc_scan_limit);
         }
 
         if (next_doc_block != BLK_NOT_FOUND) {
@@ -1429,9 +1429,9 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
     // initialize the docio handle.
     auto created_dhandle =
-            docio_handle::create(handle_out->file,
-                                 handle_out->config.compress_document_body,
-                                 &handle_out->log_callback);
+            DocioHandle::create(handle_out->file,
+                                handle_out->config.compress_document_body,
+                                &handle_out->log_callback);
     if (!created_dhandle) {
         if (filename_allocated) {
             free(handle_out->filename);
@@ -1725,9 +1725,9 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     }
 
     // initialize the docio handle so kv headers may be read
-    auto created_dhandle = docio_handle::create(handle->file,
-                                                config->compress_document_body,
-                                                &handle->log_callback);
+    auto created_dhandle = DocioHandle::create(handle->file,
+                                               config->compress_document_body,
+                                               &handle->log_callback);
     if (!created_dhandle) {
         _fdb_open_abort(handle, created_kvs);
         return created_dhandle.error();
@@ -1908,10 +1908,10 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
 
                 int64_t doc_offset;
                 struct kvs_header *kv_header;
-                struct docio_object doc;
+                DocioObject doc;
 
                 _fdb_kvs_header_create(&kv_header);
-                memset(&doc, 0, sizeof(struct docio_object));
+                memset(&doc, 0, sizeof(DocioObject));
                 doc_offset =
                         handle->dhandle->read_doc(kv_info_offset, &doc, true);
 
@@ -2627,7 +2627,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
     uint64_t old_offset;
     int64_t _offset;
     int64_t delta;
-    struct docio_object _doc;
+    DocioObject _doc;
     struct filemgr *file = handle->dhandle->file;
 
     memset(var_key, 0, handle->config.chunksize);
@@ -3071,9 +3071,9 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
 {
     uint64_t offset;
     int64_t _offset;
-    struct docio_object _doc;
+    DocioObject _doc;
     struct filemgr* wal_file = nullptr;
-    struct docio_handle *dhandle;
+    DocioHandle* dhandle;
     struct _fdb_key_cmp_info cmp_info;
     fdb_status wr;
     hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_FAIL;
@@ -3215,8 +3215,8 @@ LIBFDB_API
 fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
 {
     uint64_t offset;
-    struct docio_object _doc;
-    struct docio_handle *dhandle;
+    DocioObject _doc;
+    DocioHandle* dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
     hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_FAIL;
@@ -3350,8 +3350,8 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
 {
     uint64_t offset;
     int64_t _offset;
-    struct docio_object _doc;
-    struct docio_handle *dhandle;
+    DocioObject _doc;
+    DocioHandle* dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
     btree_result br = btree_result::BTREE_RESULT_FAIL;
@@ -3512,8 +3512,8 @@ LIBFDB_API
 fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
 {
     uint64_t offset;
-    struct docio_object _doc;
-    struct docio_handle *dhandle;
+    DocioObject _doc;
+    DocioHandle* dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
     btree_result br = btree_result::BTREE_RESULT_FAIL;
@@ -3658,7 +3658,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
-static uint8_t equal_docs(fdb_doc *doc, struct docio_object *_doc) {
+static uint8_t equal_docs(fdb_doc* doc, DocioObject* _doc) {
     uint8_t rv = 1;
     // Compare a seq num if seq tree is enabled.
     if (doc->seqnum != SEQNUM_NOT_USED) {
@@ -3682,7 +3682,7 @@ static uint8_t equal_docs(fdb_doc *doc, struct docio_object *_doc) {
     return rv;
 }
 
-inline void _remove_kv_id(fdb_kvs_handle* handle, struct docio_object* doc) {
+inline void _remove_kv_id(fdb_kvs_handle* handle, DocioObject* doc) {
     size_t size_chunk = handle->config.chunksize;
     doc->length.keylen -= size_chunk;
     memmove(doc->key, (uint8_t*)doc->key + size_chunk, doc->length.keylen);
@@ -3701,7 +3701,7 @@ fdb_status fdb_get_byoffset(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     uint64_t offset = doc->offset;
-    struct docio_object _doc;
+    DocioObject _doc;
 
     if (!offset || offset == BLK_NOT_FOUND) {
         return FDB_RESULT_INVALID_ARGS;
@@ -3712,7 +3712,7 @@ fdb_status fdb_get_byoffset(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     handle->op_stats->num_gets.fetch_add(1, std::memory_order_relaxed);
-    memset(&_doc, 0, sizeof(struct docio_object));
+    memset(&_doc, 0, sizeof(DocioObject));
 
     int64_t _offset = handle->dhandle->read_doc(offset, &_doc, true);
     if (_offset <= 0 || !_doc.key || (_doc.length.flag & DOCIO_TXN_COMMITTED)) {
@@ -3787,9 +3787,9 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     uint64_t offset;
-    struct docio_object _doc;
+    DocioObject _doc;
     struct filemgr *file;
-    struct docio_handle *dhandle;
+    DocioHandle* dhandle;
     bool sub_handle = false;
     bool wal_flushed = false;
     bool immediate_remove = false;
@@ -4678,17 +4678,16 @@ inline int _fdb_cmp_uint64_t(const void* key1, const void* key2) {
     return _CMP_U64(a, b);
 }
 
-static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
+static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                      bid_t start_bid,
                                      bid_t stop_bid,
-                                     struct filemgr *new_file,
-                                     struct hbtrie *new_trie,
-                                     struct btree *new_idtree,
-                                     struct btree *new_seqtree,
-                                     struct btree *new_staletree,
-                                     struct docio_handle *new_dhandle,
-                                     struct btreeblk_handle *new_bhandle)
-{
+                                     struct filemgr* new_file,
+                                     struct hbtrie* new_trie,
+                                     struct btree* new_idtree,
+                                     struct btree* new_seqtree,
+                                     struct btree* new_staletree,
+                                     DocioHandle* new_dhandle,
+                                     struct btreeblk_handle* new_bhandle) {
     timestamp_t cur_timestamp;
     fdb_kvs_handle new_handle;
     uint32_t blocksize = handle->file->blocksize;
@@ -4713,7 +4712,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
         offset = (start_bid + 1) * blocksize;
     }
 
-    // TODO: Need to adapt docio_handle::read_doc to separate false checksum
+    // TODO: Need to adapt DocioHandle::read_doc to separate false checksum
     // errors.
     log_callback = handle->dhandle->log_callback;
     handle->dhandle->log_callback = nullptr;
@@ -4744,7 +4743,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
             do {
                 fdb_doc wal_doc;
                 uint8_t deleted;
-                struct docio_object doc;
+                DocioObject doc;
                 int64_t _offset;
                 memset(&doc, 0, sizeof(doc));
                 _offset = handle->dhandle->read_doc(offset, &doc, true);
@@ -4889,7 +4888,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle *handle,
                 free(doc.meta);
                 free(doc.body);
                 offset = _offset;
-            } while (offset + sizeof(struct docio_length) < doc_scan_limit);
+            } while (offset + sizeof(DocioLength) < doc_scan_limit);
 
             // Due to non-consecutive doc blocks, offset value may decrease
             // and cause an infinite loop. To avoid this issue, we have to
@@ -5023,7 +5022,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                                          struct btree* new_idtree,
                                          struct btree* new_seqtree,
                                          struct btree* new_staletree,
-                                         struct docio_handle* new_dhandle,
+                                         DocioHandle* new_dhandle,
                                          struct btreeblk_handle* new_bhandle,
                                          size_t* prob) {
     uint8_t deleted;
@@ -5115,9 +5114,9 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     } while (!offset_array);
 
     uint64_t doc_array_size = FDB_COMP_BATCHSIZE;
-    std::unique_ptr<docio_object[]> doc;
+    std::unique_ptr<DocioObject[]> doc;
     do {
-        doc.reset(new (std::nothrow) docio_object[doc_array_size]{});
+        doc.reset(new (std::nothrow) DocioObject[doc_array_size]{});
         if (!doc) {
             // Allocation failed.
             if (doc_array_size > FDB_COMP_BATCHSIZE_MIN) {
@@ -5372,7 +5371,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
         struct btree* new_idtree,
         struct btree* new_seqtree,
         struct btree* new_staletree,
-        struct docio_handle* new_dhandle,
+        DocioHandle* new_dhandle,
         struct btreeblk_handle* new_bhandle,
         bid_t marker_bid,
         bid_t last_hdr_bid,
@@ -5575,7 +5574,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
 
 inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
                                       fdb_kvs_handle* new_handle,
-                                      struct docio_object* doc,
+                                      DocioObject* doc,
                                       uint64_t* old_offset_array,
                                       uint64_t n_buf,
                                       bool got_lock,
@@ -5702,20 +5701,20 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
     }
 }
 
-static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
-                                          struct filemgr *new_file,
-                                          struct hbtrie *new_trie,
-                                          struct btree *new_idtree,
-                                          struct btree *new_seqtree,
-                                          struct btree *new_staletree,
-                                          struct docio_handle *new_dhandle,
-                                          struct btreeblk_handle *new_bhandle,
-                                          bid_t begin_hdr, bid_t end_hdr,
+static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
+                                          struct filemgr* new_file,
+                                          struct hbtrie* new_trie,
+                                          struct btree* new_idtree,
+                                          struct btree* new_seqtree,
+                                          struct btree* new_staletree,
+                                          DocioHandle* new_dhandle,
+                                          struct btreeblk_handle* new_bhandle,
+                                          bid_t begin_hdr,
+                                          bid_t end_hdr,
                                           bool compact_upto,
                                           bool got_lock,
                                           bool last_loop,
-                                          size_t *prob)
-{
+                                          size_t* prob) {
     uint64_t offset, offset_end;
     uint64_t old_offset, new_offset;
     uint64_t sum_docsize, n_moved_docs;
@@ -5766,7 +5765,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
     new_handle.bhandle = new_bhandle;
     new_handle.kv_info_offset = BLK_NOT_FOUND;
 
-    std::vector<docio_object> doc(FDB_COMP_BATCHSIZE);
+    std::vector<DocioObject> doc(FDB_COMP_BATCHSIZE);
     std::vector<uint64_t> old_offset_array(FDB_COMP_BATCHSIZE);
     c = old_offset = new_offset = sum_docsize = n_moved_docs = 0;
     offset = (begin_hdr+1) * blocksize;
@@ -5923,7 +5922,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
             do {
                 int64_t _offset;
                 uint64_t doc_offset;
-                memset(&doc[c], 0, sizeof(struct docio_object));
+                memset(&doc[c], 0, sizeof(DocioObject));
 
                 if (first_doc_in_block) {
                     // if we read this doc block first time (offset 0),
@@ -6078,7 +6077,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle *handle,
                     break;
                 }
 
-            } while (offset + sizeof(struct docio_length) < doc_scan_limit);
+            } while (offset + sizeof(DocioLength) < doc_scan_limit);
 
             if (fs == FDB_RESULT_FAIL_BY_ROLLBACK ||
                 fs == FDB_RESULT_COMPACTION_CANCELLATION) {
@@ -6199,17 +6198,16 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     return FDB_RESULT_SUCCESS;
 }
 
-static void _fdb_cleanup_compact_err(fdb_kvs_handle *handle,
-                                     struct filemgr *new_file,
+static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
+                                     struct filemgr* new_file,
                                      bool cleanup_cache,
                                      bool got_lock,
-                                     struct btreeblk_handle *new_bhandle,
-                                     struct docio_handle *new_dhandle,
-                                     struct hbtrie *new_trie,
-                                     struct hbtrie *new_seqtrie,
-                                     struct btree *new_seqtree,
-                                     struct btree *new_staletree)
-{
+                                     struct btreeblk_handle* new_bhandle,
+                                     DocioHandle* new_dhandle,
+                                     struct hbtrie* new_trie,
+                                     struct hbtrie* new_seqtrie,
+                                     struct btree* new_seqtree,
+                                     struct btree* new_staletree) {
     new_file->set_compaction_state(nullptr,
                                    file_status_t::FILE_REMOVED_PENDING);
     if (got_lock) {
@@ -6257,9 +6255,9 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     auto new_bhandle = btreeblk_handle::create(
             handle->file, handle->file->blocksize, &handle->log_callback);
     auto created_dhandle =
-            docio_handle::create(handle->file,
-                                 handle->config.compress_document_body,
-                                 &handle->log_callback);
+            DocioHandle::create(handle->file,
+                                handle->config.compress_document_body,
+                                &handle->log_callback);
     if (!created_dhandle) { // LCOV_EXCL_START
         free(handle->filename);
         return created_dhandle.error();
@@ -6413,7 +6411,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              struct filemgr* new_file,
                              struct btreeblk_handle* new_bhandle,
-                             struct docio_handle* new_dhandle,
+                             DocioHandle* new_dhandle,
                              struct hbtrie* new_trie,
                              struct hbtrie* new_seqtrie,
                              struct btree* new_seqtree,
@@ -6472,9 +6470,9 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     auto created_bhandle = btreeblk_handle::create(
             new_file, new_file->blocksize, &handle->log_callback);
     auto created_dhandle =
-            docio_handle::create(new_file,
-                                 handle->config.compress_document_body,
-                                 &handle->log_callback);
+            DocioHandle::create(new_file,
+                                handle->config.compress_document_body,
+                                &handle->log_callback);
     if (!created_dhandle) {
         new_file->unlock_writer();
         return created_dhandle.error();
@@ -6572,7 +6570,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              struct filemgr* new_file,
                              struct btreeblk_handle* new_bhandle,
-                             struct docio_handle* new_dhandle,
+                             DocioHandle* new_dhandle,
                              struct hbtrie* new_trie,
                              struct hbtrie* new_seqtrie,
                              struct btree* new_seqtree,
@@ -7425,8 +7423,8 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
             ret += deltasize; // root kv store or single kv instance mode
             if (kv_info_offset != BLK_NOT_FOUND) { // Multi kv instance mode..
                 int64_t doc_offset;
-                struct docio_object doc;
-                memset(&doc, 0, sizeof(struct docio_object));
+                DocioObject doc;
+                memset(&doc, 0, sizeof(DocioObject));
                 doc_offset =
                         handle->dhandle->read_doc(kv_info_offset, &doc, true);
                 if (doc_offset <= 0) {
@@ -7648,8 +7646,8 @@ fdb_status fdb_get_all_snap_markers(fdb_file_handle *fhandle,
             markers[i].kvs_markers->kv_store_name = nullptr;
         } else { // Multi kv instance mode
             int64_t doc_offset;
-            struct docio_object doc;
-            memset(&doc, 0, sizeof(struct docio_object));
+            DocioObject doc;
+            memset(&doc, 0, sizeof(DocioObject));
             doc_offset = handle->dhandle->read_doc(kv_info_offset, &doc, true);
             if (doc_offset <= 0) {
                 fdb_free_snap_markers(markers, i);
@@ -7953,7 +7951,7 @@ void _fdb_dump_handle(fdb_kvs_handle *h) {
     fprintf(stderr, "file: kvs_header: %" _F64 "\n",
             h->file->kv_header->id_counter);
 
-    fprintf(stderr, "docio_handle: %p\n", (void*)h->dhandle);
+    fprintf(stderr, "DocioHandle: %p\n", (void*)h->dhandle);
     fprintf(stderr,
             "dhandle: file: filename %s\n",
             h->dhandle->file->filename.c_str());

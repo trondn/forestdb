@@ -487,12 +487,11 @@ void fdb_kvs_header_reset_all_stats(struct filemgr *file)
     }
 }
 
-void fdb_kvs_header_copy(fdb_kvs_handle *handle,
-                         struct filemgr *new_file,
-                         struct docio_handle *new_dhandle,
-                         uint64_t *new_file_kv_info_offset,
-                         bool create_new)
-{
+void fdb_kvs_header_copy(fdb_kvs_handle* handle,
+                         struct filemgr* new_file,
+                         DocioHandle* new_dhandle,
+                         uint64_t* new_file_kv_info_offset,
+                         bool create_new) {
     struct avl_node *a, *aa;
     struct kvs_node *node_old, *node_new;
 
@@ -954,16 +953,16 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
 {
     static constexpr char doc_key[] = "KV_header";
     uint64_t kv_info_offset, prev_offset;
-    struct docio_object doc;
-    struct docio_length doc_len;
+    DocioObject doc;
+    DocioLength doc_len;
     struct filemgr *file = handle->file;
-    struct docio_handle *dhandle = handle->dhandle;
+    DocioHandle* dhandle = handle->dhandle;
 
     auto data = _fdb_kvs_header_export(file->kv_header, file->version);
 
     prev_offset = handle->kv_info_offset;
 
-    memset(&doc, 0, sizeof(struct docio_object));
+    memset(&doc, 0, sizeof(DocioObject));
     doc.key = const_cast<char*>(doc_key);
     doc.meta = nullptr;
     doc.body = data.empty() ? nullptr : data.data();
@@ -984,16 +983,15 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
     return kv_info_offset;
 }
 
-void fdb_kvs_header_read(struct kvs_header *kv_header,
-                         struct docio_handle *dhandle,
+void fdb_kvs_header_read(struct kvs_header* kv_header,
+                         DocioHandle* dhandle,
                          uint64_t kv_info_offset,
                          uint64_t version,
-                         bool only_seq_nums)
-{
+                         bool only_seq_nums) {
     int64_t offset;
-    struct docio_object doc;
+    DocioObject doc;
 
-    memset(&doc, 0, sizeof(struct docio_object));
+    memset(&doc, 0, sizeof(DocioObject));
     offset = dhandle->read_doc(kv_info_offset, &doc, true);
 
     if (offset <= 0) {
@@ -1063,10 +1061,10 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
 
         int64_t doc_offset;
         struct kvs_header *kv_header;
-        struct docio_object doc;
+        DocioObject doc;
 
         _fdb_kvs_header_create(&kv_header);
-        memset(&doc, 0, sizeof(struct docio_object));
+        memset(&doc, 0, sizeof(DocioObject));
         doc_offset = handle->dhandle->read_doc(kv_info_offset, &doc, true);
 
         if (doc_offset <= 0) {

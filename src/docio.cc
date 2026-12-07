@@ -27,11 +27,11 @@
 #include "snappy-c.h"
 #endif
 
-std::expected<std::unique_ptr<docio_handle>, fdb_status> docio_handle::create(
+std::expected<std::unique_ptr<DocioHandle>, fdb_status> DocioHandle::create(
         struct filemgr* file,
         bool compress_document_body,
         err_log_callback* log_callback) {
-    auto handle = std::make_unique<docio_handle>();
+    auto handle = std::make_unique<DocioHandle>();
     handle->file = file;
     handle->log_callback = log_callback;
     handle->compress_document_body = compress_document_body;
@@ -39,7 +39,7 @@ std::expected<std::unique_ptr<docio_handle>, fdb_status> docio_handle::create(
     if (!handle->readbuffer) {
         fdb_log(nullptr,
                 FDB_RESULT_ALLOC_FAIL,
-                "(docio_handle::create) make_aligned_buffer failed: "
+                "(DocioHandle::create) make_aligned_buffer failed: "
                 "database file '%s'\n",
                 file->filename.c_str());
         return std::unexpected(FDB_RESULT_ALLOC_FAIL);
@@ -54,13 +54,13 @@ std::expected<std::unique_ptr<docio_handle>, fdb_status> docio_handle::create(
                          (false),                                       \
                          (log_callback))
 
-fdb_status docio_handle::fill_zero(bid_t bid, size_t pos) {
-    // Fill next few bytes (sizeof(struct docio_length)) with zero
-    // to avoid false positive docio_length checksum during file scanning.
-    // (Note that the checksum value of zero-filled docio_length is 0x6F.)
+fdb_status DocioHandle::fill_zero(bid_t bid, size_t pos) {
+    // Fill next few bytes (sizeof(DocioLength)) with zero
+    // to avoid false positive DocioLength checksum during file scanning.
+    // (Note that the checksum value of zero-filled DocioLength is 0x6F.)
 
     size_t blocksize = file->blocksize;
-    size_t len_size = sizeof(struct docio_length);
+    size_t len_size = sizeof(DocioLength);
     uint8_t *zerobuf = alca(uint8_t, len_size);
 
     if (ver_non_consecutive_doc(file->version)) {
@@ -85,7 +85,7 @@ fdb_status docio_handle::fill_zero(bid_t bid, size_t pos) {
     }
 }
 
-bid_t docio_handle::append_doc_raw(uint64_t size, void* buf) {
+bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
     uint32_t offset;
     uint8_t marker[BLK_MARKER_SIZE];
     size_t blocksize = file->blocksize;
@@ -472,8 +472,8 @@ bid_t docio_handle::append_doc_raw(uint64_t size, void* buf) {
     return 0;
 }
 
-inline struct docio_length _docio_length_encode(struct docio_length length) {
-    struct docio_length ret;
+inline DocioLength _docio_length_encode(DocioLength length) {
+    DocioLength ret;
     ret = length;
     ret.keylen = _endian_encode(length.keylen);
     ret.metalen = _endian_encode(length.metalen);
@@ -481,8 +481,8 @@ inline struct docio_length _docio_length_encode(struct docio_length length) {
     ret.bodylen_ondisk = _endian_encode(length.bodylen_ondisk);
     return ret;
 }
-inline struct docio_length _docio_length_decode(struct docio_length length) {
-    struct docio_length ret;
+inline DocioLength _docio_length_decode(DocioLength length) {
+    DocioLength ret;
     ret = length;
     ret.keylen = _endian_decode(length.keylen);
     ret.metalen = _endian_decode(length.metalen);
@@ -491,7 +491,7 @@ inline struct docio_length _docio_length_decode(struct docio_length length) {
     return ret;
 }
 
-uint8_t docio_handle::length_checksum(struct docio_length length) const {
+uint8_t DocioHandle::length_checksum(DocioLength length) const {
     return uint8_t(get_checksum(reinterpret_cast<const uint8_t*>(&length),
                                 sizeof(keylen_t) + sizeof(uint16_t) +
                                         sizeof(uint32_t) * 2,
@@ -499,7 +499,7 @@ uint8_t docio_handle::length_checksum(struct docio_length length) const {
                    0xff);
 }
 
-bid_t docio_handle::append_doc_impl(struct docio_object* doc) {
+bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
     size_t _len;
     uint32_t offset = 0;
     uint32_t crc;
@@ -508,7 +508,7 @@ bid_t docio_handle::append_doc_impl(struct docio_object* doc) {
     bid_t ret_offset;
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
-    struct docio_length length, _length;
+    DocioLength length, _length;
 
     length = doc->length;
     length.bodylen_ondisk = length.bodylen;
@@ -539,14 +539,16 @@ bid_t docio_handle::append_doc_impl(struct docio_object* doc) {
         length.bodylen_ondisk = compbuf_len = _len;
         length.flag |= DOCIO_COMPRESSED;
 
-        docsize = sizeof(struct docio_length) + length.keylen + length.metalen;
+        docsize = sizeof(DocioLength) + length.keylen + length.metalen;
         docsize += compbuf_len;
     } else {
-        docsize = sizeof(struct docio_length) + length.keylen + length.metalen + length.bodylen;
+        docsize = sizeof(DocioLength) + length.keylen + length.metalen +
+                  length.bodylen;
         compbuf_len = length.bodylen;
     }
 #else
-    docsize = sizeof(struct docio_length) + length.keylen + length.metalen + length.bodylen;
+    docsize = sizeof(DocioLength) + length.keylen + length.metalen +
+              length.bodylen;
 #endif
     docsize += sizeof(timestamp_t);
 
@@ -562,8 +564,8 @@ bid_t docio_handle::append_doc_impl(struct docio_object* doc) {
     // calculate checksum of LENGTH using crc
     _length.checksum = length_checksum(_length);
 
-    memcpy((uint8_t *)buf + offset, &_length, sizeof(struct docio_length));
-    offset += sizeof(struct docio_length);
+    memcpy((uint8_t*)buf + offset, &_length, sizeof(DocioLength));
+    offset += sizeof(DocioLength);
 
     // copy key
     memcpy((uint8_t *)buf + offset, doc->key, length.keylen);
@@ -616,7 +618,7 @@ bid_t docio_handle::append_doc_impl(struct docio_object* doc) {
     return ret_offset;
 }
 
-bid_t docio_handle::append_doc(struct docio_object* doc, uint8_t deleted) {
+bid_t DocioHandle::append_doc(DocioObject* doc, uint8_t deleted) {
     doc->length.flag = DOCIO_NORMAL;
     if (deleted) {
         doc->length.flag |= DOCIO_DELETED;
@@ -624,13 +626,13 @@ bid_t docio_handle::append_doc(struct docio_object* doc, uint8_t deleted) {
     return append_doc_impl(doc);
 }
 
-bid_t docio_handle::append_doc_system(struct docio_object* doc) {
+bid_t DocioHandle::append_doc_system(DocioObject* doc) {
     doc->length.flag = DOCIO_NORMAL | DOCIO_SYSTEM;
     return append_doc_impl(doc);
 }
 
-fdb_status docio_handle::read_through_buffer(bid_t bid,
-                                             bool read_on_cache_miss) {
+fdb_status DocioHandle::read_through_buffer(bid_t bid,
+                                            bool read_on_cache_miss) {
     fdb_status status = FDB_RESULT_SUCCESS;
 
     // if superblock's BMP revnum has been changed,
@@ -672,7 +674,7 @@ fdb_status docio_handle::read_through_buffer(bid_t bid,
     return status;
 }
 
-bool docio_handle::is_valid_read_buffer(uint64_t bmp_revnum) {
+bool DocioHandle::is_valid_read_buffer(uint64_t bmp_revnum) {
     size_t blocksize = file->blocksize;
     bool non_consecutive = ver_non_consecutive_doc(file->version);
     struct docblk_meta blk_meta;
@@ -704,9 +706,9 @@ bool docio_handle::is_valid_read_buffer(uint64_t bmp_revnum) {
     return true;
 }
 
-int64_t docio_handle::read_length(uint64_t offset,
-                                  struct docio_length* length,
-                                  bool read_on_cache_miss) {
+int64_t DocioHandle::read_length(uint64_t offset,
+                                 DocioLength* length,
+                                 bool read_on_cache_miss) {
     if (file == nullptr) {
         fdb_log(log_callback, FDB_RESULT_INVALID_ARGS, "Error in reading a doc length");
         return FDB_RESULT_INVALID_ARGS;
@@ -750,9 +752,9 @@ int64_t docio_handle::read_length(uint64_t offset,
         return (int64_t) FDB_RESULT_READ_FAIL; // Need to define a better error code
     }
 
-    if (restsize >= sizeof(struct docio_length)) {
-        memcpy(length, (uint8_t *)buf + pos, sizeof(struct docio_length));
-        pos += sizeof(struct docio_length);
+    if (restsize >= sizeof(DocioLength)) {
+        memcpy(length, (uint8_t*)buf + pos, sizeof(DocioLength));
+        pos += sizeof(DocioLength);
 
     } else {
         if (restsize > 0) {
@@ -765,7 +767,7 @@ int64_t docio_handle::read_length(uint64_t offset,
             if (bid == BLK_NOT_FOUND) {
                 // Reached the last block. Simply return the offset that is passed to
                 // this function.
-                memset(length, 0x0, sizeof(struct docio_length));
+                memset(length, 0x0, sizeof(DocioLength));
                 return offset;
             }
         } else {
@@ -788,17 +790,18 @@ int64_t docio_handle::read_length(uint64_t offset,
             return (int64_t) FDB_RESULT_READ_FAIL; // Need to define a better error code
         }
         // memcpy rest of data
-        memcpy((uint8_t *)length + restsize, buf,
-               sizeof(struct docio_length) - restsize);
-        pos = sizeof(struct docio_length) - restsize;
+        memcpy((uint8_t*)length + restsize,
+               buf,
+               sizeof(DocioLength) - restsize);
+        pos = sizeof(DocioLength) - restsize;
     }
 
     return bid * real_blocksize + pos;
 }
 
-int64_t docio_handle::read_doc_component(uint64_t offset,
-                                         uint32_t len,
-                                         void* buf_out) {
+int64_t DocioHandle::read_doc_component(uint64_t offset,
+                                        uint32_t len,
+                                        void* buf_out) {
     uint32_t rest_len;
     size_t blocksize = file->blocksize;
     size_t real_blocksize = blocksize;
@@ -868,11 +871,11 @@ int64_t docio_handle::read_doc_component(uint64_t offset,
 
 #ifdef _DOC_COMP
 
-int64_t docio_handle::read_doc_component_comp(uint64_t offset,
-                                              uint32_t len,
-                                              uint32_t comp_len,
-                                              void* buf_out,
-                                              void* comp_data_out) {
+int64_t DocioHandle::read_doc_component_comp(uint64_t offset,
+                                             uint32_t len,
+                                             uint32_t comp_len,
+                                             void* buf_out,
+                                             void* comp_data_out) {
     int ret;
     size_t uncomp_size;
     int64_t _offset;
@@ -921,21 +924,21 @@ int64_t docio_handle::read_doc_component_comp(uint64_t offset,
 
 #endif
 
-fdb_status docio_handle::read_doc_length(struct docio_length* length,
-                                         uint64_t offset) {
+fdb_status DocioHandle::read_doc_length(DocioLength* length, uint64_t offset) {
     uint8_t checksum;
     int64_t _offset;
-    struct docio_length _length, zero_length;
+    DocioLength _length, zero_length;
 
     _offset = read_length(offset, &_length, true);
     if (_offset < 0) {
         return (fdb_status) _offset;
     }
 
-    memset(&zero_length, 0x0, sizeof(struct docio_length));
-    if (memcmp(&_length, &zero_length, sizeof(struct docio_length)) == 0) {
-        // If all the fields in docio_length are zero, then it means that the rest of
-        // the current block, which starts at offset, is zero-filled and can be skipped.
+    memset(&zero_length, 0x0, sizeof(DocioLength));
+    if (memcmp(&_length, &zero_length, sizeof(DocioLength)) == 0) {
+        // If all the fields in DocioLength are zero, then it means that the
+        // rest of the current block, which starts at offset, is zero-filled and
+        // can be skipped.
         *length = zero_length;
         return FDB_RESULT_SUCCESS;
     }
@@ -979,12 +982,12 @@ fdb_status docio_handle::read_doc_length(struct docio_length* length,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status docio_handle::read_doc_key(uint64_t offset,
-                                      keylen_t* keylen,
-                                      void* keybuf) {
+fdb_status DocioHandle::read_doc_key(uint64_t offset,
+                                     keylen_t* keylen,
+                                     void* keybuf) {
     uint8_t checksum;
     int64_t _offset;
-    struct docio_length length, _length, zero_length;
+    DocioLength length, _length, zero_length;
 
     _offset = read_length(offset, &_length, true);
     if (_offset < 0) {
@@ -998,10 +1001,11 @@ fdb_status docio_handle::read_doc_key(uint64_t offset,
         return (fdb_status) _offset;
     }
 
-    memset(&zero_length, 0x0, sizeof(struct docio_length));
-    if (memcmp(&_length, &zero_length, sizeof(struct docio_length)) == 0) {
-        // If all the fields in docio_length are zero, then it means that the rest of
-        // the current block, which starts at offset, is zero-filled and can be skipped.
+    memset(&zero_length, 0x0, sizeof(DocioLength));
+    if (memcmp(&_length, &zero_length, sizeof(DocioLength)) == 0) {
+        // If all the fields in DocioLength are zero, then it means that the
+        // rest of the current block, which starts at offset, is zero-filled and
+        // can be skipped.
         *keylen = 0;
         return FDB_RESULT_SUCCESS;
     }
@@ -1059,8 +1063,10 @@ fdb_status docio_handle::read_doc_key(uint64_t offset,
     return FDB_RESULT_SUCCESS;
 }
 
-void free_docio_object(struct docio_object *doc, uint8_t key_alloc,
-                       uint8_t meta_alloc, uint8_t body_alloc) {
+void free_docio_object(DocioObject* doc,
+                       uint8_t key_alloc,
+                       uint8_t meta_alloc,
+                       uint8_t body_alloc) {
     if (!doc) {
         return;
     }
@@ -1079,16 +1085,16 @@ void free_docio_object(struct docio_object *doc, uint8_t key_alloc,
     }
 }
 
-int64_t docio_handle::read_doc_key_meta(uint64_t offset,
-                                        struct docio_object* doc,
-                                        bool read_on_cache_miss) {
+int64_t DocioHandle::read_doc_key_meta(uint64_t offset,
+                                       DocioObject* doc,
+                                       bool read_on_cache_miss) {
     uint8_t checksum;
     int64_t _offset;
     int key_alloc = 0;
     int meta_alloc = 0;
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
-    struct docio_length _length, zero_length;
+    DocioLength _length, zero_length;
 
     _offset = read_length(offset, &_length, read_on_cache_miss);
     if (_offset < 0) {
@@ -1105,10 +1111,11 @@ int64_t docio_handle::read_doc_key_meta(uint64_t offset,
         return _offset;
     }
 
-    memset(&zero_length, 0x0, sizeof(struct docio_length));
-    if (memcmp(&_length, &zero_length, sizeof(struct docio_length)) == 0) {
-        // If all the fields in docio_length are zero, then it means that the rest of
-        // the current block, which starts at offset, is zero-filled and can be skipped.
+    memset(&zero_length, 0x0, sizeof(DocioLength));
+    if (memcmp(&_length, &zero_length, sizeof(DocioLength)) == 0) {
+        // If all the fields in DocioLength are zero, then it means that the
+        // rest of the current block, which starts at offset, is zero-filled and
+        // can be skipped.
         doc->length = zero_length;
         return (int64_t) FDB_RESULT_SUCCESS;
     }
@@ -1221,9 +1228,9 @@ int64_t docio_handle::read_doc_key_meta(uint64_t offset,
     return _offset;
 }
 
-int64_t docio_handle::read_doc(uint64_t offset,
-                               struct docio_object* doc,
-                               bool read_on_cache_miss) {
+int64_t DocioHandle::read_doc(uint64_t offset,
+                              DocioObject* doc,
+                              bool read_on_cache_miss) {
     uint8_t checksum;
     int64_t _offset;
     int key_alloc = 0;
@@ -1232,7 +1239,7 @@ int64_t docio_handle::read_doc(uint64_t offset,
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
     void* comp_body = nullptr;
-    struct docio_length _length, zero_length;
+    DocioLength _length, zero_length;
 
     _offset = read_length(offset, &_length, read_on_cache_miss);
     if (_offset < 0) {
@@ -1249,10 +1256,11 @@ int64_t docio_handle::read_doc(uint64_t offset,
         return _offset;
     }
 
-    memset(&zero_length, 0x0, sizeof(struct docio_length));
-    if (memcmp(&_length, &zero_length, sizeof(struct docio_length)) == 0) {
-        // If all the fields in docio_length are zero, then it means that the rest of
-        // the current block, which starts at offset, is zero-filled and can be skipped.
+    memset(&zero_length, 0x0, sizeof(DocioLength));
+    if (memcmp(&_length, &zero_length, sizeof(DocioLength)) == 0) {
+        // If all the fields in DocioLength are zero, then it means that the
+        // rest of the current block, which starts at offset, is zero-filled and
+        // can be skipped.
         doc->length = zero_length;
         return (int64_t) FDB_RESULT_SUCCESS;
     }
@@ -1545,12 +1553,12 @@ int64_t docio_handle::read_doc(uint64_t offset,
     return _offset;
 }
 
-size_t docio_handle::batch_read_docs(uint64_t* offset_array,
-                                     struct docio_object* doc_array,
-                                     size_t array_size,
-                                     size_t data_size_threshold,
-                                     size_t batch_size_threshold,
-                                     bool keymeta_only) {
+size_t DocioHandle::batch_read_docs(uint64_t* offset_array,
+                                    DocioObject* doc_array,
+                                    size_t array_size,
+                                    size_t data_size_threshold,
+                                    size_t batch_size_threshold,
+                                    bool keymeta_only) {
     size_t i = 0;
     size_t sum_doc_size = 0;
     size_t doc_idx = 0;
@@ -1558,7 +1566,7 @@ size_t docio_handle::batch_read_docs(uint64_t* offset_array,
 
     for (i = 0; i < array_size && i < batch_size_threshold &&
            sum_doc_size < data_size_threshold; ++i) {
-        memset(&doc_array[doc_idx], 0x0, sizeof(struct docio_object));
+        memset(&doc_array[doc_idx], 0x0, sizeof(DocioObject));
         if (keymeta_only) {
             _offset = read_doc_key_meta(
                     offset_array[i], &doc_array[doc_idx], true);
@@ -1579,7 +1587,7 @@ size_t docio_handle::batch_read_docs(uint64_t* offset_array,
     return doc_idx;
 }
 
-bool docio_handle::check_buffer(bid_t bid, uint64_t sb_bmp_revnum) {
+bool DocioHandle::check_buffer(bid_t bid, uint64_t sb_bmp_revnum) {
     read_through_buffer(bid, true);
     return is_valid_read_buffer(sb_bmp_revnum);
 }

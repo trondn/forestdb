@@ -31,6 +31,9 @@
 #include <mutex>
 #include <vector>
 
+// docio.h may still be incomplete here, as it includes this header indirectly
+struct DocioObject;
+
 /**
  * Superblock config options that are passed to sb_init() API.
  */
@@ -64,7 +67,7 @@ struct sb_config {
  */
 struct sb_rsv_bmp {
     /**
-     * Defined in superblock.cc: docio_object is incomplete here (docio.h
+     * Defined in superblock.cc: DocioObject is incomplete here (docio.h
      * and superblock.h include each other through filemgr.h), and an
      * inline constructor would need it to destroy bmp_docs.
      */
@@ -97,7 +100,7 @@ struct sb_rsv_bmp {
     /**
      * Array of bitmap document in-memory objects.
      */
-    std::vector<struct docio_object> bmp_docs;
+    std::vector<DocioObject> bmp_docs;
     /**
      * Number of bitmap documents.
      */
@@ -136,7 +139,7 @@ struct sb_rsv_bmp {
  */
 struct superblock {
     /**
-     * Defined in superblock.cc: docio_object is incomplete here (docio.h
+     * Defined in superblock.cc: DocioObject is incomplete here (docio.h
      * and superblock.h include each other through filemgr.h), and an
      * inline constructor would need it to destroy bmp_docs.
      */
@@ -206,7 +209,7 @@ struct superblock {
     /**
      * Array of bitmap document in-memory objects.
      */
-    std::vector<struct docio_object> bmp_docs;
+    std::vector<DocioObject> bmp_docs;
     /**
      * Number of bitmap documents.
      */

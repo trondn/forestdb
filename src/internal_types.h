@@ -37,7 +37,7 @@ struct hbtrie;
 struct btree;
 struct filemgr;
 struct btreeblk_handle;
-struct docio_handle;
+struct DocioHandle;
 struct btree_blk_ops;
 struct snap_handle;
 struct wal_iterator;
@@ -367,7 +367,7 @@ struct _fdb_kvs_handle {
     /**
      * Doc IO handle instance.
      */
-    struct docio_handle* dhandle = nullptr;
+    DocioHandle* dhandle = nullptr;
     /**
      * B+-Tree handle instance.
      */
@@ -597,7 +597,7 @@ struct _fdb_iterator {
     /**
      * Doc IO handle instance to the correct file.
      */
-    struct docio_handle* _dhandle = nullptr;
+    DocioHandle* _dhandle = nullptr;
     /**
      * Cursor offset to key, meta and value on disk
      */

@@ -102,10 +102,10 @@ void print_doc(fdb_kvs_handle *db,
     keylen_t keylen;
     fdb_status wr;
     fdb_doc fdoc;
-    struct docio_object doc;
+    DocioObject doc;
     struct _fdb_key_cmp_info cmp_info;
 
-    memset(&doc, 0, sizeof(struct docio_object));
+    memset(&doc, 0, sizeof(DocioObject));
 
     _offset = db->dhandle->read_doc(offset, &doc, true);
     if (_offset <= 0) {

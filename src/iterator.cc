@@ -433,7 +433,7 @@ static fdb_status _fdb_iterator_prev(fdb_iterator *iterator)
     size_t keylen;
     uint64_t offset;
     hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_SUCCESS;
-    struct docio_handle *dhandle;
+    DocioHandle* dhandle;
     struct wal_item* snap_item = nullptr;
 
     if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_REVERSE) {
@@ -464,7 +464,7 @@ start:
     if (iterator->_offset == BLK_NOT_FOUND) {
         // no key waiting for being returned
         // get next key from hb-trie (or idtree)
-        struct docio_object _doc;
+        DocioObject _doc;
         // Move Main index Cursor backward...
         int64_t _offset;
         do {
@@ -482,7 +482,7 @@ start:
                 break;
             }
             // deletion check
-            memset(&_doc, 0x0, sizeof(struct docio_object));
+            memset(&_doc, 0x0, sizeof(DocioObject));
             _offset =
                     dhandle->read_doc_key_meta(iterator->_offset, &_doc, true);
             if (_offset <= 0) { // read fail
@@ -600,7 +600,7 @@ static fdb_status _fdb_iterator_next(fdb_iterator *iterator)
     size_t keylen;
     uint64_t offset;
     hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_SUCCESS;
-    struct docio_handle *dhandle;
+    DocioHandle* dhandle;
     struct wal_item* snap_item = nullptr;
 
     if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_FORWARD) {
@@ -632,7 +632,7 @@ start:
     if (iterator->_offset == BLK_NOT_FOUND) {
         // no key waiting for being returned
         // get next key from hb-trie (or idtree)
-        struct docio_object _doc;
+        DocioObject _doc;
         // Move Main index Cursor forward...
         int64_t _offset;
         do {
@@ -649,7 +649,7 @@ start:
                 break;
             }
             // deletion check
-            memset(&_doc, 0x0, sizeof(struct docio_object));
+            memset(&_doc, 0x0, sizeof(DocioObject));
             _offset =
                     dhandle->read_doc_key_meta(iterator->_offset, &_doc, true);
             if (_offset <= 0) { // read fail
@@ -804,7 +804,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     hbtrie_result hr = hbtrie_result::HBTRIE_RESULT_SUCCESS;
     struct wal_item *snap_item = nullptr, query;
     struct wal_item_header query_header;
-    struct docio_object _doc;
+    DocioObject _doc;
     fdb_status ret;
     LATENCY_STAT_START();
 
@@ -914,7 +914,7 @@ fetch_hbtrie:
             while (iterator->opt & FDB_ITR_NO_DELETES &&
                    hr == hbtrie_result::HBTRIE_RESULT_SUCCESS && fetch_next) {
                 fetch_next = false;
-                memset(&_doc, 0x0, sizeof(struct docio_object));
+                memset(&_doc, 0x0, sizeof(DocioObject));
                 _offset = iterator->handle->dhandle->read_doc_key_meta(
                         iterator->_offset, &_doc, true);
                 if (_offset <= 0) { // read fail
@@ -970,7 +970,7 @@ fetch_hbtrie:
             while (iterator->opt & FDB_ITR_NO_DELETES &&
                    hr == hbtrie_result::HBTRIE_RESULT_SUCCESS && fetch_next) {
                 fetch_next = false;
-                memset(&_doc, 0x0, sizeof(struct docio_object));
+                memset(&_doc, 0x0, sizeof(DocioObject));
                 _offset = iterator->handle->dhandle->read_doc_key_meta(
                         iterator->_offset, &_doc, true);
                 if (_offset <= 0) { // read fail
@@ -1555,8 +1555,8 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
     uint64_t offset = BLK_NOT_FOUND;
     btree_result br = btree_result::BTREE_RESULT_FAIL;
     hbtrie_result hr;
-    struct docio_object _doc;
-    struct docio_handle *dhandle;
+    DocioObject _doc;
+    DocioHandle* dhandle;
     struct wal_item* snap_item = nullptr;
     fdb_seqnum_t seqnum;
     fdb_kvs_id_t kv_id;
@@ -1689,7 +1689,7 @@ start_seq:
         }
         // Also look in HB-Trie to eliminate duplicates
         uint64_t hboffset;
-        struct docio_object _hbdoc;
+        DocioObject _hbdoc;
         hr = hbtrie_find(iterator->handle->trie, _doc.key, _doc.length.keylen,
                          (void *)&hboffset);
         if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
@@ -1741,8 +1741,8 @@ static fdb_status _fdb_iterator_seq_next(fdb_iterator *iterator)
     uint64_t offset = BLK_NOT_FOUND;
     btree_result br = btree_result::BTREE_RESULT_FAIL;
     hbtrie_result hr;
-    struct docio_object _doc;
-    struct docio_handle *dhandle;
+    DocioObject _doc;
+    DocioHandle* dhandle;
     struct wal_item* snap_item = nullptr;
     fdb_seqnum_t seqnum;
     fdb_kvs_id_t kv_id;
@@ -1883,7 +1883,7 @@ start_seq:
         }
         // Also look in HB-Trie to eliminate duplicates
         uint64_t hboffset;
-        struct docio_object _hbdoc;
+        DocioObject _hbdoc;
         hr = hbtrie_find(iterator->handle->trie, _doc.key, _doc.length.keylen,
                          (void *)&hboffset);
         if (hr == hbtrie_result::HBTRIE_CORRUPTED_RECOVERING_ERR) {
@@ -2020,10 +2020,10 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
         return FDB_RESULT_INVALID_ARGS;
     }
 
-    struct docio_object _doc;
+    DocioObject _doc;
     fdb_status ret = FDB_RESULT_SUCCESS;
     uint64_t offset;
-    struct docio_handle *dhandle;
+    DocioHandle* dhandle;
     size_t size_chunk = iterator->handle->config.chunksize;
     bool alloced_key, alloced_meta, alloced_body;
     LATENCY_STAT_START();
@@ -2122,11 +2122,11 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
         return FDB_RESULT_INVALID_ARGS;
     }
 
-    struct docio_object _doc;
+    DocioObject _doc;
     fdb_status ret = FDB_RESULT_SUCCESS;
     uint64_t offset;
     int64_t _offset;
-    struct docio_handle *dhandle;
+    DocioHandle* dhandle;
     size_t size_chunk = iterator->handle->config.chunksize;
     bool alloced_key, alloced_meta;
     LATENCY_STAT_START();
