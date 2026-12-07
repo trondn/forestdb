@@ -246,8 +246,7 @@ union wal_flush_items {
     struct list list; // if WAL items need not be sorted
 };
 
-
-fdb_status wal_init(struct filemgr *file, int nbucket);
+fdb_status wal_init(struct filemgr* file);
 int wal_is_initialized(struct filemgr *file);
 bool wal_try_restore(struct filemgr *file);
 fdb_status wal_insert(fdb_txn *txn,

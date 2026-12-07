@@ -161,8 +161,7 @@ inline int _wal_snap_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     return 0;
 }
 
-fdb_status wal_init(struct filemgr *file, int nbucket)
-{
+fdb_status wal_init(struct filemgr* file) {
     size_t num_shards;
     file->wal->isPopulated.store(0);
     file->wal->flag = WAL_FLAG_INITIALIZED;
