@@ -24,8 +24,7 @@
 #include "filemgr_ops.h"
 #include "test.h"
 
-uint32_t _set_doc(struct docio_object *doc, char *key, char *meta, char *body)
-{
+uint32_t _set_doc(DocioObject* doc, char* key, char* meta, char* body) {
     strcpy((char*)doc->key, key);
     doc->length.keylen = strlen((char*)doc->key) + 1;
     strcpy((char*)doc->meta, meta);
@@ -33,7 +32,8 @@ uint32_t _set_doc(struct docio_object *doc, char *key, char *meta, char *body)
     strcpy((char*)doc->body, body);
     doc->length.bodylen = strlen((char*)doc->body) + 1;
 
-    return sizeof(struct docio_length) + doc->length.keylen + doc->length.metalen + doc->length.bodylen;
+    return sizeof(DocioLength) + doc->length.keylen + doc->length.metalen +
+           doc->length.bodylen;
 }
 
 void basic_test()
@@ -47,7 +47,7 @@ void basic_test()
     char keybuf[1024];
     char metabuf[1024];
     char bodybuf[4096];
-    struct docio_object doc;
+    DocioObject doc;
     struct filemgr_config config;
     char *fname = (char *) "./docio_testfile";
 
@@ -62,7 +62,7 @@ void basic_test()
     config.num_wal_shards = 8;
     remove_path("docio_testfile");
     file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
-    auto handle_owner = docio_handle::create(file, false).value();
+    auto handle_owner = DocioHandle::create(file, false).value();
     auto& handle = *handle_owner;
 
     docsize = _set_doc(&doc, (char *) "this_is_key", (char *) "this_is_metadata",

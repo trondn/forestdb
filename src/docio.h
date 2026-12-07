@@ -27,7 +27,7 @@
 using keylen_t = uint16_t;
 using timestamp_t = uint32_t;
 
-/** Flags stored in docio_length::flag (part of the on-disk format). */
+/** Flags stored in DocioLength::flag (part of the on-disk format). */
 constexpr uint8_t DOCIO_NORMAL = 0x00;
 constexpr uint8_t DOCIO_COMPACT = 0x01;
 constexpr uint8_t DOCIO_COMPRESSED = 0x02;
@@ -38,7 +38,7 @@ constexpr uint8_t DOCIO_TXN_COMMITTED = 0x10;
 constexpr uint8_t DOCIO_SYSTEM = 0x20;
 
 /** The length header stored in front of every document in the file. */
-struct docio_length {
+struct DocioLength {
     keylen_t keylen;
     uint16_t metalen;
     uint32_t bodylen;
@@ -46,11 +46,11 @@ struct docio_length {
     uint8_t flag;
     uint8_t checksum;
 };
-static_assert(sizeof(docio_length) == 16,
-              "docio_length is part of the on-disk format");
+static_assert(sizeof(DocioLength) == 16,
+              "DocioLength is part of the on-disk format");
 
-struct docio_object {
-    docio_length length;
+struct DocioObject {
+    DocioLength length;
     timestamp_t timestamp;
     void* key;
     union {
@@ -61,14 +61,14 @@ struct docio_object {
     void* body;
 };
 
-struct docio_handle {
-    docio_handle() = default;
-    ~docio_handle() = default;
-    docio_handle(const docio_handle&) = delete;
-    docio_handle& operator=(const docio_handle&) = delete;
+struct DocioHandle {
+    DocioHandle() = default;
+    ~DocioHandle() = default;
+    DocioHandle(const DocioHandle&) = delete;
+    DocioHandle& operator=(const DocioHandle&) = delete;
 
     /**
-     * Create and initialize a new docio_handle.
+     * Create and initialize a new DocioHandle.
      *
      * @param file File manager instance backing this handle.
      * @param compress_document_body Whether to compress document bodies.
@@ -76,7 +76,7 @@ struct docio_handle {
      * @return Owning pointer to the initialized handle, or
      *         FDB_RESULT_ALLOC_FAIL.
      */
-    static std::expected<std::unique_ptr<docio_handle>, fdb_status> create(
+    static std::expected<std::unique_ptr<DocioHandle>, fdb_status> create(
             filemgr* file,
             bool compress_document_body,
             err_log_callback* log_callback = nullptr);
@@ -88,7 +88,7 @@ struct docio_handle {
      * @param deleted non-zero if the document is a deletion
      * @return the file offset of the document, or BLK_NOT_FOUND on error
      */
-    bid_t append_doc(docio_object* doc, uint8_t deleted);
+    bid_t append_doc(DocioObject* doc, uint8_t deleted);
 
     /**
      * Append a system document to the file.
@@ -96,16 +96,16 @@ struct docio_handle {
      * @param doc the document to append
      * @return the file offset of the document, or BLK_NOT_FOUND on error
      */
-    bid_t append_doc_system(docio_object* doc);
+    bid_t append_doc_system(DocioObject* doc);
 
     /**
      * Retrieve the length info of a KV item at a given file offset.
      *
-     * @param length the docio_length instance to be populated
+     * @param length the DocioLength instance to be populated
      * @param offset file offset to a KV item
      * @return FDB_RESULT_SUCCESS on success
      */
-    fdb_status read_doc_length(docio_length* length, uint64_t offset);
+    fdb_status read_doc_length(DocioLength* length, uint64_t offset);
 
     /**
      * Read a key and its length at a given file offset.
@@ -121,35 +121,35 @@ struct docio_handle {
      * Read a key and its metadata at a given file offset.
      *
      * @param offset file offset to a KV item
-     * @param doc the docio_object instance to populate
+     * @param doc the DocioObject instance to populate
      * @param read_on_cache_miss whether a disk read should be performed on
      *                           cache miss
      * @return the offset right after the key and its metadata on success,
      *         otherwise the corresponding error code
      */
     int64_t read_doc_key_meta(uint64_t offset,
-                              docio_object* doc,
+                              DocioObject* doc,
                               bool read_on_cache_miss);
 
     /**
      * Read a KV item at a given file offset.
      *
      * @param offset file offset to a KV item
-     * @param doc the docio_object instance to populate
+     * @param doc the DocioObject instance to populate
      * @param read_on_cache_miss whether a disk read should be performed on
      *                           cache miss
      * @return the offset right after the key and its value on success,
      *         otherwise the corresponding error code
      */
     int64_t read_doc(uint64_t offset,
-                     docio_object* doc,
+                     DocioObject* doc,
                      bool read_on_cache_miss);
 
     /**
      * Read a batch of documents.
      *
      * @param offset_array file offsets of the documents to read
-     * @param doc_array the docio_object instances to populate
+     * @param doc_array the DocioObject instances to populate
      * @param array_size number of entries in the arrays
      * @param data_size_threshold stop when this much data has been read
      * @param batch_size_threshold stop after this many documents
@@ -157,7 +157,7 @@ struct docio_handle {
      * @return the number of documents read
      */
     size_t batch_read_docs(uint64_t* offset_array,
-                           docio_object* doc_array,
+                           DocioObject* doc_array,
                            size_t array_size,
                            size_t data_size_threshold,
                            size_t batch_size_threshold,
@@ -190,12 +190,12 @@ struct docio_handle {
 private:
     fdb_status fill_zero(bid_t bid, size_t pos);
     bid_t append_doc_raw(uint64_t size, void* buf);
-    bid_t append_doc_impl(docio_object* doc);
-    uint8_t length_checksum(docio_length length) const;
+    bid_t append_doc_impl(DocioObject* doc);
+    uint8_t length_checksum(DocioLength length) const;
     fdb_status read_through_buffer(bid_t bid, bool read_on_cache_miss);
     bool is_valid_read_buffer(uint64_t bmp_revnum);
     int64_t read_length(uint64_t offset,
-                        docio_length* length,
+                        DocioLength* length,
                         bool read_on_cache_miss);
     int64_t read_doc_component(uint64_t offset, uint32_t len, void* buf_out);
     int64_t read_doc_component_comp(uint64_t offset,
@@ -205,7 +205,7 @@ private:
                                     void* comp_data_out);
 };
 
-void free_docio_object(docio_object* doc,
+void free_docio_object(DocioObject* doc,
                        uint8_t key_alloc,
                        uint8_t meta_alloc,
                        uint8_t body_alloc);

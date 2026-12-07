@@ -125,15 +125,15 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle);
 
 struct kvs_header;
 
-void fdb_kvs_header_read(struct kvs_header *kv_header,
-                         struct docio_handle *dhandle,
+void fdb_kvs_header_read(struct kvs_header* kv_header,
+                         DocioHandle* dhandle,
                          uint64_t kv_info_offset,
                          uint64_t version,
                          bool only_seq_nums);
-void fdb_kvs_header_copy(fdb_kvs_handle *handle,
-                         struct filemgr *new_file,
-                         struct docio_handle *new_dhandle,
-                         uint64_t *new_file_kv_info_offset,
+void fdb_kvs_header_copy(fdb_kvs_handle* handle,
+                         struct filemgr* new_file,
+                         DocioHandle* new_dhandle,
+                         uint64_t* new_file_kv_info_offset,
                          bool create_new);
 void _fdb_kvs_init_root(fdb_kvs_handle *handle, struct filemgr *file);
 void _fdb_kvs_header_create(struct kvs_header **kv_header_ptr);
@@ -203,12 +203,9 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum);
  */
 stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle);
 
-inline size_t _fdb_get_docsize(struct docio_length len) {
+inline size_t _fdb_get_docsize(DocioLength len) {
     size_t ret =
-        len.keylen +
-        len.metalen +
-        len.bodylen_ondisk +
-        sizeof(struct docio_length);
+            len.keylen + len.metalen + len.bodylen_ondisk + sizeof(DocioLength);
 
     ret += sizeof(timestamp_t);
 

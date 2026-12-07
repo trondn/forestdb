@@ -28,8 +28,7 @@
 #include "common.h"
 #include "list.h"
 
-uint32_t _set_doc(struct docio_object *doc, char *key, char *meta, char *body)
-{
+uint32_t _set_doc(DocioObject* doc, char* key, char* meta, char* body) {
     strcpy((char*)doc->key, key);
     doc->length.keylen = strlen((char*)doc->key);
     strcpy((char*)doc->meta, meta);
@@ -37,15 +36,15 @@ uint32_t _set_doc(struct docio_object *doc, char *key, char *meta, char *body)
     strcpy((char*)doc->body, body);
     doc->length.bodylen = strlen((char*)doc->body);
 
-    return sizeof(struct docio_length) + doc->length.keylen +
-           doc->length.metalen + doc->length.bodylen;
+    return sizeof(DocioLength) + doc->length.keylen + doc->length.metalen +
+           doc->length.bodylen;
 }
 
 size_t _readkey_wrap(void *handle, uint64_t offset, void *buf)
 {
     keylen_t keylen;
     offset = _endian_decode(offset);
-    static_cast<docio_handle*>(handle)->read_doc_key(offset, &keylen, buf);
+    static_cast<DocioHandle*>(handle)->read_doc_key(offset, &keylen, buf);
     return keylen;
 }
 
@@ -93,7 +92,7 @@ void basic_test()
     struct btreeblk_handle bhandle;
     struct filemgr *file;
     struct hbtrie trie;
-    struct docio_object doc;
+    DocioObject doc;
     struct filemgr_config config;
     uint64_t offset, offset_old, _offset;
     uint32_t docsize;
@@ -113,7 +112,7 @@ void basic_test()
 
     remove_path("hbtrie_testfile");
 
-    memset(&doc, 0, sizeof(struct docio_object));
+    memset(&doc, 0, sizeof(DocioObject));
     doc.key = (void*)keybuf;
     doc.meta = (void*)metabuf;
     doc.body = (void*)bodybuf;
@@ -131,7 +130,7 @@ void basic_test()
                          &config,
                          nullptr)
                    .value();
-    auto dhandle_owner = docio_handle::create(file, false).value();
+    auto dhandle_owner = DocioHandle::create(file, false).value();
     auto& dhandle = *dhandle_owner;
     btreeblk_init(&bhandle, file, blocksize);
 
@@ -221,7 +220,7 @@ void large_test()
     struct btreeblk_handle bhandle;
     struct filemgr *file;
     struct hbtrie trie;
-    struct docio_object doc;
+    DocioObject doc;
     struct filemgr_config config;
     uint32_t docsize;
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -257,7 +256,7 @@ void large_test()
                          &config,
                          nullptr)
                    .value();
-    auto dhandle_owner = docio_handle::create(file, false).value();
+    auto dhandle_owner = DocioHandle::create(file, false).value();
     auto& dhandle = *dhandle_owner;
     btreeblk_init(&bhandle, file, blocksize);
 
@@ -446,7 +445,7 @@ void skew_basic_test()
                          &config,
                          nullptr)
                    .value();
-    auto dhandle_owner = docio_handle::create(file, false).value();
+    auto dhandle_owner = DocioHandle::create(file, false).value();
     auto& dhandle = *dhandle_owner;
     btreeblk_init(&bhandle, file, blocksize);
 
