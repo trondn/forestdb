@@ -786,7 +786,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     file->ref_count.store(1);
 
     // (::wal names the type: 'wal' alone is the filemgr member here)
-    file->wal = std::make_unique<::wal>();
+    file->wal = std::make_unique<::Wal>();
     file->wal->file = file.get();
 
     file->ops = ops;

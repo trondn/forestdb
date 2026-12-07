@@ -507,15 +507,14 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                                             &cmp_info,
                                             &wal_doc,
                                             doc_offset,
-                                            wal_insert_by::WAL_INS_WRITER);
+                                            WalInsertBy::WAL_INS_WRITER);
                                 }
                             } else {
-                                file->wal->insert(
-                                        &file->global_txn,
-                                        &cmp_info,
-                                        &wal_doc,
-                                        doc_offset,
-                                        wal_insert_by::WAL_INS_WRITER);
+                                file->wal->insert(&file->global_txn,
+                                                  &cmp_info,
+                                                  &wal_doc,
+                                                  doc_offset,
+                                                  WalInsertBy::WAL_INS_WRITER);
                             }
                             if (doc.key) free(doc.key);
                         } else {
@@ -940,7 +939,7 @@ fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
 fdb_snapshot_open_start:
     // dummy WAL snapshot handle for in-memory snapshots (a new one for
     // every attempt)
-    struct snap_handle dummy_shandle{};
+    SnapHandle dummy_shandle{};
     if (!handle_in->shandle) {
         fdb_check_file_reopen(handle_in);
         fdb_sync_db_header(handle_in);
@@ -1009,7 +1008,7 @@ fdb_snapshot_open_start:
             handle->shandle = &dummy_shandle; // dummy
         } else {
             handle->shandle =
-                    snap_handle::open_durable(*file, txn, seqnum, cmp_info);
+                    SnapHandle::open_durable(*file, txn, seqnum, cmp_info);
         }
     }
 
@@ -1057,7 +1056,7 @@ fdb_snapshot_open_start:
             }
             // Having synced the dirty root, make an in-memory WAL snapshot
             // TODO: Re-enable WAL sharing once ready...
-            handle->shandle = snap_handle::open_durable(
+            handle->shandle = SnapHandle::open_durable(
                     *file, txn, handle->seqnum, cmp_info);
             handle->shandle->copy_from_wal(*file, handle_in->kvs != nullptr);
         } else if (clone_snapshot) {
@@ -1249,7 +1248,7 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     fdb_status fs;
     err_log_callback log_callback;
     struct kvs_info *kvs;
-    struct snap_handle shandle{}; // dummy snap handle
+    SnapHandle shandle{}; // dummy snap handle
 
     if (!fhandle) {
         return FDB_RESULT_INVALID_HANDLE;
@@ -2432,7 +2431,7 @@ fdb_status fdb_doc_free(fdb_doc *doc)
 }
 
 inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
-                                          struct wal_item* item,
+                                          WalItem* item,
                                           uint64_t* ret_old_offset) {
     uint64_t old_offset = 0;
 
@@ -2601,7 +2600,7 @@ inline void _fdb_wal_flush_kvs_delta_stats(struct filemgr* file,
 }
 
 inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
-                                      struct wal_item* item,
+                                      WalItem* item,
                                       struct avl_tree* stale_seqnum_list,
                                       struct avl_tree* kvs_delta_stats) {
     HBTrieResult hr;
@@ -3922,21 +3921,21 @@ fdb_set_start:
                               &cmp_info,
                               &kv_ins_doc,
                               offset,
-                              wal_insert_by::WAL_INS_WRITER);
+                              WalInsertBy::WAL_INS_WRITER);
         } else {
             file->wal->immediate_remove(txn,
                                         &cmp_info,
                                         &kv_ins_doc,
                                         offset,
-                                        wal_insert_by::WAL_INS_WRITER);
+                                        WalInsertBy::WAL_INS_WRITER);
         }
     } else {
         if (!immediate_remove) {
             file->wal->insert(
-                    txn, &cmp_info, doc, offset, wal_insert_by::WAL_INS_WRITER);
+                    txn, &cmp_info, doc, offset, WalInsertBy::WAL_INS_WRITER);
         } else {
             file->wal->immediate_remove(
-                    txn, &cmp_info, doc, offset, wal_insert_by::WAL_INS_WRITER);
+                    txn, &cmp_info, doc, offset, WalInsertBy::WAL_INS_WRITER);
         }
     }
 
@@ -3957,7 +3956,7 @@ fdb_set_start:
         handle->dirty_updates = 1;
 
         if (file->wal->get_num_flushable() > _fdb_get_wal_threshold(handle)) {
-            union wal_flush_items flush_items;
+            WalFlushItems flush_items;
 
             // commit only for non-transactional WAL entries
             wr = file->wal->commit(&file->global_txn, &handle->log_callback);
@@ -4286,7 +4285,7 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
     bool wal_flushed = false;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-    union wal_flush_items flush_items;
+    WalFlushItems flush_items;
     fdb_status wr = FDB_RESULT_SUCCESS;
     LATENCY_STAT_START();
 
@@ -4501,7 +4500,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     bool wal_flushed = false;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-    union wal_flush_items flush_items;
+    WalFlushItems flush_items;
     fdb_status status = FDB_RESULT_SUCCESS;
     struct filemgr *very_old_file;
 
@@ -4847,7 +4846,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                       &cmp_info,
                                       &wal_doc,
                                       new_offset,
-                                      wal_insert_by::WAL_INS_COMPACT_PHASE1);
+                                      WalInsertBy::WAL_INS_COMPACT_PHASE1);
 
                 n_moved_docs++;
                 free(doc.key);
@@ -4875,7 +4874,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
 
     // wal flush into new file so all documents are reflected in its main index
     if (n_moved_docs) {
-        union wal_flush_items flush_items;
+        WalFlushItems flush_items;
         new_handle.shallow_copy_from(*handle);
         new_handle.file = new_file;
         new_handle.trie = new_trie;
@@ -5207,7 +5206,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                                 &cmp_info,
                                 &wal_doc,
                                 new_offset,
-                                wal_insert_by::WAL_INS_COMPACT_PHASE1);
+                                WalInsertBy::WAL_INS_COMPACT_PHASE1);
                         n_moved_docs++;
                     }
                     free(doc[j].key);
@@ -5252,7 +5251,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                     } else {
                         locked = false;
                     }
-                    union wal_flush_items flush_items;
+                    WalFlushItems flush_items;
                     new_file->wal->flush_by_compactor(
                             &new_handle,
                             _fdb_wal_flush_func,
@@ -5405,7 +5404,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
 
     // First, move all the docs belonging to a given marker to the new file.
     fdb_kvs_handle handle{}, new_handle;
-    struct snap_handle shandle{};
+    SnapHandle shandle{};
     struct kvs_info kvs{};
     fdb_kvs_config kvs_config = rhandle->kvs_config;
     fdb_config config = rhandle->config;
@@ -5610,7 +5609,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
                                       &cmp_info,
                                       &wal_doc,
                                       doc_offset,
-                                      wal_insert_by::WAL_INS_COMPACT_PHASE2);
+                                      WalInsertBy::WAL_INS_COMPACT_PHASE2);
 
         // free
         free(doc[i].key);
@@ -5633,7 +5632,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
     }
 
     // WAL flush
-    union wal_flush_items flush_items;
+    WalFlushItems flush_items;
     new_handle->file->wal->commit(&new_handle->file->global_txn,
                                   &handle->log_callback);
     new_handle->file->wal->flush(new_handle,
@@ -6528,7 +6527,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              BTree* new_seqtree,
                              BTree* new_staletree,
                              bid_t marker_bid) {
-    union wal_flush_items flush_items;
+    WalFlushItems flush_items;
     struct filemgr *old_file;
     BTree* new_idtree = nullptr;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
