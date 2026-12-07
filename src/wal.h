@@ -56,7 +56,6 @@ struct wal_item_header{
 };
 
 typedef uint64_t wal_snapid_t;
-#define OPEN_SNAPSHOT_TAG ((wal_snapid_t)(-1)) // any latest snapshot item
 struct snap_handle {
     snap_handle() {
         avl_init(&key_tree, nullptr);
