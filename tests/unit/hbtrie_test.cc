@@ -45,7 +45,7 @@ size_t _readkey_wrap(void *handle, uint64_t offset, void *buf)
 {
     keylen_t keylen;
     offset = _endian_decode(offset);
-    docio_read_doc_key((struct docio_handle * )handle, offset, &keylen, buf);
+    static_cast<docio_handle*>(handle)->read_doc_key(offset, &keylen, buf);
     return keylen;
 }
 
@@ -151,7 +151,7 @@ void basic_test()
         test_format_buf(body, "body_{:03d}", i);
         docsize = _set_doc(&doc, dockey, meta, body);
         TEST_CHK(docsize != 0);
-        offset = docio_append_doc(&dhandle, &doc, 0);
+        offset = dhandle.append_doc(&doc, 0);
         _offset = _endian_encode(offset);
         hbtrie_insert(&trie, (void*)key[i], strlen(key[i]),
                       (void*)&_offset, (void*)&offset_old);
@@ -171,7 +171,7 @@ void basic_test()
 
                 memcpy(&offset, valuebuf, 8);
                 offset = _endian_decode(offset);
-                docio_read_doc(&dhandle, offset, &doc, true);
+                dhandle.read_doc(offset, &doc, true);
                 test_format_buf(meta, "metadata_{:03d}", i);
                 test_format_buf(body, "body_{:03d}", i);
                 TEST_CHK(!memcmp(doc.key, key[i], doc.length.keylen));
@@ -191,7 +191,7 @@ void basic_test()
         if (r == hbtrie_result::HBTRIE_RESULT_FAIL)
             break;
         offset = _endian_decode(offset);
-        docio_read_doc(&dhandle, offset, &doc, true);
+        dhandle.read_doc(offset, &doc, true);
         keybuf[keylen] = 0;
         DBG("%s\n", keybuf);
     }
@@ -284,7 +284,7 @@ void large_test()
             test_format_buf(body, "body_{:3d}", i);
             docsize = _set_doc(&doc, dockey, meta, body);
             TEST_CHK(docsize != 0);
-            offset[i] = docio_append_doc(&dhandle, &doc, 0);
+            offset[i] = dhandle.append_doc(&doc, 0);
         }
         TEST_TIME();
 
@@ -309,7 +309,7 @@ void large_test()
             test_format_buf(body, "body2_{:3d}", i);
             docsize = _set_doc(&doc, dockey, meta, body);
             TEST_CHK(docsize != 0);
-            offset[i] = docio_append_doc(&dhandle, &doc, 0);
+            offset[i] = dhandle.append_doc(&doc, 0);
         }
         TEST_TIME();
 
@@ -335,7 +335,7 @@ void large_test()
 
         if (r != hbtrie_result::HBTRIE_RESULT_FAIL) {
             memcpy(&_offset, valuebuf, 8);
-            docio_read_doc(&dhandle, _offset, &doc, true);
+            dhandle.read_doc(_offset, &doc, true);
 
             test_format_buf(meta, "me");
             test_format_buf(body, "body2_{:3d}", i);
@@ -353,7 +353,7 @@ void large_test()
         r = hbtrie_next(&it, (void*)keybuf, &keylen, (void*)&_offset);
         TEST_CHK(r != hbtrie_result::HBTRIE_RESULT_FAIL);
         btreeblk_end(&bhandle);
-        docio_read_doc(&dhandle, _offset, &doc, true);
+        dhandle.read_doc(_offset, &doc, true);
         /*
         keybuf[keylen] = 0;
         DBG("%s\n", keybuf);*/

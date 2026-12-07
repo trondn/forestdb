@@ -483,8 +483,8 @@ start:
             }
             // deletion check
             memset(&_doc, 0x0, sizeof(struct docio_object));
-            _offset = docio_read_doc_key_meta(dhandle, iterator->_offset,
-                                              &_doc, true);
+            _offset =
+                    dhandle->read_doc_key_meta(iterator->_offset, &_doc, true);
             if (_offset <= 0) { // read fail
                 continue; // get prev doc
             }
@@ -650,8 +650,8 @@ start:
             }
             // deletion check
             memset(&_doc, 0x0, sizeof(struct docio_object));
-            _offset = docio_read_doc_key_meta(dhandle, iterator->_offset, &_doc,
-                                              true);
+            _offset =
+                    dhandle->read_doc_key_meta(iterator->_offset, &_doc, true);
             if (_offset <= 0) { // read fail
                 continue; // get next doc
             }
@@ -915,9 +915,8 @@ fetch_hbtrie:
                    hr == hbtrie_result::HBTRIE_RESULT_SUCCESS && fetch_next) {
                 fetch_next = false;
                 memset(&_doc, 0x0, sizeof(struct docio_object));
-                _offset = docio_read_doc_key_meta(iterator->handle->dhandle,
-                                                  iterator->_offset, &_doc,
-                                                  true);
+                _offset = iterator->handle->dhandle->read_doc_key_meta(
+                        iterator->_offset, &_doc, true);
                 if (_offset <= 0) { // read fail
                     fetch_next = true; // get next
                 } else if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
@@ -972,9 +971,8 @@ fetch_hbtrie:
                    hr == hbtrie_result::HBTRIE_RESULT_SUCCESS && fetch_next) {
                 fetch_next = false;
                 memset(&_doc, 0x0, sizeof(struct docio_object));
-                _offset = docio_read_doc_key_meta(iterator->handle->dhandle,
-                                                  iterator->_offset, &_doc,
-                                                  true);
+                _offset = iterator->handle->dhandle->read_doc_key_meta(
+                        iterator->_offset, &_doc, true);
                 if (_offset <= 0) { // read fail
                     fetch_next = true; // get prev
                 } else if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
@@ -1664,8 +1662,7 @@ start_seq:
         _doc.meta = nullptr;
         _doc.body = nullptr;
 
-        int64_t _offset = docio_read_doc_key_meta(dhandle, offset, &_doc,
-                                                  true);
+        int64_t _offset = dhandle->read_doc_key_meta(offset, &_doc, true);
         if (_offset <= 0) {
             return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
         }
@@ -1710,8 +1707,8 @@ start_seq:
             _hbdoc.key = _doc.key;
             _hbdoc.meta = nullptr;
             hboffset = _endian_decode(hboffset);
-            _offset = docio_read_doc_key_meta(iterator->handle->dhandle,
-                                              hboffset, &_hbdoc, true);
+            _offset = iterator->handle->dhandle->read_doc_key_meta(
+                    hboffset, &_hbdoc, true);
             if (_offset <= 0) {
                 free(_doc.key);
                 free(_doc.meta);
@@ -1861,8 +1858,7 @@ start_seq:
         _doc.body = nullptr;
 
         fdb_doc doc_kv;
-        int64_t _offset = docio_read_doc_key_meta(dhandle, offset, &_doc,
-                                                  true);
+        int64_t _offset = dhandle->read_doc_key_meta(offset, &_doc, true);
         if (_offset <= 0) {
             return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
         }
@@ -1905,9 +1901,8 @@ start_seq:
             _hbdoc.key = _doc.key;
             _hbdoc.meta = nullptr;
             hboffset = _endian_decode(hboffset);
-            _offset = docio_read_doc_key_meta(iterator->handle->dhandle,
-                                              hboffset, &_hbdoc,
-                                              true);
+            _offset = iterator->handle->dhandle->read_doc_key_meta(
+                    hboffset, &_hbdoc, true);
             if (_offset <= 0) {
                 free(_doc.key);
                 free(_doc.meta);
@@ -2066,7 +2061,7 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
         alloced_body = _doc.body ? false : true;
     }
 
-    int64_t _offset = docio_read_doc(dhandle, offset, &_doc, true);
+    int64_t _offset = dhandle->read_doc(offset, &_doc, true);
     if (_offset <= 0) {
         iterator->handle->release_busy();
         return _offset < 0 ? (fdb_status) _offset : FDB_RESULT_KEY_NOT_FOUND;
@@ -2167,7 +2162,7 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
         alloced_meta = _doc.meta ? false : true;
     }
 
-    _offset = docio_read_doc_key_meta(dhandle, offset, &_doc, true);
+    _offset = dhandle->read_doc_key_meta(offset, &_doc, true);
     if (_offset <= 0) {
         iterator->handle->release_busy();
         return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;

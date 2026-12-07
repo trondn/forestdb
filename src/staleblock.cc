@@ -171,7 +171,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
             // pre-allocated buffer for key
             doc.key = (void*)keybuf;
 
-            ret = docio_read_doc(handle->dhandle, offset, &doc, true);
+            ret = handle->dhandle->read_doc(offset, &doc, true);
             if (ret <= 0) {
                 // read fail .. escape
                 fdb_log(nullptr,
@@ -371,7 +371,7 @@ void fdb_gather_stale_blocks(
                 doc.length.metalen = 0;
                 doc.length.bodylen = offset;
                 doc.seqnum = 0;
-                doc_offset = docio_append_doc_system(handle->dhandle, &doc);
+                doc_offset = handle->dhandle->append_doc_system(&doc);
 
                 // insert into stale-block tree
                 _doc_offset = _endian_encode(doc_offset);
@@ -720,7 +720,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                 // pre-allocated buffer for key
                 doc.key = (void*)keybuf;
 
-                if (docio_read_doc(handle->dhandle, offset, &doc, true) <= 0) {
+                if (handle->dhandle->read_doc(offset, &doc, true) <= 0) {
                     // read fail .. escape
                     offset = BLK_NOT_FOUND;
                     continue;

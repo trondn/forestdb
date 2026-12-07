@@ -971,11 +971,11 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
     doc.length.metalen = 0;
     doc.length.bodylen = data.size();
     doc.seqnum = 0;
-    kv_info_offset = docio_append_doc_system(dhandle, &doc);
+    kv_info_offset = dhandle->append_doc_system(&doc);
 
     if (prev_offset != BLK_NOT_FOUND) {
-        if (docio_read_doc_length(handle->dhandle, &doc_len, prev_offset)
-            == FDB_RESULT_SUCCESS) {
+        if (handle->dhandle->read_doc_length(&doc_len, prev_offset) ==
+            FDB_RESULT_SUCCESS) {
             // mark stale
             handle->file->mark_stale(prev_offset, _fdb_get_docsize(doc_len));
         }
@@ -994,7 +994,7 @@ void fdb_kvs_header_read(struct kvs_header *kv_header,
     struct docio_object doc;
 
     memset(&doc, 0, sizeof(struct docio_object));
-    offset = docio_read_doc(dhandle, kv_info_offset, &doc, true);
+    offset = dhandle->read_doc(kv_info_offset, &doc, true);
 
     if (offset <= 0) {
         fdb_log(dhandle->log_callback,
@@ -1067,8 +1067,7 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
 
         _fdb_kvs_header_create(&kv_header);
         memset(&doc, 0, sizeof(struct docio_object));
-        doc_offset = docio_read_doc(handle->dhandle,
-                                    kv_info_offset, &doc, true);
+        doc_offset = handle->dhandle->read_doc(kv_info_offset, &doc, true);
 
         if (doc_offset <= 0) {
             // fail
