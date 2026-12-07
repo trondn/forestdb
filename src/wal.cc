@@ -164,7 +164,7 @@ inline int _wal_snap_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
 fdb_status wal_init(struct filemgr* file) {
     size_t num_shards;
     file->wal->isPopulated.store(0);
-    file->wal->flag = WAL_FLAG_INITIALIZED;
+    file->wal->initialized = true;
     file->wal->size.store(0);
     file->wal->num_flushable.store(0);
     file->wal->datasize.store(0);
@@ -207,9 +207,8 @@ fdb_status wal_destroy(struct filemgr *file)
     return FDB_RESULT_SUCCESS;
 }
 
-int wal_is_initialized(struct filemgr *file)
-{
-    return file->wal->flag & WAL_FLAG_INITIALIZED;
+bool wal_is_initialized(struct filemgr* file) {
+    return file->wal->initialized;
 }
 
 inline struct snap_handle* _wal_get_latest_snapshot(struct wal* _wal,

@@ -176,9 +176,6 @@ typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
                                            struct wal_item* item,
                                            uint64_t* old_offset);
 
-#define WAL_FLAG_INITIALIZED 0x1
-
-
 typedef uint8_t wal_dirty_t;
 enum {
     FDB_WAL_CLEAN = 0,
@@ -193,7 +190,7 @@ struct wal_shard {
 };
 
 struct wal {
-    uint8_t flag;
+    bool initialized = false;
     std::atomic<uint8_t>
             isPopulated; // Set when WAL is first populated OR restored
     std::atomic<uint32_t> size; // total # entries in WAL (uint32_t)
@@ -247,7 +244,7 @@ union wal_flush_items {
 };
 
 fdb_status wal_init(struct filemgr* file);
-int wal_is_initialized(struct filemgr *file);
+bool wal_is_initialized(struct filemgr* file);
 bool wal_try_restore(struct filemgr *file);
 fdb_status wal_insert(fdb_txn *txn,
                       struct filemgr *file,
