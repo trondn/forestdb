@@ -60,7 +60,7 @@ enum class HBTrieResult : uint8_t {
 typedef uint16_t chunkno_t;
 
 #define HBTRIE_FLAG_COMPACT (0x01)
-struct btreeblk_handle;
+struct BTreeBlkHandle;
 struct BtreeListItem;
 struct HBTrieMeta;
 
@@ -133,7 +133,7 @@ struct HBTrie {
               int valuelen_arg,
               int btree_nodesize_arg,
               bid_t root_bid_arg,
-              struct btreeblk_handle* btreeblk_handle_arg,
+              BTreeBlkHandle* btreeblk_handle_arg,
               BTreeBlkOps* btree_blk_ops_arg,
               void* doc_handle_arg,
               hbtrie_func_readkey* readkey_arg);
@@ -174,7 +174,7 @@ struct HBTrie {
     uint8_t leaf_height_limit = 0;
     uint32_t btree_nodesize = 0;
     bid_t root_bid = BLK_NOT_FOUND;
-    struct btreeblk_handle* btreeblk_handle = nullptr;
+    BTreeBlkHandle* btreeblk_handle = nullptr;
     void* doc_handle = nullptr;
     void* aux = nullptr;
 

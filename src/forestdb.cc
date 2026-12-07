@@ -1442,9 +1442,9 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
     // initialize the btree block handle.
     handle_out->btreeblkops = btreeblk_get_ops();
-    handle_out->bhandle = btreeblk_handle::create(handle_out->file,
-                                                  handle_out->file->blocksize,
-                                                  &handle_out->log_callback)
+    handle_out->bhandle = BTreeBlkHandle::create(handle_out->file,
+                                                 handle_out->file->blocksize,
+                                                 &handle_out->log_callback)
                                   .release();
 
     handle_out->dirty_updates = handle_in->dirty_updates;
@@ -1995,9 +1995,9 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         handle->config.compaction_buf_maxsize = FDB_COMP_BUF_MINSIZE;
     }
 
-    handle->bhandle = btreeblk_handle::create(handle->file,
-                                              handle->file->blocksize,
-                                              &handle->log_callback)
+    handle->bhandle = BTreeBlkHandle::create(handle->file,
+                                             handle->file->blocksize,
+                                             &handle->log_callback)
                               .release();
 
     handle->cur_header_revnum = latest_header_revnum;
@@ -4668,7 +4668,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                      BTree* new_seqtree,
                                      BTree* new_staletree,
                                      DocioHandle* new_dhandle,
-                                     struct btreeblk_handle* new_bhandle) {
+                                     BTreeBlkHandle* new_bhandle) {
     timestamp_t cur_timestamp;
     fdb_kvs_handle new_handle;
     uint32_t blocksize = handle->file->blocksize;
@@ -5004,7 +5004,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                                          BTree* new_seqtree,
                                          BTree* new_staletree,
                                          DocioHandle* new_dhandle,
-                                         struct btreeblk_handle* new_bhandle,
+                                         BTreeBlkHandle* new_bhandle,
                                          size_t* prob) {
     uint8_t deleted;
     uint64_t window_size;
@@ -5353,7 +5353,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
         BTree* new_seqtree,
         BTree* new_staletree,
         DocioHandle* new_dhandle,
-        struct btreeblk_handle* new_bhandle,
+        BTreeBlkHandle* new_bhandle,
         bid_t marker_bid,
         bid_t last_hdr_bid,
         fdb_seqnum_t last_seq,
@@ -5689,7 +5689,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                           BTree* new_seqtree,
                                           BTree* new_staletree,
                                           DocioHandle* new_dhandle,
-                                          struct btreeblk_handle* new_bhandle,
+                                          BTreeBlkHandle* new_bhandle,
                                           bid_t begin_hdr,
                                           bid_t end_hdr,
                                           bool compact_upto,
@@ -6183,7 +6183,7 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
                                      struct filemgr* new_file,
                                      bool cleanup_cache,
                                      bool got_lock,
-                                     struct btreeblk_handle* new_bhandle,
+                                     BTreeBlkHandle* new_bhandle,
                                      DocioHandle* new_dhandle,
                                      HBTrie* new_trie,
                                      HBTrie* new_seqtrie,
@@ -6233,7 +6233,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     strcpy(handle->filename, handle_in->filename);
 
     // create new hb-trie and related handles
-    auto new_bhandle = btreeblk_handle::create(
+    auto new_bhandle = BTreeBlkHandle::create(
             handle->file, handle->file->blocksize, &handle->log_callback);
     auto created_dhandle =
             DocioHandle::create(handle->file,
@@ -6385,7 +6385,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 
 fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              struct filemgr* new_file,
-                             struct btreeblk_handle* new_bhandle,
+                             BTreeBlkHandle* new_bhandle,
                              DocioHandle* new_dhandle,
                              HBTrie* new_trie,
                              HBTrie* new_seqtrie,
@@ -6442,7 +6442,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     new_file->lock_writer();
 
     // create new hb-trie and related handles
-    auto created_bhandle = btreeblk_handle::create(
+    auto created_bhandle = BTreeBlkHandle::create(
             new_file, new_file->blocksize, &handle->log_callback);
     auto created_dhandle =
             DocioHandle::create(new_file,
@@ -6540,7 +6540,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 
 fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              struct filemgr* new_file,
-                             struct btreeblk_handle* new_bhandle,
+                             BTreeBlkHandle* new_bhandle,
                              DocioHandle* new_dhandle,
                              HBTrie* new_trie,
                              HBTrie* new_seqtrie,

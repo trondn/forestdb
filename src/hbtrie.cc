@@ -130,7 +130,7 @@ void HBTrie::init(int chunksize_arg,
                   int valuelen_arg,
                   int btree_nodesize_arg,
                   bid_t root_bid_arg,
-                  struct btreeblk_handle* btreeblk_handle_arg,
+                  BTreeBlkHandle* btreeblk_handle_arg,
                   BTreeBlkOps* btree_blk_ops_arg,
                   void* doc_handle_arg,
                   hbtrie_func_readkey* readkey_arg) {

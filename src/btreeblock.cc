@@ -34,7 +34,7 @@
 #endif
 #endif
 
-struct btreeblk_block {
+struct BTreeBlkBlock {
     bid_t bid;
     int sb_no;
     uint32_t pos;
@@ -45,7 +45,7 @@ struct btreeblk_block {
     struct avl_node avl;
 };
 
-void btreeblk_handle::get_aligned_block(struct btreeblk_block* block) {
+void BTreeBlkHandle::get_aligned_block(BTreeBlkBlock* block) {
     if (!blockpool.empty()) {
         block->addr = blockpool.back().release();
         blockpool.pop_back();
@@ -55,7 +55,7 @@ void btreeblk_handle::get_aligned_block(struct btreeblk_block* block) {
     block->addr = make_aligned_buffer(file->blocksize).release();
 }
 
-void btreeblk_handle::free_aligned_block(struct btreeblk_block* block) {
+void BTreeBlkHandle::free_aligned_block(BTreeBlkBlock* block) {
     if (!block->addr) {
         return;
     }
@@ -95,13 +95,13 @@ inline void subbid2bid(bid_t subbid,
     *bid = ((bid_t)(subbid << 16)) >> 16;
 }
 
-void* btreeblk_handle::alloc_impl(bid_t* bid, int sb_no) {
+void* BTreeBlkHandle::alloc_impl(bid_t* bid, int sb_no) {
     struct list_elem* e = list_end(&alc_list);
-    struct btreeblk_block *block;
+    BTreeBlkBlock* block;
     uint32_t curpos;
 
     if (e) {
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         if (block->pos <= (file->blocksize) - (nodesize)) {
             if (file->is_writable(block->bid)) {
                 curpos = block->pos;
@@ -113,7 +113,7 @@ void* btreeblk_handle::alloc_impl(bid_t* bid, int sb_no) {
     }
 
     // allocate new block from file manager
-    block = (struct btreeblk_block *)mempool_alloc(sizeof(struct btreeblk_block));
+    block = (BTreeBlkBlock*)mempool_alloc(sizeof(BTreeBlkBlock));
     get_aligned_block(block);
     if (sb_no != -1) {
         // If this block is used as a sub-block container,
@@ -151,11 +151,11 @@ void* btreeblk_handle::alloc_impl(bid_t* bid, int sb_no) {
 
     return block->addr;
 }
-void* btreeblk_handle::alloc(bid_t* bid) {
+void* BTreeBlkHandle::alloc(bid_t* bid) {
     return alloc_impl(bid, -1);
 }
 
-void btreeblk_handle::encode(struct btreeblk_block* block) {
+void BTreeBlkHandle::encode(BTreeBlkBlock* block) {
     size_t i, nsb_arg, sb_size, offset;
     void *addr;
     BNode* node;
@@ -179,7 +179,7 @@ void btreeblk_handle::encode(struct btreeblk_block* block) {
         }
     }
 }
-void btreeblk_handle::decode(struct btreeblk_block* block) {
+void BTreeBlkHandle::decode(BTreeBlkBlock* block) {
     size_t i, nsb_arg, sb_size, offset;
     void *addr;
     BNode* node;
@@ -204,9 +204,9 @@ void btreeblk_handle::decode(struct btreeblk_block* block) {
     }
 }
 
-void* btreeblk_handle::read_impl(bid_t bid, int sb_no) {
+void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
     struct list_elem* elm = nullptr;
-    struct btreeblk_block* block = nullptr;
+    BTreeBlkBlock* block = nullptr;
     bid_t _bid, filebid;
     int subblock;
     int offset;
@@ -222,7 +222,7 @@ void* btreeblk_handle::read_impl(bid_t bid, int sb_no) {
     // read list (clean or dirty)
     // list
     for (elm = list_begin(&read_list); elm; elm = list_next(elm)) {
-        block = _get_entry(elm, struct btreeblk_block, le);
+        block = _get_entry(elm, BTreeBlkBlock, le);
         if (block->bid == filebid) {
             block->age = 0;
             if (subblock) {
@@ -236,7 +236,7 @@ void* btreeblk_handle::read_impl(bid_t bid, int sb_no) {
 
     // allocation list (dirty)
     for (elm = list_begin(&alc_list); elm; elm = list_next(elm)) {
-        block = _get_entry(elm, struct btreeblk_block, le);
+        block = _get_entry(elm, BTreeBlkBlock, le);
         if (block->bid == filebid && block->pos >= (nodesize)*offset) {
             block->age = 0;
             if (subblock) {
@@ -250,7 +250,7 @@ void* btreeblk_handle::read_impl(bid_t bid, int sb_no) {
 
     // there is no block in lists
     // if miss, read from file and add item into read list
-    block = (struct btreeblk_block *)mempool_alloc(sizeof(struct btreeblk_block));
+    block = (BTreeBlkBlock*)mempool_alloc(sizeof(BTreeBlkBlock));
     block->sb_no = (subblock) ? (sb_arg) : (sb_no);
     block->pos = (file->blocksize);
     block->bid = filebid;
@@ -296,15 +296,15 @@ void* btreeblk_handle::read_impl(bid_t bid, int sb_no) {
     }
 }
 
-void* btreeblk_handle::read(bid_t bid) {
+void* BTreeBlkHandle::read(bid_t bid) {
     return read_impl(bid, -1);
 }
 
-void btreeblk_handle::add_stale_block(uint64_t pos, uint32_t len) {
+void BTreeBlkHandle::add_stale_block(uint64_t pos, uint32_t len) {
     file->add_stale_block(pos, len);
 }
 
-void* btreeblk_handle::move(bid_t bid, bid_t* new_bid) {
+void* BTreeBlkHandle::move(bid_t bid, bid_t* new_bid) {
     void *old_addr, *new_addr;
     bid_t _bid, _new_bid;
     int i, subblock;
@@ -387,7 +387,7 @@ void* btreeblk_handle::move(bid_t bid, bid_t* new_bid) {
 }
 
 // LCOV_EXCL_START
-void btreeblk_handle::remove(bid_t bid) {
+void BTreeBlkHandle::remove(bid_t bid) {
     bid_t _bid;
     int i, subblock, nitems;
     size_t sb_arg, idx;
@@ -424,7 +424,7 @@ void btreeblk_handle::remove(bid_t bid) {
 }
 // LCOV_EXCL_STOP
 
-int btreeblk_handle::is_writable(bid_t bid) {
+int BTreeBlkHandle::is_writable(bid_t bid) {
     bid_t _bid;
     bid_t filebid;
     size_t sb_arg, idx;
@@ -436,9 +436,9 @@ int btreeblk_handle::is_writable(bid_t bid) {
     return file->is_writable(filebid);
 }
 
-void btreeblk_handle::set_dirty(bid_t bid) {
+void BTreeBlkHandle::set_dirty(bid_t bid) {
     struct list_elem *e;
-    struct btreeblk_block *block;
+    BTreeBlkBlock* block;
     bid_t _bid;
     bid_t filebid;
     size_t sb_arg, idx;
@@ -450,7 +450,7 @@ void btreeblk_handle::set_dirty(bid_t bid) {
     // list
     e = list_begin(&read_list);
     while(e){
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         if (block->bid == filebid) {
             block->dirty = 1;
             break;
@@ -459,9 +459,9 @@ void btreeblk_handle::set_dirty(bid_t bid) {
     }
 }
 
-void btreeblk_handle::set_sb_no(bid_t bid, int sb_no) {
+void BTreeBlkHandle::set_sb_no(bid_t bid, int sb_no) {
     struct list_elem *e;
-    struct btreeblk_block *block;
+    BTreeBlkBlock* block;
     bid_t _bid;
     bid_t filebid;
     size_t sb_arg, idx;
@@ -472,7 +472,7 @@ void btreeblk_handle::set_sb_no(bid_t bid, int sb_no) {
 
     e = list_begin(&alc_list);
     while(e){
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         if (block->bid == filebid) {
             block->sb_no = sb_no;
             return;
@@ -483,7 +483,7 @@ void btreeblk_handle::set_sb_no(bid_t bid, int sb_no) {
     // list
     e = list_begin(&read_list);
     while(e){
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         if (block->bid == filebid) {
             block->sb_no = sb_no;
             return;
@@ -492,7 +492,7 @@ void btreeblk_handle::set_sb_no(bid_t bid, int sb_no) {
     }
 }
 
-size_t btreeblk_handle::get_size(bid_t bid) {
+size_t BTreeBlkHandle::get_size(bid_t bid) {
     bid_t _bid;
     size_t sb_arg, idx;
 
@@ -504,7 +504,7 @@ size_t btreeblk_handle::get_size(bid_t bid) {
     }
 }
 
-void* btreeblk_handle::alloc_sub(bid_t* bid) {
+void* BTreeBlkHandle::alloc_sub(bid_t* bid) {
     int i;
     void *addr;
 
@@ -548,9 +548,9 @@ void* btreeblk_handle::alloc_sub(bid_t* bid) {
     return (void*)((uint8_t*)addr + sb[0].sb_size * i);
 }
 
-void* btreeblk_handle::enlarge_node(bid_t old_bid,
-                                    size_t req_size,
-                                    bid_t* new_bid) {
+void* BTreeBlkHandle::enlarge_node(bid_t old_bid,
+                                   size_t req_size,
+                                   bid_t* new_bid) {
     uint32_t i;
     bid_t bid;
     size_t src_sb, src_idx, src_nitems;
@@ -715,12 +715,12 @@ void* btreeblk_handle::enlarge_node(bid_t old_bid,
     }
 }
 
-void btreeblk_handle::free_dirty_block(struct btreeblk_block* block) {
+void BTreeBlkHandle::free_dirty_block(BTreeBlkBlock* block) {
     free_aligned_block(block);
     mempool_free(block);
 }
 
-fdb_status btreeblk_handle::write_dirty_block(struct btreeblk_block* block) {
+fdb_status BTreeBlkHandle::write_dirty_block(BTreeBlkBlock* block) {
     fdb_status status;
     //2 MUST BE modified to support multiple nodes in a block
 
@@ -745,17 +745,17 @@ fdb_status btreeblk_handle::write_dirty_block(struct btreeblk_block* block) {
     return status;
 }
 
-fdb_status btreeblk_handle::operation_end() {
+fdb_status BTreeBlkHandle::operation_end() {
     // flush and write all items in allocation list
     struct list_elem *e;
-    struct btreeblk_block *block;
+    BTreeBlkBlock* block;
     int writable;
     fdb_status status = FDB_RESULT_SUCCESS;
 
     // write and free items in allocation list
     e = list_begin(&alc_list);
     while(e){
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         writable = file->is_writable(block->bid);
         if (writable) {
             status = write_dirty_block(block);
@@ -781,7 +781,7 @@ fdb_status btreeblk_handle::operation_end() {
     // list
     e = list_begin(&read_list);
     while(e){
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
 
         if (block->dirty) {
             // write back only when the block is modified
@@ -804,16 +804,16 @@ fdb_status btreeblk_handle::operation_end() {
     return status;
 }
 
-void btreeblk_handle::discard_blocks() {
+void BTreeBlkHandle::discard_blocks() {
     // discard all writable blocks in the read list
     struct list_elem *e;
-    struct btreeblk_block *block;
+    BTreeBlkBlock* block;
 
     // free items in read list
     // list
     e = list_begin(&read_list);
     while(e){
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         e = list_next(&block->le);
 
         list_remove(&read_list, &block->le);
@@ -823,53 +823,53 @@ void btreeblk_handle::discard_blocks() {
 
 // The block operations used by the B+trees, forwarding to the handle
 BTreeBlkOps btreeblk_ops = {
-        [](btreeblk_handle* handle, bid_t* bid) -> voidref {
+        [](BTreeBlkHandle* handle, bid_t* bid) -> voidref {
             return handle->alloc(bid);
         },
-        [](btreeblk_handle* handle, bid_t* bid) -> voidref {
+        [](BTreeBlkHandle* handle, bid_t* bid) -> voidref {
             return handle->alloc_sub(bid);
         },
-        [](btreeblk_handle* handle,
+        [](BTreeBlkHandle* handle,
            bid_t old_bid,
            size_t req_size,
            bid_t* new_bid) -> voidref {
             return handle->enlarge_node(old_bid, req_size, new_bid);
         },
-        [](btreeblk_handle* handle, bid_t bid) -> voidref {
+        [](BTreeBlkHandle* handle, bid_t bid) -> voidref {
             return handle->read(bid);
         },
-        [](btreeblk_handle* handle, bid_t bid, bid_t* new_bid) -> voidref {
+        [](BTreeBlkHandle* handle, bid_t bid, bid_t* new_bid) -> voidref {
             return handle->move(bid, new_bid);
         },
-        [](btreeblk_handle* handle, bid_t bid) { handle->remove(bid); },
-        [](btreeblk_handle* handle, bid_t bid) -> int {
+        [](BTreeBlkHandle* handle, bid_t bid) { handle->remove(bid); },
+        [](BTreeBlkHandle* handle, bid_t bid) -> int {
             return handle->is_writable(bid);
         },
-        [](btreeblk_handle* handle, bid_t bid) -> size_t {
+        [](BTreeBlkHandle* handle, bid_t bid) -> size_t {
             return handle->get_size(bid);
         },
-        [](btreeblk_handle* handle, bid_t bid) { handle->set_dirty(bid); },
+        [](BTreeBlkHandle* handle, bid_t bid) { handle->set_dirty(bid); },
         nullptr};
 
 BTreeBlkOps* btreeblk_get_ops() {
     return &btreeblk_ops;
 }
 
-btreeblk_handle::~btreeblk_handle() {
+BTreeBlkHandle::~BTreeBlkHandle() {
     reset();
 }
 
-std::unique_ptr<btreeblk_handle> btreeblk_handle::create(
+std::unique_ptr<BTreeBlkHandle> BTreeBlkHandle::create(
         struct filemgr* file,
         uint32_t nodesize,
         err_log_callback* log_callback) {
-    auto handle = std::make_unique<btreeblk_handle>();
+    auto handle = std::make_unique<BTreeBlkHandle>();
     handle->log_callback = log_callback;
     handle->init(file, nodesize);
     return handle;
 }
 
-void btreeblk_handle::init(struct filemgr* file_arg, uint32_t nodesize_arg) {
+void BTreeBlkHandle::init(struct filemgr* file_arg, uint32_t nodesize_arg) {
     uint32_t i;
     uint32_t _nodesize;
 
@@ -907,7 +907,7 @@ void btreeblk_handle::init(struct filemgr* file_arg, uint32_t nodesize_arg) {
     }
 }
 
-void btreeblk_handle::reset_subblock_info() {
+void BTreeBlkHandle::reset_subblock_info() {
     uint32_t sb_no, idx;
 
     for (sb_no = 0; sb_no < nsb; ++sb_no) {
@@ -928,14 +928,14 @@ void btreeblk_handle::reset_subblock_info() {
 }
 
 // shutdown
-void btreeblk_handle::reset() {
+void BTreeBlkHandle::reset() {
     struct list_elem *e;
-    struct btreeblk_block *block;
+    BTreeBlkBlock* block;
 
     // free all blocks in alc list
     e = list_begin(&alc_list);
     while(e) {
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         e = list_remove(&alc_list, &block->le);
         free_dirty_block(block);
     }
@@ -944,7 +944,7 @@ void btreeblk_handle::reset() {
     // linked list
     e = list_begin(&read_list);
     while(e) {
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         e = list_remove(&read_list, &block->le);
         free_dirty_block(block);
     }
@@ -956,9 +956,9 @@ void btreeblk_handle::reset() {
     nsb = 0;
 }
 
-fdb_status btreeblk_handle::end() {
+fdb_status BTreeBlkHandle::end() {
     struct list_elem *e;
-    struct btreeblk_block *block;
+    BTreeBlkBlock* block;
     fdb_status status = FDB_RESULT_SUCCESS;
 
     // flush all dirty items
@@ -970,7 +970,7 @@ fdb_status btreeblk_handle::end() {
     // remove all items in lists
     e = list_begin(&alc_list);
     while(e) {
-        block = _get_entry(e, struct btreeblk_block, le);
+        block = _get_entry(e, BTreeBlkBlock, le);
         e = list_remove(&alc_list, &block->le);
 
         block->dirty = 0;

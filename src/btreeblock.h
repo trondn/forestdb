@@ -28,23 +28,23 @@
 #include "list.h"
 #include "raii_utils.h"
 
-struct btreeblk_block;
+struct BTreeBlkBlock;
 
-struct btreeblk_subblocks {
+struct BTreeBlkSubblocks {
     bid_t bid = BLK_NOT_FOUND;
     uint32_t sb_size = 0;
     uint16_t nblocks = 0;
     std::vector<uint8_t> bitmap;
 };
 
-struct btreeblk_handle {
-    btreeblk_handle() {
+struct BTreeBlkHandle {
+    BTreeBlkHandle() {
         list_init(&alc_list);
         list_init(&read_list);
     }
-    ~btreeblk_handle();
-    btreeblk_handle(const btreeblk_handle&) = delete;
-    btreeblk_handle& operator=(const btreeblk_handle&) = delete;
+    ~BTreeBlkHandle();
+    BTreeBlkHandle(const BTreeBlkHandle&) = delete;
+    BTreeBlkHandle& operator=(const BTreeBlkHandle&) = delete;
 
     /**
      * Create and initialize a new btreeblk_handle.
@@ -54,7 +54,7 @@ struct btreeblk_handle {
      * @param log_callback Optional error logging callback.
      * @return Owning pointer to the initialized handle.
      */
-    static std::unique_ptr<btreeblk_handle> create(
+    static std::unique_ptr<BTreeBlkHandle> create(
             struct filemgr* file,
             uint32_t nodesize,
             err_log_callback* log_callback = nullptr);
@@ -110,23 +110,23 @@ struct btreeblk_handle {
     std::vector<AlignedBufferPtr> blockpool;
 
     uint32_t nsb = 0;
-    std::vector<btreeblk_subblocks> sb;
+    std::vector<BTreeBlkSubblocks> sb;
     // dirty update entry for read
     struct filemgr_dirty_update_node* dirty_update = nullptr;
     // dirty update entry for the current WAL flushing
     struct filemgr_dirty_update_node* dirty_update_writer = nullptr;
 
 private:
-    void get_aligned_block(struct btreeblk_block* block);
-    void free_aligned_block(struct btreeblk_block* block);
+    void get_aligned_block(BTreeBlkBlock* block);
+    void free_aligned_block(BTreeBlkBlock* block);
     void* alloc_impl(bid_t* bid, int sb_no);
-    void encode(struct btreeblk_block* block);
-    void decode(struct btreeblk_block* block);
+    void encode(BTreeBlkBlock* block);
+    void decode(BTreeBlkBlock* block);
     void* read_impl(bid_t bid, int sb_no);
     void add_stale_block(uint64_t pos, uint32_t len);
     void set_sb_no(bid_t bid, int sb_no);
-    void free_dirty_block(struct btreeblk_block* block);
-    fdb_status write_dirty_block(struct btreeblk_block* block);
+    void free_dirty_block(BTreeBlkBlock* block);
+    fdb_status write_dirty_block(BTreeBlkBlock* block);
 };
 
 BTreeBlkOps* btreeblk_get_ops();
