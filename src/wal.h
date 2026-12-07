@@ -256,7 +256,6 @@ struct wal {
     std::atomic<uint32_t>
             num_flushable; // # flushable entries in WAL (uint32_t)
     std::atomic<uint64_t> datasize; // total data size in WAL (uint64_t)
-    std::atomic<uint64_t> mem_overhead; // memory overhead of all WAL entries
     wal_dirty_t wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard
     std::vector<wal_shard> key_shards;
