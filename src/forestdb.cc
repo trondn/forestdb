@@ -166,7 +166,7 @@ int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux)
     uint8_t *keystr1 = alca(uint8_t, FDB_MAX_KEYLEN_INTERNAL);
     uint8_t *keystr2 = alca(uint8_t, FDB_MAX_KEYLEN_INTERNAL);
     size_t keylen1, keylen2;
-    btree_cmp_args *args = (btree_cmp_args *)aux;
+    BTreeCmpArgs* args = (BTreeCmpArgs*)aux;
     fdb_custom_cmp_variable cmp = args->custom_cmp;
 
     is_key1_inf = _is_inf_key(key1);
@@ -1490,12 +1490,11 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
         } else {
             // single KV instance mode .. normal B+tree
-            struct btree_kv_ops *seq_kv_ops =
-                (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+            BTreeKVOps* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
             seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
 
-            handle_out->seqtree = (struct btree*)malloc(sizeof(struct btree));
+            handle_out->seqtree = (BTree*)malloc(sizeof(BTree));
             // Init the seq tree using the root bid of the source snapshot.
             handle_out->seqtree->init_from_bid(handle_out->bhandle,
                                                handle_out->btreeblkops,
@@ -2127,12 +2126,11 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
 
         } else {
             // single KV instance mode .. normal B+tree
-            struct btree_kv_ops *seq_kv_ops =
-                (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+            BTreeKVOps* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
             seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
 
-            handle->seqtree = (struct btree*)malloc(sizeof(struct btree));
+            handle->seqtree = (BTree*)malloc(sizeof(BTree));
             if (seq_root_bid == BLK_NOT_FOUND) {
                 handle->seqtree->init(handle->bhandle,
                                       handle->btreeblkops,
@@ -2148,7 +2146,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                                                    seq_kv_ops,
                                                    handle->config.blocksize,
                                                    seq_root_bid) !=
-                    btree_result::BTREE_RESULT_SUCCESS) {
+                    BTreeResult::BTREE_RESULT_SUCCESS) {
                     _fdb_invalidate_dbheader(handle);
                     free(prev_filename);
                     _fdb_open_abort(handle, created_kvs);
@@ -2164,12 +2162,11 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
     // this tree is independent to multi/single KVS mode option
     if (ver_staletree_support(handle->file->version)) {
         // normal B+tree
-        struct btree_kv_ops *stale_kv_ops =
-            (struct btree_kv_ops *)calloc(1, sizeof(struct btree_kv_ops));
+        BTreeKVOps* stale_kv_ops = (BTreeKVOps*)calloc(1, sizeof(BTreeKVOps));
         stale_kv_ops = btree_kv_get_kb64_vb64(stale_kv_ops);
         stale_kv_ops->cmp = _cmp_uint64_t_endian_safe;
 
-        handle->staletree = (struct btree*)calloc(1, sizeof(struct btree));
+        handle->staletree = (BTree*)calloc(1, sizeof(BTree));
         if (stale_root_bid == BLK_NOT_FOUND) {
             handle->staletree->init(handle->bhandle,
                                     handle->btreeblkops,
@@ -2185,7 +2182,7 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
                                                   stale_kv_ops,
                                                   handle->config.blocksize,
                                                   stale_root_bid) !=
-                 btree_result::BTREE_RESULT_SUCCESS) {
+                 BTreeResult::BTREE_RESULT_SUCCESS) {
                  _fdb_invalidate_dbheader(handle);
                  free(prev_filename);
                  _fdb_open_abort(handle, created_kvs);
@@ -3338,7 +3335,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     DocioHandle* dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
-    btree_result br = btree_result::BTREE_RESULT_FAIL;
+    BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
     fdb_txn *txn;
     struct _fdb_key_cmp_info cmp_info;
@@ -3415,7 +3412,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
                 return FDB_RECOVERABLE_ERR;
             }
             br = (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS)
-                         ? (btree_result::BTREE_RESULT_SUCCESS)
+                         ? (BTreeResult::BTREE_RESULT_SUCCESS)
                          : (br);
         } else {
             br = handle->seqtree->find((void*)&_seqnum, (void*)&offset);
@@ -3427,7 +3424,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
-        br != btree_result::BTREE_RESULT_FAIL) {
+        br != BTreeResult::BTREE_RESULT_FAIL) {
         bool alloc_key, alloc_meta, alloc_body;
         if (!handle->kvs) { // single KVS mode
             _doc.key = doc->key;
@@ -3500,7 +3497,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     DocioHandle* dhandle;
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
-    btree_result br = btree_result::BTREE_RESULT_FAIL;
+    BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
     fdb_txn *txn;
     struct _fdb_key_cmp_info cmp_info;
@@ -3575,7 +3572,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
                 return FDB_RECOVERABLE_ERR;
             }
             br = (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS)
-                         ? (btree_result::BTREE_RESULT_SUCCESS)
+                         ? (BTreeResult::BTREE_RESULT_SUCCESS)
                          : (br);
         } else {
             br = handle->seqtree->find((void*)&_seqnum, (void*)&offset);
@@ -3587,7 +3584,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
-        br != btree_result::BTREE_RESULT_FAIL) {
+        br != BTreeResult::BTREE_RESULT_FAIL) {
         bool alloc_key, alloc_meta;
         if (!handle->kvs) { // single KVS mode
             _doc.key = doc->key;
@@ -4667,9 +4664,9 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                      bid_t stop_bid,
                                      struct filemgr* new_file,
                                      HBTrie* new_trie,
-                                     struct btree* new_idtree,
-                                     struct btree* new_seqtree,
-                                     struct btree* new_staletree,
+                                     BTree* new_idtree,
+                                     BTree* new_seqtree,
+                                     BTree* new_staletree,
                                      DocioHandle* new_dhandle,
                                      struct btreeblk_handle* new_bhandle) {
     timestamp_t cur_timestamp;
@@ -5003,9 +5000,9 @@ inline void _fdb_update_block_distance(bid_t writer_curr_bid,
 static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                                          struct filemgr* new_file,
                                          HBTrie* new_trie,
-                                         struct btree* new_idtree,
-                                         struct btree* new_seqtree,
-                                         struct btree* new_staletree,
+                                         BTree* new_idtree,
+                                         BTree* new_seqtree,
+                                         BTree* new_staletree,
                                          DocioHandle* new_dhandle,
                                          struct btreeblk_handle* new_bhandle,
                                          size_t* prob) {
@@ -5352,9 +5349,9 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
         fdb_kvs_handle* rhandle,
         struct filemgr* new_file,
         HBTrie* new_trie,
-        struct btree* new_idtree,
-        struct btree* new_seqtree,
-        struct btree* new_staletree,
+        BTree* new_idtree,
+        BTree* new_seqtree,
+        BTree* new_staletree,
         DocioHandle* new_dhandle,
         struct btreeblk_handle* new_bhandle,
         bid_t marker_bid,
@@ -5688,9 +5685,9 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
 static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                           struct filemgr* new_file,
                                           HBTrie* new_trie,
-                                          struct btree* new_idtree,
-                                          struct btree* new_seqtree,
-                                          struct btree* new_staletree,
+                                          BTree* new_idtree,
+                                          BTree* new_seqtree,
+                                          BTree* new_staletree,
                                           DocioHandle* new_dhandle,
                                           struct btreeblk_handle* new_bhandle,
                                           bid_t begin_hdr,
@@ -6190,8 +6187,8 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
                                      DocioHandle* new_dhandle,
                                      HBTrie* new_trie,
                                      HBTrie* new_seqtrie,
-                                     struct btree* new_seqtree,
-                                     struct btree* new_staletree) {
+                                     BTree* new_seqtree,
+                                     BTree* new_staletree) {
     new_file->set_compaction_state(nullptr,
                                    file_status_t::FILE_REMOVED_PENDING);
     if (got_lock) {
@@ -6218,8 +6215,8 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 {
     struct filemgr_config fconfig;
     HBTrie* new_trie = nullptr;
-    struct btree *new_seqtree = nullptr, *old_seqtree;
-    struct btree *new_staletree = nullptr, *old_staletree;
+    BTree *new_seqtree = nullptr, *old_seqtree;
+    BTree *new_staletree = nullptr, *old_staletree;
     HBTrie* new_seqtrie = nullptr;
     struct kvs_stat kvs_stat;
     size_t filename_len;
@@ -6288,8 +6285,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                               _fdb_readseq_wrap);
         } else {
             // single KV instance mode .. normal B+tree
-            struct btree_kv_ops *seq_kv_ops =
-                (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+            BTreeKVOps* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
             seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
             if (!seq_kv_ops) { // LCOV_EXCL_START
@@ -6298,7 +6294,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                 return FDB_RESULT_ALLOC_FAIL;
             } // LCOV_EXCL_STOP
 
-            new_seqtree = (struct btree *)calloc(1, sizeof(struct btree));
+            new_seqtree = (BTree*)calloc(1, sizeof(BTree));
             if (!new_seqtree) { // LCOV_EXCL_START
                 free(handle->filename);
                 delete new_trie;
@@ -6320,8 +6316,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     }
 
     if (ver_staletree_support(ver_get_latest_magic())) {
-        struct btree_kv_ops *stale_kv_ops =
-            (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+        BTreeKVOps* stale_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
         if (!stale_kv_ops) { // LCOV_EXCL_START
             free(handle->filename);
             delete new_trie;
@@ -6335,7 +6330,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
         stale_kv_ops->cmp = _cmp_uint64_t_endian_safe;
 
         old_staletree = handle->staletree;
-        new_staletree = (struct btree*)calloc(1, sizeof(struct btree));
+        new_staletree = (BTree*)calloc(1, sizeof(BTree));
 
         new_staletree->init(new_bhandle.get(),
                             old_staletree->blk_ops,
@@ -6394,8 +6389,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              DocioHandle* new_dhandle,
                              HBTrie* new_trie,
                              HBTrie* new_seqtrie,
-                             struct btree* new_seqtree,
-                             struct btree* new_staletree,
+                             BTree* new_seqtree,
+                             BTree* new_staletree,
                              bid_t marker_bid);
 
 fdb_status fdb_compact_file(fdb_file_handle* fhandle,
@@ -6405,8 +6400,8 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     struct filemgr *new_file;
     struct filemgr_config fconfig;
     HBTrie* new_trie = nullptr;
-    struct btree *new_seqtree = nullptr, *old_seqtree;
-    struct btree* new_staletree = nullptr;
+    BTree *new_seqtree = nullptr, *old_seqtree;
+    BTree* new_staletree = nullptr;
     HBTrie* new_seqtrie = nullptr;
     fdb_kvs_handle *handle = fhandle->root;
     fdb_status status;
@@ -6490,7 +6485,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                               (void*)new_dhandle,
                               _fdb_readseq_wrap);
         } else {
-            new_seqtree = (struct btree *)calloc(1, sizeof(struct btree));
+            new_seqtree = (BTree*)calloc(1, sizeof(BTree));
             old_seqtree = handle->seqtree;
 
             new_seqtree->init(new_bhandle,
@@ -6506,17 +6501,17 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 
     // stale-block tree
     if (ver_staletree_support(ver_get_latest_magic())) {
-        struct btree_kv_ops *stale_kv_ops;
+        BTreeKVOps* stale_kv_ops;
         if (handle->staletree) {
             stale_kv_ops = handle->staletree->kv_ops;
         } else {
             // this happens when the old file's version is older than MAGIC_002.
-            stale_kv_ops = (struct btree_kv_ops*)calloc(1, sizeof(struct btree_kv_ops));
+            stale_kv_ops = (BTreeKVOps*)calloc(1, sizeof(BTreeKVOps));
             stale_kv_ops = btree_kv_get_kb64_vb64(stale_kv_ops);
             stale_kv_ops->cmp = _cmp_uint64_t_endian_safe;
         }
 
-        new_staletree = (struct btree*)calloc(1, sizeof(struct btree));
+        new_staletree = (BTree*)calloc(1, sizeof(BTree));
         new_staletree->init(new_bhandle,
                             handle->btreeblkops,
                             stale_kv_ops,
@@ -6549,12 +6544,12 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              DocioHandle* new_dhandle,
                              HBTrie* new_trie,
                              HBTrie* new_seqtrie,
-                             struct btree* new_seqtree,
-                             struct btree* new_staletree,
+                             BTree* new_seqtree,
+                             BTree* new_staletree,
                              bid_t marker_bid) {
     union wal_flush_items flush_items;
     struct filemgr *old_file;
-    struct btree* new_idtree = nullptr;
+    BTree* new_idtree = nullptr;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
     fdb_seqnum_t seqnum;
@@ -6655,9 +6650,9 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     // value range: 0 (do not block writer) to 100 (always block writer)
     size_t prob = 0;
 
-    struct btree *target_seqtree = new_seqtree;
+    BTree* target_seqtree = new_seqtree;
     if (handle->kvs) {
-        target_seqtree = (struct btree*)new_seqtrie;
+        target_seqtree = (BTree*)new_seqtrie;
     }
 
     if (marker_bid != BLK_NOT_FOUND) {

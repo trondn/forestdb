@@ -21,7 +21,7 @@
 
 #define BTREE_BLK_NOT_FOUND BLK_NOT_FOUND
 
-enum class btree_result : uint8_t {
+enum class BTreeResult : uint8_t {
     BTREE_RESULT_SUCCESS,
     BTREE_RESULT_UPDATE,
     BTREE_RESULT_FAIL
@@ -32,7 +32,7 @@ typedef uint16_t idx_t;
 
 typedef uint16_t bnode_flag_t;
 
-struct bnode{
+struct BNode {
     uint16_t kvsize;
     bnode_flag_t flag;
     uint16_t level;
@@ -53,17 +53,18 @@ struct bnode{
 #define BNODE_MASK_SEQTREE 0x4
 
 typedef uint16_t metasize_t;
-struct btree_meta{
+struct BTreeMeta {
     metasize_t size;
     void *data;
 };
 
 struct btreeblk_handle;
+struct BTreeKVOps;
 
 typedef void* voidref;
-typedef struct bnode* bnoderef;
+typedef BNode* bnoderef;
 
-struct btree_blk_ops {
+struct BTreeBlkOps {
     voidref (*blk_alloc)(struct btreeblk_handle* handle, bid_t* bid);
     voidref (*blk_alloc_sub)(struct btreeblk_handle* handle, bid_t* bid);
     voidref (*blk_enlarge_node)(struct btreeblk_handle* handle,
@@ -81,36 +82,36 @@ struct btree_blk_ops {
     void (*blk_operation_end)(struct btreeblk_handle* handle); // optional
 };
 
-struct btree;
-struct kv_ins_item;
-typedef void btree_print_func(struct btree* btree, void* key, void* value);
+struct BTree;
+struct KVInsItem;
+typedef void btree_print_func(BTree* btree, void* key, void* value);
 
-struct btree {
-    btree_result init_from_bid(struct btreeblk_handle* blk_handle_arg,
-                               struct btree_blk_ops* blk_ops_arg,
-                               struct btree_kv_ops* kv_ops_arg,
-                               uint32_t nodesize,
-                               bid_t root_bid_arg);
-    btree_result init(struct btreeblk_handle* blk_handle_arg,
-                      struct btree_blk_ops* blk_ops_arg,
-                      struct btree_kv_ops* kv_ops_arg,
-                      uint32_t nodesize,
-                      uint8_t ksize_arg,
-                      uint8_t vsize_arg,
-                      bnode_flag_t flag,
-                      struct btree_meta* meta);
+struct BTree {
+    BTreeResult init_from_bid(struct btreeblk_handle* blk_handle_arg,
+                              BTreeBlkOps* blk_ops_arg,
+                              BTreeKVOps* kv_ops_arg,
+                              uint32_t nodesize,
+                              bid_t root_bid_arg);
+    BTreeResult init(struct btreeblk_handle* blk_handle_arg,
+                     BTreeBlkOps* blk_ops_arg,
+                     BTreeKVOps* kv_ops_arg,
+                     uint32_t nodesize,
+                     uint8_t ksize_arg,
+                     uint8_t vsize_arg,
+                     bnode_flag_t flag,
+                     BTreeMeta* meta);
 
     metasize_t read_meta(void* buf);
-    void update_meta(struct btree_meta* meta);
+    void update_meta(BTreeMeta* meta);
     void print_node(btree_print_func func);
-    btree_result get_key_range(idx_t num,
-                               idx_t den,
-                               void* key_begin,
-                               void* key_end);
-    btree_result find(void* key, void* value_buf);
-    btree_result insert(void* key, void* value);
-    btree_result remove(void* key);
-    btree_result operation_end();
+    BTreeResult get_key_range(idx_t num,
+                              idx_t den,
+                              void* key_begin,
+                              void* key_end);
+    BTreeResult find(void* key, void* value_buf);
+    BTreeResult insert(void* key, void* value);
+    BTreeResult remove(void* key);
+    BTreeResult operation_end();
 
     uint8_t ksize;
     uint8_t vsize;
@@ -118,39 +119,39 @@ struct btree {
     uint32_t blksize;
     bid_t root_bid;
     struct btreeblk_handle* blk_handle;
-    struct btree_blk_ops *blk_ops;
-    struct btree_kv_ops *kv_ops;
+    BTreeBlkOps* blk_ops;
+    BTreeKVOps* kv_ops;
     bnode_flag_t root_flag;
     void *aux;
 
 private:
-    int bnode_size(struct bnode* node,
+    int bnode_size(BNode* node,
                    void* new_minkey,
                    void* key_arr,
                    void* value_arr,
                    size_t len);
-    kv_ins_item kv_ins_item_create(void* key, void* value);
+    KVInsItem kv_ins_item_create(void* key, void* value);
     int bnode_size_check(bid_t bid,
-                         struct bnode* node,
+                         BNode* node,
                          void* new_minkey,
-                         const std::vector<kv_ins_item>& kv_ins_list,
+                         const std::vector<KVInsItem>& kv_ins_list,
                          size_t* size_out);
-    struct bnode* init_node(bid_t bid,
-                            void* addr,
-                            bnode_flag_t flag,
-                            uint16_t level,
-                            struct btree_meta* meta);
-    size_t get_nsplitnode(bid_t bid, struct bnode* node, size_t size);
-    idx_t find_entry(struct bnode* node, void* key);
-    idx_t add_entry(struct bnode* node, void* key, void* value);
-    idx_t remove_entry(struct bnode* node, void* key);
+    BNode* init_node(bid_t bid,
+                     void* addr,
+                     bnode_flag_t flag,
+                     uint16_t level,
+                     BTreeMeta* meta);
+    size_t get_nsplitnode(bid_t bid, BNode* node, size_t size);
+    idx_t find_entry(BNode* node, void* key);
+    idx_t add_entry(BNode* node, void* key, void* value);
+    idx_t remove_entry(BNode* node, void* key);
     void print_node_impl(int depth, bid_t bid, btree_print_func func);
     int split_node(void* key,
-                   struct bnode** node,
+                   BNode** node,
                    bid_t* bid,
                    idx_t* idx,
                    int i,
-                   std::vector<std::vector<kv_ins_item>>& kv_ins_list,
+                   std::vector<std::vector<KVInsItem>>& kv_ins_list,
                    size_t nsplitnode,
                    void* k,
                    void* v,
@@ -158,7 +159,7 @@ private:
                    int8_t* minkey_replace,
                    int8_t* ins);
     int move_modified_node(void* key,
-                           struct bnode** node,
+                           BNode** node,
                            bid_t* bid,
                            idx_t* idx,
                            int i,
@@ -169,7 +170,7 @@ private:
                            int8_t* ins,
                            int8_t* moved);
 
-    friend struct btree_iterator;
+    friend struct BTreeIterator;
 };
 
 typedef int btree_cmp_func(void *key1, void *key2, void *aux);
@@ -186,52 +187,60 @@ typedef struct {
     fdb_custom_cmp_variable custom_cmp;
     /** The chunk size of the HB+trie. */
     uint8_t chunksize;
-} btree_cmp_args;
+} BTreeCmpArgs;
 
-struct btree_kv_ops {
-    void (*get_kv)(struct bnode *node, idx_t idx, void *key, void *value);
-    void (*set_kv)(struct bnode *node, idx_t idx, void *key, void *value);
-    void (*ins_kv)(struct bnode *node, idx_t idx, void *key, void *value);
-    void (*copy_kv)(struct bnode *node_dst, struct bnode *node_src, idx_t dst_idx, idx_t src_idx, idx_t len);
+struct BTreeKVOps {
+    void (*get_kv)(BNode* node, idx_t idx, void* key, void* value);
+    void (*set_kv)(BNode* node, idx_t idx, void* key, void* value);
+    void (*ins_kv)(BNode* node, idx_t idx, void* key, void* value);
+    void (*copy_kv)(BNode* node_dst,
+                    BNode* node_src,
+                    idx_t dst_idx,
+                    idx_t src_idx,
+                    idx_t len);
 
     // return node size after inserting list of key/value pairs
-    size_t (*get_data_size)(struct bnode *node, void *new_minkey, void *key_arr, void *value_arr, size_t len);
+    size_t (*get_data_size)(BNode* node,
+                            void* new_minkey,
+                            void* key_arr,
+                            void* value_arr,
+                            size_t len);
     // return (actual) key value size
-    size_t (*get_kv_size)(struct btree *tree, void *key, void *value);
+    size_t (*get_kv_size)(BTree* tree, void* key, void* value);
 
-    void (*init_kv_var)(struct btree *tree, void *key, void *value);
-    void (*free_kv_var)(struct btree *tree, void *key, void *value);
+    void (*init_kv_var)(BTree* tree, void* key, void* value);
+    void (*free_kv_var)(BTree* tree, void* key, void* value);
 
-    void (*set_key)(struct btree *tree, void *dst, void *src);
-    void (*set_value)(struct btree *tree, void *dst, void *src);
+    void (*set_key)(BTree* tree, void* dst, void* src);
+    void (*set_value)(BTree* tree, void* dst, void* src);
 
-    void (*get_nth_idx)(struct bnode *node, idx_t num, idx_t den, idx_t *idx);
+    void (*get_nth_idx)(BNode* node, idx_t num, idx_t den, idx_t* idx);
     //void (*get_nth_splitter)(struct bnode *node, idx_t num, idx_t den, void *key);
-    void (*get_nth_splitter)(struct bnode *prev_node, struct bnode *node, void *key);
+    void (*get_nth_splitter)(BNode* prev_node, BNode* node, void* key);
 
     btree_cmp_func *cmp;
     bid_t (*value2bid)(void *value);
     voidref (*bid2value)(bid_t *bid);
 };
 
-struct btree_iterator {
+struct BTreeIterator {
     /**
      * Initialize the iterator on a copy of the given tree.
      *
      * @param btree_arg the tree to iterate
      * @param initial_key the key to start at, or nullptr for the first key
      */
-    btree_result init(struct btree* btree_arg, void* initial_key);
+    BTreeResult init(BTree* btree_arg, void* initial_key);
     /** Release the resources of the iterator. */
-    btree_result reset();
-    btree_result next(void* key_buf, void* value_buf);
-    btree_result prev(void* key_buf, void* value_buf);
+    BTreeResult reset();
+    BTreeResult next(void* key_buf, void* value_buf);
+    BTreeResult prev(void* key_buf, void* value_buf);
 
-    struct btree btree;
+    BTree btree;
     void *curkey;
     bid_t *bid;
     idx_t *idx;
-    struct bnode **node;
+    BNode** node;
     void **addr;
     uint8_t flags;
 #define BTREE_ITERATOR_NONE 0x00
@@ -240,8 +249,8 @@ struct btree_iterator {
 #define BTREE_ITERATOR_NONE_MASK  0x03
 
 private:
-    btree_result prev_impl(void* key_buf, void* value_buf, int depth);
-    btree_result next_impl(void* key_buf, void* value_buf, int depth);
+    BTreeResult prev_impl(void* key_buf, void* value_buf, int depth);
+    BTreeResult next_impl(void* key_buf, void* value_buf, int depth);
 };
 
 #define BTREE_ITR_SET_NONE(iterator) \
@@ -261,5 +270,5 @@ private:
         (iterator)->flags |= BTREE_ITERATOR_FWD;\
     }while (0)
 
-struct bnode * btree_get_bnode(void *addr);
+BNode* btree_get_bnode(void* addr);
 #endif

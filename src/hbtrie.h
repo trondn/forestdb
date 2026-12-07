@@ -60,9 +60,7 @@ enum class HBTrieResult : uint8_t {
 typedef uint16_t chunkno_t;
 
 #define HBTRIE_FLAG_COMPACT (0x01)
-struct btree_blk_ops;
 struct btreeblk_handle;
-struct btree_kv_ops;
 struct BtreeListItem;
 struct HBTrieMeta;
 
@@ -136,7 +134,7 @@ struct HBTrie {
               int btree_nodesize_arg,
               bid_t root_bid_arg,
               struct btreeblk_handle* btreeblk_handle_arg,
-              struct btree_blk_ops* btree_blk_ops_arg,
+              BTreeBlkOps* btree_blk_ops_arg,
               void* doc_handle_arg,
               hbtrie_func_readkey* readkey_arg);
 
@@ -180,14 +178,14 @@ struct HBTrie {
     void* doc_handle = nullptr;
     void* aux = nullptr;
 
-    struct btree_blk_ops* btree_blk_ops = nullptr;
-    std::shared_ptr<struct btree_kv_ops> btree_kv_ops_owner;
-    std::shared_ptr<struct btree_kv_ops> btree_leaf_kv_ops_owner;
-    struct btree_kv_ops* btree_kv_ops = nullptr;
-    struct btree_kv_ops* btree_leaf_kv_ops = nullptr;
+    BTreeBlkOps* btree_blk_ops = nullptr;
+    std::shared_ptr<BTreeKVOps> btree_kv_ops_owner;
+    std::shared_ptr<BTreeKVOps> btree_leaf_kv_ops_owner;
+    BTreeKVOps* btree_kv_ops = nullptr;
+    BTreeKVOps* btree_leaf_kv_ops = nullptr;
     hbtrie_func_readkey* readkey = nullptr;
     hbtrie_cmp_map* map = nullptr;
-    btree_cmp_args cmp_args{};
+    BTreeCmpArgs cmp_args{};
     std::vector<uint8_t> last_map_chunk;
 
 private:
@@ -229,7 +227,7 @@ private:
 };
 
 struct HBTrieIteratorItem {
-    struct btree_iterator btree_it{};
+    BTreeIterator btree_it{};
     chunkno_t chunkno = 0;
     uint8_t leaf = 0;
 };

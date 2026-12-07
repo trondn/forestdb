@@ -21,7 +21,7 @@
 #include "btree.h"
 #include "btree_kv.h"
 
-inline void _get_kv(struct bnode* node, idx_t idx, void* key, void* value) {
+inline void _get_kv(BNode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize;
     void *ptr;
     _get_kvsize(node->kvsize, ksize, vsize);
@@ -33,7 +33,7 @@ inline void _get_kv(struct bnode* node, idx_t idx, void* key, void* value) {
     }
 }
 
-inline void _set_kv(struct bnode* node, idx_t idx, void* key, void* value) {
+inline void _set_kv(BNode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize;
     void *ptr;
     _get_kvsize(node->kvsize, ksize, vsize);
@@ -43,7 +43,7 @@ inline void _set_kv(struct bnode* node, idx_t idx, void* key, void* value) {
     memcpy((uint8_t *)ptr + ksize, value, vsize);
 }
 
-inline void _ins_kv(struct bnode* node, idx_t idx, void* key, void* value) {
+inline void _ins_kv(BNode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize, kvsize;
     void *ptr;
     _get_kvsize(node->kvsize, ksize, vsize);
@@ -67,8 +67,8 @@ inline void _ins_kv(struct bnode* node, idx_t idx, void* key, void* value) {
     }
 }
 
-inline void _copy_kv(struct bnode* node_dst,
-                     struct bnode* node_src,
+inline void _copy_kv(BNode* node_dst,
+                     BNode* node_src,
                      idx_t dst_idx,
                      idx_t src_idx,
                      idx_t len) {
@@ -91,7 +91,7 @@ inline void _copy_kv(struct bnode* node_dst,
         kvsize * len);
 }
 
-inline size_t _get_data_size(struct bnode* node,
+inline size_t _get_data_size(BNode* node,
                              void* new_minkey,
                              void* key_arr,
                              void* value_arr,
@@ -101,31 +101,29 @@ inline size_t _get_data_size(struct bnode* node,
     return node->nentry * (ksize + vsize) + ((key_arr && value_arr)?((ksize + vsize)*len):0);
 }
 
-inline size_t _get_kv_size(struct btree* tree, void* key, void* value) {
+inline size_t _get_kv_size(BTree* tree, void* key, void* value) {
     return (((uint8_t *)key) ? tree->ksize : 0) + (((uint8_t *)value) ? tree->vsize : 0);
 }
 
-inline void _init_kv_var(struct btree* tree, void* key, void* value) {
+inline void _init_kv_var(BTree* tree, void* key, void* value) {
     if (key) memset(key, 0, tree->ksize);
     if (value) memset(value, 0, tree->vsize);
 }
 
-inline void _set_key(struct btree* tree, void* dst, void* src) {
+inline void _set_key(BTree* tree, void* dst, void* src) {
     memcpy(dst, src, tree->ksize);
 }
 
-inline void _set_value(struct btree* tree, void* dst, void* src) {
+inline void _set_value(BTree* tree, void* dst, void* src) {
     memcpy(dst, src, tree->vsize);
 }
 
-inline void _get_nth_idx(struct bnode* node, idx_t num, idx_t den, idx_t* idx) {
+inline void _get_nth_idx(BNode* node, idx_t num, idx_t den, idx_t* idx) {
     size_t rem = node->nentry - (int)(node->nentry / den) * den;
     *idx = (node->nentry / den) * num + ((num < rem)?(num):(rem));
 }
 
-inline void _get_nth_splitter(struct bnode* prev_node,
-                              struct bnode* node,
-                              void* key) {
+inline void _get_nth_splitter(BNode* prev_node, BNode* node, void* key) {
     int ksize, vsize;
 
     _get_kvsize(node->kvsize, ksize, vsize);
@@ -178,60 +176,57 @@ inline int _cmp_binary64(void* key1, void* key2, void* aux) {
 }
 
 inline int _cmp_binary_general(void* key1, void* key2, void* aux) {
-    btree_cmp_args *args = (btree_cmp_args *)aux;
+    BTreeCmpArgs* args = (BTreeCmpArgs*)aux;
     return memcmp(key1, key2, args->chunksize);
 }
 
 // key: uint64_t, value: uint64_t
-static struct btree_kv_ops kv_ops_ku64_vu64 = {_get_kv,
-                                               _set_kv,
-                                               _ins_kv,
-                                               _copy_kv,
-                                               _get_data_size,
-                                               _get_kv_size,
-                                               _init_kv_var,
-                                               nullptr,
-                                               _set_key,
-                                               _set_value,
-                                               _get_nth_idx,
-                                               _get_nth_splitter,
-                                               _cmp_uint64_t,
-                                               _value_to_bid_64,
-                                               _bid_to_value_64};
+static BTreeKVOps kv_ops_ku64_vu64 = {_get_kv,
+                                      _set_kv,
+                                      _ins_kv,
+                                      _copy_kv,
+                                      _get_data_size,
+                                      _get_kv_size,
+                                      _init_kv_var,
+                                      nullptr,
+                                      _set_key,
+                                      _set_value,
+                                      _get_nth_idx,
+                                      _get_nth_splitter,
+                                      _cmp_uint64_t,
+                                      _value_to_bid_64,
+                                      _bid_to_value_64};
 
-static struct btree_kv_ops kv_ops_ku32_vu64 = {_get_kv,
-                                               _set_kv,
-                                               _ins_kv,
-                                               _copy_kv,
-                                               _get_data_size,
-                                               _get_kv_size,
-                                               _init_kv_var,
-                                               nullptr,
-                                               _set_key,
-                                               _set_value,
-                                               _get_nth_idx,
-                                               _get_nth_splitter,
-                                               _cmp_uint32_t,
-                                               _value_to_bid_64,
-                                               _bid_to_value_64};
+static BTreeKVOps kv_ops_ku32_vu64 = {_get_kv,
+                                      _set_kv,
+                                      _ins_kv,
+                                      _copy_kv,
+                                      _get_data_size,
+                                      _get_kv_size,
+                                      _init_kv_var,
+                                      nullptr,
+                                      _set_key,
+                                      _set_value,
+                                      _get_nth_idx,
+                                      _get_nth_splitter,
+                                      _cmp_uint32_t,
+                                      _value_to_bid_64,
+                                      _bid_to_value_64};
 
-struct btree_kv_ops * btree_kv_get_ku64_vu64()
-{
+BTreeKVOps* btree_kv_get_ku64_vu64() {
     return &kv_ops_ku64_vu64;
 }
 
-struct btree_kv_ops * btree_kv_get_ku32_vu64()
-{
+BTreeKVOps* btree_kv_get_ku32_vu64() {
     return &kv_ops_ku32_vu64;
 }
 
-struct btree_kv_ops * btree_kv_get_kb64_vb64(struct btree_kv_ops *kv_ops)
-{
-    struct btree_kv_ops *btree_kv_ops;
+BTreeKVOps* btree_kv_get_kb64_vb64(BTreeKVOps* kv_ops) {
+    BTreeKVOps* btree_kv_ops;
     if (kv_ops) {
         btree_kv_ops = kv_ops;
     }else{
-        btree_kv_ops = (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+        btree_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
     }
 
     btree_kv_ops->get_kv = _get_kv;
@@ -256,13 +251,12 @@ struct btree_kv_ops * btree_kv_get_kb64_vb64(struct btree_kv_ops *kv_ops)
     return btree_kv_ops;
 }
 
-struct btree_kv_ops * btree_kv_get_kb32_vb64(struct btree_kv_ops *kv_ops)
-{
-    struct btree_kv_ops *btree_kv_ops;
+BTreeKVOps* btree_kv_get_kb32_vb64(BTreeKVOps* kv_ops) {
+    BTreeKVOps* btree_kv_ops;
     if (kv_ops) {
         btree_kv_ops = kv_ops;
     }else{
-        btree_kv_ops = (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+        btree_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
     }
 
     btree_kv_ops->get_kv = _get_kv;
@@ -287,13 +281,12 @@ struct btree_kv_ops * btree_kv_get_kb32_vb64(struct btree_kv_ops *kv_ops)
     return btree_kv_ops;
 }
 
-struct btree_kv_ops * btree_kv_get_kbn_vb64(struct btree_kv_ops *kv_ops)
-{
-    struct btree_kv_ops *btree_kv_ops;
+BTreeKVOps* btree_kv_get_kbn_vb64(BTreeKVOps* kv_ops) {
+    BTreeKVOps* btree_kv_ops;
     if (kv_ops) {
         btree_kv_ops = kv_ops;
     }else{
-        btree_kv_ops = (struct btree_kv_ops *)malloc(sizeof(struct btree_kv_ops));
+        btree_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
     }
 
     btree_kv_ops->get_kv = _get_kv;
@@ -317,5 +310,3 @@ struct btree_kv_ops * btree_kv_get_kbn_vb64(struct btree_kv_ops *kv_ops)
 
     return btree_kv_ops;
 }
-
-

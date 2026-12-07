@@ -38,31 +38,30 @@ inline int is_subblock(bid_t subbid) {
     return flag;
 }
 
-static struct bnode* _fetch_bnode(void* addr, uint16_t level) {
-    struct bnode* node = nullptr;
+static BNode* _fetch_bnode(void* addr, uint16_t level) {
+    BNode* node = nullptr;
 
-    node = (struct bnode *)addr;
+    node = (BNode*)addr;
 
     if (!(node->flag & BNODE_MASK_METADATA)) {
         // no metadata
-        node->data = (uint8_t *)addr + sizeof(struct bnode);
+        node->data = (uint8_t*)addr + sizeof(BNode);
     } else {
         // metadata
         metasize_t metasize;
-        memcpy(&metasize, (uint8_t *)addr + sizeof(struct bnode), sizeof(metasize_t));
+        memcpy(&metasize, (uint8_t*)addr + sizeof(BNode), sizeof(metasize_t));
         metasize = _endian_decode(metasize);
-        node->data = (uint8_t *)addr + sizeof(struct bnode) + sizeof(metasize_t) +
+        node->data = (uint8_t*)addr + sizeof(BNode) + sizeof(metasize_t) +
                      _metasize_align(metasize);
     }
     return node;
 }
 
-struct bnode * btree_get_bnode(void *addr)
-{
+BNode* btree_get_bnode(void* addr) {
     return _fetch_bnode(addr, 0);
 }
 
-int btree::bnode_size(struct bnode* node,
+int BTree::bnode_size(BNode* node,
                       void* new_minkey,
                       void* key_arr,
                       void* value_arr,
@@ -71,14 +70,14 @@ int btree::bnode_size(struct bnode* node,
 
     if (node->flag & BNODE_MASK_METADATA) {
         metasize_t size;
-        memcpy(&size, (uint8_t *)node + sizeof(struct bnode), sizeof(metasize_t));
+        memcpy(&size, (uint8_t*)node + sizeof(BNode), sizeof(metasize_t));
         size = _endian_decode(size);
-        nodesize = sizeof(struct bnode) +
+        nodesize = sizeof(BNode) +
                    kv_ops->get_data_size(
                            node, new_minkey, key_arr, value_arr, len) +
                    _metasize_align(size) + sizeof(metasize_t);
     }else{
-        nodesize = sizeof(struct bnode) +
+        nodesize = sizeof(BNode) +
                    kv_ops->get_data_size(
                            node, new_minkey, key_arr, value_arr, len);
     }
@@ -86,7 +85,7 @@ int btree::bnode_size(struct bnode* node,
     return nodesize;
 }
 
-struct kv_ins_item {
+struct KVInsItem {
     std::unique_ptr<uint8_t[]> key_buf;
     std::unique_ptr<uint8_t[]> value_buf;
 
@@ -98,8 +97,8 @@ struct kv_ins_item {
     }
 };
 
-kv_ins_item btree::kv_ins_item_create(void* key, void* value) {
-    kv_ins_item item;
+KVInsItem BTree::kv_ins_item_create(void* key, void* value) {
+    KVInsItem item;
     item.key_buf = std::make_unique<uint8_t[]>(ksize);
     item.value_buf = std::make_unique<uint8_t[]>(vsize);
 
@@ -115,10 +114,10 @@ kv_ins_item btree::kv_ins_item_create(void* key, void* value) {
     return item;
 }
 
-int btree::bnode_size_check(bid_t bid,
-                            struct bnode* node,
+int BTree::bnode_size_check(bid_t bid,
+                            BNode* node,
                             void* new_minkey,
-                            const std::vector<kv_ins_item>& kv_ins_list,
+                            const std::vector<KVInsItem>& kv_ins_list,
                             size_t* size_out) {
     size_t cursize;
     size_t nodesize;
@@ -155,18 +154,18 @@ int btree::bnode_size_check(bid_t bid,
     return (cursize <= nodesize);
 }
 
-struct bnode* btree::init_node(bid_t bid,
-                               void* addr,
-                               bnode_flag_t flag,
-                               uint16_t level,
-                               struct btree_meta* meta) {
-    struct bnode *node;
+BNode* BTree::init_node(bid_t bid,
+                        void* addr,
+                        bnode_flag_t flag,
+                        uint16_t level,
+                        BTreeMeta* meta) {
+    BNode* node;
     void *node_addr;
     metasize_t _size;
 
     node_addr = addr;
 
-    node = (struct bnode *)node_addr;
+    node = (BNode*)node_addr;
     node->kvsize = ksize << 8 | vsize;
     node->nentry = 0;
     node->level = level;
@@ -174,19 +173,20 @@ struct bnode* btree::init_node(bid_t bid,
 
     if ((flag & BNODE_MASK_METADATA) && meta) {
         _size = _endian_encode(meta->size);
-        memcpy((uint8_t *)node_addr + sizeof(struct bnode), &_size, sizeof(metasize_t));
-        memcpy((uint8_t *)node_addr + sizeof(struct bnode) + sizeof(metasize_t),
-               meta->data, meta->size);
-        node->data = (uint8_t *)node_addr + sizeof(struct bnode) + sizeof(metasize_t) +
+        memcpy((uint8_t*)node_addr + sizeof(BNode), &_size, sizeof(metasize_t));
+        memcpy((uint8_t*)node_addr + sizeof(BNode) + sizeof(metasize_t),
+               meta->data,
+               meta->size);
+        node->data = (uint8_t*)node_addr + sizeof(BNode) + sizeof(metasize_t) +
                      _metasize_align(meta->size);
     }else{
-        node->data = (uint8_t *)node_addr + sizeof(struct bnode);
+        node->data = (uint8_t*)node_addr + sizeof(BNode);
     }
 
     return node;
 }
 
-size_t btree::get_nsplitnode(bid_t bid, struct bnode* node, size_t size) {
+size_t BTree::get_nsplitnode(bid_t bid, BNode* node, size_t size) {
     size_t headersize, dataspace;
     size_t nodesize;
     size_t nnode = 0;
@@ -196,11 +196,11 @@ size_t btree::get_nsplitnode(bid_t bid, struct bnode* node, size_t size) {
 
     if (node->flag & BNODE_MASK_METADATA) {
         metasize_t size;
-        memcpy(&size, (uint8_t *)node + sizeof(struct bnode), sizeof(metasize_t));
+        memcpy(&size, (uint8_t*)node + sizeof(BNode), sizeof(metasize_t));
         size = _endian_decode(size);
-        headersize = sizeof(struct bnode) + _metasize_align(size) + sizeof(metasize_t);
+        headersize = sizeof(BNode) + _metasize_align(size) + sizeof(metasize_t);
     }else{
-        headersize = sizeof(struct bnode);
+        headersize = sizeof(BNode);
     }
 
     dataspace = nodesize - headersize;
@@ -210,16 +210,16 @@ size_t btree::get_nsplitnode(bid_t bid, struct bnode* node, size_t size) {
     return nnode;
 }
 
-metasize_t btree::read_meta(void* buf) {
+metasize_t BTree::read_meta(void* buf) {
     void *addr;
     void *ptr;
     metasize_t size;
-    struct bnode *node;
+    BNode* node;
 
     addr = blk_ops->blk_read(blk_handle, root_bid);
     node = _fetch_bnode(addr, height);
     if (node->flag & BNODE_MASK_METADATA) {
-        ptr = ((uint8_t *)node) + sizeof(struct bnode);
+        ptr = ((uint8_t*)node) + sizeof(BNode);
         memcpy(&size, (uint8_t *)ptr, sizeof(metasize_t));
         size = _endian_decode(size);
         memcpy(buf, (uint8_t *)ptr + sizeof(metasize_t), size);
@@ -230,18 +230,18 @@ metasize_t btree::read_meta(void* buf) {
     return size;
 }
 
-void btree::update_meta(struct btree_meta* meta) {
+void BTree::update_meta(BTreeMeta* meta) {
     void *addr;
     void *ptr;
     metasize_t metasize, _metasize;
     metasize_t old_metasize = (metasize_t)(-1);
-    struct bnode *node;
+    BNode* node;
 
     // read root node
     addr = blk_ops->blk_read(blk_handle, root_bid);
     node = _fetch_bnode(addr, height);
 
-    ptr = ((uint8_t *)node) + sizeof(struct bnode);
+    ptr = ((uint8_t*)node) + sizeof(BNode);
 
     if (node->flag & BNODE_MASK_METADATA) {
         memcpy(&old_metasize, ptr, sizeof(metasize_t));
@@ -296,13 +296,13 @@ void btree::update_meta(struct btree_meta* meta) {
     }
 }
 
-btree_result btree::init_from_bid(struct btreeblk_handle* blk_handle_arg,
-                                  struct btree_blk_ops* blk_ops_arg,
-                                  struct btree_kv_ops* kv_ops_arg,
-                                  uint32_t nodesize,
-                                  bid_t root_bid_arg) {
+BTreeResult BTree::init_from_bid(struct btreeblk_handle* blk_handle_arg,
+                                 BTreeBlkOps* blk_ops_arg,
+                                 BTreeKVOps* kv_ops_arg,
+                                 uint32_t nodesize,
+                                 bid_t root_bid_arg) {
     void *addr;
-    struct bnode *root;
+    BNode* root;
 
     blk_ops = blk_ops_arg;
     blk_handle = blk_handle_arg;
@@ -312,24 +312,24 @@ btree_result btree::init_from_bid(struct btreeblk_handle* blk_handle_arg,
 
     addr = blk_ops->blk_read(blk_handle, root_bid);
     if (!addr)
-        return btree_result::BTREE_RESULT_FAIL;
+        return BTreeResult::BTREE_RESULT_FAIL;
     root = _fetch_bnode(addr, 0);
 
     root_flag = root->flag;
     height = root->level;
     _get_kvsize(root->kvsize, ksize, vsize);
 
-    return btree_result::BTREE_RESULT_SUCCESS;
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
-btree_result btree::init(struct btreeblk_handle* blk_handle_arg,
-                         struct btree_blk_ops* blk_ops_arg,
-                         struct btree_kv_ops* kv_ops_arg,
-                         uint32_t nodesize,
-                         uint8_t ksize_arg,
-                         uint8_t vsize_arg,
-                         bnode_flag_t flag,
-                         struct btree_meta* meta) {
+BTreeResult BTree::init(struct btreeblk_handle* blk_handle_arg,
+                        BTreeBlkOps* blk_ops_arg,
+                        BTreeKVOps* kv_ops_arg,
+                        uint32_t nodesize,
+                        uint8_t ksize_arg,
+                        uint8_t vsize_arg,
+                        bnode_flag_t flag,
+                        BTreeMeta* meta) {
     void *addr;
     size_t min_nodesize = 0;
 
@@ -343,15 +343,15 @@ btree_result btree::init(struct btreeblk_handle* blk_handle_arg,
     vsize = vsize_arg;
     if (meta) {
         root_flag |= BNODE_MASK_METADATA;
-        min_nodesize = sizeof(struct bnode) + _metasize_align(meta->size) +
+        min_nodesize = sizeof(BNode) + _metasize_align(meta->size) +
                        sizeof(metasize_t) + BLK_MARKER_SIZE;
     } else {
-        min_nodesize = sizeof(struct bnode) + BLK_MARKER_SIZE;
+        min_nodesize = sizeof(BNode) + BLK_MARKER_SIZE;
     }
 
     if (min_nodesize > blksize) {
         // too large metadata .. init fail
-        return btree_result::BTREE_RESULT_FAIL;
+        return BTreeResult::BTREE_RESULT_FAIL;
     }
 
     // create the first root node
@@ -372,7 +372,7 @@ btree_result btree::init(struct btreeblk_handle* blk_handle_arg,
     }
     init_node(root_bid, addr, root_flag, BNODE_MASK_ROOT, meta);
 
-    return btree_result::BTREE_RESULT_SUCCESS;
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
 /*
@@ -383,7 +383,7 @@ key: 5
 largest key equal or smaller than KEY: 4
 return: 1 (index# of the key '4')
 */
-idx_t btree::find_entry(struct bnode* node, void* key) {
+idx_t BTree::find_entry(BNode* node, void* key) {
     idx_t start, end, middle, temp;
     uint8_t* k = alca(uint8_t, ksize);
     int cmp;
@@ -437,7 +437,7 @@ idx_t btree::find_entry(struct bnode* node, void* key) {
     return BTREE_IDX_NOT_FOUND;
 }
 
-idx_t btree::add_entry(struct bnode* node, void* key, void* value) {
+idx_t BTree::add_entry(BNode* node, void* key, void* value) {
     idx_t idx, idx_insert;
     uint8_t* k = alca(uint8_t, ksize);
 
@@ -489,7 +489,7 @@ idx_t btree::add_entry(struct bnode* node, void* key, void* value) {
     return idx_insert;
 }
 
-idx_t btree::remove_entry(struct bnode* node, void* key) {
+idx_t BTree::remove_entry(BNode* node, void* key) {
     idx_t idx;
 
     if (node->nentry > 0) {
@@ -515,13 +515,13 @@ idx_t btree::remove_entry(struct bnode* node, void* key) {
     }
 }
 
-void btree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
+void BTree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
     int i;
     uint8_t* k = alca(uint8_t, ksize);
     uint8_t* v = alca(uint8_t, vsize);
     void *addr;
     bid_t _bid;
-    struct bnode *node;
+    BNode* node;
 
     if (kv_ops->init_kv_var)
         kv_ops->init_kv_var(this, k, v);
@@ -551,26 +551,26 @@ void btree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
         kv_ops->free_kv_var(this, k, v);
 }
 
-void btree::print_node(btree_print_func func) {
+void BTree::print_node(btree_print_func func) {
     fprintf(stderr, "tree height: %d\n", height);
     print_node_impl(height, root_bid, func);
 }
 
-btree_result btree::get_key_range(idx_t num,
-                                  idx_t den,
-                                  void* key_begin,
-                                  void* key_end) {
+BTreeResult BTree::get_key_range(idx_t num,
+                                 idx_t den,
+                                 void* key_begin,
+                                 void* key_end) {
     void *addr;
     uint8_t* k = alca(uint8_t, ksize);
     uint8_t* v = alca(uint8_t, vsize);
     idx_t idx_begin, idx_end, idx;
     bid_t bid;
-    struct bnode *root, *node;
+    BNode *root, *node;
     uint64_t _num, _den, _nentry, resolution, mask, _idx_begin, _idx_end;
 
     if (num >= den) {
         // TODO: Need to log the corresponding error message
-        return btree_result::BTREE_RESULT_FAIL;
+        return BTreeResult::BTREE_RESULT_FAIL;
     }
     resolution = 1<<4; mask = resolution-1;
 
@@ -622,16 +622,16 @@ btree_result btree::get_key_range(idx_t num,
 
     if (kv_ops->free_kv_var)
         kv_ops->free_kv_var(this, k, v);
-    return btree_result::BTREE_RESULT_SUCCESS;
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
-btree_result btree::find(void* key, void* value_buf) {
+BTreeResult BTree::find(void* key, void* value_buf) {
     void *addr;
     uint8_t* k = alca(uint8_t, ksize);
     uint8_t* v = alca(uint8_t, vsize);
     idx_t* idx = alca(idx_t, height);
     bid_t* bid = alca(bid_t, height);
-    struct bnode** node = alca(struct bnode*, height);
+    BNode** node = alca(BNode*, height);
     int i;
 
     if (kv_ops->init_kv_var)
@@ -655,7 +655,7 @@ btree_result btree::find(void* key, void* value_buf) {
                 blk_ops->blk_operation_end(blk_handle);
             if (kv_ops->free_kv_var)
                 kv_ops->free_kv_var(this, k, v);
-            return btree_result::BTREE_RESULT_FAIL;
+            return BTreeResult::BTREE_RESULT_FAIL;
         }
 
         kv_ops->get_kv(node[i], idx[i], k, v);
@@ -676,7 +676,7 @@ btree_result btree::find(void* key, void* value_buf) {
                 if (kv_ops->free_kv_var) {
                     kv_ops->free_kv_var(this, k, v);
                 }
-                return btree_result::BTREE_RESULT_FAIL;
+                return BTreeResult::BTREE_RESULT_FAIL;
             }
         }
     }
@@ -685,15 +685,15 @@ btree_result btree::find(void* key, void* value_buf) {
     }
     if (kv_ops->free_kv_var)
         kv_ops->free_kv_var(this, k, v);
-    return btree_result::BTREE_RESULT_SUCCESS;
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
-int btree::split_node(void* key,
-                      struct bnode** node,
+int BTree::split_node(void* key,
+                      BNode** node,
                       bid_t* bid,
                       idx_t* idx,
                       int i,
-                      std::vector<std::vector<kv_ins_item>>& kv_ins_list,
+                      std::vector<std::vector<KVInsItem>>& kv_ins_list,
                       size_t nsplitnode,
                       void* k,
                       void* v,
@@ -712,8 +712,8 @@ int btree::split_node(void* key,
     memset(split_idx, 0, (nnode + 1) * sizeof(idx_t));
     idx_t* idx_ins = alca(idx_t, height);
     memset(idx_ins, 0, height * sizeof(idx_t));
-    struct bnode **new_node = alca(struct bnode *, nnode);
-    memset(new_node, 0, nnode * sizeof(struct bnode*));
+    BNode** new_node = alca(BNode*, nnode);
+    memset(new_node, 0, nnode * sizeof(BNode*));
 
     // allocate new block(s)
     new_node[0] = node[i];
@@ -784,9 +784,9 @@ int btree::split_node(void* key,
         //2 root node -> height grow up
         // allocate new block for new root node
         bid_t new_root_bid;
-        struct bnode *new_root;
+        BNode* new_root;
         uint8_t* buf = alca(uint8_t, blksize);
-        struct btree_meta meta;
+        BTreeMeta meta;
 
         meta.size = read_meta(buf);
         meta.data = buf;
@@ -838,8 +838,8 @@ int btree::split_node(void* key,
     return 0;
 }
 
-int btree::move_modified_node(void* key,
-                              struct bnode** node,
+int BTree::move_modified_node(void* key,
+                              BNode** node,
                               bid_t* bid,
                               idx_t* idx,
                               int i,
@@ -864,7 +864,7 @@ int btree::move_modified_node(void* key,
     return 0;
 }
 
-btree_result btree::insert(void* key, void* value) {
+BTreeResult BTree::insert(void* key, void* value) {
     void *addr;
     size_t nsplitnode = 1;
     uint8_t* k = alca(uint8_t, ksize);
@@ -881,11 +881,11 @@ btree_result btree::insert(void* key, void* value) {
     int8_t height_growup;
 
     // key, value to be inserted
-    std::vector<std::vector<kv_ins_item>> kv_ins_list(height);
+    std::vector<std::vector<KVInsItem>> kv_ins_list(height);
 
     // index# where kv is inserted
     idx_t* idx_ins = alca(idx_t, height);
-    struct bnode** node = alca(struct bnode*, height);
+    BNode** node = alca(BNode*, height);
     int i, _is_update = 0;
 
     // initialize flags
@@ -1075,13 +1075,13 @@ btree_result btree::insert(void* key, void* value) {
     }
 
     if (_is_update) {
-        return btree_result::BTREE_RESULT_UPDATE;
+        return BTreeResult::BTREE_RESULT_UPDATE;
     }else{
-        return btree_result::BTREE_RESULT_SUCCESS;
+        return BTreeResult::BTREE_RESULT_SUCCESS;
     }
 }
 
-btree_result btree::remove(void* key) {
+BTreeResult BTree::remove(void* key) {
     void *addr;
     uint8_t* k = alca(uint8_t, ksize);
     uint8_t* v = alca(uint8_t, vsize);
@@ -1097,7 +1097,7 @@ btree_result btree::remove(void* key) {
     int8_t* rmv = alca(int8_t, height);
     // index# of removed key
     idx_t* idx_rmv = alca(idx_t, height);
-    struct bnode** node = alca(struct bnode*, height);
+    BNode** node = alca(BNode*, height);
     int i;
 
     // initialize flags
@@ -1132,7 +1132,7 @@ btree_result btree::remove(void* key) {
                 kv_ops->free_kv_var(this, k, v);
                 kv_ops->free_kv_var(this, kk, vv);
             }
-            return btree_result::BTREE_RESULT_FAIL;
+            return BTreeResult::BTREE_RESULT_FAIL;
         }
 
         kv_ops->get_kv(node[i], idx[i], k, v);
@@ -1200,8 +1200,8 @@ btree_result btree::remove(void* key) {
                     uint8_t* buf = alca(uint8_t, blksize);
                     uint32_t nodesize = 0, new_rootsize = 0;
                     bid_t child_bid, new_root_bid;
-                    struct bnode *new_root, *child;
-                    struct btree_meta meta;
+                    BNode *new_root, *child;
+                    BTreeMeta meta;
 
                     // read the child node
                     kv_ops->get_kv(node[i], 0, k, v);
@@ -1222,7 +1222,7 @@ btree_result btree::remove(void* key) {
                     }
                     new_rootsize += kv_ops->get_data_size(
                             child, nullptr, nullptr, nullptr, 0);
-                    new_rootsize += sizeof(struct bnode);
+                    new_rootsize += sizeof(BNode);
 
                     if (new_rootsize < nodesize) {
                         // new root node has enough space for metadata .. shrink height
@@ -1276,19 +1276,19 @@ btree_result btree::remove(void* key) {
         kv_ops->free_kv_var(this, k, v);
         kv_ops->free_kv_var(this, kk, vv);
     }
-    return btree_result::BTREE_RESULT_SUCCESS;
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
 // LCOV_EXCL_START
-btree_result btree::operation_end() {
+BTreeResult BTree::operation_end() {
     if (blk_ops->blk_operation_end) {
         blk_ops->blk_operation_end(blk_handle);
     }
-    return btree_result::BTREE_RESULT_SUCCESS;
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 // LCOV_EXCL_STOP
 
-btree_result btree_iterator::init(struct btree* btree_arg, void* initial_key) {
+BTreeResult BTreeIterator::init(BTree* btree_arg, void* initial_key) {
     int i;
 
     btree = *btree_arg;
@@ -1307,8 +1307,7 @@ btree_result btree_iterator::init(struct btree* btree_arg, void* initial_key) {
     }
     bid = (bid_t*)mempool_alloc(sizeof(bid_t) * btree_arg->height);
     idx = (idx_t*)mempool_alloc(sizeof(idx_t) * btree_arg->height);
-    node = (struct bnode**)mempool_alloc(sizeof(struct bnode*) *
-                                         btree_arg->height);
+    node = (BNode**)mempool_alloc(sizeof(BNode*) * btree_arg->height);
     addr = (void**)mempool_alloc(sizeof(void*) * btree_arg->height);
 
     for (i = 0; i < btree_arg->height; ++i) {
@@ -1320,10 +1319,10 @@ btree_result btree_iterator::init(struct btree* btree_arg, void* initial_key) {
     bid[btree_arg->height - 1] = btree_arg->root_bid;
     flags = 0;
 
-    return btree_result::BTREE_RESULT_SUCCESS;
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
-btree_result btree_iterator::reset() {
+BTreeResult BTreeIterator::reset() {
     int i;
     if (btree.kv_ops->free_kv_var) {
         btree.kv_ops->free_kv_var(&btree, curkey, nullptr);
@@ -1337,20 +1336,20 @@ btree_result btree_iterator::reset() {
     }
     mempool_free(node);
     mempool_free(addr);
-    return btree_result::BTREE_RESULT_SUCCESS;
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
-btree_result btree_iterator::prev_impl(void* key_buf,
-                                       void* value_buf,
-                                       int depth) {
-    struct btree* btree_arg;
+BTreeResult BTreeIterator::prev_impl(void* key_buf,
+                                     void* value_buf,
+                                     int depth) {
+    BTree* btree_arg;
     btree_arg = &btree;
     int i;
     uint8_t* k = alca(uint8_t, btree_arg->ksize);
     uint8_t* v = alca(uint8_t, btree_arg->vsize);
     void* addr_arg;
-    struct bnode* node_arg;
-    btree_result r;
+    BNode* node_arg;
+    BTreeResult r;
 
     if (btree.kv_ops->init_kv_var) {
         btree.kv_ops->init_kv_var(&btree, k, v);
@@ -1377,7 +1376,7 @@ btree_result btree_iterator::prev_impl(void* key_buf,
             mempool_free(addr[depth]);
         node[depth] = nullptr;
         addr[depth] = nullptr;
-        return btree_result::BTREE_RESULT_FAIL;
+        return BTreeResult::BTREE_RESULT_FAIL;
     }
 
     if (idx[depth] == BTREE_IDX_NOT_FOUND) {
@@ -1418,7 +1417,7 @@ btree_result btree_iterator::prev_impl(void* key_buf,
         if (btree.kv_ops->free_kv_var) {
             btree.kv_ops->free_kv_var(&btree, k, v);
         }
-        return btree_result::BTREE_RESULT_FAIL;
+        return BTreeResult::BTREE_RESULT_FAIL;
     }
 
     if (depth > 0) {
@@ -1430,7 +1429,7 @@ btree_result btree_iterator::prev_impl(void* key_buf,
         }
         r = prev_impl(key_buf, value_buf, depth - 1);
 
-        if (r == btree_result::BTREE_RESULT_FAIL) {
+        if (r == BTreeResult::BTREE_RESULT_FAIL) {
             // move index to left
             idx[depth] = idx[depth] ? idx[depth] - 1
                                     : node_arg->nentry; // ending condition
@@ -1446,7 +1445,7 @@ btree_result btree_iterator::prev_impl(void* key_buf,
                 if (btree.kv_ops->free_kv_var) {
                     btree.kv_ops->free_kv_var(&btree, k, v);
                 }
-                return btree_result::BTREE_RESULT_FAIL;
+                return BTreeResult::BTREE_RESULT_FAIL;
             } else {
                 btree_arg->kv_ops->get_kv(node_arg, idx[depth], k, v);
                 bid[depth - 1] = btree_arg->kv_ops->value2bid(v);
@@ -1477,13 +1476,13 @@ btree_result btree_iterator::prev_impl(void* key_buf,
         if (btree.kv_ops->free_kv_var) {
             btree.kv_ops->free_kv_var(&btree, k, v);
         }
-        return btree_result::BTREE_RESULT_SUCCESS;
+        return BTreeResult::BTREE_RESULT_SUCCESS;
     }
 }
 
-btree_result btree_iterator::prev(void* key_buf, void* value_buf) {
-    btree_result br = prev_impl(key_buf, value_buf, btree.height - 1);
-    if (br == btree_result::BTREE_RESULT_SUCCESS) {
+BTreeResult BTreeIterator::prev(void* key_buf, void* value_buf) {
+    BTreeResult br = prev_impl(key_buf, value_buf, btree.height - 1);
+    if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
         BTREE_ITR_SET_REV(this);
     } else {
         BTREE_ITR_SET_NONE(this);
@@ -1491,17 +1490,17 @@ btree_result btree_iterator::prev(void* key_buf, void* value_buf) {
     return br;
 }
 
-btree_result btree_iterator::next_impl(void* key_buf,
-                                       void* value_buf,
-                                       int depth) {
-    struct btree* btree_arg;
+BTreeResult BTreeIterator::next_impl(void* key_buf,
+                                     void* value_buf,
+                                     int depth) {
+    BTree* btree_arg;
     btree_arg = &btree;
     int i;
     uint8_t* k = alca(uint8_t, btree_arg->ksize);
     uint8_t* v = alca(uint8_t, btree_arg->vsize);
     void* addr_arg;
-    struct bnode* node_arg;
-    btree_result r;
+    BNode* node_arg;
+    BTreeResult r;
 
     if (btree.kv_ops->init_kv_var) {
         btree.kv_ops->init_kv_var(&btree, k, v);
@@ -1527,7 +1526,7 @@ btree_result btree_iterator::next_impl(void* key_buf,
             mempool_free(addr[depth]);
         node[depth] = nullptr;
         addr[depth] = nullptr;
-        return btree_result::BTREE_RESULT_FAIL;
+        return BTreeResult::BTREE_RESULT_FAIL;
     }
 
     if (idx[depth] == BTREE_IDX_NOT_FOUND) {
@@ -1567,7 +1566,7 @@ btree_result btree_iterator::next_impl(void* key_buf,
         if (btree.kv_ops->free_kv_var) {
             btree.kv_ops->free_kv_var(&btree, k, v);
         }
-        return btree_result::BTREE_RESULT_FAIL;
+        return BTreeResult::BTREE_RESULT_FAIL;
     }
 
     if (depth > 0) {
@@ -1579,7 +1578,7 @@ btree_result btree_iterator::next_impl(void* key_buf,
         }
         r = next_impl(key_buf, value_buf, depth - 1);
 
-        if (r == btree_result::BTREE_RESULT_FAIL) {
+        if (r == BTreeResult::BTREE_RESULT_FAIL) {
             // move index to right
             idx[depth]++;
 
@@ -1594,7 +1593,7 @@ btree_result btree_iterator::next_impl(void* key_buf,
                 if (btree.kv_ops->free_kv_var) {
                     btree.kv_ops->free_kv_var(&btree, k, v);
                 }
-                return btree_result::BTREE_RESULT_FAIL;
+                return BTreeResult::BTREE_RESULT_FAIL;
             } else {
                 btree_arg->kv_ops->get_kv(node_arg, idx[depth], k, v);
                 bid[depth - 1] = btree_arg->kv_ops->value2bid(v);
@@ -1624,13 +1623,13 @@ btree_result btree_iterator::next_impl(void* key_buf,
         if (btree.kv_ops->free_kv_var) {
             btree.kv_ops->free_kv_var(&btree, k, v);
         }
-        return btree_result::BTREE_RESULT_SUCCESS;
+        return BTreeResult::BTREE_RESULT_SUCCESS;
     }
 }
 
-btree_result btree_iterator::next(void* key_buf, void* value_buf) {
-    btree_result br = next_impl(key_buf, value_buf, btree.height - 1);
-    if (br == btree_result::BTREE_RESULT_SUCCESS) {
+BTreeResult BTreeIterator::next(void* key_buf, void* value_buf) {
+    BTreeResult br = next_impl(key_buf, value_buf, btree.height - 1);
+    if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
         BTREE_ITR_SET_FWD(this);
     } else {
         BTREE_ITR_SET_NONE(this);

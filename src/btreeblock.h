@@ -78,7 +78,7 @@ struct btreeblk_handle {
     struct filemgr_dirty_update_node* dirty_update_writer = nullptr;
 };
 
-struct btree_blk_ops *btreeblk_get_ops();
+BTreeBlkOps* btreeblk_get_ops();
 void btreeblk_init(struct btreeblk_handle *handle, struct filemgr *file,
                    uint32_t nodesize);
 

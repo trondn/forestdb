@@ -138,8 +138,8 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     int64_t ret;
     bid_t offset, _offset, prev_offset;
     filemgr_header_revnum_t revnum, _revnum;
-    btree_iterator bit;
-    btree_result br;
+    BTreeIterator bit;
+    BTreeResult br;
     struct filemgr *file = handle->file;
     DocioObject doc;
     bool expected = false;
@@ -158,7 +158,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     do {
         br = bit.next((void*)&_revnum, (void*)&_offset);
         btreeblk_end(handle->bhandle);
-        if (br != btree_result::BTREE_RESULT_SUCCESS) {
+        if (br != BTreeResult::BTREE_RESULT_SUCCESS) {
             break;
         }
 
@@ -558,8 +558,8 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     uint32_t i;
     uint32_t item_len;
     uint64_t item_pos;
-    btree_iterator bit;
-    btree_result br;
+    BTreeIterator bit;
+    BTreeResult br;
     filemgr_header_revnum_t revnum_upto, prev_revnum = 0;
     filemgr_header_revnum_t revnum = 0, _revnum;
     std::vector<filemgr_header_revnum_t> revnum_array;
@@ -700,7 +700,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         do {
             br = bit.next((void*)&_revnum, (void*)&_offset);
             btreeblk_end(handle->bhandle);
-            if (br != btree_result::BTREE_RESULT_SUCCESS) {
+            if (br != BTreeResult::BTREE_RESULT_SUCCESS) {
                 break;
             }
 
@@ -887,7 +887,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
 void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
                                filemgr_header_revnum_t cur_revnum)
 {
-    btree_result br;
+    BTreeResult br;
     filemgr_header_revnum_t i, _revnum;
     struct avl_node* avl;
     struct stale_info_commit *commit, query;

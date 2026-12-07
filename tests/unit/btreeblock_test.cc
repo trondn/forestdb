@@ -26,8 +26,7 @@
 #include "btree_kv.h"
 #include "test.h"
 
-void print_btree(struct btree *btree, void *key, void *value)
-{
+void print_btree(BTree* btree, void* key, void* value) {
     fprintf(stderr, "(%" _F64 " %" _F64 ")", *(uint64_t*)key, *(uint64_t*)value);
 }
 
@@ -37,11 +36,11 @@ void basic_test()
 
     int ksize = 8;
     int vsize = 8;
-    int nodesize = (ksize + vsize)*4 + sizeof(struct bnode);
+    int nodesize = (ksize + vsize) * 4 + sizeof(BNode);
     int blocksize = nodesize * 2;
     struct filemgr *file;
     struct btreeblk_handle btree_handle;
-    struct btree btree;
+    BTree btree;
     struct filemgr_config config;
     int i;
     uint64_t k,v;
@@ -111,7 +110,7 @@ void basic_test()
     btreeblk_end(&btree_handle);
     file->commit(true, nullptr);
 
-    struct btree btree2;
+    BTree btree2;
 
     DBG("re-read using root bid %" _F64 "\n", btree.root_bid);
     btree2.init_from_bid(&btree_handle,
@@ -135,14 +134,14 @@ void iterator_test()
 
     int ksize = 8;
     int vsize = 8;
-    int nodesize = (ksize + vsize)*4 + sizeof(struct bnode);
+    int nodesize = (ksize + vsize) * 4 + sizeof(BNode);
     int blocksize = nodesize * 2;
     struct filemgr *file;
     struct btreeblk_handle btree_handle;
-    struct btree btree;
-    struct btree_iterator bi;
+    BTree btree;
+    BTreeIterator bi;
     struct filemgr_config config;
-    btree_result br;
+    BTreeResult br;
     int i;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
@@ -206,7 +205,7 @@ void iterator_test()
     bi.init(&btree, nullptr);
     for (i=0;i<30;++i){
         br = bi.next((void*)&k, (void*)&v);
-        if (br == btree_result::BTREE_RESULT_FAIL)
+        if (br == BTreeResult::BTREE_RESULT_FAIL)
             break;
         DBG("%" _F64 " , %" _F64 "\n", k, v);
     }
@@ -225,11 +224,11 @@ void two_btree_test()
     TEST_INIT();
 
     int i;
-    int nodesize = sizeof(struct bnode) + 16*4;
+    int nodesize = sizeof(BNode) + 16 * 4;
     int blocksize = nodesize * 4;
     struct filemgr *file;
     struct btreeblk_handle btreeblk_handle;
-    struct btree btree_a, btree_b;
+    BTree btree_a, btree_b;
     struct filemgr_config config;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
@@ -289,7 +288,7 @@ void range_test()
     int blocksize = 512;
     struct filemgr *file;
     struct btreeblk_handle bhandle;
-    struct btree btree;
+    BTree btree;
     struct filemgr_config fconfig;
     uint64_t key, value, key_end;
     char *fname = (char *) "./btreeblock_testfile";
@@ -360,15 +359,15 @@ void subblock_test()
     int blocksize = 4096;
     char *fname = (char *) "./btreeblock_testfile";
     char keybuf[256], valuebuf[256], temp[256];
-    btree_result br;
+    BTreeResult br;
     bid_t bid;
     size_t subblock_no, idx;
     struct filemgr *file;
     struct btreeblk_handle bhandle;
-    struct btree_kv_ops *ops;
-    struct btree btree, btree_arr[64];
+    BTreeKVOps* ops;
+    BTree btree, btree_arr[64];
     struct filemgr_config fconfig;
-    struct btree_meta meta;
+    BTreeMeta meta;
 
     fconfig = filemgr_config{};
     fconfig.blocksize = blocksize;
@@ -465,7 +464,7 @@ void subblock_test()
                     sizeof(uint64_t),
                     0x0,
                     &meta);
-    TEST_CHK(br == btree_result::BTREE_RESULT_FAIL);
+    TEST_CHK(br == BTreeResult::BTREE_RESULT_FAIL);
 
     btreeblk_free(&bhandle);
     file->close(true, nullptr, nullptr);
@@ -676,11 +675,11 @@ void btree_reverse_iterator_test()
     int nodesize = 256;
     struct filemgr *file;
     struct btreeblk_handle bhandle;
-    struct btree btree;
-    struct btree_iterator bi;
+    BTree btree;
+    BTreeIterator bi;
     struct filemgr_config config;
-    struct btree_kv_ops *kv_ops;
-    btree_result br;
+    BTreeKVOps* kv_ops;
+    BTreeResult br;
     uint64_t i;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
@@ -713,7 +712,7 @@ void btree_reverse_iterator_test()
 
     c = 0;
     bi.init(&btree, nullptr);
-    while ((br = bi.next(&k, &v)) == btree_result::BTREE_RESULT_SUCCESS) {
+    while ((br = bi.next(&k, &v)) == BTreeResult::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -729,7 +728,7 @@ void btree_reverse_iterator_test()
     i=10000;
     k = _endian_encode(i);
     bi.init(&btree, &k);
-    while ((br = bi.next(&k, &v)) == btree_result::BTREE_RESULT_SUCCESS) {
+    while ((br = bi.next(&k, &v)) == BTreeResult::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -741,7 +740,7 @@ void btree_reverse_iterator_test()
     // reverse iteration with NULL initial key
     c = 0;
     bi.init(&btree, nullptr);
-    while ((br = bi.prev(&k, &v)) == btree_result::BTREE_RESULT_SUCCESS) {
+    while ((br = bi.prev(&k, &v)) == BTreeResult::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -754,7 +753,7 @@ void btree_reverse_iterator_test()
     i=10000;
     k = _endian_encode(i);
     bi.init(&btree, &k);
-    while ((br = bi.prev(&k, &v)) == btree_result::BTREE_RESULT_SUCCESS) {
+    while ((br = bi.prev(&k, &v)) == BTreeResult::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -770,7 +769,7 @@ void btree_reverse_iterator_test()
     i=0x175;
     k = _endian_encode(i);
     bi.init(&btree, &k);
-    while ((br = bi.prev(&k, &v)) == btree_result::BTREE_RESULT_SUCCESS) {
+    while ((br = bi.prev(&k, &v)) == BTreeResult::BTREE_RESULT_SUCCESS) {
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -787,7 +786,7 @@ void btree_reverse_iterator_test()
     for (i=0;i<15;++i){
         c += 0x10;
         br = bi.next(&k, &v);
-        TEST_CHK(br == btree_result::BTREE_RESULT_SUCCESS);
+        TEST_CHK(br == BTreeResult::BTREE_RESULT_SUCCESS);
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -797,7 +796,7 @@ void btree_reverse_iterator_test()
     for (i=0;i<7;++i){
         c -= 0x10;
         br = bi.prev(&k, &v);
-        TEST_CHK(br == btree_result::BTREE_RESULT_SUCCESS);
+        TEST_CHK(br == BTreeResult::BTREE_RESULT_SUCCESS);
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -807,7 +806,7 @@ void btree_reverse_iterator_test()
     for (i=0;i<10;++i){
         c += 0x10;
         br = bi.next(&k, &v);
-        TEST_CHK(br == btree_result::BTREE_RESULT_SUCCESS);
+        TEST_CHK(br == BTreeResult::BTREE_RESULT_SUCCESS);
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -817,7 +816,7 @@ void btree_reverse_iterator_test()
     for (i=0;i<17;++i){
         c -= 0x10;
         br = bi.prev(&k, &v);
-        TEST_CHK(br == btree_result::BTREE_RESULT_SUCCESS);
+        TEST_CHK(br == BTreeResult::BTREE_RESULT_SUCCESS);
         btreeblk_end(&bhandle);
         k = _endian_decode(k);
         v = _endian_decode(v);
@@ -826,7 +825,7 @@ void btree_reverse_iterator_test()
     }
     br = bi.prev(&k, &v);
     btreeblk_end(&bhandle);
-    TEST_CHK(br == btree_result::BTREE_RESULT_FAIL);
+    TEST_CHK(br == BTreeResult::BTREE_RESULT_FAIL);
 
     bi.reset();
 

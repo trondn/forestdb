@@ -163,7 +163,7 @@ inline void _btreeblk_encode(struct btreeblk_handle* handle,
                              struct btreeblk_block* block) {
     size_t i, nsb, sb_size, offset;
     void *addr;
-    struct bnode *node;
+    BNode* node;
 
     for (offset=0; offset<handle->nnodeperblock; ++offset) {
         if (block->sb_no > -1) {
@@ -190,7 +190,7 @@ inline void _btreeblk_decode(struct btreeblk_handle* handle,
                              struct btreeblk_block* block) {
     size_t i, nsb, sb_size, offset;
     void *addr;
-    struct bnode *node;
+    BNode* node;
 
     for (offset=0; offset<handle->nnodeperblock; ++offset) {
         if (block->sb_no > -1) {
@@ -869,19 +869,18 @@ void btreeblk_discard_blocks(struct btreeblk_handle *handle)
     }
 }
 
-struct btree_blk_ops btreeblk_ops = {btreeblk_alloc,
-                                     btreeblk_alloc_sub,
-                                     btreeblk_enlarge_node,
-                                     btreeblk_read,
-                                     btreeblk_move,
-                                     btreeblk_remove,
-                                     btreeblk_is_writable,
-                                     btreeblk_get_size,
-                                     btreeblk_set_dirty,
-                                     nullptr};
+BTreeBlkOps btreeblk_ops = {btreeblk_alloc,
+                            btreeblk_alloc_sub,
+                            btreeblk_enlarge_node,
+                            btreeblk_read,
+                            btreeblk_move,
+                            btreeblk_remove,
+                            btreeblk_is_writable,
+                            btreeblk_get_size,
+                            btreeblk_set_dirty,
+                            nullptr};
 
-struct btree_blk_ops *btreeblk_get_ops()
-{
+BTreeBlkOps* btreeblk_get_ops() {
     return &btreeblk_ops;
 }
 
