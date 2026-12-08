@@ -36,12 +36,9 @@ endif ()
 
 if (NOT WIN32)
     set(LIBM m)
-    set(FORESTDB_FILE_OPS "src/filemgr_ops_linux.cc")
     if (NOT APPLE)
         set(LIBRT rt)
     endif (NOT APPLE)
-else (NOT WIN32)
-    set(FORESTDB_FILE_OPS "src/filemgr_ops_windows.cc")
 endif(NOT WIN32)
 
 IF ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
@@ -56,70 +53,77 @@ if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4716 /wd4244 /wd4267 /wd4101 /wd4800 /wd4700 /wd4018 /wd4102")
 endif()
 
+# The platform specific parts of ForestDB (file operations and crash
+# handling). This is a static library rather than an object library so
+# that it is also linked into the targets linking forestdb_objects, and
+# the unit tests which compile a subset of the sources themselves.
+add_library(forestdb_platform STATIC)
+set_target_properties(forestdb_platform PROPERTIES
+                      POSITION_INDEPENDENT_CODE ON)
+if (WIN32)
+    target_sources(forestdb_platform PRIVATE src/filemgr_ops_windows.cc)
+else ()
+    target_sources(forestdb_platform PRIVATE src/filemgr_ops_linux.cc)
+endif ()
+
 # Breakpad support only when on Windows/Linux.
-if (BREAKPAD_FOUND)
-    INCLUDE_DIRECTORIES(AFTER SYSTEM ${BREAKPAD_INCLUDE_DIR})
+if (BREAKPAD_FOUND AND (WIN32 OR "${CMAKE_SYSTEM_NAME}" STREQUAL "Linux"))
     if (WIN32)
-        SET(BREAKPAD_SRC src/breakpad_win32.cc)
-    elseif ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
-        SET(BREAKPAD_SRC src/breakpad_linux.cc)
-    else()
-        SET(BREAKPAD_SRC src/breakpad_dummy.cc)
-    endif()
-else (BREAKPAD_FOUND)
-    SET(BREAKPAD_SRC src/breakpad_dummy.cc)
-endif(BREAKPAD_FOUND)
+        target_sources(forestdb_platform PRIVATE src/breakpad_win32.cc)
+    else ()
+        target_sources(forestdb_platform PRIVATE src/breakpad_linux.cc)
+    endif ()
+    target_include_directories(forestdb_platform SYSTEM PRIVATE
+                               ${BREAKPAD_INCLUDE_DIR})
+    target_link_libraries(forestdb_platform PRIVATE ${BREAKPAD_LIBRARIES})
+else ()
+    target_sources(forestdb_platform PRIVATE src/breakpad_dummy.cc)
+endif ()
 
-SET(FORESTDB_CORE_SRC
-    ${PROJECT_SOURCE_DIR}/src/api_wrapper.cc
-    ${PROJECT_SOURCE_DIR}/src/avltree.cc
-    ${PROJECT_SOURCE_DIR}/src/blockcache.cc
-    ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
-    ${PROJECT_SOURCE_DIR}/src/btree.cc
-    ${PROJECT_SOURCE_DIR}/src/btree_kv.cc
-    ${PROJECT_SOURCE_DIR}/src/btree_str_kv.cc
-    ${PROJECT_SOURCE_DIR}/src/btree_fast_str_kv.cc
-    ${PROJECT_SOURCE_DIR}/src/btreeblock.cc
-    ${PROJECT_SOURCE_DIR}/src/checksum.cc
-    ${PROJECT_SOURCE_DIR}/src/compactor.cc
-    ${PROJECT_SOURCE_DIR}/src/configuration.cc
-    ${PROJECT_SOURCE_DIR}/src/docio.cc
-    ${PROJECT_SOURCE_DIR}/src/fdb_errors.cc
-    ${PROJECT_SOURCE_DIR}/src/filemgr.cc
-    ${PROJECT_SOURCE_DIR}/src/filemgr_ops.cc
-    ${PROJECT_SOURCE_DIR}/src/forestdb.cc
-    ${PROJECT_SOURCE_DIR}/src/hash.cc
-    ${PROJECT_SOURCE_DIR}/src/hash_functions.cc
-    ${PROJECT_SOURCE_DIR}/src/hbtrie.cc
-    ${PROJECT_SOURCE_DIR}/src/iterator.cc
-    ${PROJECT_SOURCE_DIR}/src/kv_instance.cc
-    ${PROJECT_SOURCE_DIR}/src/kvs_stat.cc
-    ${PROJECT_SOURCE_DIR}/src/list.cc
-    ${PROJECT_SOURCE_DIR}/src/staleblock.cc
-    ${PROJECT_SOURCE_DIR}/src/superblock.cc
-    ${PROJECT_SOURCE_DIR}/src/version.cc
-    ${PROJECT_SOURCE_DIR}/src/wal.cc)
-
-SET(FORESTDB_UTILS_SRC
-    ${PROJECT_SOURCE_DIR}/utils/crc32.cc
-    ${PROJECT_SOURCE_DIR}/utils/debug.cc
-    ${PROJECT_SOURCE_DIR}/utils/system_resource_stats.cc
-    ${PROJECT_SOURCE_DIR}/utils/time_utils.cc
-    ${PROJECT_SOURCE_DIR}/utils/timing.cc)
-
-# All of the ForestDB sources are compiled once into an object library,
-# which is linked into the shared library as well as the tools and the
-# tests (which use internal functions not exported from the library).
+# All of the other ForestDB sources are compiled once into an object
+# library, which is linked into the shared library as well as the tools
+# and the tests (which use internal functions not exported from the
+# library).
 add_library(forestdb_objects OBJECT
-            ${FORESTDB_FILE_OPS}
-            ${FORESTDB_CORE_SRC}
-            ${FORESTDB_UTILS_SRC})
+            src/api_wrapper.cc
+            src/avltree.cc
+            src/blockcache.cc
+            src/btree.cc
+            src/btree_kv.cc
+            src/btree_str_kv.cc
+            src/btree_fast_str_kv.cc
+            src/btreeblock.cc
+            src/checksum.cc
+            src/compactor.cc
+            src/configuration.cc
+            src/docio.cc
+            src/fdb_errors.cc
+            src/filemgr.cc
+            src/filemgr_ops.cc
+            src/forestdb.cc
+            src/hash.cc
+            src/hash_functions.cc
+            src/hbtrie.cc
+            src/iterator.cc
+            src/kv_instance.cc
+            src/kvs_stat.cc
+            src/list.cc
+            src/staleblock.cc
+            src/superblock.cc
+            src/version.cc
+            src/wal.cc
+            utils/crc32.cc
+            utils/debug.cc
+            utils/system_resource_stats.cc
+            utils/time_utils.cc
+            utils/timing.cc)
 set_target_properties(forestdb_objects PROPERTIES
                       POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(forestdb_objects PUBLIC
+                      forestdb_platform
                       ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES}
+                      ${DL_LIBRARIES}
                       fmt::fmt)
 
 add_library(forestdb SHARED)
