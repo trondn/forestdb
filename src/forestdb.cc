@@ -2581,21 +2581,23 @@ inline void _fdb_wal_flush_kvs_delta_stats(struct filemgr* file,
         node = avl_next(node);
         kvs_stat_update_attr(file,
                              delta_stat->kv_id,
-                             KVS_STAT_DATASIZE,
+                             KvsStatAttr::DataSize,
                              delta_stat->datasize);
-        kvs_stat_update_attr(
-                file, delta_stat->kv_id, KVS_STAT_NDOCS, delta_stat->ndocs);
         kvs_stat_update_attr(file,
                              delta_stat->kv_id,
-                             KVS_STAT_NDELETES,
+                             KvsStatAttr::NumDocs,
+                             delta_stat->ndocs);
+        kvs_stat_update_attr(file,
+                             delta_stat->kv_id,
+                             KvsStatAttr::NumDeletes,
                              delta_stat->ndeletes);
         kvs_stat_update_attr(file,
                              delta_stat->kv_id,
-                             KVS_STAT_NLIVENODES,
+                             KvsStatAttr::NumLiveNodes,
                              delta_stat->nlivenodes);
         kvs_stat_update_attr(file,
                              delta_stat->kv_id,
-                             KVS_STAT_DELTASIZE,
+                             KvsStatAttr::DeltaSize,
                              delta_stat->deltasize);
         avl_remove(kvs_delta_stats, &delta_stat->avl_entry);
         free(delta_stat);
@@ -7282,8 +7284,8 @@ size_t fdb_estimate_space_used(fdb_file_handle *fhandle)
 
     file = handle->file;
 
-    datasize = kvs_stat_get_sum(file, KVS_STAT_DATASIZE);
-    nlivenodes = kvs_stat_get_sum(file, KVS_STAT_NLIVENODES);
+    datasize = kvs_stat_get_sum(file, KvsStatAttr::DataSize);
+    nlivenodes = kvs_stat_get_sum(file, KvsStatAttr::NumLiveNodes);
 
     ret = datasize;
     ret += nlivenodes * handle->config.blocksize;
@@ -7388,8 +7390,8 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
                             "Read failure estimate_space_used.");
                     return 0;
                 }
-                ret += _kvs_stat_get_sum_attr(doc.body, version,
-                                              KVS_STAT_DELTASIZE);
+                ret += _kvs_stat_get_sum_attr(
+                        doc.body, version, KvsStatAttr::DeltaSize);
 
                 free_docio_object(&doc, 1, 1, 1);
             }
@@ -7438,7 +7440,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
     size_t wal_deletes = handle->file->wal->get_num_deletes();
     size_t wal_n_inserts = wal_docs - wal_deletes;
 
-    ndocs = kvs_stat_get_sum(handle->file, KVS_STAT_NDOCS);
+    ndocs = kvs_stat_get_sum(handle->file, KvsStatAttr::NumDocs);
 
     if (ndocs + wal_n_inserts < wal_deletes) {
         info->doc_count = 0;
@@ -7450,7 +7452,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
         }
     }
 
-    ndeletes = kvs_stat_get_sum(handle->file, KVS_STAT_NDELETES);
+    ndeletes = kvs_stat_get_sum(handle->file, KvsStatAttr::NumDeletes);
     if (ndeletes) { // not accurate since some ndeletes may be wal_deletes
         info->deleted_count = ndeletes + wal_deletes;
     } else { // this is accurate since it reflects only wal_ndeletes

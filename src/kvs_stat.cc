@@ -62,28 +62,28 @@ void kvs_stat_set(struct filemgr* file,
  * protecting them).
  */
 static void kvs_stat_apply_delta(struct kvs_stat* stat,
-                                 kvs_stat_attr_t attr,
+                                 KvsStatAttr attr,
                                  int delta) {
-    if (attr == KVS_STAT_DATASIZE) {
+    if (attr == KvsStatAttr::DataSize) {
         stat->datasize += delta;
-    } else if (attr == KVS_STAT_NDOCS) {
+    } else if (attr == KvsStatAttr::NumDocs) {
         stat->ndocs += delta;
-    } else if (attr == KVS_STAT_NDELETES) {
+    } else if (attr == KvsStatAttr::NumDeletes) {
         stat->ndeletes += delta;
-    } else if (attr == KVS_STAT_NLIVENODES) {
+    } else if (attr == KvsStatAttr::NumLiveNodes) {
         stat->nlivenodes += delta;
-    } else if (attr == KVS_STAT_WAL_NDELETES) {
+    } else if (attr == KvsStatAttr::WalNumDeletes) {
         stat->wal_ndeletes += delta;
-    } else if (attr == KVS_STAT_WAL_NDOCS) {
+    } else if (attr == KvsStatAttr::WalNumDocs) {
         stat->wal_ndocs += delta;
-    } else if (attr == KVS_STAT_DELTASIZE) {
+    } else if (attr == KvsStatAttr::DeltaSize) {
         stat->deltasize += delta;
     }
 }
 
 void kvs_stat_update_attr(struct filemgr* file,
                           fdb_kvs_id_t kv_id,
-                          kvs_stat_attr_t attr,
+                          KvsStatAttr attr,
                           int delta) {
     if (kv_id == 0) {
         // the default KV store's stats are in the file header
@@ -141,7 +141,7 @@ int kvs_stat_get(struct filemgr* file,
     return ret;
 }
 
-uint64_t kvs_stat_get_sum(struct filemgr* file, kvs_stat_attr_t attr) {
+uint64_t kvs_stat_get_sum(struct filemgr* file, KvsStatAttr attr) {
     struct avl_node* a;
     struct kvs_node* node;
     struct kvs_header* kv_header = file->kv_header;
@@ -149,19 +149,19 @@ uint64_t kvs_stat_get_sum(struct filemgr* file, kvs_stat_attr_t attr) {
     uint64_t ret = 0;
     {
         std::lock_guard<std::mutex> file_guard(file->file_lock);
-        if (attr == KVS_STAT_DATASIZE) {
+        if (attr == KvsStatAttr::DataSize) {
             ret += file->header.stat.datasize;
-        } else if (attr == KVS_STAT_NDOCS) {
+        } else if (attr == KvsStatAttr::NumDocs) {
             ret += file->header.stat.ndocs;
-        } else if (attr == KVS_STAT_NDELETES) {
+        } else if (attr == KvsStatAttr::NumDeletes) {
             ret += file->header.stat.ndeletes;
-        } else if (attr == KVS_STAT_NLIVENODES) {
+        } else if (attr == KvsStatAttr::NumLiveNodes) {
             ret += file->header.stat.nlivenodes;
-        } else if (attr == KVS_STAT_WAL_NDELETES) {
+        } else if (attr == KvsStatAttr::WalNumDeletes) {
             ret += file->header.stat.wal_ndeletes;
-        } else if (attr == KVS_STAT_WAL_NDOCS) {
+        } else if (attr == KvsStatAttr::WalNumDocs) {
             ret += file->header.stat.wal_ndocs;
-        } else if (attr == KVS_STAT_DELTASIZE) {
+        } else if (attr == KvsStatAttr::DeltaSize) {
             ret += file->header.stat.deltasize;
         }
     }
@@ -173,19 +173,19 @@ uint64_t kvs_stat_get_sum(struct filemgr* file, kvs_stat_attr_t attr) {
             node = _get_entry(a, struct kvs_node, avl_id);
             a = avl_next(&node->avl_id);
 
-            if (attr == KVS_STAT_DATASIZE) {
+            if (attr == KvsStatAttr::DataSize) {
                 ret += node->stat.datasize;
-            } else if (attr == KVS_STAT_NDOCS) {
+            } else if (attr == KvsStatAttr::NumDocs) {
                 ret += node->stat.ndocs;
-            } else if (attr == KVS_STAT_NDELETES) {
+            } else if (attr == KvsStatAttr::NumDeletes) {
                 ret += node->stat.ndeletes;
-            } else if (attr == KVS_STAT_NLIVENODES) {
+            } else if (attr == KvsStatAttr::NumLiveNodes) {
                 ret += node->stat.nlivenodes;
-            } else if (attr == KVS_STAT_WAL_NDELETES) {
+            } else if (attr == KvsStatAttr::WalNumDeletes) {
                 ret += node->stat.wal_ndeletes;
-            } else if (attr == KVS_STAT_WAL_NDOCS) {
+            } else if (attr == KvsStatAttr::WalNumDocs) {
                 ret += node->stat.wal_ndocs;
-            } else if (attr == KVS_STAT_DELTASIZE) {
+            } else if (attr == KvsStatAttr::DeltaSize) {
                 ret += node->stat.deltasize;
             }
         }

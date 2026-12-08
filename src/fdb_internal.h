@@ -146,8 +146,7 @@ fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
 void _fdb_kvs_header_free(struct kvs_header *kv_header);
 fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,
                                  fdb_kvs_id_t id);
-uint64_t _kvs_stat_get_sum_attr(void *data, uint64_t version,
-                                kvs_stat_attr_t attr);
+uint64_t _kvs_stat_get_sum_attr(void* data, uint64_t version, KvsStatAttr attr);
 
 bool _fdb_kvs_is_busy(fdb_file_handle *fhandle);
 

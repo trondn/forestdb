@@ -99,15 +99,22 @@ struct kvs_info {
 /**
  * Attributes in KV store statistics.
  */
-typedef enum {
-    KVS_STAT_NLIVENODES,
-    KVS_STAT_NDOCS,
-    KVS_STAT_NDELETES,
-    KVS_STAT_DATASIZE,
-    KVS_STAT_WAL_NDOCS,
-    KVS_STAT_WAL_NDELETES,
-    KVS_STAT_DELTASIZE
-} kvs_stat_attr_t;
+enum class KvsStatAttr {
+    /** The number of live index nodes. */
+    NumLiveNodes,
+    /** The number of documents. */
+    NumDocs,
+    /** The number of deleted documents in main index. */
+    NumDeletes,
+    /** The amount of space occupied by documents. */
+    DataSize,
+    /** The number of documents in WAL. */
+    WalNumDocs,
+    /** The number of deleted documents in WAL. */
+    WalNumDeletes,
+    /** The amount of space occupied by documents+index since last commit. */
+    DeltaSize,
+};
 
 /**
  * KV store statistics.
