@@ -2396,8 +2396,7 @@ fdb_status fdb_free_kvs_name_list(fdb_kvs_name_list *kvs_name_list)
     return FDB_RESULT_SUCCESS;
 }
 
-stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
-{
+StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
     uint8_t *hdr_buf = alca(uint8_t, handle->config.blocksize);
     size_t i;
     uint64_t n_headers;
@@ -2405,7 +2404,7 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
     filemgr_header_revnum_t hdr_revnum;
     filemgr_header_revnum_t cur_revnum;
     fdb_file_handle* fhandle = nullptr;
-    stale_header_info ret;
+    StaleHeaderInfo ret;
     struct avl_node *a;
     struct FileMgrFhandleIdxNode* fhandle_node;
 
@@ -2528,4 +2527,3 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
 
     return ret;
 }
-

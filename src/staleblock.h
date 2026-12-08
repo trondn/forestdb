@@ -51,24 +51,24 @@ void fdb_gather_stale_blocks(
         std::optional<std::list<StaleData>::iterator> e_last,
         bool from_mergetree);
 
-struct reusable_block {
+struct ReusableBlock {
     bid_t bid;
     bid_t count;
 };
 
-struct reusable_block_list {
+struct ReusableBlockList {
     size_t n_blocks;
-    struct reusable_block *blocks;
+    struct ReusableBlock* blocks;
 };
 
-struct stale_header_info {
+struct StaleHeaderInfo {
     filemgr_header_revnum_t revnum;
     bid_t bid;
 };
 
 // in-memory structure for stale info
 // (corresponding to a system doc)
-struct stale_info_entry {
+struct StaleInfoEntry {
     // document body
     std::vector<uint8_t> ctx;
     // document offset
@@ -83,15 +83,15 @@ struct stale_info_entry {
 
 // in-memory structure for stale info
 // (corresponding to a commit, an entry of stale-block-tree)
-struct stale_info_commit {
+struct StaleInfoCommit {
     struct avl_node avl{};
     // commit revision number
     filemgr_header_revnum_t revnum = 0;
     // list of system docs (there will be more than one doc)
-    std::vector<stale_info_entry> doc_list;
+    std::vector<StaleInfoEntry> doc_list;
 };
-static_assert(std::is_standard_layout_v<stale_info_commit>,
-              "_get_entry() requires stale_info_commit to be standard layout");
+static_assert(std::is_standard_layout_v<StaleInfoCommit>,
+              "_get_entry() requires StaleInfoCommit to be standard layout");
 
 /**
  * Gather and merge all stale regions up to 'stale_header', and then return the list
@@ -103,8 +103,8 @@ static_assert(std::is_standard_layout_v<stale_info_commit>,
  *        than that of 'stale_header' are gathered and merged for block reusing.
  * @return List of reusable blocks.
  */
-reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
-                                           stale_header_info stale_header);
+ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
+                                         StaleHeaderInfo stale_header);
 
 /**
  * Load all system documents pointed to by stale tree into memory.

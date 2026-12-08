@@ -38,9 +38,9 @@ static bool compress_inmem_stale_info = true;
 
 static int _inmem_stale_cmp(struct avl_node *a, struct avl_node *b, void *aux)
 {
-    struct stale_info_commit *aa, *bb;
-    aa = _get_entry(a, struct stale_info_commit, avl);
-    bb = _get_entry(b, struct stale_info_commit, avl);
+    struct StaleInfoCommit *aa, *bb;
+    aa = _get_entry(a, struct StaleInfoCommit, avl);
+    bb = _get_entry(b, struct StaleInfoCommit, avl);
 
     if (aa->revnum < bb->revnum) {
         return -1;
@@ -60,23 +60,23 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
     size_t buflen = 0;
     struct filemgr *file = handle->file;
     struct avl_node *a;
-    struct stale_info_commit *item, query;
+    struct StaleInfoCommit *item, query;
 
     // search using revnum first
     query.revnum = revnum;
     a = avl_search(&file->stale_info_tree, &query.avl, _inmem_stale_cmp);
     if (a) {
         // already exist
-        item = _get_entry(a, struct stale_info_commit, avl);
+        item = _get_entry(a, struct StaleInfoCommit, avl);
     } else {
         // not exist .. create a new one and insert into tree
-        item = new stale_info_commit{};
+        item = new StaleInfoCommit{};
         item->revnum = revnum;
         avl_insert(&file->stale_info_tree, &item->avl, _inmem_stale_cmp);
         file->stale_info_tree_loaded.store(true, std::memory_order_relaxed);
     }
 
-    stale_info_entry entry{};
+    StaleInfoEntry entry{};
 
     if (!system_doc_only) {
 #ifdef _DOC_COMP
@@ -548,9 +548,8 @@ static void _fetch_stale_info_doc(void *ctx,
     }
 }
 
-reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
-                                           stale_header_info stale_header)
-{
+ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
+                                         StaleHeaderInfo stale_header) {
     int64_t delta;
     int r;
     uint8_t keybuf[64];
@@ -592,7 +591,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         // if in-memory stale info exists
         std::vector<uint8_t> uncomp_buf;
         int r;
-        struct stale_info_commit* commit;
+        struct StaleInfoCommit* commit;
 
         stale_tree_scan = false;
 
@@ -601,7 +600,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         }
 
         while (avl) {
-            commit = _get_entry(avl, struct stale_info_commit, avl);
+            commit = _get_entry(avl, struct StaleInfoCommit, avl);
             avl = avl_next(avl);
 
             prev_revnum = revnum;
@@ -614,7 +613,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
             revnum_array.push_back(revnum);
 
             avl_remove(&handle->file->stale_info_tree, &commit->avl);
-            std::unique_ptr<stale_info_commit> commit_owner(commit);
+            std::unique_ptr<StaleInfoCommit> commit_owner(commit);
 
             for (const auto& entry : commit->doc_list) {
                 if (!entry.ctx.empty()) {
@@ -645,7 +644,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
                                     revnum,
                                     entry.offset);
 
-                            reusable_block_list ret;
+                            ReusableBlockList ret;
                             ret.n_blocks = 0;
                             ret.blocks = nullptr;
 
@@ -777,11 +776,11 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     size_t blocksize = handle->file->blocksize;
     uint32_t max_blocks = 256;
     uint32_t front_margin;
-    reusable_block_list ret;
-    struct reusable_block *blocks_arr;
+    ReusableBlockList ret;
+    struct ReusableBlock* blocks_arr;
 
-    blocks_arr = (struct reusable_block*)
-        calloc(max_blocks, sizeof(struct reusable_block));
+    blocks_arr = (struct ReusableBlock*)calloc(max_blocks,
+                                               sizeof(struct ReusableBlock));
 
     avl = avl_first(mergetree);
     while (avl) {
@@ -840,8 +839,8 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         n_blocks += 1;
         if (n_blocks >= max_blocks) {
             max_blocks *= 2;
-            blocks_arr = (struct reusable_block*)
-                realloc(blocks_arr, max_blocks * sizeof(struct reusable_block));
+            blocks_arr = (struct ReusableBlock*)realloc(
+                    blocks_arr, max_blocks * sizeof(struct ReusableBlock));
         }
 
         if (front_margin) {
@@ -888,7 +887,7 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
     BTreeResult br;
     filemgr_header_revnum_t i, _revnum;
     struct avl_node* avl;
-    struct stale_info_commit *commit, query;
+    struct StaleInfoCommit *commit, query;
 
     if (handle->rollback_revnum == 0) {
         return;
@@ -912,7 +911,7 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
                                &query.avl, _inmem_stale_cmp);
     }
     while (avl) {
-        commit = _get_entry(avl, struct stale_info_commit, avl);
+        commit = _get_entry(avl, struct StaleInfoCommit, avl);
         avl = avl_next(avl);
 
         avl_remove(&handle->file->stale_info_tree, &commit->avl);

@@ -201,7 +201,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum);
  * @param handle Pointer to ForestDB KV store handle.
  * @return Header revision number and block ID.
  */
-stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle);
+StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle);
 
 inline size_t _fdb_get_docsize(DocioLength len) {
     size_t ret =

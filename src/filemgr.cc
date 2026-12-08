@@ -2690,11 +2690,11 @@ void filemgr::clear_stale_list() {
 
 void filemgr::clear_stale_info_tree() {
     struct avl_node* a;
-    struct stale_info_commit* commit;
+    struct StaleInfoCommit* commit;
 
     a = avl_first(&stale_info_tree);
     while (a) {
-        commit = _get_entry(a, struct stale_info_commit, avl);
+        commit = _get_entry(a, struct StaleInfoCommit, avl);
         a = avl_next(&commit->avl);
         avl_remove(&stale_info_tree, &commit->avl);
         delete commit;

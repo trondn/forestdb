@@ -606,8 +606,8 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
 {
     size_t i;
     uint64_t num_blocks, bmp_size_byte;
-    stale_header_info sheader;
-    reusable_block_list blist;
+    StaleHeaderInfo sheader;
+    ReusableBlockList blist;
     struct superblock *sb = handle->file->sb;
 
     // should flush all dirty blocks in cache
@@ -666,8 +666,8 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
 {
     size_t i;
     uint64_t num_blocks, bmp_size_byte;
-    stale_header_info sheader;
-    reusable_block_list blist;
+    StaleHeaderInfo sheader;
+    ReusableBlockList blist;
     struct superblock* sb = handle->file->sb;
 
     if (sb->rsv_bmp) {
