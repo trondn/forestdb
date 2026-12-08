@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
+#include <string>
 #include <thread>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
@@ -3166,6 +3167,216 @@ void compact_upto_empty_marker_test() {
     TEST_RESULT("compact upto a marker before the first document");
 }
 
+/**
+ * Set key0..key(num_keys - 1) of the KV store to the given value.
+ */
+static void set_compact_upto_rollback_docs(fdb_kvs_handle* db,
+                                           int num_keys,
+                                           const char* value) {
+    TEST_INIT();
+    char keybuf[256];
+    for (int i = 0; i < num_keys; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        TEST_CHK_EQ(
+                FDB_RESULT_SUCCESS,
+                fdb_set_kv(db, keybuf, strlen(keybuf), value, strlen(value)));
+    }
+}
+
+/**
+ * Check that the KV store contains key0..key(num_keys - 1) with the given
+ * value and nothing else.
+ */
+static void check_compact_upto_rollback_docs(fdb_kvs_handle* db,
+                                             int num_keys,
+                                             const char* expected,
+                                             const char* when) {
+    TEST_INIT();
+    char keybuf[256];
+    void* value;
+    size_t valuelen;
+
+    for (int i = 0; i < 20; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        fdb_status status =
+                fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
+        if (i >= num_keys) {
+            TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
+            continue;
+        }
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        if (status == FDB_RESULT_SUCCESS) {
+            TEST_CHK_EQ(std::string(expected),
+                        std::string((char*)value, valuelen));
+            fdb_free_block(value);
+        }
+    }
+
+    fdb_kvs_info kvs_info;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_get_kvs_info(db, &kvs_info));
+    TEST_CHK_EQ(uint64_t(num_keys), uint64_t(kvs_info.doc_count));
+
+    TEST_RESULT(when);
+}
+
+/**
+ * Compact up to the oldest snapshot marker where the KV store has the
+ * given sequence number.
+ */
+static fdb_status compact_upto_rollback_seqnum(fdb_file_handle* dbfile,
+                                               const char* kvs_name,
+                                               fdb_seqnum_t seqnum) {
+    TEST_INIT();
+    fdb_snapshot_info_t* markers;
+    uint64_t num_markers;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_get_all_snap_markers(dbfile, &markers, &num_markers));
+    fdb_snapshot_marker_t marker = 0;
+    bool found = false;
+    for (uint64_t i = 0; i < num_markers; ++i) {
+        for (int64_t k = 0; k < markers[i].num_kvs_markers; ++k) {
+            const char* name = markers[i].kvs_markers[k].kv_store_name;
+            bool same = kvs_name ? (name && strcmp(name, kvs_name) == 0)
+                                 : name == nullptr;
+            if (same && markers[i].kvs_markers[k].seqnum == seqnum) {
+                marker = markers[i].marker;
+                found = true;
+            }
+        }
+    }
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_free_snap_markers(markers, num_markers));
+    TEST_CHK(found);
+    return fdb_compact_upto(dbfile, nullptr, marker);
+}
+
+/**
+ * fdb_rollback() of a KV store doesn't remove the rolled back documents
+ * from the file, so fdb_compact_upto() to a snapshot marker before the
+ * rollback must not move them to the new file (they used to come back
+ * after the compaction).
+ *
+ * @param kvs_name The KV store to use (nullptr for the default one).
+ */
+static void compact_upto_after_rollback_test(const char* kvs_name) {
+    TEST_INIT();
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+    fdb_status status;
+
+    remove_files_with_prefix("compact_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+
+    const auto open = [&]() {
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_open(&dbfile, "./compact_test1", &fconfig));
+        if (kvs_name) {
+            status = fdb_kvs_open(dbfile, &db, kvs_name, &kvs_config);
+        } else {
+            status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
+        }
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    };
+    const auto commit = [&]() {
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    };
+    open();
+
+    // Rollback to a snapshot: seqnum 10 (commit 1) is round1, seqnum 20
+    // (commit 2) is round2, which is rolled back
+    set_compact_upto_rollback_docs(db, 10, "round1");
+    commit();
+    set_compact_upto_rollback_docs(db, 10, "round2");
+    commit();
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_rollback(&db, 10));
+    commit();
+    check_compact_upto_rollback_docs(
+            db, 10, "round1", "compact upto after rollback (before)");
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                compact_upto_rollback_seqnum(dbfile, kvs_name, 10));
+    check_compact_upto_rollback_docs(
+            db, 10, "round1", "compact upto after rollback");
+
+    // Rollback to zero, after which the KV store gets new documents:
+    // compact up to the marker of commit 1 again (its copy in the new file)
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_rollback(&db, 0));
+    commit();
+    set_compact_upto_rollback_docs(db, 5, "round3");
+    commit();
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                compact_upto_rollback_seqnum(dbfile, kvs_name, 10));
+    check_compact_upto_rollback_docs(
+            db, 5, "round3", "compact upto after rollback to zero");
+
+    // and the content is the same after reopening the file
+    fdb_kvs_close(db);
+    fdb_close(dbfile);
+    open();
+    check_compact_upto_rollback_docs(
+            db, 5, "round3", "compact upto after rollback (reopen)");
+
+    fdb_kvs_close(db);
+    fdb_close(dbfile);
+    fdb_shutdown();
+    TEST_RESULT(kvs_name ? "compact upto after rollback (KV store)"
+                         : "compact upto after rollback (default KV store)");
+}
+
+/**
+ * fdb_compact_upto() can't compact up to a snapshot marker if a KV store
+ * was rolled back after the marker to a snapshot older than the marker:
+ * the new file doesn't contain that snapshot. It must fail (instead of
+ * keeping the rolled back documents), and the file must still be usable.
+ */
+static void compact_upto_rollback_before_marker_test() {
+    TEST_INIT();
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+
+    remove_files_with_prefix("compact_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&dbfile, "./compact_test1", &fconfig));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_kvs_open(dbfile, &db, "kv1", &kvs_config));
+
+    // seqnum 10 (commit 1), 20 (commit 2), 30 (commit 3)
+    for (const char* round : {"round1", "round2", "round3"}) {
+        set_compact_upto_rollback_docs(db, 10, round);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    }
+    // roll back to commit 1, and compact up to commit 2
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_rollback(&db, 10));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    TEST_CHK_EQ(FDB_RESULT_COMPACTION_FAIL,
+                compact_upto_rollback_seqnum(dbfile, "kv1", 20));
+    check_compact_upto_rollback_docs(
+            db, 10, "round1", "compact upto rollback before marker");
+
+    // the file can still be updated and compacted
+    set_compact_upto_rollback_docs(db, 15, "round4");
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_compact(dbfile, "./compact_test2"));
+    check_compact_upto_rollback_docs(
+            db, 15, "round4", "compact upto rollback before marker (after)");
+
+    fdb_kvs_close(db);
+    fdb_close(dbfile);
+    fdb_shutdown();
+    TEST_RESULT("compact upto with a rollback to before the marker");
+}
+
 void wal_delete_compact_upto_test()
 {
     TEST_INIT();
@@ -4165,6 +4376,9 @@ int main(){
     compact_upto_twice_test();
     compact_upto_deleted_docs_test();
     compact_upto_empty_marker_test();
+    compact_upto_after_rollback_test("kv1");
+    compact_upto_after_rollback_test(nullptr);
+    compact_upto_rollback_before_marker_test();
     compaction_callback_test(true); // multi kv instance mode
     compaction_callback_test(false); // single kv instance mode
     compact_wo_reopen_test();
