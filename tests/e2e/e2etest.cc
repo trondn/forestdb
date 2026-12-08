@@ -56,7 +56,7 @@ void delete_persons(storage_t *st) {
     fdb_status status;
     fdb_iterator *it;
     person_t *p;
-    int i, n = 0;
+    int i;
 
     // delete every 5th doc
     status = fdb_iterator_sequence_init(st->all_docs, &it, 0, 0,
@@ -73,7 +73,6 @@ void delete_persons(storage_t *st) {
             // ensure the requester has created this key
             if (strcmp(p->keyspace, st->keyspace) == 0) {
                 e2e_fdb_del_person(st, p);
-                n++;
             }
 
         }
