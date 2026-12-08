@@ -1987,26 +1987,42 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                        handle_in->file->filename.c_str());
     }
 
-    handle_in->file->lock_writer();
-    handle_in->file->set_rollback(1); // disallow writes operations
-    // If compaction is running, wait until it is aborted.
-    // TODO: Find a better way of waiting for the compaction abortion.
-    unsigned int sleep_time = 10000; // 10 ms.
-    file_status_t fstatus = handle_in->file->get_file_status();
-    while (fstatus == file_status_t::FILE_COMPACT_OLD) {
-        handle_in->file->unlock_writer();
-        decaying_usleep(&sleep_time, 1000000);
-        handle_in->file->lock_writer();
-        fstatus = handle_in->file->get_file_status();
-    }
-    if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
-        handle_in->file->unlock_writer();
-        fdb_check_file_reopen(handle_in);
-    } else {
-        handle_in->file->unlock_writer();
-    }
+    // The rollback replaces the KV store's roots in the super handle's
+    // index and commits through it, so both handles must be on the current
+    // file. If the file was compacted (possibly through another file
+    // handle, or while waiting below), move them to the new file and start
+    // over there.
+    file_status_t fstatus;
+    do {
+        for (auto* reopen_handle : {handle_in, super_handle}) {
+            auto reopened = fdb_check_file_reopen(reopen_handle);
+            if (!reopened) {
+                return reopened.error();
+            }
+        }
+        FileMgr* file = handle_in->file;
+        file->lock_writer();
+        file->set_rollback(1); // disallow writes operations
+        // If compaction is running, wait until it is aborted.
+        // TODO: Find a better way of waiting for the compaction abortion.
+        unsigned int sleep_time = 10000; // 10 ms.
+        fstatus = file->get_file_status();
+        while (fstatus == file_status_t::FILE_COMPACT_OLD) {
+            file->unlock_writer();
+            decaying_usleep(&sleep_time, 1000000);
+            file->lock_writer();
+            fstatus = file->get_file_status();
+        }
+        if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
+            file->set_rollback(0);
+        }
+        file->unlock_writer();
+    } while (fstatus == file_status_t::FILE_REMOVED_PENDING);
 
     fdb_sync_db_header(handle_in);
+    if (super_handle != handle_in) {
+        fdb_sync_db_header(super_handle);
+    }
 
     // if the max sequence number seen by this handle is lower than the
     // requested snapshot marker, it means the snapshot is not yet visible

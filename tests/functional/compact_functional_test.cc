@@ -3377,6 +3377,98 @@ static void compact_upto_rollback_before_marker_test() {
     TEST_RESULT("compact upto with a rollback to before the marker");
 }
 
+/**
+ * Roll a KV store back through a file handle on a file which was compacted
+ * through another file handle (as the secondary indexer does): the
+ * rollback must be applied to the new file (it used to be committed to the
+ * old file, and had no effect).
+ *
+ * @param kvs_name The KV store to use (nullptr for the default one).
+ */
+static void rollback_after_compaction_by_other_handle_test(
+        const char* kvs_name) {
+    TEST_INIT();
+    fdb_file_handle* dbfile;
+    fdb_file_handle* compact_file;
+    fdb_kvs_handle* db;
+
+    remove_files_with_prefix("compact_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&dbfile, "./compact_test1", &fconfig));
+    if (kvs_name) {
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_kvs_open(dbfile, &db, kvs_name, &kvs_config));
+    } else {
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_kvs_open_default(dbfile, &db, &kvs_config));
+    }
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&compact_file, "./compact_test1", &fconfig));
+
+    // seqnum 10 (commit 1) is round1, seqnum 20 (commit 2) round2
+    set_compact_upto_rollback_docs(db, 10, "round1");
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    set_compact_upto_rollback_docs(db, 10, "round2");
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+
+    // compact through the other file handle, and roll back through the
+    // (not yet reopened) first one
+    fdb_snapshot_info_t* markers;
+    uint64_t num_markers;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_get_all_snap_markers(compact_file, &markers, &num_markers));
+    TEST_CHK(num_markers > 1);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_compact_upto(compact_file,
+                                 "./compact_test2",
+                                 markers[num_markers - 1].marker));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_free_snap_markers(markers, num_markers));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_rollback(&db, 10));
+    check_compact_upto_rollback_docs(
+            db, 10, "round1", "rollback after compaction by other handle");
+
+    fdb_file_info info;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_get_file_info(dbfile, &info));
+    TEST_CHK_EQ(std::string("./compact_test2"), std::string(info.filename));
+
+    // the rollback is persisted
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    fdb_kvs_close(db);
+    fdb_close(compact_file);
+    fdb_close(dbfile);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&dbfile, "./compact_test2", &fconfig));
+    if (kvs_name) {
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_kvs_open(dbfile, &db, kvs_name, &kvs_config));
+    } else {
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                    fdb_kvs_open_default(dbfile, &db, &kvs_config));
+    }
+    check_compact_upto_rollback_docs(
+            db,
+            10,
+            "round1",
+            "rollback after compaction by other handle (reopen)");
+
+    fdb_kvs_close(db);
+    fdb_close(dbfile);
+    fdb_shutdown();
+    TEST_RESULT(kvs_name ? "rollback after compaction by other handle (KV "
+                           "store)"
+                         : "rollback after compaction by other handle "
+                           "(default KV store)");
+}
+
 void wal_delete_compact_upto_test()
 {
     TEST_INIT();
@@ -4379,6 +4471,8 @@ int main(){
     compact_upto_after_rollback_test("kv1");
     compact_upto_after_rollback_test(nullptr);
     compact_upto_rollback_before_marker_test();
+    rollback_after_compaction_by_other_handle_test("kv1");
+    rollback_after_compaction_by_other_handle_test(nullptr);
     compaction_callback_test(true); // multi kv instance mode
     compaction_callback_test(false); // single kv instance mode
     compact_wo_reopen_test();
