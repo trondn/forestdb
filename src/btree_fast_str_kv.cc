@@ -21,6 +21,7 @@
 
 #include <stdint.h>
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 #include "btree.h"
@@ -492,25 +493,20 @@ int btree_fast_str_kv_is_inf_key(void *key)
     return 0;
 }
 
-void btree_fast_str_kv_get_key(void *key, void *strbuf, size_t *len)
-{
-    void *key_ptr;
-    key_len_t keylen, inflen;
-    key_len_t _keylen;
-
-    memset(&inflen, 0xff, sizeof(key_len_t));
-
-    memcpy(&key_ptr, key, sizeof(void *));
-    if (key_ptr) {
-        memcpy(&_keylen, key_ptr, sizeof(key_len_t));
-        keylen = _endian_decode(_keylen);
-        if (keylen != inflen) {
-            memcpy(strbuf, (uint8_t*)key_ptr + sizeof(key_len_t), keylen);
-        }
-        *len = keylen;
-    } else {
-        *len = 0;
+std::span<uint8_t> btree_fast_str_kv_get_key(void* key) {
+    uint8_t* key_ptr;
+    memcpy(&key_ptr, key, sizeof(void*));
+    if (key_ptr == nullptr) {
+        return {};
     }
+    key_len_t _keylen;
+    memcpy(&_keylen, key_ptr, sizeof(key_len_t));
+    const key_len_t keylen = _endian_decode(_keylen);
+    if (keylen == std::numeric_limits<key_len_t>::max()) {
+        // infinite key
+        return {};
+    }
+    return {key_ptr + sizeof(key_len_t), keylen};
 }
 
 void btree_fast_str_kv_free_key(void *key)
