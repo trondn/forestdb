@@ -2,17 +2,17 @@
 # uses the minimum CMake version (and policy settings) of that build.
 project (ForestDB)
 
-INCLUDE(CTest)
+include(CTest)
 
-IF (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
-    EXECUTE_PROCESS(COMMAND git describe --abbrev=7 --always --tags
+if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
+    execute_process(COMMAND git describe --abbrev=7 --always --tags
                     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                     OUTPUT_VARIABLE FORESTDB_VERSION
                     ERROR_QUIET
                     OUTPUT_STRIP_TRAILING_WHITESPACE)
-ELSE (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
-    SET(FORESTDB_VERSION "unknown")
-ENDIF (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
+else()
+    set(FORESTDB_VERSION "unknown")
+endif()
 
 # The version is only used by fdb_get_lib_version() in forestdb.cc
 set_source_files_properties(src/forestdb.cc PROPERTIES
@@ -37,12 +37,12 @@ if (NOT WIN32)
     set(LIBM m)
     if (NOT APPLE)
         set(LIBRT rt)
-    endif (NOT APPLE)
-endif(NOT WIN32)
+    endif()
+endif()
 
-IF ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
-    ADD_DEFINITIONS(-D_LATENCY_STATS_DUMP_TO_FILE)
-ENDIF ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+if ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+    add_definitions(-D_LATENCY_STATS_DUMP_TO_FILE)
+endif()
 
 if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
    # using /W0 cause msvc to print out a warning that it overrides
@@ -143,23 +143,23 @@ cb_add_test_executable(forestdb_hexamine
 target_link_libraries(forestdb_hexamine PRIVATE forestdb_objects)
 
 if (INSTALL_HEADER_FILES)
-    INSTALL(FILES
+    install(FILES
             include/libforestdb/forestdb.h
             include/libforestdb/fdb_types.h
             include/libforestdb/fdb_errors.h
             DESTINATION include/libforestdb)
-endif(INSTALL_HEADER_FILES)
+endif()
 
-INSTALL(TARGETS forestdb
+install(TARGETS forestdb
         RUNTIME DESTINATION bin
         LIBRARY DESTINATION lib
         ARCHIVE DESTINATION lib)
 
-INSTALL(TARGETS forestdb_dump
+install(TARGETS forestdb_dump
         RUNTIME DESTINATION bin)
 
 # add top-level testing dir
 enable_testing()
 add_subdirectory("${PROJECT_SOURCE_DIR}/tests")
 
-ENABLE_CODE_COVERAGE_REPORT()
+enable_code_coverage_report()

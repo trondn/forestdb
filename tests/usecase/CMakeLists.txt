@@ -5,6 +5,6 @@ target_link_libraries(usecase_test forestdb_objects)
 
 # add test target
 forestdb_add_test(usecase_test)
-ADD_CUSTOM_TARGET(usecase_tests
+add_custom_target(usecase_tests
     COMMAND ctest
 )

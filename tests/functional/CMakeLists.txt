@@ -51,6 +51,6 @@ forestdb_add_test(multi_kv_functional_test)
 forestdb_add_test(staleblock_test)
 
 
-ADD_CUSTOM_TARGET(functional_tests
+add_custom_target(functional_tests
     COMMAND ctest
 )

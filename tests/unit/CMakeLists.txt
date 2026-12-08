@@ -149,6 +149,6 @@ target_link_libraries(forestdb_unit_tests
                       GTest::gtest_main)
 forestdb_add_test(forestdb_unit_tests)
 
-ADD_CUSTOM_TARGET(unit_tests
+add_custom_target(unit_tests
     COMMAND ctest
 )
