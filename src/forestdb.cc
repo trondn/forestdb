@@ -946,7 +946,7 @@ fdb_snapshot_open_start:
         fdb_sync_db_header(handle_in);
         file = handle_in->file;
 
-        if (handle_in->kvs && handle_in->kvs->type == kvs_type_t::KVS_SUB) {
+        if (handle_in->kvs && handle_in->kvs->type == KvsType::Sub) {
             handle_in->seqnum = fdb_kvs_get_seqnum(file,
                                                    handle_in->kvs->id);
         } else {
@@ -3821,7 +3821,7 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
         // copy key
         memcpy((uint8_t*)_doc.key + size_chunk, doc->key, doc->keylen);
 
-        if (handle->kvs->type == kvs_type_t::KVS_SUB) {
+        if (handle->kvs->type == KvsType::Sub) {
             sub_handle = true;
         } else {
             sub_handle = false;
@@ -4296,7 +4296,7 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
     LATENCY_STAT_START();
 
     if (handle->kvs) {
-        if (handle->kvs->type == kvs_type_t::KVS_SUB) {
+        if (handle->kvs->type == KvsType::Sub) {
             // deny commit on sub handle
             return FDB_RESULT_INVALID_HANDLE;
         }
@@ -6138,7 +6138,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     }
 
     if (handle->kvs) {
-        if (handle->kvs->type == kvs_type_t::KVS_SUB) {
+        if (handle->kvs->type == KvsType::Sub) {
             // deny compaction on sub handle
             return FDB_RESULT_INVALID_HANDLE;
         }
@@ -7122,9 +7122,9 @@ fdb_status _fdb_close_root(fdb_kvs_handle *handle)
         return FDB_RESULT_SUCCESS;
     }
     if (handle->kvs) {
-        if (handle->kvs->type == kvs_type_t::KVS_SUB) {
+        if (handle->kvs->type == KvsType::Sub) {
             return fdb_kvs_close(handle);
-        } else if (handle->kvs->type == kvs_type_t::KVS_ROOT) {
+        } else if (handle->kvs->type == KvsType::Root) {
             // close all sub-handles
             fs = fdb_kvs_close_all(handle);
             if (fs != FDB_RESULT_SUCCESS) {

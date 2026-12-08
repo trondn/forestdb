@@ -66,7 +66,15 @@ typedef struct _fdb_transaction fdb_txn;
 
 typedef uint64_t fdb_kvs_id_t;
 
-enum class kvs_type_t : uint8_t { KVS_ROOT = 0, KVS_SUB = 1 };
+/**
+ * KV store type.
+ */
+enum class KvsType : uint8_t {
+    /** The default (root) KV store of a file. */
+    Root,
+    /** A named KV store. */
+    Sub,
+};
 
 struct list;
 
@@ -85,7 +93,7 @@ struct kvs_info {
     /**
      * KV store type.
      */
-    kvs_type_t type = kvs_type_t::KVS_ROOT;
+    KvsType type = KvsType::Root;
     /**
      * KV store ID.
      */
