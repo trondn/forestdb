@@ -70,5 +70,5 @@ inline void subbid2bid(bid_t subbid,
     *bid = ((bid_t)(subbid << 16)) >> 16;
 }
 
-int _kvs_cmp_name_fdb_dump(struct AvlNode* a, struct AvlNode* b, void* aux);
+int _kvs_cmp_name_fdb_dump(AvlNode* a, AvlNode* b, void* aux);
 void print_header(fdb_kvs_handle *db);

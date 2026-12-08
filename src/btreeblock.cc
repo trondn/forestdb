@@ -41,8 +41,8 @@ struct BTreeBlkBlock {
     uint8_t dirty;
     uint8_t age;
     void* addr;
-    struct ListElem le;
-    struct AvlNode avl;
+    ListElem le;
+    AvlNode avl;
 };
 
 void BTreeBlkHandle::get_aligned_block(BTreeBlkBlock* block) {
@@ -96,7 +96,7 @@ inline void subbid2bid(bid_t subbid,
 }
 
 void* BTreeBlkHandle::alloc_impl(bid_t* bid, int sb_no) {
-    struct ListElem* e = list_end(&alc_list);
+    ListElem* e = list_end(&alc_list);
     BTreeBlkBlock* block;
     uint32_t curpos;
 
@@ -205,7 +205,7 @@ void BTreeBlkHandle::decode(BTreeBlkBlock* block) {
 }
 
 void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
-    struct ListElem* elm = nullptr;
+    ListElem* elm = nullptr;
     BTreeBlkBlock* block = nullptr;
     bid_t _bid, filebid;
     int subblock;
@@ -433,7 +433,7 @@ int BTreeBlkHandle::is_writable(bid_t bid) {
 }
 
 void BTreeBlkHandle::set_dirty(bid_t bid) {
-    struct ListElem* e;
+    ListElem* e;
     BTreeBlkBlock* block;
     bid_t _bid;
     bid_t filebid;
@@ -456,7 +456,7 @@ void BTreeBlkHandle::set_dirty(bid_t bid) {
 }
 
 void BTreeBlkHandle::set_sb_no(bid_t bid, int sb_no) {
-    struct ListElem* e;
+    ListElem* e;
     BTreeBlkBlock* block;
     bid_t _bid;
     bid_t filebid;
@@ -741,7 +741,7 @@ fdb_status BTreeBlkHandle::write_dirty_block(BTreeBlkBlock* block) {
 
 fdb_status BTreeBlkHandle::operation_end() {
     // flush and write all items in allocation list
-    struct ListElem* e;
+    ListElem* e;
     BTreeBlkBlock* block;
     int writable;
     fdb_status status = FDB_RESULT_SUCCESS;
@@ -800,7 +800,7 @@ fdb_status BTreeBlkHandle::operation_end() {
 
 void BTreeBlkHandle::discard_blocks() {
     // discard all writable blocks in the read list
-    struct ListElem* e;
+    ListElem* e;
     BTreeBlkBlock* block;
 
     // free items in read list
@@ -854,14 +854,14 @@ BTreeBlkHandle::~BTreeBlkHandle() {
 }
 
 std::unique_ptr<BTreeBlkHandle> BTreeBlkHandle::create(
-        struct FileMgr* file, uint32_t nodesize, ErrLogCallback* log_callback) {
+        FileMgr* file, uint32_t nodesize, ErrLogCallback* log_callback) {
     auto handle = std::make_unique<BTreeBlkHandle>();
     handle->log_callback = log_callback;
     handle->init(file, nodesize);
     return handle;
 }
 
-void BTreeBlkHandle::init(struct FileMgr* file_arg, uint32_t nodesize_arg) {
+void BTreeBlkHandle::init(FileMgr* file_arg, uint32_t nodesize_arg) {
     uint32_t i;
     uint32_t _nodesize;
 
@@ -921,7 +921,7 @@ void BTreeBlkHandle::reset_subblock_info() {
 
 // shutdown
 void BTreeBlkHandle::reset() {
-    struct ListElem* e;
+    ListElem* e;
     BTreeBlkBlock* block;
 
     // free all blocks in alc list
@@ -949,7 +949,7 @@ void BTreeBlkHandle::reset() {
 }
 
 fdb_status BTreeBlkHandle::end() {
-    struct ListElem* e;
+    ListElem* e;
     BTreeBlkBlock* block;
     fdb_status status = FDB_RESULT_SUCCESS;
 

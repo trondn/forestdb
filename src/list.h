@@ -12,13 +12,13 @@
 #include "arch.h"
 
 struct ListElem {
-    struct ListElem* prev;
-    struct ListElem* next;
+    ListElem* prev;
+    ListElem* next;
 };
 
 struct List {
-    struct ListElem* head;
-    struct ListElem* tail;
+    ListElem* head;
+    ListElem* tail;
 };
 
 #ifndef _get_entry
@@ -26,35 +26,33 @@ struct List {
     ((STRUCT *) ((uint8_t *) (ELEM) - offsetof (STRUCT, MEMBER)))
 #endif
 
-inline void list_init(struct List* list) {
+inline void list_init(List* list) {
     list->head = nullptr;
     list->tail = nullptr;
 }
 
-void list_push_front(struct List* list, struct ListElem* e);
-void list_push_back(struct List* list, struct ListElem* e);
-void list_insert_before(struct List* list,
-                        struct ListElem* before,
-                        struct ListElem* e);
+void list_push_front(List* list, ListElem* e);
+void list_push_back(List* list, ListElem* e);
+void list_insert_before(List* list, ListElem* before, ListElem* e);
 
-struct ListElem* list_remove(struct List* list, struct ListElem* e);
-struct ListElem* list_remove_reverse(struct List* list, struct ListElem* e);
+ListElem* list_remove(List* list, ListElem* e);
+ListElem* list_remove_reverse(List* list, ListElem* e);
 
-struct ListElem* list_pop_front(struct List* list);
-struct ListElem* list_pop_back(struct List* list);
+ListElem* list_pop_front(List* list);
+ListElem* list_pop_back(List* list);
 
-inline struct ListElem* list_begin(struct List* list) {
+inline ListElem* list_begin(List* list) {
     return list->head;
 }
 
-inline struct ListElem* list_end(struct List* list) {
+inline ListElem* list_end(List* list) {
     return list->tail;
 }
 
-inline struct ListElem* list_next(struct ListElem* e) {
+inline ListElem* list_next(ListElem* e) {
     return e->next;
 }
 
-inline struct ListElem* list_prev(struct ListElem* e) {
+inline ListElem* list_prev(ListElem* e) {
     return e->prev;
 }

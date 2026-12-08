@@ -36,7 +36,7 @@ struct FileMgr;
  * @return Negative, zero or positive if the ID of a is less than, equal to
  *         or greater than the ID of b.
  */
-int kvs_stat_id_cmp(struct AvlNode* a, struct AvlNode* b, void* aux);
+int kvs_stat_id_cmp(AvlNode* a, AvlNode* b, void* aux);
 
 /**
  * Set the statistics of a KV store.
@@ -45,9 +45,7 @@ int kvs_stat_id_cmp(struct AvlNode* a, struct AvlNode* b, void* aux);
  * @param kv_id The ID of the KV store.
  * @param stat The statistics to set.
  */
-void kvs_stat_set(struct FileMgr* file,
-                  fdb_kvs_id_t kv_id,
-                  struct KvsStat stat);
+void kvs_stat_set(FileMgr* file, fdb_kvs_id_t kv_id, KvsStat stat);
 
 /**
  * Add a delta to one of the statistics of a KV store (nothing happens if
@@ -58,7 +56,7 @@ void kvs_stat_set(struct FileMgr* file,
  * @param attr The statistic to update.
  * @param delta The value to add to the statistic.
  */
-void kvs_stat_update_attr(struct FileMgr* file,
+void kvs_stat_update_attr(FileMgr* file,
                           fdb_kvs_id_t kv_id,
                           KvsStatAttr attr,
                           int delta);
@@ -72,9 +70,9 @@ void kvs_stat_update_attr(struct FileMgr* file,
  * @param stat Where to store the statistics.
  * @return 0 on success, -1 if the KV store doesn't exist.
  */
-int kvs_stat_get_kv_header(struct KvsHeader* kv_header,
+int kvs_stat_get_kv_header(KvsHeader* kv_header,
                            fdb_kvs_id_t kv_id,
-                           struct KvsStat* stat);
+                           KvsStat* stat);
 
 /**
  * Get the statistics of a KV store.
@@ -84,9 +82,7 @@ int kvs_stat_get_kv_header(struct KvsHeader* kv_header,
  * @param stat Where to store the statistics.
  * @return 0 on success, -1 if the KV store doesn't exist.
  */
-int kvs_stat_get(struct FileMgr* file,
-                 fdb_kvs_id_t kv_id,
-                 struct KvsStat* stat);
+int kvs_stat_get(FileMgr* file, fdb_kvs_id_t kv_id, KvsStat* stat);
 
 /**
  * Get the sum of one of the statistics over all KV stores in a file.
@@ -95,7 +91,7 @@ int kvs_stat_get(struct FileMgr* file,
  * @param attr The statistic to sum.
  * @return The sum.
  */
-uint64_t kvs_stat_get_sum(struct FileMgr* file, KvsStatAttr attr);
+uint64_t kvs_stat_get_sum(FileMgr* file, KvsStatAttr attr);
 
 /**
  * Get the operation statistics of a (non-default) KV store from a KV
@@ -106,9 +102,9 @@ uint64_t kvs_stat_get_sum(struct FileMgr* file, KvsStatAttr attr);
  * @param stat Where to store the statistics.
  * @return 0 on success, -1 if the KV store doesn't exist.
  */
-int kvs_ops_stat_get_kv_header(struct KvsHeader* kv_header,
+int kvs_ops_stat_get_kv_header(KvsHeader* kv_header,
                                fdb_kvs_id_t kv_id,
-                               struct KvsOpsStat* stat);
+                               KvsOpsStat* stat);
 
 /**
  * Get the operation statistics of a KV store.
@@ -118,13 +114,11 @@ int kvs_ops_stat_get_kv_header(struct KvsHeader* kv_header,
  * @param stat Where to store the statistics.
  * @return 0 on success, -1 if the KV store doesn't exist.
  */
-int kvs_ops_stat_get(struct FileMgr* file,
-                     fdb_kvs_id_t kv_id,
-                     struct KvsOpsStat* stat);
+int kvs_ops_stat_get(FileMgr* file, fdb_kvs_id_t kv_id, KvsOpsStat* stat);
 
 /**
  * Initialize (zero) operation statistics.
  *
  * @param stat The statistics to initialize.
  */
-void kvs_ops_stat_init(struct KvsOpsStat* stat);
+void kvs_ops_stat_init(KvsOpsStat* stat);

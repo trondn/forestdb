@@ -269,7 +269,7 @@ struct KeyCmpInfo {
     /**
      * KV store information.
      */
-    struct KvsInfo* kvs;
+    KvsInfo* kvs;
 };
 
 /**
@@ -344,11 +344,11 @@ struct _fdb_kvs_handle {
     /**
      * KV store information. (Please retain as second struct member)
      */
-    struct KvsInfo* kvs = nullptr;
+    KvsInfo* kvs = nullptr;
     /**
      * Operational statistics for this kv store.
      */
-    struct KvsOpsStat* op_stats = nullptr;
+    KvsOpsStat* op_stats = nullptr;
     /**
      * Pointer to the corresponding file handle.
      */
@@ -372,7 +372,7 @@ struct _fdb_kvs_handle {
     /**
      * File manager instance.
      */
-    struct FileMgr* file = nullptr;
+    FileMgr* file = nullptr;
     /**
      * Doc IO handle instance.
      */
@@ -641,7 +641,7 @@ struct Transaction {
     /**
      * List of dirty WAL items.
      */
-    struct List* items = nullptr;
+    List* items = nullptr;
 };
 
 /* Global KV store header for each file
@@ -663,11 +663,11 @@ struct KvsHeader {
     /**
      * A tree linking all KV stores in a file by their KV store name.
      */
-    struct AvlTree* idx_name = nullptr;
+    AvlTree* idx_name = nullptr;
     /**
      * A tree linking all KV stores in file by their ID.
      */
-    struct AvlTree* idx_id = nullptr;
+    AvlTree* idx_id = nullptr;
     /**
      * Boolean to determine if custom compare function for a KV store is set.
      */
@@ -711,19 +711,19 @@ struct KvsNode {
     /**
      * Operational CRUD statistics for this KV store (in-memory only).
      */
-    struct KvsOpsStat op_stat{};
+    KvsOpsStat op_stat{};
     /**
      * Persisted KV store statistics.
      */
-    struct KvsStat stat{};
+    KvsStat stat{};
     /**
      * Link to the global list of KV stores indexed by store name.
      */
-    struct AvlNode avl_name{};
+    AvlNode avl_name{};
     /**
      * Link to the global list of KV stores indexed by store ID.
      */
-    struct AvlNode avl_id{};
+    AvlNode avl_id{};
 };
 static_assert(std::is_standard_layout_v<KvsNode>,
               "KvsNode must remain standard layout for _get_entry");
@@ -754,7 +754,7 @@ struct StaleData {
      * Length of the stale data
      */
     uint32_t len;
-    struct AvlNode avl;
+    AvlNode avl;
 };
 
 #define FDB_FLAG_SEQTREE_USE (0x1)

@@ -90,7 +90,7 @@ struct SbRsvBmp {
     /**
      * Bitmap index for fast searching of next reusable block.
      */
-    struct AvlTree bmp_idx{};
+    AvlTree bmp_idx{};
     /**
      * Array of bitmap document offsets, where a bitmap document is a
      * system document containing a part of the bitmap.
@@ -150,7 +150,7 @@ struct Superblock {
     /**
      * Superblock configuration.
      */
-    std::unique_ptr<struct SbConfig> config;
+    std::unique_ptr<SbConfig> config;
     /**
      * Current revision number of superblock. This value increases whenever superblock
      * is written back into file.
@@ -199,7 +199,7 @@ struct Superblock {
     /**
      * Bitmap index for fast searching of next reusable block.
      */
-    struct AvlTree bmp_idx;
+    AvlTree bmp_idx;
     /**
      * Array of bitmap document offsets, where a bitmap document is a
      * system document containing a part of the bitmap.
@@ -224,7 +224,7 @@ struct Superblock {
     /**
      * Reserved bitmap for the next round block reuse.
      */
-    std::unique_ptr<struct SbRsvBmp> rsv_bmp;
+    std::unique_ptr<SbRsvBmp> rsv_bmp;
     /**
      * BID of a block to be allocated next time.
      */
@@ -261,18 +261,18 @@ struct Superblock {
 };
 
 struct SbOps {
-    fdb_status (*init)(struct FileMgr* file,
-                       struct SbConfig sconfig,
+    fdb_status (*init)(FileMgr* file,
+                       SbConfig sconfig,
                        ErrLogCallback* log_callback);
-    struct SbConfig (*get_default_config)();
-    fdb_status (*read_latest)(struct FileMgr* file,
-                              struct SbConfig sconfig,
+    SbConfig (*get_default_config)();
+    fdb_status (*read_latest)(FileMgr* file,
+                              SbConfig sconfig,
                               ErrLogCallback* log_callback);
-    bid_t (*alloc_block)(struct FileMgr* file);
-    bool (*is_writable)(struct FileMgr* file, bid_t bid);
-    uint64_t (*get_bmp_revnum)(struct FileMgr* file);
-    uint64_t (*get_min_live_revnum)(struct FileMgr* file);
-    fdb_status (*release)(struct FileMgr* file);
+    bid_t (*alloc_block)(FileMgr* file);
+    bool (*is_writable)(FileMgr* file, bid_t bid);
+    uint64_t (*get_bmp_revnum)(FileMgr* file);
+    uint64_t (*get_min_live_revnum)(FileMgr* file);
+    fdb_status (*release)(FileMgr* file);
 };
 
 /**
@@ -281,7 +281,7 @@ struct SbOps {
  * @param sb Pointer to superblock structure.
  * @return True if bitmap exists.
  */
-inline bool sb_bmp_exists(struct Superblock* sb) {
+inline bool sb_bmp_exists(Superblock* sb) {
     if (sb && sb->bmp_size.load()) {
         return true;
     }
@@ -388,7 +388,7 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle);
  * @param file Pointer to file manager handle.
  * @return True if switching succeeded.
  */
-bool sb_switch_reserved_blocks(struct FileMgr* file);
+bool sb_switch_reserved_blocks(FileMgr* file);
 
 /**
  * Reclaim stale blocks for the next round block reuse and create an in-memory
@@ -424,7 +424,7 @@ void sb_bmp_set(uint8_t *bmp, bid_t bid, uint64_t len);
  * @param bid ID of block.
  * @return True if the block is writable.
  */
-bool sb_bmp_is_writable(struct FileMgr* file, bid_t bid);
+bool sb_bmp_is_writable(FileMgr* file, bid_t bid);
 
 /**
  * Initialize superblock structure.
@@ -434,8 +434,8 @@ bool sb_bmp_is_writable(struct FileMgr* file, bid_t bid);
  * @param log_callback Pointer to log callback function.
  * @return FDB_RESULT_SUCCESS on success.
  */
-fdb_status sb_init(struct FileMgr* file,
-                   struct SbConfig sconfig,
+fdb_status sb_init(FileMgr* file,
+                   SbConfig sconfig,
                    ErrLogCallback* log_callback);
 
 /**
@@ -446,9 +446,7 @@ fdb_status sb_init(struct FileMgr* file,
  * @param log_callback Pointer to log callback function.
  * @return FDB_RESULT_SUCCESS on success.
  */
-fdb_status sb_write(struct FileMgr* file,
-                    size_t sb_no,
-                    ErrLogCallback* log_callback);
+fdb_status sb_write(FileMgr* file, size_t sb_no, ErrLogCallback* log_callback);
 
 /**
  * Read all superblocks and take the most recent superblock.
@@ -458,8 +456,8 @@ fdb_status sb_write(struct FileMgr* file,
  * @param log_callback Pointer to log callback function.
  * @return FDB_RESULT_SUCCESS on success.
  */
-fdb_status sb_read_latest(struct FileMgr* file,
-                          struct SbConfig sconfig,
+fdb_status sb_read_latest(FileMgr* file,
+                          SbConfig sconfig,
                           ErrLogCallback* log_callback);
 
 /**
@@ -469,7 +467,7 @@ fdb_status sb_read_latest(struct FileMgr* file,
  * @return ID of the allocated block. BLK_NOT_FOUND if there is no free block in the
  *         bitmap.
  */
-bid_t sb_alloc_block(struct FileMgr* file);
+bid_t sb_alloc_block(FileMgr* file);
 
 /**
  * Get the current revision number of bitmap in superblock.
@@ -477,7 +475,7 @@ bid_t sb_alloc_block(struct FileMgr* file);
  * @param file Pointer to filemgr handle.
  * @return Bitmap revision number.
  */
-uint64_t sb_get_bmp_revnum(struct FileMgr* file);
+uint64_t sb_get_bmp_revnum(FileMgr* file);
 
 /**
  * Get the oldest active header revision number.
@@ -485,7 +483,7 @@ uint64_t sb_get_bmp_revnum(struct FileMgr* file);
  * @param file Pointer to filemgr handle.
  * @return Header revision number.
  */
-uint64_t sb_get_min_live_revnum(struct FileMgr* file);
+uint64_t sb_get_min_live_revnum(FileMgr* file);
 
 /**
  * Free all in-memory superblock structures.
@@ -493,11 +491,11 @@ uint64_t sb_get_min_live_revnum(struct FileMgr* file);
  * @param file Pointer to filemgr handle.
  * @return FDB_RESULT_SUCCESS on success.
  */
-fdb_status sb_free(struct FileMgr* file);
+fdb_status sb_free(FileMgr* file);
 
 /**
  * Get the default superblock configurations.
  *
  * @return SbConfig instance that contains the default configurations.
  */
-struct SbConfig sb_get_default_config();
+SbConfig sb_get_default_config();

@@ -187,13 +187,13 @@ void gdb_sleep(void) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
-int process_file(struct InputOption* opt) {
+int process_file(InputOption* opt) {
     fdb_file_handle* dbfile = nullptr;
     fdb_config config;
     char *filename = opt->filename;
     uint64_t file_size;
     size_t num_blocks;
-    struct FileMgr file;
+    FileMgr file;
     uint8_t block_buf[BLK_SIZE];
     fdb_status fs;
 
@@ -324,7 +324,7 @@ int process_file(struct InputOption* opt) {
     return -1;
 }
 
-int parse_options(int argc, char** argv, struct InputOption* opt) {
+int parse_options(int argc, char** argv, InputOption* opt) {
     // Unfortunately, we cannot use getopt generally
     // because Windows doesn't support it ..
     int i = 1;
@@ -357,8 +357,8 @@ int parse_options(int argc, char** argv, struct InputOption* opt) {
 
 int main(int argc, char **argv)
 {
-    struct InputOption opt;
-    memset(&opt, 0, sizeof(struct InputOption));
+    InputOption opt;
+    memset(&opt, 0, sizeof(InputOption));
     opt.max_filesize = MAX_FILE_SIZE;
     int ret = parse_options(argc, argv, &opt);
 

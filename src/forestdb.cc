@@ -318,7 +318,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                              fdb_restore_mode_t mode,
                              bid_t hdr_bid,
                              fdb_kvs_id_t kv_id_req) {
-    struct FileMgr* file = handle->file;
+    FileMgr* file = handle->file;
     uint32_t blocksize = handle->file->blocksize;
     uint64_t last_wal_flush_hdr_bid = handle->last_wal_flush_hdr_bid;
     uint64_t hdr_off = hdr_bid * FDB_BLOCKSIZE;
@@ -328,7 +328,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     uint64_t start_bmp_revnum, stop_bmp_revnum;
     uint64_t cur_bmp_revnum = (uint64_t)-1;
     bid_t next_doc_block = BLK_NOT_FOUND;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     ErrLogCallback* log_callback;
 
     if (mode == fdb_restore_mode_t::FDB_RESTORE_NORMAL && !handle->shandle &&
@@ -571,7 +571,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
         if (ver_superblock_support(handle->file->version) &&
             offset >= filesize) {
             // circular scan
-            struct Superblock* sb = handle->file->sb;
+            Superblock* sb = handle->file->sb;
             if (sb && sb->config) {
                 offset = blocksize * sb->config->num_sb;
                 cur_bmp_revnum++;
@@ -591,7 +591,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
                                           const char* new_filename) {
     fdb_kvs_handle new_db{};
     fdb_config config = handle->config;
-    struct FileMgr* new_file;
+    FileMgr* new_file;
 
     // As partially compacted file may contain various errors,
     // we temporarily disable log callback for compaction recovery.
@@ -614,7 +614,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
         !strncmp(new_file->old_filename.c_str(),
                  handle->file->filename.c_str(),
                  FDB_MAX_FILENAME_LEN)) {
-        struct FileMgr* old_file = handle->file;
+        FileMgr* old_file = handle->file;
         // If new file has a recorded old_filename then it means that
         // compaction has completed successfully. Mark self for deletion
         new_file->lock_writer();
@@ -697,15 +697,15 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
  * Get the superblock operations for the file manager (nullptr if the file
  * format doesn't support superblocks).
  */
-static const struct SbOps* _fdb_get_sb_ops() {
-    static const struct SbOps ops = {sb_init,
-                                     sb_get_default_config,
-                                     sb_read_latest,
-                                     sb_alloc_block,
-                                     sb_bmp_is_writable,
-                                     sb_get_bmp_revnum,
-                                     sb_get_min_live_revnum,
-                                     sb_free};
+static const SbOps* _fdb_get_sb_ops() {
+    static const SbOps ops = {sb_init,
+                              sb_get_default_config,
+                              sb_read_latest,
+                              sb_alloc_block,
+                              sb_bmp_is_writable,
+                              sb_get_bmp_revnum,
+                              sb_get_min_live_revnum,
+                              sb_free};
     if (ver_superblock_support(ver_get_latest_magic())) {
         return &ops;
     }
@@ -725,7 +725,7 @@ static fdb_status fdb_init_locked(const fdb_config& config) {
     }
 
     CompactorConfig c_config;
-    struct FileMgrConfig f_config{};
+    FileMgrConfig f_config{};
     double ram_size = (double)get_memory_size();
 
 #if defined(__linux__)
@@ -941,7 +941,7 @@ fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
     fdb_status fs = FDB_RESULT_SUCCESS;
     FileMgr* file;
     file_status_t fstatus = file_status_t::FILE_NORMAL;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     LATENCY_STAT_START();
 
 fdb_snapshot_open_start:
@@ -1052,7 +1052,7 @@ fdb_snapshot_open_start:
             // synchronize dirty root nodes if exist
             bid_t dirty_idtree_root = BLK_NOT_FOUND;
             bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-            struct FileMgrDirtyUpdateNode* dirty_update;
+            FileMgrDirtyUpdateNode* dirty_update;
 
             dirty_update = handle->file->dirty_update_get_latest();
             handle->bhandle->set_dirty_update(dirty_update);
@@ -1089,7 +1089,7 @@ fdb_snapshot_open_start:
                 handle->bhandle->discard_blocks();
 
                 // increase ref count for dirty update
-                struct FileMgrDirtyUpdateNode* dirty_update;
+                FileMgrDirtyUpdateNode* dirty_update;
                 dirty_update = handle_in->bhandle->get_dirty_update();
                 filemgr_dirty_update_inc_ref_count(dirty_update);
                 handle->bhandle->set_dirty_update(dirty_update);
@@ -1253,11 +1253,11 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     fdb_kvs_handle *super_handle;
     fdb_kvs_handle rhandle{};
     fdb_kvs_handle *handle = &rhandle;
-    struct FileMgr* file;
+    FileMgr* file;
     fdb_kvs_config kvs_config;
     fdb_status fs;
     ErrLogCallback log_callback;
-    struct KvsInfo* kvs;
+    KvsInfo* kvs;
     SnapHandle shandle{}; // dummy snap handle
 
     if (!fhandle) {
@@ -1378,7 +1378,7 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
 }
 
 static void _fdb_init_file_config(const fdb_config* config,
-                                  struct FileMgrConfig* fconfig) {
+                                  FileMgrConfig* fconfig) {
     // Every configuration carries the superblock operations, as whichever
     // call initializes the file manager (fdb_open(), fdb_destroy(), ...)
     // installs them.
@@ -1593,8 +1593,8 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                      const char* filename,
                      FilenameMode filename_mode,
                      const fdb_config* config) {
-    struct FileMgrConfig fconfig;
-    struct KvsStat stat, empty_stat;
+    FileMgrConfig fconfig;
+    KvsStat stat, empty_stat;
     bid_t trie_root_bid = BLK_NOT_FOUND;
     bid_t seq_root_bid = BLK_NOT_FOUND;
     bid_t stale_root_bid = BLK_NOT_FOUND;
@@ -1766,7 +1766,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         if (handle->kvs && handle->kvs->id > 0) {
             if (kv_info_offset != BLK_NOT_FOUND) {
                 if (!handle->file->get_kv_header()) {
-                    struct KvsHeader* kv_header;
+                    KvsHeader* kv_header;
                     _fdb_kvs_header_create(&kv_header);
                     // KV header already exists but not loaded .. read & import
                     fdb_kvs_header_read(kv_header, handle->dhandle,
@@ -1813,7 +1813,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         // get the BID of the latest block
         // (it is OK if the block is not a DB header)
         bool dirty_data_exists = false;
-        struct Superblock* sb = handle->file->sb;
+        Superblock* sb = handle->file->sb;
 
         if (sb_bmp_exists(sb)) {
             dirty_data_exists = false;
@@ -1841,7 +1841,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         }
 
         if (handle->max_seqnum) {
-            struct KvsStat stat_ori;
+            KvsStat stat_ori;
             // backup original stats
             if (handle->kvs) {
                 kvs_stat_get(handle->file, handle->kvs->id, &stat_ori);
@@ -1900,7 +1900,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                     // single KVS mode OR default KVS
                     if (!handle->shandle) {
                         // rollback
-                        struct KvsStat stat_dst;
+                        KvsStat stat_dst;
                         kvs_stat_get(handle->file, 0, &stat_dst);
                         stat_dst.ndocs = ndocs;
                         stat_dst.ndeletes = ndeletes;
@@ -1913,7 +1913,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 }
 
                 int64_t doc_offset;
-                struct KvsHeader* kv_header;
+                KvsHeader* kv_header;
                 DocioObject doc;
 
                 _fdb_kvs_header_create(&kv_header);
@@ -1933,7 +1933,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                     if (!handle->shandle) {
                         // rollback: replace kv_header stats
                         // read from the current header's kv_header
-                        struct KvsStat stat_src, stat_dst;
+                        KvsStat stat_src, stat_dst;
                         kvs_stat_get_kv_header(
                                 kv_header, handle->kvs->id, &stat_src);
                         kvs_stat_get(handle->file, handle->kvs->id, &stat_dst);
@@ -2474,7 +2474,7 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
 struct WalStaleSeqEntry {
     fdb_kvs_id_t kv_id;
     fdb_seqnum_t seqnum;
-    struct AvlNode avl_entry;
+    AvlNode avl_entry;
 };
 
 // Delta changes in KV store stats during the WAL flush
@@ -2485,15 +2485,13 @@ struct WalKvsDeltaStat {
     int64_t ndeletes;
     int64_t datasize;
     int64_t deltasize;
-    struct AvlNode avl_entry;
+    AvlNode avl_entry;
 };
 
-inline int _fdb_seq_entry_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
+inline int _fdb_seq_entry_cmp(AvlNode* a, AvlNode* b, void* aux) {
     (void) aux;
-    struct WalStaleSeqEntry* entry1 =
-            _get_entry(a, struct WalStaleSeqEntry, avl_entry);
-    struct WalStaleSeqEntry* entry2 =
-            _get_entry(b, struct WalStaleSeqEntry, avl_entry);
+    WalStaleSeqEntry* entry1 = _get_entry(a, WalStaleSeqEntry, avl_entry);
+    WalStaleSeqEntry* entry2 = _get_entry(b, WalStaleSeqEntry, avl_entry);
     if (entry1->kv_id < entry2->kv_id) {
         return -1;
     }
@@ -2504,14 +2502,10 @@ inline int _fdb_seq_entry_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
 }
 
 // Compare function to sort KVS delta stat entries in the AVL tree during WAL flush
-inline int _kvs_delta_stat_cmp(struct AvlNode* a,
-                               struct AvlNode* b,
-                               void* aux) {
+inline int _kvs_delta_stat_cmp(AvlNode* a, AvlNode* b, void* aux) {
     (void) aux;
-    struct WalKvsDeltaStat* stat1 =
-            _get_entry(a, struct WalKvsDeltaStat, avl_entry);
-    struct WalKvsDeltaStat* stat2 =
-            _get_entry(b, struct WalKvsDeltaStat, avl_entry);
+    WalKvsDeltaStat* stat1 = _get_entry(a, WalKvsDeltaStat, avl_entry);
+    WalKvsDeltaStat* stat2 = _get_entry(b, WalKvsDeltaStat, avl_entry);
     if (stat1->kv_id < stat2->kv_id) {
         return -1;
     }
@@ -2522,20 +2516,20 @@ inline int _kvs_delta_stat_cmp(struct AvlNode* a,
 }
 
 inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
-                                           struct AvlTree* stale_seqnum_list,
-                                           struct AvlTree* kvs_delta_stats) {
+                                           AvlTree* stale_seqnum_list,
+                                           AvlTree* kvs_delta_stats) {
     fdb_seqnum_t _seqnum;
     int64_t nlivenodes;
     int64_t ndeltanodes;
     int64_t delta;
     uint8_t kvid_seqnum[sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t)];
-    struct WalStaleSeqEntry* seq_entry;
-    struct WalKvsDeltaStat* delta_stat;
-    struct WalKvsDeltaStat kvs_delta_query;
+    WalStaleSeqEntry* seq_entry;
+    WalKvsDeltaStat* delta_stat;
+    WalKvsDeltaStat kvs_delta_query;
 
-    struct AvlNode* node = avl_first(stale_seqnum_list);
+    AvlNode* node = avl_first(stale_seqnum_list);
     while (node) {
-        seq_entry = _get_entry(node, struct WalStaleSeqEntry, avl_entry);
+        seq_entry = _get_entry(node, WalStaleSeqEntry, avl_entry);
         node = avl_next(node);
         nlivenodes = handle->bhandle->nlivenodes;
         ndeltanodes = handle->bhandle->ndeltanodes;
@@ -2561,8 +2555,8 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
                                               &kvs_delta_query.avl_entry,
                                               _kvs_delta_stat_cmp);
         if (delta_stat_node) {
-            delta_stat = _get_entry(
-                    delta_stat_node, struct WalKvsDeltaStat, avl_entry);
+            delta_stat =
+                    _get_entry(delta_stat_node, WalKvsDeltaStat, avl_entry);
             delta = handle->bhandle->nlivenodes - nlivenodes;
             delta_stat->nlivenodes += delta;
             delta = handle->bhandle->ndeltanodes - ndeltanodes;
@@ -2575,13 +2569,13 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
     return FDB_RESULT_SUCCESS;
 }
 
-inline void _fdb_wal_flush_kvs_delta_stats(struct FileMgr* file,
-                                           struct AvlTree* kvs_delta_stats) {
-    struct AvlNode* node;
-    struct WalKvsDeltaStat* delta_stat;
+inline void _fdb_wal_flush_kvs_delta_stats(FileMgr* file,
+                                           AvlTree* kvs_delta_stats) {
+    AvlNode* node;
+    WalKvsDeltaStat* delta_stat;
     node = avl_first(kvs_delta_stats);
     while (node) {
-        delta_stat = _get_entry(node, struct WalKvsDeltaStat, avl_entry);
+        delta_stat = _get_entry(node, WalKvsDeltaStat, avl_entry);
         node = avl_next(node);
         kvs_stat_update_attr(file,
                              delta_stat->kv_id,
@@ -2610,8 +2604,8 @@ inline void _fdb_wal_flush_kvs_delta_stats(struct FileMgr* file,
 
 inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                                       WalItem* item,
-                                      struct AvlTree* stale_seqnum_list,
-                                      struct AvlTree* kvs_delta_stats) {
+                                      AvlTree* stale_seqnum_list,
+                                      AvlTree* kvs_delta_stats) {
     HBTrieResult hr;
     fdb_seqnum_t _seqnum;
     fdb_kvs_id_t kv_id = 0;
@@ -2623,7 +2617,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
     int64_t _offset;
     int64_t delta;
     DocioObject _doc;
-    struct FileMgr* file = handle->dhandle->file;
+    FileMgr* file = handle->dhandle->file;
 
     memset(var_key, 0, handle->config.chunksize);
     if (handle->kvs) {
@@ -2632,17 +2626,16 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
         kv_id = 0;
     }
 
-    struct WalKvsDeltaStat* kvs_delta_stat;
-    struct WalKvsDeltaStat kvs_delta_query;
+    WalKvsDeltaStat* kvs_delta_stat;
+    WalKvsDeltaStat kvs_delta_query;
     kvs_delta_query.kv_id = kv_id;
     AvlNode* delta_stat_node = avl_search(
             kvs_delta_stats, &kvs_delta_query.avl_entry, _kvs_delta_stat_cmp);
     if (delta_stat_node) {
         kvs_delta_stat =
-                _get_entry(delta_stat_node, struct WalKvsDeltaStat, avl_entry);
+                _get_entry(delta_stat_node, WalKvsDeltaStat, avl_entry);
     } else {
-        kvs_delta_stat = (struct WalKvsDeltaStat*)calloc(
-                1, sizeof(struct WalKvsDeltaStat));
+        kvs_delta_stat = (WalKvsDeltaStat*)calloc(1, sizeof(WalKvsDeltaStat));
         kvs_delta_stat->kv_id = kv_id;
         avl_insert(kvs_delta_stats, &kvs_delta_stat->avl_entry,
                    _kvs_delta_stat_cmp);
@@ -2750,9 +2743,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
 
             // Avoid duplicates (remove previous sequence number)
             if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
-                struct WalStaleSeqEntry* entry =
-                        (struct WalStaleSeqEntry*)calloc(
-                                1, sizeof(struct WalStaleSeqEntry));
+                WalStaleSeqEntry* entry =
+                        (WalStaleSeqEntry*)calloc(1, sizeof(WalStaleSeqEntry));
                 entry->kv_id = kv_id;
                 entry->seqnum = _doc.seqnum;
                 avl_insert(stale_seqnum_list, &entry->avl_entry,
@@ -2809,9 +2801,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
 
             // remove sequence number for the removed doc
             if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
-                struct WalStaleSeqEntry* entry =
-                        (struct WalStaleSeqEntry*)calloc(
-                                1, sizeof(struct WalStaleSeqEntry));
+                WalStaleSeqEntry* entry =
+                        (WalStaleSeqEntry*)calloc(1, sizeof(WalStaleSeqEntry));
                 entry->kv_id = kv_id;
                 entry->seqnum = _doc.seqnum;
                 avl_insert(stale_seqnum_list, &entry->avl_entry, _fdb_seq_entry_cmp);
@@ -2969,7 +2960,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
             // to the newer file), so look again. Otherwise nobody has it
             // open (or is compacting it), and it is opened from disk.
             std::string target;
-            struct FileMgr* target_file = nullptr;
+            FileMgr* target_file = nullptr;
             while (true) {
                 header_len = handle->file->get_header(buf).len;
                 (void)header_len;
@@ -3037,7 +3028,7 @@ static void _fdb_sync_dirty_root(fdb_kvs_handle *handle)
         return;
     }
 
-    struct FileMgrDirtyUpdateNode* dirty_update;
+    FileMgrDirtyUpdateNode* dirty_update;
     dirty_update = handle->file->dirty_update_get_latest();
     handle->bhandle->set_dirty_update(dirty_update);
 
@@ -3054,7 +3045,7 @@ static void _fdb_sync_dirty_root(fdb_kvs_handle *handle)
 static void _fdb_release_dirty_root(fdb_kvs_handle *handle)
 {
     if (!handle->shandle) {
-        struct FileMgrDirtyUpdateNode* dirty_update;
+        FileMgrDirtyUpdateNode* dirty_update;
         dirty_update = handle->bhandle->get_dirty_update();
         if (dirty_update) {
             handle->file->dirty_update_close_node(dirty_update);
@@ -3069,9 +3060,9 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     uint64_t offset;
     int64_t _offset;
     DocioObject _doc;
-    struct FileMgr* wal_file = nullptr;
+    FileMgr* wal_file = nullptr;
     DocioHandle* dhandle;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     fdb_status wr;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
     Transaction* txn;
@@ -3211,11 +3202,11 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     uint64_t offset;
     DocioObject _doc;
     DocioHandle* dhandle;
-    struct FileMgr* wal_file = nullptr;
+    FileMgr* wal_file = nullptr;
     fdb_status wr;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
     Transaction* txn;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     fdb_doc doc_kv;
     LATENCY_STAT_START();
 
@@ -3344,12 +3335,12 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     int64_t _offset;
     DocioObject _doc;
     DocioHandle* dhandle;
-    struct FileMgr* wal_file = nullptr;
+    FileMgr* wal_file = nullptr;
     fdb_status wr;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
     Transaction* txn;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     LATENCY_STAT_START();
 
     if (!handle) {
@@ -3506,12 +3497,12 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     uint64_t offset;
     DocioObject _doc;
     DocioHandle* dhandle;
-    struct FileMgr* wal_file = nullptr;
+    FileMgr* wal_file = nullptr;
     fdb_status wr;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
     Transaction* txn;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
 
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
@@ -3779,12 +3770,12 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
 
     uint64_t offset;
     DocioObject _doc;
-    struct FileMgr* file;
+    FileMgr* file;
     DocioHandle* dhandle;
     bool sub_handle = false;
     bool wal_flushed = false;
     bool immediate_remove = false;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     fdb_status wr = FDB_RESULT_SUCCESS;
     LATENCY_STAT_START();
 
@@ -3978,8 +3969,7 @@ fdb_set_start:
                 return wr;
             }
 
-            struct FileMgrDirtyUpdateNode *prev_node = nullptr,
-                                          *new_node = nullptr;
+            FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
 
             _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                                     &dirty_idtree_root, &dirty_seqtree_root, true);
@@ -4131,8 +4121,8 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
     uint32_t crc;
     uint64_t _edn_safe_64;
     size_t offset = 0;
-    struct FileMgr* cur_file;
-    struct KvsStat stat;
+    FileMgr* cur_file;
+    KvsStat stat;
 
     cur_file = handle->file;
 
@@ -4229,7 +4219,7 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
                                        inc_revnum);
 }
 
-static char* _fdb_redirect_header(struct FileMgr* old_file,
+static char* _fdb_redirect_header(FileMgr* old_file,
                                   uint8_t* buf,
                                   FileMgr* new_file) {
     uint16_t old_compact_filename_len; // size of existing old_filename in buf
@@ -4358,7 +4348,7 @@ fdb_commit_start:
         //    (in this case, flush the rest of entries)
         // 3. user forces to manually flush wal
 
-        struct FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
+        FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
 
         _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                                 &dirty_idtree_root, &dirty_seqtree_root, false);
@@ -4503,8 +4493,8 @@ fdb_commit_start:
 }
 
 static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
-                                                 struct FileMgr* old_file,
-                                                 struct FileMgr* new_file) {
+                                                 FileMgr* old_file,
+                                                 FileMgr* new_file) {
     // Note: new_file == handle->file
 
     bool wal_flushed = false;
@@ -4512,12 +4502,12 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
     WalFlushItems flush_items;
     fdb_status status = FDB_RESULT_SUCCESS;
-    struct FileMgr* very_old_file;
+    FileMgr* very_old_file;
 
     handle->bhandle->end();
 
     // sync dirty root nodes
-    struct FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
+    FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
 
     _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
@@ -4657,7 +4647,7 @@ inline int _fdb_cmp_uint64_t(const void* key1, const void* key2) {
 static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                      bid_t start_bid,
                                      bid_t stop_bid,
-                                     struct FileMgr* new_file,
+                                     FileMgr* new_file,
                                      HBTrie* new_trie,
                                      BTree* new_idtree,
                                      BTree* new_seqtree,
@@ -4675,7 +4665,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
     uint64_t doc_scan_limit;
     uint64_t start_bmp_revnum, stop_bmp_revnum;
     uint64_t cur_bmp_revnum = (uint64_t)-1;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     fdb_compact_decision decision;
     ErrLogCallback* log_callback;
     fdb_status fs = FDB_RESULT_SUCCESS;
@@ -4989,7 +4979,7 @@ inline void _fdb_update_block_distance(bid_t writer_curr_bid,
 }
 
 static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
-                                         struct FileMgr* new_file,
+                                         FileMgr* new_file,
                                          HBTrie* new_trie,
                                          BTree* new_idtree,
                                          BTree* new_seqtree,
@@ -5006,7 +4996,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     size_t offset_array_max;
     HBTrieResult hr;
     HBTrieIterator it;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     fdb_doc wal_doc;
     fdb_kvs_handle new_handle;
     timestamp_t cur_timestamp;
@@ -5338,7 +5328,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 
 static fdb_status _fdb_compact_move_docs_upto_marker(
         fdb_kvs_handle* rhandle,
-        struct FileMgr* new_file,
+        FileMgr* new_file,
         HBTrie* new_trie,
         BTree* new_idtree,
         BTree* new_seqtree,
@@ -5414,10 +5404,10 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     // First, move all the docs belonging to a given marker to the new file.
     fdb_kvs_handle handle{}, new_handle;
     SnapHandle shandle{};
-    struct KvsInfo kvs{};
+    KvsInfo kvs{};
     fdb_kvs_config kvs_config = rhandle->kvs_config;
     fdb_config config = rhandle->config;
-    struct FileMgr* file = rhandle->file;
+    FileMgr* file = rhandle->file;
     bid_t last_wal_hdr_bid;
 
     // Setup a temporary handle to look like a snapshot of the old_file
@@ -5557,7 +5547,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
     uint64_t i;
     uint64_t doc_offset = 0;
     bool locked = false;
-    struct KeyCmpInfo cmp_info;
+    KeyCmpInfo cmp_info;
     timestamp_t cur_timestamp;
 
     cmp_info.kvs_config = handle->kvs_config;
@@ -5673,7 +5663,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
 }
 
 static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
-                                          struct FileMgr* new_file,
+                                          FileMgr* new_file,
                                           HBTrie* new_trie,
                                           BTree* new_idtree,
                                           BTree* new_seqtree,
@@ -6170,7 +6160,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
 }
 
 static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
-                                     struct FileMgr* new_file,
+                                     FileMgr* new_file,
                                      bool cleanup_cache,
                                      bool got_lock,
                                      BTreeBlkHandle* new_bhandle,
@@ -6203,12 +6193,12 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
 
 static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 {
-    struct FileMgrConfig fconfig;
+    FileMgrConfig fconfig;
     HBTrie* new_trie = nullptr;
     BTree *new_seqtree = nullptr, *old_seqtree;
     BTree *new_staletree = nullptr, *old_staletree;
     HBTrie* new_seqtrie = nullptr;
-    struct KvsStat kvs_stat;
+    KvsStat kvs_stat;
     size_t filename_len;
     // Copy the incoming handle into the handle that is being reset
     handle->shallow_copy_from(*handle_in);
@@ -6367,14 +6357,14 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 
     // reset in-memory stats and values
     handle->seqnum = 0;
-    memset(&kvs_stat, 0, sizeof(struct KvsStat));
+    memset(&kvs_stat, 0, sizeof(KvsStat));
     kvs_stat_set(handle->file, handle->kvs ? handle->kvs->id : 0, kvs_stat);
 
     return FDB_RESULT_SUCCESS;
 }
 
 fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
-                             struct FileMgr* new_file,
+                             FileMgr* new_file,
                              BTreeBlkHandle* new_bhandle,
                              DocioHandle* new_dhandle,
                              HBTrie* new_trie,
@@ -6387,8 +6377,8 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             const char* new_filename,
                             bool in_place_compaction,
                             bid_t marker_bid) {
-    struct FileMgr* new_file;
-    struct FileMgrConfig fconfig;
+    FileMgr* new_file;
+    FileMgrConfig fconfig;
     HBTrie* new_trie = nullptr;
     BTree *new_seqtree = nullptr, *old_seqtree;
     BTree* new_staletree = nullptr;
@@ -6529,7 +6519,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 }
 
 fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
-                             struct FileMgr* new_file,
+                             FileMgr* new_file,
                              BTreeBlkHandle* new_bhandle,
                              DocioHandle* new_dhandle,
                              HBTrie* new_trie,
@@ -6538,13 +6528,13 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              BTree* new_staletree,
                              bid_t marker_bid) {
     WalFlushItems flush_items;
-    struct FileMgr* old_file;
+    FileMgr* old_file;
     BTree* new_idtree = nullptr;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
     fdb_seqnum_t seqnum;
     uint64_t new_file_kv_info_offset = BLK_NOT_FOUND;
-    struct FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
+    FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
 
     // Copy the old file's seqnum to the new file.
     // (KV instances' seq numbers will be copied along with the KV header)
@@ -7193,7 +7183,7 @@ fdb_status fdb_destroy(const char *fname,
 {
 
     fdb_config config;
-    struct FileMgrConfig fconfig;
+    FileMgrConfig fconfig;
     fdb_status status = FDB_RESULT_SUCCESS;
     char *filename = (char *)alca(uint8_t, FDB_MAX_FILENAME_LEN);
 
@@ -7275,7 +7265,7 @@ size_t fdb_estimate_space_used(fdb_file_handle *fhandle)
     size_t datasize;
     size_t nlivenodes;
     fdb_kvs_handle* handle = nullptr;
-    struct FileMgr* file;
+    FileMgr* file;
 
     if (!fhandle) {
         return 0;
@@ -7304,7 +7294,7 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
 {
     size_t ret = 0;
     fdb_kvs_handle *handle;
-    struct FileMgr* file;
+    FileMgr* file;
     bid_t hdr_bid = BLK_NOT_FOUND;
     uint8_t header_buf[FDB_BLOCKSIZE];
     bid_t trie_root_bid = BLK_NOT_FOUND;
@@ -7467,7 +7457,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
     info->file_size = handle->file->get_pos();
 
     // Get the number of KV store instances in a given ForestDB file.
-    struct KvsHeader* kv_header = handle->file->kv_header;
+    KvsHeader* kv_header = handle->file->kv_header;
     size_t num = 1; // default KV store.
     if (kv_header) {
         std::scoped_lock kv_header_guard(kv_header->mutex);
