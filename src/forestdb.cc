@@ -39,7 +39,6 @@
 #include "btreeblock.h"
 #include "common.h"
 #include "compactor.h"
-#include "config.h"
 #include "configuration.h"
 #include "docio.h"
 #include "fdb_internal.h"
