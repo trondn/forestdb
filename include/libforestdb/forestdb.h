@@ -929,7 +929,8 @@ fdb_status fdb_close(fdb_file_handle *fhandle);
  * @param filename The file path that needs to be destroyed
  * @param fconfig  The forestdb configuration to determine
  *        error log callbacks, manual/auto compaction etc
- * @return FDB_RESULT_SUCCESS on success.
+ * @return FDB_RESULT_SUCCESS on success, FDB_RESULT_TOO_LONG_FILENAME if
+ *         the file path is longer than fdb_open() supports.
  */
 LIBFDB_API
 fdb_status fdb_destroy(const char *filename,

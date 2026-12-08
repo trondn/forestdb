@@ -910,6 +910,19 @@ void long_filename_test()
     s = fdb_open(&dbfile, filename, &config);
     TEST_CHK_EQ(FDB_RESULT_TOO_LONG_FILENAME, s);
 
+    // fdb_destroy() must reject it as well (in auto compaction mode it
+    // used to overflow its copy of the filename)
+    s = fdb_destroy(filename, &config);
+    TEST_CHK_EQ(FDB_RESULT_TOO_LONG_FILENAME, s);
+    {
+        fdb_config auto_config = config;
+        auto_config.compaction_mode = FDB_COMPACTION_AUTO;
+        s = fdb_destroy(filename, &auto_config);
+        TEST_CHK_EQ(FDB_RESULT_TOO_LONG_FILENAME, s);
+    }
+    s = fdb_destroy(nullptr, &config);
+    TEST_CHK_EQ(FDB_RESULT_INVALID_ARGS, s);
+
     // make nested directories for long path
     // but shorter than 1024 bytes (windows: 256 bytes)
     remove_path(keyword);
