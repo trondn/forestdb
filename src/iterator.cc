@@ -144,9 +144,8 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
             fdb_log(&handle->log_callback,
                     fs,
                     "Failed to create an iterator instance due to the failure "
-                    "of "
-                    "open operation on the KV Store '%s' in a database file "
-                    "'%s'",
+                    "of open operation on the KV Store '{}' in a database file "
+                    "'{}'",
                     _fdb_kvs_get_name(handle, handle->file),
                     handle->file->filename.c_str());
             return fs;
@@ -338,9 +337,8 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
             fdb_log(&handle->log_callback,
                     fs,
                     "Failed to create an sequence iterator instance due to the "
-                    "failure of "
-                    "open operation on the KV Store '%s' in a database file "
-                    "'%s'",
+                    "failure of open operation on the KV Store '{}' in a "
+                    "database file '{}'",
                     _fdb_kvs_get_name(handle, handle->file),
                     handle->file->filename.c_str());
             return fs;
@@ -2239,7 +2237,7 @@ _fdb_iterator::~_fdb_iterator() {
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(&handle->log_callback,
                     fs,
-                    "Failed to close the KV Store from a database file '%s' as "
+                    "Failed to close the KV Store from a database file '{}' as "
                     "part of closing the iterator",
                     handle->file->filename.c_str());
         }

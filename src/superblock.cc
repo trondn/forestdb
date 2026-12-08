@@ -1297,7 +1297,7 @@ fdb_status sb_write(FileMgr* file, size_t sb_no, ErrLogCallback* log_callback) {
         fs = FDB_RESULT_SB_RACE_CONDITION;
         fdb_log(log_callback,
                 fs,
-                "Failed to write the superblock (number: %" _F64 "), %s",
+                "Failed to write the superblock (number: {}), {}",
                 sb_no,
                 written ? "short write" : written.error().message().c_str());
         return fs;
@@ -1345,7 +1345,7 @@ static fdb_status _sb_read_given_no(FileMgr* file,
         fdb_log(log_callback,
                 fs,
                 "Failed to read the superblock: file read failure (SB No.: "
-                "%" _F64 "), %s",
+                "{}), {}",
                 sb_no,
                 nread ? "short read" : nread.error().message().c_str());
         return fs;
@@ -1354,11 +1354,13 @@ static fdb_status _sb_read_given_no(FileMgr* file,
     // block marker check
     if (buf[blocksize] != BLK_MARKER_SB) {
         fs = FDB_RESULT_SB_READ_FAIL;
-        fdb_log(log_callback, fs,
-                "Failed to read the superblock: "
-                "incorrect block marker (marker: %x, SB No.: %" _F64 "). "
-                "Note: this message might be a false alarm if upgrade is running.",
-                buf[blocksize], sb_no);
+        fdb_log(log_callback,
+                fs,
+                "Failed to read the superblock: incorrect block marker "
+                "(marker: {:x}, SB No.: {}). Note: this message might be a "
+                "false alarm if upgrade is running.",
+                buf[blocksize],
+                sb_no);
         return fs;
     }
 
@@ -1370,10 +1372,12 @@ static fdb_status _sb_read_given_no(FileMgr* file,
     // version check
     if (!ver_superblock_support(version)) {
         fs = FDB_RESULT_SB_READ_FAIL;
-        fdb_log(log_callback, fs,
-                "Failed to read the superblock: "
-                "not supported version (magic: %" _F64 ", SB No.: %" _F64 ")",
-                version, sb_no);
+        fdb_log(log_callback,
+                fs,
+                "Failed to read the superblock: not supported version (magic: "
+                "{}, SB No.: {})",
+                version,
+                sb_no);
         return fs;
     }
 
@@ -1446,9 +1450,8 @@ static fdb_status _sb_read_given_no(FileMgr* file,
         fs = FDB_RESULT_SB_READ_FAIL;
         fdb_log(log_callback,
                 fs,
-                "Failed to read the superblock: invalid bitmap size "
-                "(size: %" _F64 ", reserved size: %" _F64 ", SB No.: %" _F64
-                ")",
+                "Failed to read the superblock: invalid bitmap size (size: {}, "
+                "reserved size: {}, SB No.: {})",
                 sb_bmp_size,
                 dummy64,
                 sb_no);
@@ -1506,8 +1509,7 @@ static fdb_status _sb_read_given_no(FileMgr* file,
         fs = FDB_RESULT_SB_READ_FAIL;
         fdb_log(log_callback,
                 fs,
-                "Failed to read the superblock: CRC mismatch (SB No.: %" _F64
-                ")",
+                "Failed to read the superblock: CRC mismatch (SB No.: {})",
                 sb_no);
         return fs;
     }
@@ -1704,8 +1706,7 @@ fdb_status sb_init(FileMgr* file,
             fs = FDB_RESULT_SB_RACE_CONDITION;
             fdb_log(log_callback,
                     fs,
-                    "Other writer interfered during sb_write (number: %" _F64
-                    ")",
+                    "Other writer interfered during sb_write (number: {})",
                     i);
             delete file->sb;
             // don't leave a dangling pointer: the caller deletes the file,

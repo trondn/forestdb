@@ -248,10 +248,12 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             if (!kvs_name) {
                 kvs_name = DEFAULT_KVS_NAME;
             }
-            return fdb_log(&handle->log_callback, FDB_RESULT_INVALID_CMP_FUNCTION,
-                           "Error! Tried to open a KV store '%s', which was created with "
-                           "custom compare function enabled, without passing the same "
-                           "custom compare function.", kvs_name);
+            return fdb_log(&handle->log_callback,
+                           FDB_RESULT_INVALID_CMP_FUNCTION,
+                           "Error! Tried to open a KV store '{}', which was "
+                           "created with custom compare function enabled, "
+                           "without passing the same custom compare function.",
+                           kvs_name);
         }
         if (!(fhandle->flags & FHANDLE_ROOT_CUSTOM_CMP) &&
               handle->kvs_config.custom_cmp) {
@@ -264,10 +266,12 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             if (!kvs_name) {
                 kvs_name = DEFAULT_KVS_NAME;
             }
-            return fdb_log(&handle->log_callback, FDB_RESULT_INVALID_CMP_FUNCTION,
-                           "Error! Tried to open a KV store '%s', which was created without "
-                           "custom compare function, by passing custom compare function.",
-                    kvs_name);
+            return fdb_log(&handle->log_callback,
+                           FDB_RESULT_INVALID_CMP_FUNCTION,
+                           "Error! Tried to open a KV store '{}', which was "
+                           "created without custom compare function, by "
+                           "passing custom compare function.",
+                           kvs_name);
         }
     }
 
@@ -287,10 +291,12 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             if (!kvs_name) {
                 kvs_name = DEFAULT_KVS_NAME;
             }
-            return fdb_log(&handle->log_callback, FDB_RESULT_INVALID_CMP_FUNCTION,
-                           "Error! Tried to open a KV store '%s', which was created with "
-                           "custom compare function enabled, without passing the same "
-                           "custom compare function.", kvs_name);
+            return fdb_log(&handle->log_callback,
+                           FDB_RESULT_INVALID_CMP_FUNCTION,
+                           "Error! Tried to open a KV store '{}', which was "
+                           "created with custom compare function enabled, "
+                           "without passing the same custom compare function.",
+                           kvs_name);
         }
         if (!(kvs->flags & KVS_FLAG_CUSTOM_CMP) &&
               kvs->custom_cmp) {
@@ -303,9 +309,11 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             if (!kvs_name) {
                 kvs_name = DEFAULT_KVS_NAME;
             }
-            return fdb_log(&handle->log_callback, FDB_RESULT_INVALID_CMP_FUNCTION,
-                           "Error! Tried to open a KV store '%s', which was created without "
-                           "custom compare function, by passing custom compare function.",
+            return fdb_log(&handle->log_callback,
+                           FDB_RESULT_INVALID_CMP_FUNCTION,
+                           "Error! Tried to open a KV store '{}', which was "
+                           "created without custom compare function, by "
+                           "passing custom compare function.",
                            kvs_name);
         }
     }
@@ -990,9 +998,8 @@ void fdb_kvs_header_read(KvsHeader* kv_header,
     if (offset <= 0) {
         fdb_log(dhandle->log_callback,
                 (fdb_status)offset,
-                "Failed to read a KV header with the offset %" _F64
-                " from a "
-                "database file '%s'",
+                "Failed to read a KV header with the offset {} from a database "
+                "file '{}'",
                 kv_info_offset,
                 dhandle->file->filename.c_str());
         return;
@@ -1160,16 +1167,19 @@ static fdb_status _fdb_kvs_create(fdb_kvs_handle *root_handle,
 
     if (root_handle->config.multi_kv_instances == false) {
         // cannot open KV instance under single DB instance mode
-        return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_CONFIG,
-                       "Cannot open or create KV store instance '%s' because multi-KV "
-                       "store instance mode is disabled.",
+        return fdb_log(&root_handle->log_callback,
+                       FDB_RESULT_INVALID_CONFIG,
+                       "Cannot open or create KV store instance '{}' because "
+                       "multi-KV store instance mode is disabled.",
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
     if (root_handle->kvs->type != KvsType::Root) {
-        return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_HANDLE,
-                       "Cannot open or create KV store instance '%s' because the handle "
-                       "doesn't support multi-KV sotre instance mode.",
-                       kvs_name ? kvs_name : DEFAULT_KVS_NAME);
+        return fdb_log(
+                &root_handle->log_callback,
+                FDB_RESULT_INVALID_HANDLE,
+                "Cannot open or create KV store instance '{}' because the "
+                "handle doesn't support multi-KV sotre instance mode.",
+                kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
 
 fdb_kvs_create_start:
@@ -1202,8 +1212,9 @@ fdb_kvs_create_start:
     if (a) { // KV name already exists
         kv_header_guard.unlock();
         file->unlock_writer();
-        return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_KV_INSTANCE_NAME,
-                       "Failed to create KV Store '%s' as it already exists.",
+        return fdb_log(&root_handle->log_callback,
+                       FDB_RESULT_INVALID_KV_INSTANCE_NAME,
+                       "Failed to create KV Store '{}' as it already exists.",
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
 
@@ -1413,14 +1424,18 @@ fdb_status _fdb_kvs_open(fdb_kvs_handle* root_handle,
     if (handle->kvs == nullptr) {
         // KV instance name is not found
         if (!kvs_config->create_if_missing) {
-            return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_KV_INSTANCE_NAME,
-                           "Failed to open KV store '%s' because it doesn't exist.",
-                           kvs_name ? kvs_name : DEFAULT_KVS_NAME);
+            return fdb_log(
+                    &root_handle->log_callback,
+                    FDB_RESULT_INVALID_KV_INSTANCE_NAME,
+                    "Failed to open KV store '{}' because it doesn't exist.",
+                    kvs_name ? kvs_name : DEFAULT_KVS_NAME);
         }
         if (root_handle->config.flags == FDB_OPEN_FLAG_RDONLY) {
-            return fdb_log(&root_handle->log_callback, FDB_RESULT_RONLY_VIOLATION,
-                           "Failed to create KV store '%s' because the KV store's handle "
-                           "is read-only.", kvs_name ? kvs_name : DEFAULT_KVS_NAME);
+            return fdb_log(&root_handle->log_callback,
+                           FDB_RESULT_RONLY_VIOLATION,
+                           "Failed to create KV store '{}' because the KV "
+                           "store's handle is read-only.",
+                           kvs_name ? kvs_name : DEFAULT_KVS_NAME);
         }
 
         // create
@@ -1431,9 +1446,11 @@ fdb_status _fdb_kvs_open(fdb_kvs_handle* root_handle,
         // create KvsInfo again
         fdb_kvs_info_create(root_handle, handle, file, kvs_name);
         if (handle->kvs == nullptr) { // fail again
-            return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_KV_INSTANCE_NAME,
-                           "Failed to create KV store '%s' because the KV store's handle "
-                           "is read-only.", kvs_name ? kvs_name : DEFAULT_KVS_NAME);
+            return fdb_log(&root_handle->log_callback,
+                           FDB_RESULT_INVALID_KV_INSTANCE_NAME,
+                           "Failed to create KV store '{}' because the KV "
+                           "store's handle is read-only.",
+                           kvs_name ? kvs_name : DEFAULT_KVS_NAME);
         }
     }
     fs = _fdb_open(handle, filename, FilenameMode::Actual, config);
@@ -1558,21 +1575,24 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
 
     if (config.multi_kv_instances == false) {
         // cannot open KV instance under single DB instance mode
-        return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_CONFIG,
-                       "Cannot open KV store instance '%s' because multi-KV "
+        return fdb_log(&root_handle->log_callback,
+                       FDB_RESULT_INVALID_CONFIG,
+                       "Cannot open KV store instance '{}' because multi-KV "
                        "store instance mode is disabled.",
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
     if (root_handle->kvs->type != KvsType::Root) {
-        return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_HANDLE,
-                       "Cannot open KV store instance '%s' because the handle "
+        return fdb_log(&root_handle->log_callback,
+                       FDB_RESULT_INVALID_HANDLE,
+                       "Cannot open KV store instance '{}' because the handle "
                        "doesn't support multi-KV sotre instance mode.",
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
     if (root_handle->shandle) {
         // cannot open KV instance from a snapshot
-        return fdb_log(&root_handle->log_callback, FDB_RESULT_INVALID_ARGS,
-                       "Not allowed to open KV store instance '%s' from the "
+        return fdb_log(&root_handle->log_callback,
+                       FDB_RESULT_INVALID_ARGS,
+                       "Not allowed to open KV store instance '{}' from the "
                        "snapshot handle.",
                        kvs_name ? kvs_name : DEFAULT_KVS_NAME);
     }
@@ -1962,8 +1982,8 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     if (handle_in->config.flags & FDB_OPEN_FLAG_RDONLY) {
         return fdb_log(&handle_in->log_callback,
                        FDB_RESULT_RONLY_VIOLATION,
-                       "Warning: Rollback is not allowed on "
-                       "the read-only DB file '%s'.",
+                       "Warning: Rollback is not allowed on the read-only DB "
+                       "file '{}'.",
                        handle_in->file->filename.c_str());
     }
 
@@ -2127,9 +2147,11 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             fdb_kvs_info_free(handle);
         } else {
             // cancel the rolling-back of the sequence number
-            fdb_log(&handle_in->log_callback, fs,
+            fdb_log(&handle_in->log_callback,
+                    fs,
                     "Rollback failed due to a commit failure with a sequence "
-                    "number %" _F64, seqnum);
+                    "number {}",
+                    seqnum);
             handle_in->file->lock_writer();
             fdb_kvs_set_seqnum(handle_in->file,
                                handle_in->kvs->id, old_seqnum);

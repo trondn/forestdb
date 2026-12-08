@@ -1344,7 +1344,7 @@ void bcache_init(int nblock, int blocksize)
             std::chrono::steady_clock::now() - begin);
     fdb_log(nullptr,
             FDB_RESULT_SUCCESS,
-            "Forestdb blockcache size %" _F64 " initialized in %" _F64 " us\n",
+            "Forestdb blockcache size {} initialized in {} us\n",
             (uint64_t)bcache_blocksize * nblock,
             (uint64_t)elapsed.count());
 }

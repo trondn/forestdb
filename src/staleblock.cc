@@ -86,11 +86,9 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
             if (ret != 0) {
                 fdb_log(nullptr,
                         FDB_RESULT_COMPRESSION_FAIL,
-                        "(fdb_add_inmem_stale_info) "
-                        "Compression error from a database file '%s'"
-                        ": return value %d, header revnum %" _F64
-                        ", "
-                        "doc offset %" _F64 "\n",
+                        "(fdb_add_inmem_stale_info) Compression error from a "
+                        "database file '{}': return value {}, header revnum "
+                        "{}, doc offset {}\n",
                         file->filename.c_str(),
                         ret,
                         revnum,
@@ -166,9 +164,8 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
                 // read fail .. escape
                 fdb_log(nullptr,
                         (fdb_status)ret,
-                        "Error in reading a stale region info document "
-                        "from a database file '%s'"
-                        ": revnum %" _F64 ", offset %" _F64 "\n",
+                        "Error in reading a stale region info document from a "
+                        "database file '{}': revnum {}, offset {}\n",
                         file->filename.c_str(),
                         revnum,
                         offset);
@@ -619,12 +616,10 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
                         if (r != 0) {
                             fdb_log(nullptr,
                                     FDB_RESULT_COMPRESSION_FAIL,
-                                    "(fdb_get_reusable_block) "
-                                    "Uncompression error from a database file "
-                                    "'%s'"
-                                    ": return value %d, header revnum %" _F64
-                                    ", "
-                                    "doc offset %" _F64 "\n",
+                                    "(fdb_get_reusable_block) Uncompression "
+                                    "error from a database file '{}': return "
+                                    "value {}, header revnum {}, doc offset "
+                                    "{}\n",
                                     handle->file->filename.c_str(),
                                     r,
                                     revnum,

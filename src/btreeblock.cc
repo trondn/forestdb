@@ -273,10 +273,10 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(log_callback,
                 status,
-                "Failed to read the B+-Tree block (block id: %" _F64
-                ", block address: %p)",
+                "Failed to read the B+-Tree block (block id: {}, block "
+                "address: {})",
                 block->bid,
-                block->addr);
+                fmt::ptr(block->addr));
         free_aligned_block(block);
         mempool_free(block);
         return nullptr;
@@ -730,10 +730,10 @@ fdb_status BTreeBlkHandle::write_dirty_block(BTreeBlkBlock* block) {
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(log_callback,
                 status,
-                "Failed to write the B+-Tree block (block id: %" _F64
-                ", block address: %p)",
+                "Failed to write the B+-Tree block (block id: {}, block "
+                "address: {})",
                 block->bid,
-                block->addr);
+                fmt::ptr(block->addr));
     }
     decode(block);
     return status;

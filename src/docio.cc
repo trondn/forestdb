@@ -40,8 +40,8 @@ std::expected<std::unique_ptr<DocioHandle>, fdb_status> DocioHandle::create(
     if (!handle->readbuffer) {
         fdb_log(nullptr,
                 FDB_RESULT_ALLOC_FAIL,
-                "(DocioHandle::create) make_aligned_buffer failed: "
-                "database file '%s'\n",
+                "(DocioHandle::create) make_aligned_buffer failed: database "
+                "file '{}'\n",
                 file->filename.c_str());
         return std::unexpected(FDB_RESULT_ALLOC_FAIL);
     }
@@ -147,8 +147,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
-                    "Error in appending a doc block marker for a block id "
-                    "%" _F64 " into a database file '%s'",
+                    "Error in appending a doc block marker for a block id {} "
+                    "into a database file '{}'",
                     curblock,
                     file->filename.c_str());
             return BLK_NOT_FOUND;
@@ -162,8 +162,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
-                    "Error in writing a doc block with id %" _F64
-                    ", offset %d, size %" _F64 " to a database file '%s'",
+                    "Error in writing a doc block with id {}, offset {}, size "
+                    "{} to a database file '{}'",
                     curblock,
                     offset,
                     size,
@@ -245,8 +245,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
             if (fs != FDB_RESULT_SUCCESS) {
                 fdb_log(log_callback,
                         fs,
-                        "Error in appending a doc block metadata for a "
-                        "block id %" _F64 " into a database file '%s'",
+                        "Error in appending a doc block metadata for a block "
+                        "id {} into a database file '{}'",
                         curblock,
                         file->filename.c_str());
                 return BLK_NOT_FOUND;
@@ -263,9 +263,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,
-                            "Error in writing a doc block with id %" _F64
-                            ", offset %d, "
-                            "size %" _F64 " to a database file '%s'",
+                            "Error in writing a doc block with id {}, offset "
+                            "{}, size {} to a database file '{}'",
                             curblock,
                             offset,
                             size,
@@ -298,8 +297,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
             if (begin != (curblock + 1)) {
                 fdb_log(log_callback,
                         fs,
-                        "Error in allocating blocks starting from block id "
-                        "%" _F64 " in a database file '%s'",
+                        "Error in allocating blocks starting from block id {} "
+                        "in a database file '{}'",
                         curblock + 1,
                         file->filename.c_str());
                 return BLK_NOT_FOUND;
@@ -310,8 +309,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
             if (fs != FDB_RESULT_SUCCESS) {
                 fdb_log(log_callback,
                         fs,
-                        "Error in appending a doc block marker for a block "
-                        "id %" _F64 " into a database file '%s'",
+                        "Error in appending a doc block marker for a block id "
+                        "{} into a database file '{}'",
                         curblock,
                         file->filename.c_str());
                 return BLK_NOT_FOUND;
@@ -326,9 +325,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,
-                            "Error in writing a doc block with id %" _F64
-                            ", offset %d, "
-                            "size %" _F64 " to a database file '%s'",
+                            "Error in writing a doc block with id {}, offset "
+                            "{}, size {} to a database file '{}'",
                             curblock,
                             offset,
                             size,
@@ -393,8 +391,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
-                    "Error in appending a doc block marker for a block "
-                    "id %" _F64 " into a database file '%s'",
+                    "Error in appending a doc block marker for a block id {} "
+                    "into a database file '{}'",
                     block_list[i],
                     file->filename.c_str());
             return BLK_NOT_FOUND;
@@ -413,8 +411,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
             if (fs != FDB_RESULT_SUCCESS) {
                 fdb_log(log_callback,
                         fs,
-                        "Error in writing an entire doc block with id "
-                        "%" _F64 ", size %" _F64 " to a database file '%s'",
+                        "Error in writing an entire doc block with id {}, size "
+                        "{} to a database file '{}'",
                         block_list[i],
                         blocksize,
                         file->filename.c_str());
@@ -438,9 +436,8 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
             if (fs != FDB_RESULT_SUCCESS) {
                 fdb_log(log_callback,
                         fs,
-                        "Error in writing a doc block with id %" _F64
-                        ", "
-                        "size %" _F64 " to a database file '%s'",
+                        "Error in writing a doc block with id {}, size {} to a "
+                        "database file '{}'",
                         block_list[i],
                         remainsize,
                         file->filename.c_str());
@@ -513,8 +510,8 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
         if (ret < 0) { // LCOV_EXCL_START
             fdb_log(log_callback,
                     FDB_RESULT_COMPRESSION_FAIL,
-                    "Error in compressing the doc body of key '%s' from "
-                    "a database file '%s'",
+                    "Error in compressing the doc body of key '{}' from a "
+                    "database file '{}'",
                     (char*)doc->key,
                     file->filename.c_str());
             free(compbuf);
@@ -628,9 +625,8 @@ fdb_status DocioHandle::read_through_buffer(bid_t bid,
             if (read_on_cache_miss) {
                 fdb_log(log_callback,
                         status,
-                        "Error in reading a doc block with id %" _F64
-                        " from "
-                        "a database file '%s'",
+                        "Error in reading a doc block with id {} from a "
+                        "database file '{}'",
                         bid,
                         file->filename.c_str());
             }
@@ -717,8 +713,8 @@ int64_t DocioHandle::read_length(uint64_t offset,
         if (read_on_cache_miss) {
             fdb_log(log_callback,
                     fs,
-                    "Error in reading a doc length from offset %" _F64
-                    " in block id %" _F64 " from a database file '%s'",
+                    "Error in reading a doc length from offset {} in block id "
+                    "{} from a database file '{}'",
                     offset,
                     bid,
                     file->filename.c_str());
@@ -756,8 +752,7 @@ int64_t DocioHandle::read_length(uint64_t offset,
             fdb_log(log_callback,
                     fs,
                     "Error in reading a doc length from an additional block "
-                    "offset %" _F64 " in block id %" _F64
-                    " from a database file '%s'",
+                    "offset {} in block id {} from a database file '{}'",
                     offset,
                     bid,
                     file->filename.c_str());
@@ -806,9 +801,8 @@ int64_t DocioHandle::read_doc_component(uint64_t offset,
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
-                    "Error in reading a doc block with block id %" _F64
-                    " from "
-                    "a database file '%s'",
+                    "Error in reading a doc block with block id {} from a "
+                    "database file '{}'",
                     bid,
                     file->filename.c_str());
             return (int64_t)fs;
@@ -836,7 +830,7 @@ int64_t DocioHandle::read_doc_component(uint64_t offset,
                 // no more data in the file .. the file is corrupted
                 fdb_log(log_callback,
                         FDB_RESULT_FILE_CORRUPTION,
-                        "Fatal error!!! Database file '%s' is corrupted.",
+                        "Fatal error!!! Database file '{}' is corrupted.",
                         file->filename.c_str());
                 return (int64_t)FDB_RESULT_FILE_CORRUPTION;
             }
@@ -860,9 +854,8 @@ int64_t DocioHandle::read_doc_component_comp(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading the file with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading the file with offset {}, length {} from a "
+                "database file '{}'",
                 offset,
                 len,
                 file->filename.c_str());
@@ -876,7 +869,7 @@ int64_t DocioHandle::read_doc_component_comp(uint64_t offset,
         fdb_log(log_callback,
                 FDB_RESULT_COMPRESSION_FAIL,
                 "Error in decompressing the data that was read with the file "
-                "offset %" _F64 ", length %d from a database file '%s'",
+                "offset {}, length {} from a database file '{}'",
                 offset,
                 len,
                 file->filename.c_str());
@@ -885,10 +878,9 @@ int64_t DocioHandle::read_doc_component_comp(uint64_t offset,
     if (uncomp_size != len) {
         fdb_log(log_callback,
                 FDB_RESULT_COMPRESSION_FAIL,
-                "Error in decompressing the data with the file offset "
-                "%" _F64
-                " in a database file '%s', because the uncompressed length %d "
-                "is not same as the expected length %d",
+                "Error in decompressing the data with the file offset {} in a "
+                "database file '{}', because the uncompressed length {} is not "
+                "same as the expected length {}",
                 offset,
                 file->filename.c_str(),
                 uncomp_size,
@@ -923,9 +915,9 @@ fdb_status DocioHandle::read_doc_length(DocioLength* length, uint64_t offset) {
     if (checksum != _length.checksum) {
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
-                "doc_length checksum mismatch error in a database file '%s'"
-                " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
-                "bodylen_ondisk %d offset %" _F64,
+                "doc_length checksum mismatch error in a database file '{}' "
+                "crc {:x} != {:x} (crc in doc) keylen {} metalen {} bodylen {} "
+                "bodylen_ondisk {} offset {}",
                 file->filename.c_str(),
                 checksum,
                 _length.checksum,
@@ -941,9 +933,8 @@ fdb_status DocioHandle::read_doc_length(DocioLength* length, uint64_t offset) {
     if (length->keylen == 0 || length->keylen > FDB_MAX_KEYLEN_INTERNAL) {
         fdb_log(log_callback,
                 FDB_RESULT_FILE_CORRUPTION,
-                "Error in decoding the doc length metadata in file %s"
-                " crc %x keylen %d metalen %d bodylen %d "
-                "bodylen_ondisk %d offset %" _F64,
+                "Error in decoding the doc length metadata in file {} crc {:x} "
+                "keylen {} metalen {} bodylen {} bodylen_ondisk {} offset {}",
                 file->filename.c_str(),
                 checksum,
                 _length.keylen,
@@ -968,9 +959,8 @@ fdb_status DocioHandle::read_doc_key(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading the doc length metadata with offset %" _F64
-                " from "
-                "a database file '%s'",
+                "Error in reading the doc length metadata with offset {} from "
+                "a database file '{}'",
                 offset,
                 file->filename.c_str());
         return (fdb_status) _offset;
@@ -990,9 +980,9 @@ fdb_status DocioHandle::read_doc_key(uint64_t offset,
     if (checksum != _length.checksum) {
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
-                "doc_length key checksum mismatch error in a database file '%s'"
-                " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
-                "bodylen_ondisk %d offset %" _F64,
+                "doc_length key checksum mismatch error in a database file "
+                "'{}' crc {:x} != {:x} (crc in doc) keylen {} metalen {} "
+                "bodylen {} bodylen_ondisk {} offset {}",
                 file->filename.c_str(),
                 checksum,
                 _length.checksum,
@@ -1008,9 +998,9 @@ fdb_status DocioHandle::read_doc_key(uint64_t offset,
     if (length.keylen == 0 || length.keylen > FDB_MAX_KEYLEN_INTERNAL) {
         fdb_log(log_callback,
                 FDB_RESULT_FILE_CORRUPTION,
-                "Error in decoding the doc key length metadata in file %s"
-                " crc %x keylen %d metalen %d bodylen %d "
-                "bodylen_ondisk %d offset %" _F64,
+                "Error in decoding the doc key length metadata in file {} crc "
+                "{:x} keylen {} metalen {} bodylen {} bodylen_ondisk {} offset "
+                "{}",
                 file->filename.c_str(),
                 checksum,
                 _length.keylen,
@@ -1025,9 +1015,8 @@ fdb_status DocioHandle::read_doc_key(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading a key with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading a key with offset {}, length {} from a "
+                "database file '{}'",
                 _offset,
                 length.keylen,
                 file->filename.c_str());
@@ -1076,10 +1065,8 @@ int64_t DocioHandle::read_doc_key_meta(uint64_t offset,
         if (read_on_cache_miss) {
             fdb_log(log_callback,
                     (fdb_status)_offset,
-                    "Error in reading the doc length metadata with offset "
-                    "%" _F64
-                    " from "
-                    "a database file '%s'",
+                    "Error in reading the doc length metadata with offset {} "
+                    "from a database file '{}'",
                     offset,
                     file->filename.c_str());
         }
@@ -1101,9 +1088,8 @@ int64_t DocioHandle::read_doc_key_meta(uint64_t offset,
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
                 "doc_length meta checksum mismatch error in a database file "
-                "'%s'"
-                " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
-                "bodylen_ondisk %d offset %" _F64,
+                "'{}' crc {:x} != {:x} (crc in doc) keylen {} metalen {} "
+                "bodylen {} bodylen_ondisk {} offset {}",
                 file->filename.c_str(),
                 checksum,
                 _length.checksum,
@@ -1119,9 +1105,8 @@ int64_t DocioHandle::read_doc_key_meta(uint64_t offset,
     if (doc->length.keylen == 0 || doc->length.keylen > FDB_MAX_KEYLEN_INTERNAL) {
         fdb_log(log_callback,
                 FDB_RESULT_FILE_CORRUPTION,
-                "Error in decoding the doc length metadata (key length: %d) "
-                "from "
-                "a database file '%s'",
+                "Error in decoding the doc length metadata (key length: {}) "
+                "from a database file '{}'",
                 doc->length.keylen,
                 file->filename.c_str());
         return (int64_t) FDB_RESULT_FILE_CORRUPTION;
@@ -1140,9 +1125,8 @@ int64_t DocioHandle::read_doc_key_meta(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading a key with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading a key with offset {}, length {} from a "
+                "database file '{}'",
                 offset,
                 doc->length.keylen,
                 file->filename.c_str());
@@ -1155,9 +1139,8 @@ int64_t DocioHandle::read_doc_key_meta(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading a timestamp with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading a timestamp with offset {}, length {} from a "
+                "database file '{}'",
                 offset,
                 sizeof(timestamp_t),
                 file->filename.c_str());
@@ -1172,9 +1155,8 @@ int64_t DocioHandle::read_doc_key_meta(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading a sequence number with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading a sequence number with offset {}, length {} "
+                "from a database file '{}'",
                 offset,
                 sizeof(fdb_seqnum_t),
                 file->filename.c_str());
@@ -1187,9 +1169,8 @@ int64_t DocioHandle::read_doc_key_meta(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading the doc metadata with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading the doc metadata with offset {}, length {} "
+                "from a database file '{}'",
                 offset,
                 doc->length.metalen,
                 file->filename.c_str());
@@ -1221,10 +1202,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
         if (read_on_cache_miss) {
             fdb_log(log_callback,
                     (fdb_status)_offset,
-                    "Error in reading the doc length metadata with offset "
-                    "%" _F64
-                    " from "
-                    "a database file '%s'",
+                    "Error in reading the doc length metadata with offset {} "
+                    "from a database file '{}'",
                     offset,
                     file->filename.c_str());
         }
@@ -1246,9 +1225,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
                 "doc_length body checksum mismatch error in a database file "
-                "'%s'"
-                " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
-                "bodylen_ondisk %d offset %" _F64,
+                "'{}' crc {:x} != {:x} (crc in doc) keylen {} metalen {} "
+                "bodylen {} bodylen_ondisk {} offset {}",
                 file->filename.c_str(),
                 checksum,
                 _length.checksum,
@@ -1272,8 +1250,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
             fdb_log(log_callback,
                     FDB_RESULT_FILE_CORRUPTION,
                     "File corruption: Doc length fields in a transaction "
-                    "commit marker "
-                    "was not zero in a database file '%s' offset %" _F64,
+                    "commit marker was not zero in a database file '{}' offset "
+                    "{}",
                     file->filename.c_str(),
                     offset);
             free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
@@ -1286,7 +1264,7 @@ int64_t DocioHandle::read_doc(uint64_t offset,
             fdb_log(log_callback,
                     (fdb_status)_offset,
                     "Error in reading an offset of a committed doc from an "
-                    "offset %" _F64 " in a database file '%s'",
+                    "offset {} in a database file '{}'",
                     offset,
                     file->filename.c_str());
             free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
@@ -1298,10 +1276,9 @@ int64_t DocioHandle::read_doc(uint64_t offset,
         if (doc->doc_offset > file->get_pos()) {
             fdb_log(log_callback,
                     FDB_RESULT_FILE_CORRUPTION,
-                    "File corruption: Offset %" _F64
-                    " of the actual doc pointed by the "
-                    "commit marker is greater than the size %" _F64
-                    " of a database file '%s'",
+                    "File corruption: Offset {} of the actual doc pointed by "
+                    "the commit marker is greater than the size {} of a "
+                    "database file '{}'",
                     doc->doc_offset,
                     file->get_pos(),
                     file->filename.c_str());
@@ -1314,9 +1291,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     if (doc->length.keylen == 0 || doc->length.keylen > FDB_MAX_KEYLEN_INTERNAL) {
         fdb_log(log_callback,
                 FDB_RESULT_FILE_CORRUPTION,
-                "Error in decoding the doc length metadata (key length: %d) "
-                "from "
-                "a database file '%s' offset %" _F64,
+                "Error in decoding the doc length metadata (key length: {}) "
+                "from a database file '{}' offset {}",
                 doc->length.keylen,
                 file->filename.c_str(),
                 offset);
@@ -1340,9 +1316,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading a key with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading a key with offset {}, length {} from a "
+                "database file '{}'",
                 offset,
                 doc->length.keylen,
                 file->filename.c_str());
@@ -1355,9 +1330,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading a timestamp with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading a timestamp with offset {}, length {} from a "
+                "database file '{}'",
                 offset,
                 sizeof(timestamp_t),
                 file->filename.c_str());
@@ -1372,9 +1346,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading a sequence number with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading a sequence number with offset {}, length {} "
+                "from a database file '{}'",
                 offset,
                 sizeof(fdb_seqnum_t),
                 file->filename.c_str());
@@ -1387,9 +1360,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading the doc metadata with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading the doc metadata with offset {}, length {} "
+                "from a database file '{}'",
                 offset,
                 doc->length.metalen,
                 file->filename.c_str());
@@ -1407,9 +1379,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
         if (_offset < 0) {
             fdb_log(log_callback,
                     (fdb_status)_offset,
-                    "Error in reading a compressed doc with offset %" _F64
-                    ", length %d "
-                    "from a database file '%s'",
+                    "Error in reading a compressed doc with offset {}, length "
+                    "{} from a database file '{}'",
                     offset,
                     doc->length.bodylen,
                     file->filename.c_str());
@@ -1424,9 +1395,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
         if (_offset < 0) {
             fdb_log(log_callback,
                     (fdb_status)_offset,
-                    "Error in reading a doc with offset %" _F64
-                    ", length %d "
-                    "from a database file '%s'",
+                    "Error in reading a doc with offset {}, length {} from a "
+                    "database file '{}'",
                     offset,
                     doc->length.bodylen,
                     file->filename.c_str());
@@ -1440,9 +1410,8 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     if (_offset < 0) {
         fdb_log(log_callback,
                 (fdb_status)_offset,
-                "Error in reading a doc's CRC value with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
+                "Error in reading a doc's CRC value with offset {}, length {} "
+                "from a database file '{}'",
                 offset,
                 sizeof(crc_file),
                 file->filename.c_str());
@@ -1490,9 +1459,9 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     if (crc != crc_file) {
         fdb_log(log_callback,
                 FDB_RESULT_CHECKSUM_ERROR,
-                "doc_body checksum mismatch error in a database file '%s'"
-                " crc %x != %x (crc in doc) keylen %d metalen %d bodylen %d "
-                "bodylen_ondisk %d offset %" _F64,
+                "doc_body checksum mismatch error in a database file '{}' crc "
+                "{:x} != {:x} (crc in doc) keylen {} metalen {} bodylen {} "
+                "bodylen_ondisk {} offset {}",
                 file->filename.c_str(),
                 crc,
                 crc_file,
