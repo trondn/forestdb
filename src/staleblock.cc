@@ -29,10 +29,8 @@
 #include "staleblock.h"
 #include "version.h"
 
-#ifdef _DOC_COMP
 #include "kvs_stat.h"
 #include "snappy-c.h"
-#endif
 
 static bool compress_inmem_stale_info = true;
 
@@ -78,7 +76,6 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
     StaleInfoEntry entry{};
 
     if (!system_doc_only) {
-#ifdef _DOC_COMP
         if (compress_inmem_stale_info) {
             buflen = snappy_max_compressed_length(doc->length.bodylen);
             entry.ctx.resize(buflen);
@@ -111,11 +108,6 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
             auto* body_bytes = static_cast<uint8_t*>(doc->body);
             entry.ctx.assign(body_bytes, body_bytes + doc->length.bodylen);
         }
-#else
-        buflen = doc->length.bodylen;
-        auto* body_bytes = static_cast<uint8_t*>(doc->body);
-        entry.ctx.assign(body_bytes, body_bytes + doc->length.bodylen);
-#endif
 
         entry.ctxlen = doc->length.bodylen;
 
@@ -612,7 +604,6 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
 
             for (const auto& entry : commit->doc_list) {
                 if (!entry.ctx.empty()) {
-#ifdef _DOC_COMP
                     if (compress_inmem_stale_info) {
                         // uncompression
                         if (uncomp_buf.size() < entry.ctxlen) {
@@ -658,13 +649,6 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
                                 prev_offset,
                                 prev_hdr);
                     }
-#else
-                    _fetch_stale_info_doc(
-                            const_cast<uint8_t*>(entry.ctx.data()),
-                            mergetree,
-                            prev_offset,
-                            prev_hdr);
-#endif
                 }
 
                 // also insert/merge the system doc region

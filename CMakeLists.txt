@@ -23,7 +23,6 @@ include_directories(BEFORE ${PROJECT_SOURCE_DIR}/utils)
 include_directories(BEFORE ${PROJECT_SOURCE_DIR}/src)
 include_directories(BEFORE ${PROJECT_SOURCE_DIR}/include)
 
-ADD_DEFINITIONS(-D_DOC_COMP=1)
 include_directories(AFTER SYSTEM ${SNAPPY_INCLUDE_DIR})
 
 find_package(Threads REQUIRED)
