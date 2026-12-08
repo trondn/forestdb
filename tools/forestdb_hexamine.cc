@@ -160,7 +160,7 @@ void decode_dblock(void *block) {
         _db->trie_idx = idx;
     }
     if (!is_subblock(_db->seqtree_root_raw)) {
-        _db->seqtree_root_bid = _db->trie_root_raw;
+        _db->seqtree_root_bid = _db->seqtree_root_raw;
         _db->seqtree_subblock_no = 0;
         _db->seqtree_idx = 0;
     } else {
