@@ -36,7 +36,7 @@ struct DocioObject;
 /**
  * Superblock config options that are passed to sb_init() API.
  */
-struct sb_config {
+struct SbConfig {
     /**
      * Number of superblocks that are concurrently maintained for crash recovery.
      */
@@ -64,16 +64,16 @@ struct sb_config {
  * Pre-reclaimed reusable block bitmap info.
  * Each attribute is same as that in superblock.
  */
-struct sb_rsv_bmp {
+struct SbRsvBmp {
     /**
      * Defined in superblock.cc: DocioObject is incomplete here (docio.h
      * and superblock.h include each other through filemgr.h), and an
      * inline constructor would need it to destroy bmp_docs.
      */
-    sb_rsv_bmp();
-    ~sb_rsv_bmp();
-    sb_rsv_bmp(const sb_rsv_bmp&) = delete;
-    sb_rsv_bmp& operator=(const sb_rsv_bmp&) = delete;
+    SbRsvBmp();
+    ~SbRsvBmp();
+    SbRsvBmp(const SbRsvBmp&) = delete;
+    SbRsvBmp& operator=(const SbRsvBmp&) = delete;
 
     /**
      * Revision number of the reserved bitmap.
@@ -150,7 +150,7 @@ struct superblock {
     /**
      * Superblock configuration.
      */
-    std::unique_ptr<struct sb_config> config;
+    std::unique_ptr<struct SbConfig> config;
     /**
      * Current revision number of superblock. This value increases whenever superblock
      * is written back into file.
@@ -224,7 +224,7 @@ struct superblock {
     /**
      * Reserved bitmap for the next round block reuse.
      */
-    std::unique_ptr<struct sb_rsv_bmp> rsv_bmp;
+    std::unique_ptr<struct SbRsvBmp> rsv_bmp;
     /**
      * BID of a block to be allocated next time.
      */
@@ -260,13 +260,13 @@ struct superblock {
     std::mutex bmp_load_lock;
 };
 
-struct sb_ops {
+struct SbOps {
     fdb_status (*init)(struct filemgr* file,
-                       struct sb_config sconfig,
+                       struct SbConfig sconfig,
                        ErrLogCallback* log_callback);
-    struct sb_config (*get_default_config)();
+    struct SbConfig (*get_default_config)();
     fdb_status (*read_latest)(struct filemgr* file,
-                              struct sb_config sconfig,
+                              struct SbConfig sconfig,
                               ErrLogCallback* log_callback);
     bid_t (*alloc_block)(struct filemgr *file);
     bool (*is_writable)(struct filemgr *file, bid_t bid);
@@ -435,7 +435,7 @@ bool sb_bmp_is_writable(struct filemgr *file, bid_t bid);
  * @return FDB_RESULT_SUCCESS on success.
  */
 fdb_status sb_init(struct filemgr* file,
-                   struct sb_config sconfig,
+                   struct SbConfig sconfig,
                    ErrLogCallback* log_callback);
 
 /**
@@ -459,7 +459,7 @@ fdb_status sb_write(struct filemgr* file,
  * @return FDB_RESULT_SUCCESS on success.
  */
 fdb_status sb_read_latest(struct filemgr* file,
-                          struct sb_config sconfig,
+                          struct SbConfig sconfig,
                           ErrLogCallback* log_callback);
 
 /**
@@ -498,6 +498,6 @@ fdb_status sb_free(struct filemgr *file);
 /**
  * Get the default superblock configurations.
  *
- * @return sb_config instance that contains the default configurations.
+ * @return SbConfig instance that contains the default configurations.
  */
-struct sb_config sb_get_default_config();
+struct SbConfig sb_get_default_config();

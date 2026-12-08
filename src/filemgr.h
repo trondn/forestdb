@@ -55,7 +55,7 @@
 #define FILEMGR_CANCEL_COMPACTION 0x40 // Cancel the compaction
 #define FILEMGR_SUCCESSFULLY_COMPACTED 0x80 // Compaction is done
 
-struct sb_ops;
+struct SbOps;
 
 struct FileMgrConfig {
     FileMgrConfig& operator=(const FileMgrConfig& config) {
@@ -96,7 +96,7 @@ struct FileMgrConfig {
      * which initializes the file manager (nullptr: files have no
      * superblock).
      */
-    const struct sb_ops* sb_ops = nullptr;
+    const struct SbOps* sb_ops = nullptr;
 };
 
 #define LATENCY_STAT_START() ts_nsec begin = get_monotonic_ts();

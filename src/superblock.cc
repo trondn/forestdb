@@ -334,7 +334,7 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
     size_t i;
     uint64_t num_docs;
     struct superblock *sb = handle->file->sb;
-    struct sb_rsv_bmp* rsv = nullptr;
+    struct SbRsvBmp* rsv = nullptr;
 
     if (!sb) {
         return FDB_RESULT_SUCCESS;
@@ -389,7 +389,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
     int64_t r_offset;
     char doc_key[64];
     struct superblock *sb = handle->file->sb;
-    struct sb_rsv_bmp* rsv = nullptr;
+    struct SbRsvBmp* rsv = nullptr;
 
     // skip if previous bitmap exists OR
     // there is no bitmap to be fetched (fast screening)
@@ -691,7 +691,7 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
     num_blocks = handle->file->get_pos() / handle->file->blocksize;
     bmp_size_byte = (num_blocks+7) / 8;
     if (num_blocks) {
-        auto rsv_owned = std::make_unique<sb_rsv_bmp>();
+        auto rsv_owned = std::make_unique<SbRsvBmp>();
         rsv_owned->bmp = (uint8_t*)calloc(1, bmp_size_byte);
         rsv_owned->cur_alloc_bid = BLK_NOT_FOUND;
 
@@ -728,7 +728,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
     uint64_t node_id;
     bid_t cur;
     struct superblock *sb = handle->file->sb;
-    struct sb_rsv_bmp *rsv;
+    struct SbRsvBmp* rsv;
     struct avl_node *a;
     struct BmpIdxNode *item, query;
 
@@ -908,7 +908,7 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
 {
     size_t i;
     struct superblock *sb = file->sb;
-    struct sb_rsv_bmp* rsv = sb->rsv_bmp.get();
+    struct SbRsvBmp* rsv = sb->rsv_bmp.get();
 
     // reserved block should exist
     if (!rsv) {
@@ -1323,11 +1323,11 @@ fdb_status sb_write(struct filemgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-sb_rsv_bmp::sb_rsv_bmp() {
+SbRsvBmp::SbRsvBmp() {
     avl_init(&bmp_idx, nullptr);
 }
 
-sb_rsv_bmp::~sb_rsv_bmp() {
+SbRsvBmp::~SbRsvBmp() {
     status.store(SB_RSV_VOID);
     _free_bmp_idx(&bmp_idx);
     free(bmp);
@@ -1345,7 +1345,7 @@ static fdb_status _sb_read_given_no(struct filemgr* file,
     uint32_t crc_file, crc, _crc;
     uint64_t enc_u64, version, offset, dummy64;
     fdb_status fs;
-    std::unique_ptr<struct sb_rsv_bmp> rsv;
+    std::unique_ptr<struct SbRsvBmp> rsv;
 
     memset(buf, 0x0, real_blocksize);
     offset = 0;
@@ -1470,7 +1470,7 @@ static fdb_status _sb_read_given_no(struct filemgr* file,
 
     if (dummy64) {
         // reserved bitmap array exists
-        rsv = std::make_unique<sb_rsv_bmp>();
+        rsv = std::make_unique<SbRsvBmp>();
         rsv->bmp = nullptr;
         rsv->bmp_size = dummy64;
         rsv->cur_alloc_bid = BLK_NOT_FOUND;
@@ -1552,10 +1552,9 @@ superblock::~superblock() {
     _sb_free(this);
 }
 
-void _sb_init(struct superblock *sb, struct sb_config sconfig)
-{
+void _sb_init(struct superblock* sb, struct SbConfig sconfig) {
     if (!sb->config) {
-        sb->config = std::make_unique<sb_config>();
+        sb->config = std::make_unique<SbConfig>();
     }
     *sb->config = sconfig;
     sb->revnum.store(0);
@@ -1610,7 +1609,7 @@ inline void _sb_move(struct superblock* dst, struct superblock* src) {
 }
 
 fdb_status sb_read_latest(struct filemgr* file,
-                          struct sb_config sconfig,
+                          struct SbConfig sconfig,
                           ErrLogCallback* log_callback) {
     size_t i, max_sb_no = sconfig.num_sb;
     uint64_t max_revnum = 0;
@@ -1688,15 +1687,14 @@ filemgr_header_revnum_t sb_get_min_live_revnum(struct filemgr *file)
     }
 }
 
-struct sb_config sb_get_default_config()
-{
-    struct sb_config ret;
+struct SbConfig sb_get_default_config() {
+    struct SbConfig ret;
     ret.num_sb = SB_DEFAULT_NUM_SUPERBLOCKS;
     return ret;
 }
 
 fdb_status sb_init(struct filemgr* file,
-                   struct sb_config sconfig,
+                   struct SbConfig sconfig,
                    ErrLogCallback* log_callback) {
     size_t i;
     bid_t sb_bid;

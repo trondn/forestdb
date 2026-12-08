@@ -24,12 +24,12 @@
 
 #include "internal_types.h"
 
-struct compactor_config{
+struct CompactorConfig {
     size_t sleep_duration;
     size_t num_threads;
 };
 
-void compactor_init(struct compactor_config *config);
+void compactor_init(struct CompactorConfig* config);
 void compactor_shutdown();
 bool compactor_switch_compaction_flag(struct filemgr *file, bool flag);
 fdb_status compactor_register_file(struct filemgr* file,

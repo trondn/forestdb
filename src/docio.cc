@@ -92,7 +92,7 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
     size_t real_blocksize = blocksize;
     size_t remaining_space;
     bool non_consecutive = ver_non_consecutive_doc(file->version);
-    struct docblk_meta blk_meta;
+    struct DocBlkMeta blk_meta;
 
     memset(&blk_meta, 0x0, sizeof(blk_meta));
     blk_meta.marker = BLK_MARKER_DOC;
@@ -677,7 +677,7 @@ fdb_status DocioHandle::read_through_buffer(bid_t bid,
 bool DocioHandle::is_valid_read_buffer(uint64_t bmp_revnum) {
     size_t blocksize = file->blocksize;
     bool non_consecutive = ver_non_consecutive_doc(file->version);
-    struct docblk_meta blk_meta;
+    struct DocBlkMeta blk_meta;
 
     if (non_consecutive) {
         // new version: support non-consecutive document block
@@ -716,7 +716,7 @@ int64_t DocioHandle::read_length(uint64_t offset,
     size_t blocksize = file->blocksize;
     size_t real_blocksize = blocksize;
     bool non_consecutive = ver_non_consecutive_doc(file->version);
-    struct docblk_meta blk_meta;
+    struct DocBlkMeta blk_meta;
     if (non_consecutive) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
@@ -806,7 +806,7 @@ int64_t DocioHandle::read_doc_component(uint64_t offset,
     size_t blocksize = file->blocksize;
     size_t real_blocksize = blocksize;
     bool non_consecutive = ver_non_consecutive_doc(file->version);
-    struct docblk_meta blk_meta;
+    struct DocBlkMeta blk_meta;
     if (non_consecutive) {
         // new version: support non-consecutive document block
         blocksize -= DOCBLK_META_SIZE;
