@@ -15,11 +15,11 @@
  *   limitations under the License.
  */
 
-#ifndef _INTERNAL_TYPES_H
-#define _INTERNAL_TYPES_H
+#pragma once
 
-#include <stdint.h>
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -31,7 +31,6 @@
 #include "common.h"
 #include "libforestdb/fdb_types.h"
 #include "list.h"
-#include <atomic>
 
 struct HBTrie;
 struct BTree;
@@ -75,8 +74,6 @@ enum class KvsType : uint8_t {
     /** A named KV store. */
     Sub,
 };
-
-struct list;
 
 /**
  * Custom key comparison function entry for a KV store.
@@ -788,5 +785,3 @@ struct stale_regions {
 #define FDB_FLAG_ROOT_INITIALIZED (0x2)
 #define FDB_FLAG_ROOT_CUSTOM_CMP (0x4)
 #define FDB_FLAG_SUCCESSFULLY_COMPACTED (0x8)
-
-#endif
