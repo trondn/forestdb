@@ -2740,7 +2740,8 @@ std::vector<StaleData> FileMgr::actual_stale_regions(bid_t offset,
         return regions;
     }
 
-    uint8_t* buf = alca(uint8_t, this->blocksize);
+    std::vector<uint8_t> buf_storage(this->blocksize);
+    uint8_t* buf = buf_storage.data();
     size_t remaining = length;
     const size_t real_blocksize = this->blocksize;
     const size_t blocksize = real_blocksize - DOCBLK_META_SIZE;

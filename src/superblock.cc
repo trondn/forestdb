@@ -1171,7 +1171,8 @@ bool sb_bmp_is_writable(FileMgr* file, bid_t bid) {
 fdb_status sb_write(FileMgr* file, size_t sb_no, ErrLogCallback* log_callback) {
     int real_blocksize = file->blocksize;
     int blocksize = file->blocksize - BLK_MARKER_SIZE;
-    uint8_t *buf = alca(uint8_t, real_blocksize);
+    std::vector<uint8_t> buf_storage(real_blocksize);
+    uint8_t* buf = buf_storage.data();
     uint32_t crc, _crc;
     uint64_t enc_u64;
     uint64_t num_docs;
@@ -1326,7 +1327,8 @@ static fdb_status _sb_read_given_no(FileMgr* file,
     int real_blocksize = file->blocksize;
     int blocksize = file->blocksize - BLK_MARKER_SIZE;
     size_t i, num_docs;
-    uint8_t *buf = alca(uint8_t, real_blocksize);
+    std::vector<uint8_t> buf_storage(real_blocksize);
+    uint8_t* buf = buf_storage.data();
     uint32_t crc_file, crc, _crc;
     uint64_t enc_u64, version, offset, dummy64;
     fdb_status fs;
