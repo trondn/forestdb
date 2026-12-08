@@ -78,9 +78,9 @@ struct SnapHandle {
      * @return the new snapshot
      */
     static SnapHandle* open_durable(filemgr& file,
-                                    fdb_txn* txn,
+                                    Transaction* txn,
                                     fdb_seqnum_t seqnum,
-                                    _fdb_key_cmp_info& key_cmp_info);
+                                    KeyCmpInfo& key_cmp_info);
 
     /**
      * Clone this snapshot by taking another reference to it.
@@ -162,17 +162,17 @@ struct SnapHandle {
     /**
      * Transaction that the handle was in at the time of snapshot creation.
      */
-    fdb_txn* snap_txn = nullptr;
+    Transaction* snap_txn = nullptr;
     /**
      * Local DB stats for cloned snapshots
      */
-    struct kvs_stat stat{};
+    struct KvsStat stat{};
     /**
      * Custom compare function context and callback set by user.
      * TODO: Store original pointer on which snapshot was taken & use to clone
      * index nodes as well!
      */
-    struct _fdb_key_cmp_info cmp_info{};
+    struct KeyCmpInfo cmp_info{};
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by key range
      */
@@ -194,7 +194,7 @@ struct WalItem {
     struct list_elem list_elem; // for wal_item_header's 'items'
     struct avl_node avl_seq; // used for indexing by sequence number
     WalItemHeader* header;
-    fdb_txn *txn;
+    Transaction* txn;
     uint64_t txn_id; // used to track closed transactions
     SnapHandle* shandle; // Pointer into wal_snapshot_tree for KV Store
     wal_item_action action;
@@ -291,28 +291,28 @@ struct Wal {
     fdb_status destroy();
     bool try_restore();
 
-    fdb_status insert(fdb_txn* txn,
-                      struct _fdb_key_cmp_info* cmp_info,
+    fdb_status insert(Transaction* txn,
+                      struct KeyCmpInfo* cmp_info,
                       fdb_doc* doc,
                       uint64_t offset,
                       WalInsertBy caller);
-    fdb_status immediate_remove(fdb_txn* txn,
-                                struct _fdb_key_cmp_info* cmp_info,
+    fdb_status immediate_remove(Transaction* txn,
+                                struct KeyCmpInfo* cmp_info,
                                 fdb_doc* doc,
                                 uint64_t offset,
                                 WalInsertBy caller);
-    fdb_status find(fdb_txn* txn,
-                    struct _fdb_key_cmp_info* cmp_info,
+    fdb_status find(Transaction* txn,
+                    struct KeyCmpInfo* cmp_info,
                     SnapHandle* shandle,
                     fdb_doc* doc,
                     uint64_t* offset);
-    fdb_status find_kv_id(fdb_txn* txn,
+    fdb_status find_kv_id(Transaction* txn,
                           fdb_kvs_id_t kv_id,
-                          struct _fdb_key_cmp_info* cmp_info,
+                          struct KeyCmpInfo* cmp_info,
                           SnapHandle* shandle,
                           fdb_doc* doc,
                           uint64_t* offset);
-    fdb_status commit(fdb_txn* txn, err_log_callback* log_callback);
+    fdb_status commit(Transaction* txn, ErrLogCallback* log_callback);
     fdb_status release_flushed_items(WalFlushItems* flush_items);
     fdb_status flush(fdb_kvs_handle* handle,
                      wal_flush_func* flush_func,
@@ -327,10 +327,10 @@ struct Wal {
             wal_flush_seq_purge_func* seq_purge_func,
             wal_flush_kvs_delta_stats_func* delta_stats_func,
             WalFlushItems* flush_items);
-    fdb_status close(err_log_callback* log_callback);
+    fdb_status close(ErrLogCallback* log_callback);
     /** Discard all WAL entries. */
-    fdb_status shutdown(err_log_callback* log_callback);
-    fdb_status close_kv_ins(fdb_kvs_id_t kv_id, err_log_callback* log_callback);
+    fdb_status shutdown(ErrLogCallback* log_callback);
+    fdb_status close_kv_ins(fdb_kvs_id_t kv_id, ErrLogCallback* log_callback);
 
     size_t get_size();
     size_t get_num_shards();
@@ -367,15 +367,15 @@ private:
     SnapHandle* get_latest_snapshot(fdb_kvs_id_t kv_id);
     SnapHandle* fetch_snapshot(fdb_kvs_id_t kv_id);
     void update_stat(fdb_kvs_id_t kv_id, WalUpdateType type);
-    fdb_status insert_impl(fdb_txn* txn,
-                           struct _fdb_key_cmp_info* cmp_info,
+    fdb_status insert_impl(Transaction* txn,
+                           struct KeyCmpInfo* cmp_info,
                            fdb_doc* doc,
                            uint64_t offset,
                            WalInsertBy caller,
                            bool immediate_remove);
-    fdb_status find_impl(fdb_txn* txn,
+    fdb_status find_impl(Transaction* txn,
                          fdb_kvs_id_t kv_id,
-                         struct _fdb_key_cmp_info* cmp_info,
+                         struct KeyCmpInfo* cmp_info,
                          SnapHandle* shandle,
                          fdb_doc* doc,
                          uint64_t* offset);
@@ -392,7 +392,7 @@ private:
                           bool by_compactor);
     fdb_status close_impl(WalDiscardType type,
                           void* aux,
-                          err_log_callback* log_callback);
+                          ErrLogCallback* log_callback);
 };
 
 struct WalCursor {

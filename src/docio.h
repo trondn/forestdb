@@ -79,7 +79,7 @@ struct DocioHandle {
     static std::expected<std::unique_ptr<DocioHandle>, fdb_status> create(
             filemgr* file,
             bool compress_document_body,
-            err_log_callback* log_callback = nullptr);
+            ErrLogCallback* log_callback = nullptr);
 
     /**
      * Append a document to the file.
@@ -184,7 +184,7 @@ struct DocioHandle {
     bid_t lastbid = BLK_NOT_FOUND;
     uint64_t lastBmpRevnum = 0;
     AlignedBufferPtr readbuffer;
-    err_log_callback* log_callback = nullptr;
+    ErrLogCallback* log_callback = nullptr;
     bool compress_document_body = false;
 
 private:

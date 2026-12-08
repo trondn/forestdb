@@ -32,24 +32,25 @@ struct compactor_config{
 void compactor_init(struct compactor_config *config);
 void compactor_shutdown();
 bool compactor_switch_compaction_flag(struct filemgr *file, bool flag);
-fdb_status compactor_register_file(struct filemgr *file,
-                                   fdb_config *config,
-                                   err_log_callback *log_callback);
+fdb_status compactor_register_file(struct filemgr* file,
+                                   fdb_config* config,
+                                   ErrLogCallback* log_callback);
 
 fdb_status compactor_register_file_removing(
-        std::unique_ptr<struct filemgr> file, err_log_callback* log_callback);
+        std::unique_ptr<struct filemgr> file, ErrLogCallback* log_callback);
 bool compactor_is_file_removed(const char *filename);
 
 void compactor_deregister_file(struct filemgr *file);
 void compactor_change_threshold(struct filemgr *file, size_t new_threshold);
-void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
-                           err_log_callback *log_callback);
+void compactor_switch_file(struct filemgr* old_file,
+                           struct filemgr* new_file,
+                           ErrLogCallback* log_callback);
 void compactor_get_virtual_filename(const char *filename,
                                     char *virtual_filename);
-fdb_status compactor_get_actual_filename(const char *filename,
-                                         char *actual_filename,
+fdb_status compactor_get_actual_filename(const char* filename,
+                                         char* actual_filename,
                                          fdb_compaction_mode_t comp_mode,
-                                         err_log_callback *log_callback);
+                                         ErrLogCallback* log_callback);
 /**
  * Get the name of the file the given file is compacted to: the name with
  * the next free compaction number ("[name].[n]").

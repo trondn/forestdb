@@ -96,7 +96,7 @@ struct OpenFilesElem {
     bool compaction_flag = false; // set when the file is being compacted
     bool daemon_compact_in_progress = false;
     bool removal_activated = false;
-    err_log_callback* log_callback = nullptr;
+    ErrLogCallback* log_callback = nullptr;
     struct avl_node avl{};
     std::chrono::steady_clock::time_point last_compaction_timestamp{};
     size_t interval = 0;
@@ -602,12 +602,11 @@ void compactor_shutdown()
 
 static fdb_status _compactor_store_metafile(char* metafile,
                                             struct CompactorMeta* metadata,
-                                            err_log_callback* log_callback);
+                                            ErrLogCallback* log_callback);
 
-fdb_status compactor_register_file(struct filemgr *file,
-                                   fdb_config *config,
-                                   err_log_callback *log_callback)
-{
+fdb_status compactor_register_file(struct filemgr* file,
+                                   fdb_config* config,
+                                   ErrLogCallback* log_callback) {
     file_status_t fstatus;
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct avl_node* a = nullptr;
@@ -696,7 +695,7 @@ void compactor_deregister_file(struct filemgr *file)
 }
 
 fdb_status compactor_register_file_removing(
-        std::unique_ptr<struct filemgr> file, err_log_callback* log_callback) {
+        std::unique_ptr<struct filemgr> file, ErrLogCallback* log_callback) {
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct avl_node* a = nullptr;
     struct OpenFilesElem query, *elem;
@@ -794,7 +793,7 @@ fdb_status compactor_set_compaction_interval(struct filemgr *file,
 
 struct CompactorMeta* _compactor_read_metafile(const char* metafile,
                                                struct CompactorMeta* metadata,
-                                               err_log_callback* log_callback) {
+                                               ErrLogCallback* log_callback) {
     std::array<uint8_t, sizeof(struct CompactorMeta)> buf{};
     uint32_t crc;
     char fullpath[MAX_FNAMELEN];
@@ -863,7 +862,7 @@ struct CompactorMeta* _compactor_read_metafile(const char* metafile,
 
 static fdb_status _compactor_store_metafile(char* metafile,
                                             struct CompactorMeta* metadata,
-                                            err_log_callback* log_callback) {
+                                            ErrLogCallback* log_callback) {
     uint32_t crc;
     FileOps* ops;
     struct CompactorMeta meta;
@@ -918,9 +917,9 @@ static fdb_status _compactor_store_metafile(char* metafile,
     return FDB_RESULT_SUCCESS;
 }
 
-void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
-                           err_log_callback *log_callback)
-{
+void compactor_switch_file(struct filemgr* old_file,
+                           struct filemgr* new_file,
+                           ErrLogCallback* log_callback) {
     struct avl_node* a = nullptr;
     struct OpenFilesElem query, *elem;
     struct CompactorMeta meta;
@@ -972,11 +971,10 @@ void compactor_get_virtual_filename(const char *filename,
     }
 }
 
-fdb_status compactor_get_actual_filename(const char *filename,
-                                         char *actual_filename,
+fdb_status compactor_get_actual_filename(const char* filename,
+                                         char* actual_filename,
                                          fdb_compaction_mode_t comp_mode,
-                                         err_log_callback *log_callback)
-{
+                                         ErrLogCallback* log_callback) {
     int i;
     int filename_len;
     int dirname_len;

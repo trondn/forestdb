@@ -30,7 +30,7 @@
 std::expected<std::unique_ptr<DocioHandle>, fdb_status> DocioHandle::create(
         struct filemgr* file,
         bool compress_document_body,
-        err_log_callback* log_callback) {
+        ErrLogCallback* log_callback) {
     auto handle = std::make_unique<DocioHandle>();
     handle->file = file;
     handle->log_callback = log_callback;

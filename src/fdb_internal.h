@@ -39,9 +39,10 @@ size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf);
 size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf);
 int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux);
 
-fdb_status fdb_log(err_log_callback *callback,
+fdb_status fdb_log(ErrLogCallback* callback,
                    fdb_status status,
-                   const char *format, ...);
+                   const char* format,
+                   ...);
 
 fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
                                fdb_kvs_handle *handle_out);
@@ -80,7 +81,7 @@ void _fdb_invalidate_dbheader(fdb_kvs_handle *handle);
 std::expected<fdb_file_handle*, fdb_status> fdb_open_for_compactor(
         const char* filename,
         fdb_config* fconfig,
-        const std::vector<cmp_func_node>* cmp_func_list);
+        const std::vector<CmpFuncNode>* cmp_func_list);
 
 fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             const char* new_filename,
@@ -102,13 +103,13 @@ void fdb_file_handle_parse_cmp_func(fdb_file_handle *fhandle,
                                     fdb_custom_cmp_variable *functions);
 void fdb_file_handle_clone_cmp_func_list(
         fdb_file_handle* fhandle,
-        const std::vector<cmp_func_node>& cmp_func_list);
+        const std::vector<CmpFuncNode>& cmp_func_list);
 void fdb_file_handle_add_cmp_func(fdb_file_handle *fhandle,
                                   char *kvs_name,
                                   fdb_custom_cmp_variable cmp_func);
 void fdb_file_handle_free(fdb_file_handle *fhandle);
 
-std::vector<cmp_func_node> fdb_cmp_func_list_from_filemgr(struct filemgr* file);
+std::vector<CmpFuncNode> fdb_cmp_func_list_from_filemgr(struct filemgr* file);
 
 fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle);
 fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux);
@@ -122,9 +123,9 @@ void fdb_kvs_header_reset_all_stats(struct filemgr *file);
 void fdb_kvs_header_create(struct filemgr *file);
 uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle);
 
-struct kvs_header;
+struct KvsHeader;
 
-void fdb_kvs_header_read(struct kvs_header* kv_header,
+void fdb_kvs_header_read(struct KvsHeader* kv_header,
                          DocioHandle* dhandle,
                          uint64_t kv_info_offset,
                          uint64_t version,
@@ -135,16 +136,17 @@ void fdb_kvs_header_copy(fdb_kvs_handle* handle,
                          uint64_t* new_file_kv_info_offset,
                          bool create_new);
 void _fdb_kvs_init_root(fdb_kvs_handle *handle, struct filemgr *file);
-void _fdb_kvs_header_create(struct kvs_header **kv_header_ptr);
-void _fdb_kvs_header_import(struct kvs_header *kv_header,
-                            void *data, size_t len, uint64_t version,
+void _fdb_kvs_header_create(struct KvsHeader** kv_header_ptr);
+void _fdb_kvs_header_import(struct KvsHeader* kv_header,
+                            void* data,
+                            size_t len,
+                            uint64_t version,
                             bool only_seq_nums);
 
 fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
                                   fdb_snapshot_info_t *snap_info);
-void _fdb_kvs_header_free(struct kvs_header *kv_header);
-fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,
-                                 fdb_kvs_id_t id);
+void _fdb_kvs_header_free(struct KvsHeader* kv_header);
+fdb_seqnum_t _fdb_kvs_get_seqnum(struct KvsHeader* kv_header, fdb_kvs_id_t id);
 uint64_t _kvs_stat_get_sum_attr(void* data, uint64_t version, KvsStatAttr attr);
 
 bool _fdb_kvs_is_busy(fdb_file_handle *fhandle);

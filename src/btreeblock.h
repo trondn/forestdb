@@ -56,7 +56,7 @@ struct BTreeBlkHandle {
     static std::unique_ptr<BTreeBlkHandle> create(
             struct filemgr* file,
             uint32_t nodesize,
-            err_log_callback* log_callback = nullptr);
+            ErrLogCallback* log_callback = nullptr);
 
     /**
      * Initialize the handle.
@@ -104,7 +104,7 @@ struct BTreeBlkHandle {
     struct list alc_list{};
     struct list read_list{};
     struct filemgr* file = nullptr;
-    err_log_callback* log_callback = nullptr;
+    ErrLogCallback* log_callback = nullptr;
 
     std::vector<AlignedBufferPtr> blockpool;
 

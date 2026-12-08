@@ -49,7 +49,7 @@ class FileOps;
 /**
  * Error logging callback struct definition.
  */
-struct err_log_callback {
+struct ErrLogCallback {
     /**
      * Error logging callback function.
      */
@@ -60,8 +60,6 @@ struct err_log_callback {
      */
     void* ctx_data = nullptr;
 };
-
-typedef struct _fdb_transaction fdb_txn;
 
 typedef uint64_t fdb_kvs_id_t;
 
@@ -78,7 +76,7 @@ enum class KvsType : uint8_t {
 /**
  * Custom key comparison function entry for a KV store.
  */
-struct cmp_func_node {
+struct CmpFuncNode {
     std::optional<std::string> kvs_name;
     fdb_custom_cmp_variable func = nullptr;
 };
@@ -86,7 +84,7 @@ struct cmp_func_node {
 /**
  * KV store info for each handle.
  */
-struct kvs_info {
+struct KvsInfo {
     /**
      * KV store type.
      */
@@ -124,7 +122,7 @@ enum class KvsStatAttr {
 /**
  * KV store statistics.
  */
-struct kvs_stat {
+struct KvsStat {
     /**
      * The number of live index nodes.
      */
@@ -170,9 +168,8 @@ struct kvs_stat {
 /**
  * Atomic counters of operational statistics in ForestDB KV store.
  */
-struct kvs_ops_stat {
-
-    kvs_ops_stat& operator=(const kvs_ops_stat& ops_stat) {
+struct KvsOpsStat {
+    KvsOpsStat& operator=(const KvsOpsStat& ops_stat) {
         num_sets.store(ops_stat.num_sets.load(std::memory_order_relaxed),
                        std::memory_order_relaxed);
         num_dels.store(ops_stat.num_dels.load(std::memory_order_relaxed),
@@ -249,7 +246,7 @@ struct _fdb_file_handle {
     /**
      * List of custom compare functions assigned by user
      */
-    std::vector<cmp_func_node> cmp_func_list;
+    std::vector<CmpFuncNode> cmp_func_list;
     /**
      * Flags for the file handle.
      */
@@ -264,7 +261,7 @@ struct _fdb_file_handle {
 /**
  * ForestDB KV store key comparison callback context
  */
-struct _fdb_key_cmp_info {
+struct KeyCmpInfo {
     /**
      * ForestDB KV store level config.
      */
@@ -272,7 +269,7 @@ struct _fdb_key_cmp_info {
     /**
      * KV store information.
      */
-    struct kvs_info *kvs;
+    struct KvsInfo* kvs;
 };
 
 /**
@@ -347,11 +344,11 @@ struct _fdb_kvs_handle {
     /**
      * KV store information. (Please retain as second struct member)
      */
-    struct kvs_info* kvs = nullptr;
+    struct KvsInfo* kvs = nullptr;
     /**
      * Operational statistics for this kv store.
      */
-    struct kvs_ops_stat* op_stats = nullptr;
+    struct KvsOpsStat* op_stats = nullptr;
     /**
      * Pointer to the corresponding file handle.
      */
@@ -399,7 +396,7 @@ struct _fdb_kvs_handle {
     /**
      * Error logging callback.
      */
-    err_log_callback log_callback{};
+    ErrLogCallback log_callback{};
     /**
      * File header revision number.
      */
@@ -460,13 +457,12 @@ struct _fdb_kvs_handle {
 };
 static_assert(std::is_standard_layout_v<_fdb_kvs_handle>,
               "_fdb_kvs_handle must remain standard layout for "
-              "_fdb_key_cmp_info aliasing");
+              "KeyCmpInfo aliasing");
 static_assert(offsetof(_fdb_kvs_handle, kvs_config) ==
-                      offsetof(_fdb_key_cmp_info, kvs_config),
-              "kvs_config offset must match _fdb_key_cmp_info");
-static_assert(offsetof(_fdb_kvs_handle, kvs) ==
-                      offsetof(_fdb_key_cmp_info, kvs),
-              "kvs offset must match _fdb_key_cmp_info");
+                      offsetof(KeyCmpInfo, kvs_config),
+              "kvs_config offset must match KeyCmpInfo");
+static_assert(offsetof(_fdb_kvs_handle, kvs) == offsetof(KeyCmpInfo, kvs),
+              "kvs offset must match KeyCmpInfo");
 
 struct HBTrieIterator;
 struct WalItem;
@@ -621,13 +617,13 @@ struct _fdb_iterator {
 /**
  * ForestDB transaction structure definition.
  */
-struct _fdb_transaction {
-    _fdb_transaction() = default;
-    ~_fdb_transaction() {
+struct Transaction {
+    Transaction() = default;
+    ~Transaction() {
         delete items;
     }
-    _fdb_transaction(const _fdb_transaction&) = delete;
-    _fdb_transaction& operator=(const _fdb_transaction&) = delete;
+    Transaction(const Transaction&) = delete;
+    Transaction& operator=(const Transaction&) = delete;
 
     /**
      * Unique monotonically increasing transaction id to distinguish
@@ -650,11 +646,11 @@ struct _fdb_transaction {
 
 /* Global KV store header for each file
  */
-struct kvs_header {
-    kvs_header();
-    ~kvs_header();
-    kvs_header(const kvs_header&) = delete;
-    kvs_header& operator=(const kvs_header&) = delete;
+struct KvsHeader {
+    KvsHeader();
+    ~KvsHeader();
+    KvsHeader(const KvsHeader&) = delete;
+    KvsHeader& operator=(const KvsHeader&) = delete;
 
     /**
      * Monotonically increasing counter to generate KV store IDs.
@@ -691,7 +687,7 @@ struct kvs_header {
  * (global & most fields are persisted in the DB file)
  */
 #define KVS_FLAG_CUSTOM_CMP (0x1)
-struct kvs_node {
+struct KvsNode {
     /**
      * Name of the KV store as given by user.
      */
@@ -715,11 +711,11 @@ struct kvs_node {
     /**
      * Operational CRUD statistics for this KV store (in-memory only).
      */
-    struct kvs_ops_stat op_stat{};
+    struct KvsOpsStat op_stat{};
     /**
      * Persisted KV store statistics.
      */
-    struct kvs_stat stat{};
+    struct KvsStat stat{};
     /**
      * Link to the global list of KV stores indexed by store name.
      */
@@ -729,8 +725,8 @@ struct kvs_node {
      */
     struct avl_node avl_id{};
 };
-static_assert(std::is_standard_layout_v<kvs_node>,
-              "kvs_node must remain standard layout for _get_entry");
+static_assert(std::is_standard_layout_v<KvsNode>,
+              "KvsNode must remain standard layout for _get_entry");
 
 /**
  * Type of filename in use.
@@ -749,7 +745,7 @@ enum class FilenameMode {
 /**
  * Stale data position & length
  */
-struct stale_data {
+struct StaleData {
     /**
      * Starting offset of the stale data
      */
@@ -773,11 +769,11 @@ struct stale_regions {
         /**
          * Pointer to the array of regions, if n_regions > 1
          */
-        struct stale_data *regions;
+        struct StaleData* regions;
         /**
          * Stale region, if n_regions == 1
          */
-        struct stale_data region;
+        struct StaleData region;
     };
 };
 

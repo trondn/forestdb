@@ -102,7 +102,7 @@ void print_doc(fdb_kvs_handle* db,
     fdb_status wr;
     fdb_doc fdoc;
     DocioObject doc;
-    struct _fdb_key_cmp_info cmp_info;
+    struct KeyCmpInfo cmp_info;
 
     memset(&doc, 0, sizeof(DocioObject));
 

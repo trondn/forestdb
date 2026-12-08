@@ -48,7 +48,7 @@ void fdb_gather_stale_blocks(
         bid_t prev_hdr,
         uint64_t kv_info_offset,
         fdb_seqnum_t seqnum,
-        std::optional<std::list<stale_data>::iterator> e_last,
+        std::optional<std::list<StaleData>::iterator> e_last,
         bool from_mergetree);
 
 struct reusable_block {
