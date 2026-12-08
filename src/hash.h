@@ -4,8 +4,7 @@
  * (C) 2013  Jung-Sang Ahn <jungsang.ahn@gmail.com>
  */
 
-#ifndef _JSAHN_HASH_H
-#define _JSAHN_HASH_H
+#pragma once
 
 #include <cstdint>
 
@@ -40,5 +39,3 @@ void *hash_scan(struct hash *hash, hash_check_func *check_func, void *ctx);
 struct hash_elem * hash_remove(struct hash *hash, struct hash_elem *e);
 void hash_free(struct hash *hash);
 void hash_free_active(struct hash *hash, hash_free_func *free_func);
-
-#endif

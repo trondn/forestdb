@@ -4,8 +4,7 @@
  * (C) 2013  Jung-Sang Ahn <jungsang.ahn@gmail.com>
  */
 
-#ifndef _JSAHN_LIST_H
-#define _JSAHN_LIST_H
+#pragma once
 
 #include <cstddef>
 #include <cstdint>
@@ -57,5 +56,3 @@ inline struct list_elem* list_next(struct list_elem* e) {
 inline struct list_elem* list_prev(struct list_elem* e) {
     return e->prev;
 }
-
-#endif

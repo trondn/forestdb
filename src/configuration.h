@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _CONFIGURATION_H
-#define _CONFIGURATION_H
+#pragma once
 
 #include <cstdint>
 
@@ -28,5 +27,3 @@
 
     bool validate_fdb_config(fdb_config *fconfig);
     bool validate_fdb_kvs_config(fdb_kvs_config *kvs_config);
-
-#endif

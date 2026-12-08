@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_OPTION_H
-#define _JSAHN_OPTION_H
+#pragma once
 
 #define SEQNUM_NOT_USED (UINT64_C(0xffffffffffffffff))
 #define DEFAULT_KVS_NAME "default"
@@ -93,4 +92,3 @@
 
 #define DEFAULT_NUM_BGFLUSHER_THREADS (2)
 #define MAX_NUM_BGFLUSHER_THREADS (64)
-#endif

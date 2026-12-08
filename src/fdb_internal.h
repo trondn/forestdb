@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _FDB_INTERNAL_H
-#define _FDB_INTERNAL_H
+#pragma once
 
 #include "avltree.h"
 #include "btreeblock.h"
@@ -323,5 +322,3 @@ inline void _fdb_dirty_update_finalize(
         handle->bhandle->discard_blocks();
     }
 }
-
-#endif

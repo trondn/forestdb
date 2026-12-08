@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_BTREEBLOCK_H
-#define _JSAHN_BTREEBLOCK_H
+#pragma once
 
 #include <memory>
 #include <vector>
@@ -130,5 +129,3 @@ private:
 };
 
 BTreeBlkOps* btreeblk_get_ops();
-
-#endif

@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_TIME_UTILS_H
-#define _JSAHN_TIME_UTILS_H
+#pragma once
 
 /**
  * Sleep for the given time, then double it for the next call (up to a
@@ -27,5 +26,3 @@
  * @param max_sleep_time the maximum time to sleep in microseconds
  */
 void decaying_usleep(unsigned int *sleep_time, unsigned int max_sleep_time);
-
-#endif

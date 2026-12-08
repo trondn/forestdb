@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_ARCH_H
-#define _JSAHN_ARCH_H
+#pragma once
 
 #ifndef __STDC_FORMAT_MACROS
 #define __STDC_FORMAT_MACROS
@@ -75,6 +74,4 @@ typedef SSIZE_T ssize_t;
         }                                                    \
     }
 #define free_align(addr) free(addr)
-#endif
-
 #endif

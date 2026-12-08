@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_COMMON_H
-#define _JSAHN_COMMON_H
+#pragma once
 
 #include <cstdint>
 #include <cstdlib>
@@ -87,5 +86,3 @@ void fdb_assert_die(const char* expression, const char* file, int line,
 #define fdb_assert(cond, val, expected)   \
     ((void)((cond) ? (void)0 : fdb_assert_die(#cond, __FILE__, __LINE__,\
                                               (uint64_t)(val), (uint64_t)(expected))))
-
-#endif // _JSAHN_COMMON_H

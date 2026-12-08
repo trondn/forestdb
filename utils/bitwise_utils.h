@@ -1,5 +1,4 @@
-#ifndef _JSAHN_BITWISE_UTILS_H
-#define _JSAHN_BITWISE_UTILS_H
+#pragma once
 
 #ifndef INT64_C
 #define INT64_C(c) (c ## LL)
@@ -73,5 +72,3 @@
     ( (_64_SC(a,b)-1) & _CSB((a)-(b)) ) | /* a and b have same sign */ \
     ( (_64_SC_32(a,b) | _64_SC(a,b)) & ( (((b) & _64_SM) >> 32) | 0x1))) /* a and b have different sign */
 #define _CMP_U64_P(a, b) _CMP_U64(_U64_V(a), _U64_V(b))
-
-#endif
