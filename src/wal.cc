@@ -166,7 +166,7 @@ fdb_status Wal::init() {
     size.store(0);
     num_flushable.store(0);
     datasize.store(0);
-    wal_dirty = FDB_WAL_CLEAN;
+    wal_dirty = WalDirtyStatus::Clean;
 
     if (file->config->num_wal_shards) {
         num_shards = file->config->num_wal_shards;
@@ -2430,9 +2430,9 @@ size_t Wal::get_datasize() {
     return datasize.load(std::memory_order_relaxed);
 }
 
-void Wal::set_dirty_status(wal_dirty_t status, bool set_on_non_pending) {
+void Wal::set_dirty_status(WalDirtyStatus status, bool set_on_non_pending) {
     std::unique_lock<std::mutex> wal_guard(mutex);
-    if (set_on_non_pending && wal_dirty == FDB_WAL_PENDING) {
+    if (set_on_non_pending && wal_dirty == WalDirtyStatus::Pending) {
         wal_guard.unlock();
         return;
     }
@@ -2440,8 +2440,8 @@ void Wal::set_dirty_status(wal_dirty_t status, bool set_on_non_pending) {
     wal_guard.unlock();
 }
 
-wal_dirty_t Wal::get_dirty_status() {
-    wal_dirty_t ret;
+WalDirtyStatus Wal::get_dirty_status() {
+    WalDirtyStatus ret;
     std::lock_guard<std::mutex> wal_guard(mutex);
     ret = wal_dirty;
     return ret;
