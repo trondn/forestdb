@@ -135,47 +135,37 @@ SET(FORESTDB_UTILS_SRC
     ${PROJECT_SOURCE_DIR}/utils/time_utils.cc
     ${PROJECT_SOURCE_DIR}/utils/timing.cc)
 
-add_library(forestdb SHARED
+# All of the ForestDB sources are compiled once into an object library,
+# which is linked into the shared library as well as the tools and the
+# tests (which use internal functions not exported from the library).
+add_library(forestdb_objects OBJECT
             ${FORESTDB_FILE_OPS}
             ${FORESTDB_CORE_SRC}
             ${FORESTDB_UTILS_SRC})
-target_link_libraries(forestdb ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
+set_target_properties(forestdb_objects PROPERTIES
+                      POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(forestdb_objects PUBLIC
+                      ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
                       ${LIBRT}
                       ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES}
                       fmt::fmt)
 
-# Create objects libraries for the different "tools" parts forestdb, which can be reused
-# by various targets.
-add_library(FDB_TOOLS_CORE OBJECT ${FORESTDB_CORE_SRC})
-set_target_properties(FDB_TOOLS_CORE PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
-target_link_libraries(FDB_TOOLS_CORE PRIVATE fmt::fmt)
-
-add_library(FDB_TOOLS_UTILS OBJECT ${FORESTDB_UTILS_SRC})
-set_target_properties(FDB_TOOLS_UTILS PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
+add_library(forestdb SHARED)
+target_link_libraries(forestdb PRIVATE forestdb_objects)
+if (WIN32)
+    # The exported functions are listed in the module definition file
+    target_sources(forestdb PRIVATE ${PROJECT_SOURCE_DIR}/src/forestdb.def)
+endif ()
 
 add_executable(forestdb_dump
                tools/dump_common.cc
-               tools/forestdb_dump.cc
-               ${FORESTDB_FILE_OPS}
-               $<TARGET_OBJECTS:FDB_TOOLS_CORE>
-               $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
-target_link_libraries(forestdb_dump ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES}
-                      fmt::fmt)
-set_target_properties(forestdb_dump PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
+               tools/forestdb_dump.cc)
+target_link_libraries(forestdb_dump PRIVATE forestdb_objects)
 
 cb_add_test_executable(forestdb_hexamine
                tools/dump_common.cc
-               tools/forestdb_hexamine.cc
-               ${FORESTDB_FILE_OPS}
-               $<TARGET_OBJECTS:FDB_TOOLS_CORE>
-               $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
-target_link_libraries(forestdb_hexamine ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES}
-                      fmt::fmt)
-set_target_properties(forestdb_hexamine PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
+               tools/forestdb_hexamine.cc)
+target_link_libraries(forestdb_hexamine PRIVATE forestdb_objects)
 
 if (INSTALL_HEADER_FILES)
     INSTALL(FILES

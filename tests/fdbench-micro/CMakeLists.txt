@@ -1,14 +1,7 @@
 cb_add_test_executable(fdb_microbench
                fdb_bench.cc
-               ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
-               $<TARGET_OBJECTS:FDB_TOOLS_CORE>
-               $<TARGET_OBJECTS:FDB_TOOLS_UTILS>
                $<TARGET_OBJECTS:TEST_STAT_AGG>)
-target_link_libraries(fdb_microbench ${PTHREAD_LIB} ${LIBM}
-                      ${SNAPPY_LIBRARIES}
-                      ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
-set_target_properties(fdb_microbench PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
+target_link_libraries(fdb_microbench forestdb_objects)
 
 
 # add test target

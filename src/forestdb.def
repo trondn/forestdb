@@ -1,0 +1,89 @@
+;
+;     Copyright 2026-Present Couchbase, Inc.
+;
+;   Licensed under the Apache License, Version 2.0 (the "License");
+;   you may not use this file except in compliance with the License.
+;   You may obtain a copy of the License at
+;
+;       http://www.apache.org/licenses/LICENSE-2.0
+;
+;   Unless required by applicable law or agreed to in writing, software
+;   distributed under the License is distributed on an "AS IS" BASIS,
+;   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+;   See the License for the specific language governing permissions and
+;   limitations under the License.
+;
+; Functions exported from forestdb.dll on Windows. This list must match
+; the functions marked with LIBFDB_API in include/libforestdb/forestdb.h
+; (verified by the forestdb_def_file_check test).
+;
+EXPORTS
+    fdb_cancel_compaction
+    fdb_close
+    fdb_commit
+    fdb_compact
+    fdb_compact_upto
+    fdb_compact_upto_with_cow
+    fdb_compact_with_cow
+    fdb_del
+    fdb_del_kv
+    fdb_destroy
+    fdb_doc_create
+    fdb_doc_free
+    fdb_doc_set_seqnum
+    fdb_doc_update
+    fdb_error_msg
+    fdb_estimate_space_used
+    fdb_estimate_space_used_from
+    fdb_free_block
+    fdb_free_kvs_name_list
+    fdb_free_snap_markers
+    fdb_get
+    fdb_get_all_snap_markers
+    fdb_get_buffer_cache_used
+    fdb_get_byoffset
+    fdb_get_byseq
+    fdb_get_default_config
+    fdb_get_default_kvs_config
+    fdb_get_file_info
+    fdb_get_file_version
+    fdb_get_kv
+    fdb_get_kvs_info
+    fdb_get_kvs_name_list
+    fdb_get_kvs_ops_info
+    fdb_get_kvs_seqnum
+    fdb_get_latency_stats
+    fdb_get_lib_version
+    fdb_get_metaonly
+    fdb_get_metaonly_byseq
+    fdb_init
+    fdb_iterator_close
+    fdb_iterator_get
+    fdb_iterator_get_metaonly
+    fdb_iterator_init
+    fdb_iterator_next
+    fdb_iterator_prev
+    fdb_iterator_seek
+    fdb_iterator_seek_to_max
+    fdb_iterator_seek_to_min
+    fdb_iterator_sequence_init
+    fdb_kvs_close
+    fdb_kvs_open
+    fdb_kvs_open_default
+    fdb_kvs_remove
+    fdb_latency_stat_name
+    fdb_open
+    fdb_open_custom_cmp
+    fdb_rekey
+    fdb_rollback
+    fdb_rollback_all
+    fdb_set
+    fdb_set_block_reusing_params
+    fdb_set_daemon_compaction_interval
+    fdb_set_fatal_error_callback
+    fdb_set_kv
+    fdb_set_log_callback
+    fdb_shutdown
+    fdb_snapshot_open
+    fdb_switch_compaction_mode
+    fdb_validate_files

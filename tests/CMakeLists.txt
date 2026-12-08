@@ -30,6 +30,14 @@ function(forestdb_add_test name)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
+# Verify that the exports in the Windows .def file match the public API
+# in forestdb.h (runs on all platforms so a mismatch is caught early)
+add_test(NAME forestdb_def_file_check
+         COMMAND ${CMAKE_COMMAND}
+                 -DHEADER_FILE=${PROJECT_SOURCE_DIR}/include/libforestdb/forestdb.h
+                 -DDEF_FILE=${PROJECT_SOURCE_DIR}/src/forestdb.def
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/check_def_file.cmake)
+
 # import each test suite
 add_subdirectory("${UNIT_TEST_DIR}")
 add_subdirectory("${FUNCTIONAL_TEST_DIR}")
