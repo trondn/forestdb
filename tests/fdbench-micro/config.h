@@ -45,4 +45,3 @@ struct reader_context {
     stat_history_t *stat_itr_close;
 };
 
-#define alca(type, n) ((type*)alloca(sizeof(type) * (n)))

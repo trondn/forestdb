@@ -58,8 +58,6 @@ typedef SSIZE_T ssize_t;
     (addr = (void*)_aligned_malloc((size), (align)))
 #define free_align(addr) _aligned_free(addr)
 #else // Linux and macOS
-#include <alloca.h>
-
 #ifdef __linux__
 #define _ARCH_O_DIRECT (O_DIRECT)
 #else

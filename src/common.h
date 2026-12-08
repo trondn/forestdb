@@ -33,8 +33,6 @@
 
 #define _MEMORY_OVERRIDE
 
-#define alca(type, n) ((type*)alloca(sizeof(type) * (n)))
-
 #define seq_memcpy(dest, src, size, offset_var) \
     memcpy(dest, src, size); \
     offset_var += size
