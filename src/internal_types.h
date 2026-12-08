@@ -50,17 +50,17 @@ class FileOps;
 /**
  * Error logging callback struct definition.
  */
-typedef struct {
+struct err_log_callback {
     /**
      * Error logging callback function.
      */
-    fdb_log_callback callback;
+    fdb_log_callback callback = nullptr;
     /**
      * Application-specific context data that is passed to the logging callback
      * function.
      */
-    void *ctx_data;
-} err_log_callback;
+    void* ctx_data = nullptr;
+};
 
 typedef struct _fdb_transaction fdb_txn;
 
