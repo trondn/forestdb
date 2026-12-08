@@ -143,7 +143,7 @@ fdb_status fdb_log(ErrLogCallback* log_callback,
     char msg[4096];
     va_list args;
     va_start(args, format);
-    vsprintf(msg, format, args);
+    vsnprintf(msg, sizeof(msg), format, args);
     va_end(args);
 
     if (log_callback && log_callback->callback) {

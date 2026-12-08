@@ -4,11 +4,6 @@ project (ForestDB)
 CMAKE_POLICY(SET CMP0042 NEW)
 
 INCLUDE(CheckCXXCompilerFlag)
-check_cxx_compiler_flag(-Wno-deprecated-declarations COMPILER_SUPPORTS_NO_DEPRECATED)
-if (COMPILER_SUPPORTS_NO_DEPRECATED)
-    add_compile_options(-Wno-deprecated-declarations)
-endif()
-
 INCLUDE(CheckFunctionExists)
 INCLUDE(CheckIncludeFileCXX)
 INCLUDE(CheckLibraryExists)
