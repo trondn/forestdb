@@ -780,14 +780,20 @@ void e2e_robust_pattern(fdb_config fconfig) {
     int i;
     int n_writers = 10;
     int n_scanners = 10;
-    storage_t **st = alca(storage_t *, n_writers);
-    storage_t **st2 = alca(storage_t *, n_writers);
-    checkpoint_t *verification_checkpoint = alca(checkpoint_t, n_writers);
-    idx_prams_t *index_params = alca(idx_prams_t, n_writers);
+    std::vector<storage_t*> st_storage(n_writers);
+    storage_t** st = st_storage.data();
+    std::vector<storage_t*> st2_storage(n_writers);
+    storage_t** st2 = st2_storage.data();
+    std::vector<checkpoint_t> verification_checkpoint_storage(n_writers);
+    checkpoint_t* verification_checkpoint =
+            verification_checkpoint_storage.data();
+    std::vector<idx_prams_t> index_params_storage(n_writers);
+    idx_prams_t* index_params = index_params_storage.data();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     std::vector<std::thread> tid_sc(n_scanners);
     std::vector<std::thread> tid_wr(n_writers);
-    fdb_kvs_handle **scan_kv = alca(fdb_kvs_handle *, n_scanners);
+    std::vector<fdb_kvs_handle*> scan_kv_storage(n_scanners);
+    fdb_kvs_handle** scan_kv = scan_kv_storage.data();
     std::thread c_tid, i_tid;
 
     // init
@@ -864,14 +870,20 @@ void e2e_concurrent_scan_pattern(int n_checkpoints, int n_scanners, int n_writer
                                  fdb_config fconfig, bool walflush) {
 
     int n, i;
-    storage_t **st = alca(storage_t *, n_writers);
-    storage_t **st2 = alca(storage_t *, n_writers);
-    checkpoint_t *verification_checkpoint = alca(checkpoint_t, n_writers);
-    idx_prams_t *index_params = alca(idx_prams_t, n_writers);
+    std::vector<storage_t*> st_storage(n_writers);
+    storage_t** st = st_storage.data();
+    std::vector<storage_t*> st2_storage(n_writers);
+    storage_t** st2 = st2_storage.data();
+    std::vector<checkpoint_t> verification_checkpoint_storage(n_writers);
+    checkpoint_t* verification_checkpoint =
+            verification_checkpoint_storage.data();
+    std::vector<idx_prams_t> index_params_storage(n_writers);
+    idx_prams_t* index_params = index_params_storage.data();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     std::vector<std::thread> tid_sc(n_scanners);
     std::vector<std::thread> tid_wr(n_writers);
-    fdb_kvs_handle **scan_kv = alca(fdb_kvs_handle *, n_scanners);
+    std::vector<fdb_kvs_handle*> scan_kv_storage(n_scanners);
+    fdb_kvs_handle** scan_kv = scan_kv_storage.data();
     n_checkpoints = n_checkpoints * LOAD_FACTOR;
 
     // init
@@ -1318,14 +1330,20 @@ void e2e_concurrent_reader_writer(bool do_compaction) {
     int i;
     int n_writers = 2;
     int n_scanners = 2;
-    storage_t **st = alca(storage_t *, n_writers);
-    storage_t **st2 = alca(storage_t *, n_writers);
-    checkpoint_t *verification_checkpoint = alca(checkpoint_t, n_writers);
-    idx_prams_t *index_params = alca(idx_prams_t, n_writers);
+    std::vector<storage_t*> st_storage(n_writers);
+    storage_t** st = st_storage.data();
+    std::vector<storage_t*> st2_storage(n_writers);
+    storage_t** st2 = st2_storage.data();
+    std::vector<checkpoint_t> verification_checkpoint_storage(n_writers);
+    checkpoint_t* verification_checkpoint =
+            verification_checkpoint_storage.data();
+    std::vector<idx_prams_t> index_params_storage(n_writers);
+    idx_prams_t* index_params = index_params_storage.data();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     std::vector<std::thread> tid_sc(n_scanners);
     std::vector<std::thread> tid_wr(n_writers);
-    fdb_kvs_handle **scan_kv = alca(fdb_kvs_handle *, n_scanners);
+    std::vector<fdb_kvs_handle*> scan_kv_storage(n_scanners);
+    fdb_kvs_handle** scan_kv = scan_kv_storage.data();
     std::thread c_tid;
 
     // init storage handles
@@ -1390,8 +1408,10 @@ void e2e_multi_dbfile_concurrent_wr() {
     int nf = 16;
     char buf[64];
     std::vector<std::thread> tid_wr(nf);
-    fdb_file_handle **dbfiles = alca(fdb_file_handle*, nf);
-    fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, nf);
+    std::vector<fdb_file_handle*> dbfiles_storage(nf);
+    fdb_file_handle** dbfiles = dbfiles_storage.data();
+    std::vector<fdb_kvs_handle*> kvs_storage(nf);
+    fdb_kvs_handle** kvs = kvs_storage.data();
     fdb_status status;
     randomize();
     rm_storage_fs();
@@ -1433,7 +1453,8 @@ void e2e_multi_kvs_concurrent_wr() {
 
     std::vector<std::thread> tid_wr(nf);
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, nf);
+    std::vector<fdb_kvs_handle*> kvs_storage(nf);
+    fdb_kvs_handle** kvs = kvs_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     randomize();
@@ -1515,8 +1536,10 @@ void e2e_multi_kvs_concurrent_wr_compact() {
     char buf[64];
 
     std::vector<std::thread> tid_wr(nf * nf);
-    fdb_file_handle **dbfiles = alca(fdb_file_handle*, nf);
-    fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, nf*nf);
+    std::vector<fdb_file_handle*> dbfiles_storage(nf);
+    fdb_file_handle** dbfiles = dbfiles_storage.data();
+    std::vector<fdb_kvs_handle*> kvs_storage(nf * nf);
+    fdb_kvs_handle** kvs = kvs_storage.data();
     fdb_status status;
     randomize();
     rm_storage_fs();

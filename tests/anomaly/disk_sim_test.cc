@@ -275,7 +275,8 @@ static void *_iterator_thread(void *voidargs)
     fdb_status s;
 
     storage_t *st = (storage_t *)voidargs;
-    int8_t *key_snap = alca(int8_t, NUM_DOCS);
+    std::vector<int8_t> key_snap_storage(NUM_DOCS);
+    int8_t* key_snap = key_snap_storage.data();
 
     s = fdb_open(&fhandle, TEST_FILENAME, &st->fconfig);
     if (s != FDB_RESULT_SUCCESS) {
