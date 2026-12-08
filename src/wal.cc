@@ -1756,7 +1756,7 @@ WalItem* WalIterator::search_greater(WalItem* query) {
         }
     }
     if (shandle->snap_tag_idx) {
-        direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
+        direction = IteratorDirection::Forward;
         if (by_key) {
             return search_greater_bykey(query);
         } else {
@@ -1884,7 +1884,7 @@ WalItem* WalIterator::search_smaller(WalItem* query) {
     }
 
     if (shandle->snap_tag_idx) {
-        direction = fdb_iterator_dir_t::FDB_ITR_REVERSE;
+        direction = IteratorDirection::Reverse;
         if (!by_key) {
             return search_smaller_byseq(query);
         } else {
@@ -1999,7 +1999,7 @@ WalItem* WalIterator::next() {
     if (!shandle->snap_tag_idx) { // no items in WAL in snapshot..
         return nullptr;
     }
-    if (direction == fdb_iterator_dir_t::FDB_ITR_FORWARD) {
+    if (direction == IteratorDirection::Forward) {
         if (!cursor_pos) {
             return result;
         }
@@ -2018,7 +2018,7 @@ WalItem* WalIterator::next() {
             result = search_greater_byseq(item_prev);
         }
     }
-    direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
+    direction = IteratorDirection::Forward;
     return result;
 }
 
@@ -2126,7 +2126,7 @@ WalItem* WalIterator::prev() {
     if (!shandle->snap_tag_idx) { // no items in WAL in snapshot..
         return nullptr;
     }
-    if (direction == fdb_iterator_dir_t::FDB_ITR_REVERSE) {
+    if (direction == IteratorDirection::Reverse) {
         if (!cursor_pos) {
             return result;
         }
@@ -2145,7 +2145,7 @@ WalItem* WalIterator::prev() {
             result = search_smaller_byseq(item_prev);
         }
     }
-    direction = fdb_iterator_dir_t::FDB_ITR_REVERSE;
+    direction = IteratorDirection::Reverse;
     return result;
 }
 
@@ -2181,7 +2181,7 @@ WalItem* WalIterator::first() {
     }
 
     if (shandle->snap_tag_idx) {
-        direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
+        direction = IteratorDirection::Forward;
         if (by_key) {
             return first_bykey();
         } else {
@@ -2223,7 +2223,7 @@ WalItem* WalIterator::last() {
     }
 
     if (shandle->snap_tag_idx) { // no items in WAL in snapshot..
-        direction = fdb_iterator_dir_t::FDB_ITR_REVERSE;
+        direction = IteratorDirection::Reverse;
         if (by_key) {
             return last_bykey();
         } else {

@@ -263,8 +263,8 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
         iterator->tree_cursor_start = iterator->tree_cursor;
     }
     iterator->tree_cursor_prev = iterator->tree_cursor;
-    iterator->direction = fdb_iterator_dir_t::FDB_ITR_DIR_NONE;
-    iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+    iterator->direction = IteratorDirection::None;
+    iterator->status = IteratorStatus::Index;
     iterator->_dhandle = nullptr; // populated at the first iterator movement
 
     ++iterator->handle->num_iterators; // Increment the iterator counter of the KV handle
@@ -410,8 +410,8 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
         iterator->tree_cursor_start = iterator->tree_cursor;
     }
     iterator->tree_cursor_prev = iterator->tree_cursor;
-    iterator->direction = fdb_iterator_dir_t::FDB_ITR_DIR_NONE;
-    iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+    iterator->direction = IteratorDirection::None;
+    iterator->status = IteratorStatus::Index;
     iterator->_dhandle = nullptr; // populated at the first iterator movement
 
     ++iterator->handle->num_iterators; // Increment the iterator counter of the KV handle
@@ -434,7 +434,7 @@ static fdb_status _fdb_iterator_prev(fdb_iterator *iterator)
     DocioHandle* dhandle;
     WalItem* snap_item = nullptr;
 
-    if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_REVERSE) {
+    if (iterator->direction != IteratorDirection::Reverse) {
         iterator->_offset = BLK_NOT_FOUND; // need to re-examine Trie/trees
         if (iterator->tree_cursor) {
             // just turn around
@@ -442,8 +442,8 @@ static fdb_status _fdb_iterator_prev(fdb_iterator *iterator)
             // TRIE:     1  2  3  4
             iterator->tree_cursor =
                     iterator->wal_itr->search_smaller(iterator->tree_cursor);
-            if (iterator->direction == fdb_iterator_dir_t::FDB_ITR_FORWARD &&
-                iterator->status != fdb_iterator_status_t::FDB_ITR_WAL) {
+            if (iterator->direction == IteratorDirection::Forward &&
+                iterator->status != IteratorStatus::Wal) {
                 iterator->tree_cursor = iterator->wal_itr->prev();
             }
             // WAL: <-0  v  2     4    (NEW state)
@@ -451,7 +451,7 @@ static fdb_status _fdb_iterator_prev(fdb_iterator *iterator)
         } else if (iterator->tree_cursor_prev) { // gone past the end..
             iterator->tree_cursor = iterator->wal_itr->search_smaller(
                     iterator->tree_cursor_prev);
-            iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+            iterator->status = IteratorStatus::Index;
         } // else Don't move - seek()/init() has already positioned cursor
     }
 start:
@@ -505,7 +505,7 @@ start:
 
     // Move the WAL cursor backward...
     while (iterator->tree_cursor) {
-        if (iterator->status == fdb_iterator_status_t::FDB_ITR_WAL) {
+        if (iterator->status == IteratorStatus::Wal) {
             iterator->tree_cursor_prev = iterator->tree_cursor;
             iterator->tree_cursor = iterator->wal_itr->prev();
         } // else don't move - seek()/ init() has already positioned cursor
@@ -533,7 +533,7 @@ start:
             uint8_t drop_logical_deletes =
                 (snap_item->action == WAL_ACT_LOGICAL_REMOVE) &&
                 (iterator->opt & FDB_ITR_NO_DELETES);
-            iterator->status = fdb_iterator_status_t::FDB_ITR_WAL;
+            iterator->status = IteratorStatus::Wal;
             if (cmp > 0) {
                 if (snap_item->action == WAL_ACT_REMOVE ||
                     drop_logical_deletes) {
@@ -559,7 +559,7 @@ start:
     if (offset == iterator->_offset) {
         // take key[hb-trie] & and fetch the prev key[hb-trie] at next turn
         iterator->_offset = BLK_NOT_FOUND;
-        iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+        iterator->status = IteratorStatus::Index;
     }
 
     if (iterator->start_key) {
@@ -601,7 +601,7 @@ static fdb_status _fdb_iterator_next(fdb_iterator *iterator)
     DocioHandle* dhandle;
     WalItem* snap_item = nullptr;
 
-    if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_FORWARD) {
+    if (iterator->direction != IteratorDirection::Forward) {
         iterator->_offset = BLK_NOT_FOUND; // need to re-examine Trie/trees
         // just turn around and face forward..
         if (iterator->tree_cursor) {
@@ -609,8 +609,8 @@ static fdb_status _fdb_iterator_next(fdb_iterator *iterator)
             // TRIE:     1  2  3  4
             iterator->tree_cursor =
                     iterator->wal_itr->search_greater(iterator->tree_cursor);
-            if (iterator->direction == fdb_iterator_dir_t::FDB_ITR_REVERSE &&
-                iterator->status != fdb_iterator_status_t::FDB_ITR_WAL) {
+            if (iterator->direction == IteratorDirection::Reverse &&
+                iterator->status != IteratorStatus::Wal) {
                 iterator->tree_cursor = iterator->wal_itr->next();
             }
             // WAL:   0  v  2->   4    (NEW state)
@@ -618,7 +618,7 @@ static fdb_status _fdb_iterator_next(fdb_iterator *iterator)
         } else if (iterator->tree_cursor_prev) {
             iterator->tree_cursor = iterator->wal_itr->search_greater(
                     iterator->tree_cursor_prev);
-            iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+            iterator->status = IteratorStatus::Index;
         } // else Don't move - seek()/init() has already positioned cursor
     }
 
@@ -674,7 +674,7 @@ start:
 
     // Move WAL Cursor forward...
     while (iterator->tree_cursor) {
-        if (iterator->status == fdb_iterator_status_t::FDB_ITR_WAL) {
+        if (iterator->status == IteratorStatus::Wal) {
             iterator->tree_cursor_prev = iterator->tree_cursor;
             iterator->tree_cursor = iterator->wal_itr->next();
         } // else Don't move - seek()/ init() has already positioned cursor
@@ -701,7 +701,7 @@ start:
             uint8_t drop_logical_deletes =
                 (snap_item->action == WAL_ACT_LOGICAL_REMOVE) &&
                 (iterator->opt & FDB_ITR_NO_DELETES);
-            iterator->status = fdb_iterator_status_t::FDB_ITR_WAL;
+            iterator->status = IteratorStatus::Wal;
             if (cmp < 0) {
                 if (snap_item->action == WAL_ACT_REMOVE ||
                     drop_logical_deletes) {
@@ -726,7 +726,7 @@ start:
     if (offset == iterator->_offset) {
         // take key[hb-trie] & and fetch the next key[hb-trie] at next turn
         iterator->_offset = BLK_NOT_FOUND;
-        iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+        iterator->status = IteratorStatus::Index;
     }
 
     if (iterator->start_key) {
@@ -869,7 +869,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
         }
     }
 
-    iterator->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
+    iterator->direction = IteratorDirection::Forward;
 
     // reset HB+trie's iterator
     iterator->hbtrie_iterator->reset();
@@ -1026,7 +1026,7 @@ fetch_hbtrie:
 
     // HB+trie's iterator should fetch another entry next time
     iterator->_offset = BLK_NOT_FOUND;
-    iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+    iterator->status = IteratorStatus::Index;
 
     // retrieve avl-tree
     query.header = &query_header;
@@ -1036,7 +1036,7 @@ fetch_hbtrie:
     if (seek_pref == FDB_ITR_SEEK_HIGHER) {
         if (fetch_wal) {
             iterator->tree_cursor = iterator->wal_itr->search_greater(&query);
-            iterator->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
+            iterator->direction = IteratorDirection::Forward;
         }
         if (iterator->tree_cursor) {
             // skip deleted WAL entry
@@ -1084,7 +1084,7 @@ fetch_hbtrie:
                         (cmp < 0 &&// WAL key out of range...
                         !next_op)) { // Not called from fdb_iterator_seek_to_max
                         skip_wal = true;
-                        iterator->status = fdb_iterator_status_t::FDB_ITR_WAL;
+                        iterator->status = IteratorStatus::Wal;
                     }
                 }
                 break;
@@ -1103,7 +1103,7 @@ fetch_hbtrie:
     } else if (seek_pref == FDB_ITR_SEEK_LOWER) {
         if (fetch_wal) {
             iterator->tree_cursor = iterator->wal_itr->search_smaller(&query);
-            iterator->direction = fdb_iterator_dir_t::FDB_ITR_REVERSE;
+            iterator->direction = IteratorDirection::Reverse;
         }
         if (iterator->tree_cursor) {
             // skip deleted WAL entry
@@ -1151,7 +1151,7 @@ fetch_hbtrie:
                         (cmp < 0 && // WAL key out of range and
                         !next_op)) { // Not called from fdb_iterator_seek_to_min
                         skip_wal = true;
-                        iterator->status = fdb_iterator_status_t::FDB_ITR_WAL;
+                        iterator->status = IteratorStatus::Wal;
                     }
                 }
                 break;
@@ -1268,7 +1268,7 @@ fetch_hbtrie:
             }
             iterator->_get_offset = snap_item->offset;
             iterator->_dhandle = iterator->handle->dhandle;
-            iterator->status = fdb_iterator_status_t::FDB_ITR_WAL;
+            iterator->status = IteratorStatus::Wal;
         }
     }
 
@@ -1319,7 +1319,7 @@ fdb_status fdb_iterator_seek_to_min(fdb_iterator *iterator)
     // Initialize direction iteration to FORWARD just in case this function was
     // called right after fdb_iterator_init() so the cursor gets positioned
     // correctly
-    iterator->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
+    iterator->direction = IteratorDirection::Forward;
     if (iterator->start_keylen > size_chunk) {
         fdb_iterator_seek_opt_t dir = (iterator->opt & FDB_ITR_SKIP_MIN_KEY) ?
                                       FDB_ITR_SEEK_HIGHER : FDB_ITR_SEEK_LOWER;
@@ -1354,8 +1354,7 @@ fdb_status fdb_iterator_seek_to_min(fdb_iterator *iterator)
     if (iterator->tree_cursor_start) {
         iterator->tree_cursor_prev = iterator->tree_cursor =
                 iterator->wal_itr->search_greater(iterator->tree_cursor_start);
-        iterator->status =
-                fdb_iterator_status_t::FDB_ITR_IDX; // WAL is already set
+        iterator->status = IteratorStatus::Index; // WAL is already set
     }
 
     ret = fdb_iterator_next(iterator);
@@ -1379,7 +1378,7 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
     // Initialize direction iteration to FORWARD just in case this function was
     // called right after fdb_iterator_init() so the cursor gets positioned
     // correctly
-    iterator->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
+    iterator->direction = IteratorDirection::Forward;
     if (iterator->end_keylen > size_chunk) {
         fdb_iterator_seek_opt_t dir = (iterator->opt & FDB_ITR_SKIP_MAX_KEY) ?
                                       FDB_ITR_SEEK_LOWER : FDB_ITR_SEEK_HIGHER;
@@ -1399,9 +1398,8 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
         }
         return status;
     }
-    iterator->direction =
-            fdb_iterator_dir_t::FDB_ITR_REVERSE; // only reverse iteration
-                                                 // possible
+    iterator->direction = IteratorDirection::Reverse; // only reverse iteration
+                                                      // possible
 
     if (iterator->end_key && iterator->end_keylen == size_chunk) {
         // end_key exists but end_keylen == size_id
@@ -1442,7 +1440,7 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
     hdr.keylen = iterator->end_keylen;
     iterator->tree_cursor = iterator->wal_itr->search_smaller(&query);
     iterator->tree_cursor_prev = iterator->tree_cursor;
-    iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+    iterator->status = IteratorStatus::Index;
 
     return fdb_iterator_prev(iterator);
 }
@@ -1452,9 +1450,8 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
         return FDB_RESULT_INVALID_HANDLE;
     }
 
-    iterator->direction =
-            fdb_iterator_dir_t::FDB_ITR_REVERSE; // only reverse iteration
-                                                 // possible
+    iterator->direction = IteratorDirection::Reverse; // only reverse iteration
+                                                      // possible
     iterator->_seqnum = iterator->end_seqnum;
 
     if (iterator->handle->kvs) {
@@ -1561,8 +1558,8 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
     size_seq = sizeof(fdb_seqnum_t);
     seq_kv = alca(uint8_t, size_id + size_seq);
 
-    if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_REVERSE) {
-        if (iterator->status == fdb_iterator_status_t::FDB_ITR_IDX) {
+    if (iterator->direction != IteratorDirection::Reverse) {
+        if (iterator->status == IteratorStatus::Index) {
             iterator->_offset = BLK_NOT_FOUND; // need to re-examine Trie/trees
         }
         // re-position WAL key to previous key returned using search because of
@@ -1571,7 +1568,7 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
             iterator->tree_cursor != iterator->tree_cursor_prev) {
             iterator->tree_cursor = iterator->wal_itr->search_smaller(
                     iterator->tree_cursor_prev);
-            iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+            iterator->status = IteratorStatus::Index;
         } // else Don't move - seek()/init() has already positioned cursor
     }
 
@@ -1611,14 +1608,14 @@ start_seq:
                 return FDB_RESULT_ITERATOR_FAIL;
             }
             offset = _endian_decode(offset);
-            iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+            iterator->status = IteratorStatus::Index;
         } else {
             iterator->_offset = BLK_NOT_FOUND;
             // B-tree has no more items
             return FDB_RESULT_ITERATOR_FAIL;
         }
     } else while (iterator->tree_cursor) {
-            if (iterator->status == fdb_iterator_status_t::FDB_ITR_WAL) {
+            if (iterator->status == IteratorStatus::Wal) {
                 iterator->tree_cursor_prev = iterator->tree_cursor;
                 iterator->tree_cursor = iterator->wal_itr->prev();
                 if (!iterator->tree_cursor) {
@@ -1626,7 +1623,7 @@ start_seq:
                 }
             } // else don't move - seek()/ init() has already positioned cursor
 
-            iterator->status = fdb_iterator_status_t::FDB_ITR_WAL;
+            iterator->status = IteratorStatus::Wal;
             // get the current item of avl tree
             snap_item = iterator->tree_cursor;
             uint8_t drop_logical_deletes =
@@ -1747,15 +1744,15 @@ static fdb_status _fdb_iterator_seq_next(fdb_iterator *iterator)
     size_seq = sizeof(fdb_seqnum_t);
     seq_kv = alca(uint8_t, size_id + size_seq);
 
-    if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_FORWARD) {
-        if (iterator->status == fdb_iterator_status_t::FDB_ITR_IDX) {
+    if (iterator->direction != IteratorDirection::Forward) {
+        if (iterator->status == IteratorStatus::Index) {
             iterator->_offset = BLK_NOT_FOUND; // need to re-examine Trie/trees
         }
         // re-position WAL key to previous key returned
         if (iterator->tree_cursor_prev) {
             iterator->tree_cursor = iterator->wal_itr->search_greater(
                     iterator->tree_cursor_prev);
-            iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+            iterator->status = IteratorStatus::Index;
         } // else Don't move - seek()/init() has already positioned cursor
     }
 
@@ -1795,7 +1792,7 @@ start_seq:
             }
             offset = _endian_decode(offset);
             iterator->_offset = BLK_NOT_FOUND; // continue with B-tree
-            iterator->status = fdb_iterator_status_t::FDB_ITR_IDX;
+            iterator->status = IteratorStatus::Index;
         }
     }
 
@@ -1804,7 +1801,7 @@ start_seq:
             return FDB_RESULT_ITERATOR_FAIL;
         } else {
             while (iterator->tree_cursor) {
-                if (iterator->status == fdb_iterator_status_t::FDB_ITR_WAL) {
+                if (iterator->status == IteratorStatus::Wal) {
                     // save the current point for direction change
                     iterator->tree_cursor_prev = iterator->tree_cursor;
                     iterator->tree_cursor = iterator->wal_itr->next();
@@ -1813,7 +1810,7 @@ start_seq:
                     }
                 } // else don't move - seek()/ init() already positioned cursor
                 // get the current item of WAL tree
-                iterator->status = fdb_iterator_status_t::FDB_ITR_WAL;
+                iterator->status = IteratorStatus::Wal;
                 snap_item = iterator->tree_cursor;
                 uint8_t drop_logical_deletes =
                     (snap_item->action == WAL_ACT_LOGICAL_REMOVE) &&
@@ -1945,12 +1942,12 @@ fdb_status fdb_iterator_prev(fdb_iterator *iterator)
                 FDB_RESULT_KEY_NOT_FOUND);
     }
     if (result == FDB_RESULT_SUCCESS) {
-        iterator->direction = fdb_iterator_dir_t::FDB_ITR_REVERSE;
+        iterator->direction = IteratorDirection::Reverse;
     } else {
         iterator->_dhandle = nullptr; // fail fdb_iterator_get also
-        if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_DIR_NONE) {
+        if (iterator->direction != IteratorDirection::None) {
             if ((iterator->seqtree_iterator || iterator->seqtrie_iterator) &&
-                iterator->status == fdb_iterator_status_t::FDB_ITR_IDX) {
+                iterator->status == IteratorStatus::Index) {
                 iterator->_offset = BLK_NOT_FOUND;
             }
         }
@@ -1985,12 +1982,12 @@ fdb_status fdb_iterator_next(fdb_iterator *iterator)
                 FDB_RESULT_KEY_NOT_FOUND);
     }
     if (result == FDB_RESULT_SUCCESS) {
-        iterator->direction = fdb_iterator_dir_t::FDB_ITR_FORWARD;
+        iterator->direction = IteratorDirection::Forward;
     } else {
         iterator->_dhandle = nullptr; // fail fdb_iterator_get also
-        if (iterator->direction != fdb_iterator_dir_t::FDB_ITR_DIR_NONE) {
+        if (iterator->direction != IteratorDirection::None) {
             if ((iterator->seqtree_iterator || iterator->seqtrie_iterator) &&
-                iterator->status == fdb_iterator_status_t::FDB_ITR_IDX) {
+                iterator->status == IteratorStatus::Index) {
                 iterator->_offset = BLK_NOT_FOUND;
             }
         }

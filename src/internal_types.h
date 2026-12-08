@@ -480,33 +480,33 @@ struct avl_node;
 /**
  * ForestDB iterator cursor movement direction
  */
-enum class fdb_iterator_dir_t : uint8_t {
+enum class IteratorDirection : uint8_t {
     /**
      * Iterator cursor default.
      */
-    FDB_ITR_DIR_NONE = 0x00,
+    None,
     /**
      * Iterator cursor moving forward
      */
-    FDB_ITR_FORWARD = 0x01,
+    Forward,
     /**
      * Iterator cursor moving backwards
      */
-    FDB_ITR_REVERSE = 0x02
+    Reverse,
 };
 
 /**
  * ForestDB iterator status
  */
-enum class fdb_iterator_status_t : uint8_t {
+enum class IteratorStatus : uint8_t {
     /**
      * The last returned doc was retrieved from the main index.
      */
-    FDB_ITR_IDX = 0x00,
+    Index,
     /**
      * The last returned doc was retrieved from the WAL.
      */
-    FDB_ITR_WAL = 0x01
+    Wal,
 };
 
 /**
@@ -590,11 +590,11 @@ struct _fdb_iterator {
     /**
      * Iterator cursor direction status.
      */
-    fdb_iterator_dir_t direction = fdb_iterator_dir_t::FDB_ITR_DIR_NONE;
+    IteratorDirection direction = IteratorDirection::None;
     /**
      * The last returned document info.
      */
-    fdb_iterator_status_t status = fdb_iterator_status_t::FDB_ITR_IDX;
+    IteratorStatus status = IteratorStatus::Index;
     /**
      * Was this iterator created on an pre-existing snapshot handle
      */
