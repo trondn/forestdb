@@ -97,7 +97,7 @@ struct FileMgrConfig {
      * which initializes the file manager (nullptr: files have no
      * superblock).
      */
-    const struct SbOps* sb_ops = nullptr;
+    const SbOps* sb_ops = nullptr;
 };
 
 #define LATENCY_STAT_START() ts_nsec begin = get_monotonic_ts();
@@ -128,8 +128,8 @@ struct FileMgrHeader {
     filemgr_header_revnum_t revnum;
     std::atomic<uint64_t> seqnum;
     std::atomic<uint64_t> bid;
-    struct KvsOpsStat op_stat; // op stats for default KVS
-    struct KvsStat stat; // stats for the default KVS
+    KvsOpsStat op_stat; // op stats for default KVS
+    KvsStat stat; // stats for the default KVS
     void *data;
 };
 
@@ -147,9 +147,9 @@ struct WriterLock {
     bool locked = false;
 };
 
-typedef char* filemgr_redirect_hdr_func(struct FileMgr* old_file,
+typedef char* filemgr_redirect_hdr_func(FileMgr* old_file,
                                         uint8_t* buf,
-                                        struct FileMgr* new_file);
+                                        FileMgr* new_file);
 
 /**
  * A failed file operation: the status to report through the ForestDB API,
@@ -163,7 +163,7 @@ struct FileError {
 
 struct FileMgrDirtyUpdateNode {
     // AVL-tree element
-    struct AvlNode avl;
+    AvlNode avl;
     // ID from the counter number
     uint64_t id;
     // flag indicating if this set of dirty blocks can be accessible.
@@ -178,12 +178,12 @@ struct FileMgrDirtyUpdateNode {
     // dirty root node BID for sequence tree
     bid_t seqtree_root;
     // index for dirty blocks
-    struct AvlTree dirty_blocks;
+    AvlTree dirty_blocks;
 };
 
 struct FileMgrDirtyUpdateBlock {
     // AVL-tree element
-    struct AvlNode avl{};
+    AvlNode avl{};
     // contents of the block
     AlignedBufferPtr addr;
     // Block ID
@@ -196,8 +196,8 @@ static_assert(std::is_standard_layout_v<FileMgrDirtyUpdateBlock>,
               "_get_entry() requires FileMgrDirtyUpdateBlock to be "
               "standard layout");
 
-typedef fdb_status (*register_file_removal_func)(
-        std::unique_ptr<struct FileMgr> file, ErrLogCallback* log_callback);
+typedef fdb_status (*register_file_removal_func)(std::unique_ptr<FileMgr> file,
+                                                 ErrLogCallback* log_callback);
 typedef bool (*check_file_removal_func)(const char* filename);
 
 /**
@@ -242,10 +242,10 @@ struct FileMgr {
         ref_count.fetch_add(1);
     }
 
-    bool set_kv_header(struct KvsHeader* kv_header,
-                       void (*free_kv_header)(struct FileMgr* file));
+    bool set_kv_header(KvsHeader* kv_header,
+                       void (*free_kv_header)(FileMgr* file));
 
-    struct KvsHeader* get_kv_header();
+    KvsHeader* get_kv_header();
 
     file_status_t get_file_status() {
         return status.load();
@@ -268,19 +268,18 @@ struct FileMgr {
      */
     void clear_file_linkage();
 
-    void set_compaction_state(struct FileMgr* new_file, file_status_t status);
+    void set_compaction_state(FileMgr* new_file, file_status_t status);
 
-    void remove_pending(struct FileMgr* new_file, ErrLogCallback* log_callback);
+    void remove_pending(FileMgr* new_file, ErrLogCallback* log_callback);
 
-    struct FileMgr* search_stale_links();
+    FileMgr* search_stale_links();
 
-    char* redirect_old_file(struct FileMgr* new_file,
+    char* redirect_old_file(FileMgr* new_file,
                             filemgr_redirect_hdr_func redirect_func);
 
-    struct KvsOpsStat* migrate_op_stats(struct FileMgr* new_file,
-                                        struct KvsInfo* kvs);
+    KvsOpsStat* migrate_op_stats(FileMgr* new_file, KvsInfo* kvs);
 
-    struct KvsOpsStat* get_ops_stats(struct KvsInfo* info);
+    KvsOpsStat* get_ops_stats(KvsInfo* info);
 
     bool is_rollback_on();
 
@@ -522,7 +521,7 @@ struct FileMgr {
      *
      * @return Newly created dirty update entry.
      */
-    struct FileMgrDirtyUpdateNode* dirty_update_new_node();
+    FileMgrDirtyUpdateNode* dirty_update_new_node();
 
     /**
      * Return the latest complete (i.e., immutable) dirty update entry. Note
@@ -531,7 +530,7 @@ struct FileMgr {
      *
      * @return Latest dirty update entry.
      */
-    struct FileMgrDirtyUpdateNode* dirty_update_get_latest();
+    FileMgrDirtyUpdateNode* dirty_update_get_latest();
 
     /**
      * Commit the latest complete dirty update entry and write back all updated
@@ -542,7 +541,7 @@ struct FileMgr {
      * @param log_callback Pointer to the log callback function.
      * @return void.
      */
-    void dirty_update_commit(struct FileMgrDirtyUpdateNode* commit_node,
+    void dirty_update_commit(FileMgrDirtyUpdateNode* commit_node,
                              ErrLogCallback* log_callback);
 
     /**
@@ -555,8 +554,8 @@ struct FileMgr {
      * @param node Pointer to dirty update entry to complete.
      * @return void.
      */
-    void dirty_update_set_immutable(struct FileMgrDirtyUpdateNode* prev_node,
-                                    struct FileMgrDirtyUpdateNode* node);
+    void dirty_update_set_immutable(FileMgrDirtyUpdateNode* prev_node,
+                                    FileMgrDirtyUpdateNode* node);
 
     /**
      * Remove a dirty update entry and discard all dirty blocks from memory.
@@ -564,7 +563,7 @@ struct FileMgr {
      * @param node Pointer to dirty update entry to be removed.
      * @return void.
      */
-    void dirty_update_remove_node(struct FileMgrDirtyUpdateNode* node);
+    void dirty_update_remove_node(FileMgrDirtyUpdateNode* node);
 
     /**
      * Close a dirty update entry. This API will remove all complete (i.e.,
@@ -574,7 +573,7 @@ struct FileMgr {
      * @param node Pointer to dirty update entry to be closed.
      * @return void.
      */
-    void dirty_update_close_node(struct FileMgrDirtyUpdateNode* node);
+    void dirty_update_close_node(FileMgrDirtyUpdateNode* node);
 
     /**
      * Set dirty root nodes for the given dirty update entry.
@@ -584,7 +583,7 @@ struct FileMgr {
      * @param dirty_seqtree_root BID of sequence tree root node.
      * @return void.
      */
-    void dirty_update_set_root(struct FileMgrDirtyUpdateNode* node,
+    void dirty_update_set_root(FileMgrDirtyUpdateNode* node,
                                bid_t dirty_idtree_root,
                                bid_t dirty_seqtree_root) {
         if (node) {
@@ -601,7 +600,7 @@ struct FileMgr {
      * @param dirty_seqtree_root Pointer to the BID of sequence tree root node.
      * @return void.
      */
-    void dirty_update_get_root(struct FileMgrDirtyUpdateNode* node,
+    void dirty_update_get_root(FileMgrDirtyUpdateNode* node,
                                bid_t* dirty_idtree_root,
                                bid_t* dirty_seqtree_root) {
         if (node) {
@@ -623,7 +622,7 @@ struct FileMgr {
      */
     fdb_status write_dirty(bid_t bid,
                            void* buf,
-                           struct FileMgrDirtyUpdateNode* node,
+                           FileMgrDirtyUpdateNode* node,
                            ErrLogCallback* log_callback);
 
     /**
@@ -644,8 +643,8 @@ struct FileMgr {
      */
     fdb_status read_dirty(bid_t bid,
                           void* buf,
-                          struct FileMgrDirtyUpdateNode* node_reader,
-                          struct FileMgrDirtyUpdateNode* node_writer,
+                          FileMgrDirtyUpdateNode* node_reader,
+                          FileMgrDirtyUpdateNode* node_writer,
                           ErrLogCallback* log_callback,
                           bool read_on_cache_miss);
 
@@ -654,7 +653,7 @@ struct FileMgr {
      *
      * @param dest Pointer to the destination file manager
      */
-    void migrate_latency_stats(struct FileMgr* dest);
+    void migrate_latency_stats(FileMgr* dest);
 
     /**
      * Update a latency stat of the file.
@@ -695,7 +694,7 @@ struct FileMgr {
      *
      * @param config The configuration to use.
      */
-    static void init(struct FileMgrConfig* config);
+    static void init(FileMgrConfig* config);
 
     /**
      * Set the callbacks used to remove compacted files in the background.
@@ -720,7 +719,7 @@ struct FileMgr {
      * @param filename File name to find.
      * @return filemgr instance. NULL if not found.
      */
-    static struct FileMgr* get_instance(const char* filename);
+    static FileMgr* get_instance(const char* filename);
 
     /**
      * Take a reference to the file with the given name if it is open (in
@@ -730,7 +729,7 @@ struct FileMgr {
      * @param filename File name to find.
      * @return the file, or nullptr if it isn't open.
      */
-    static struct FileMgr* acquire_if_open(const char* filename);
+    static FileMgr* acquire_if_open(const char* filename);
 
     /**
      * Check if the file with the given name has been compacted and is
@@ -754,7 +753,7 @@ struct FileMgr {
     static std::expected<FileMgr*, fdb_status> open(
             const char* filename,
             FileOps* ops,
-            struct FileMgrConfig* config,
+            FileMgrConfig* config,
             ErrLogCallback* log_callback);
 
     /**
@@ -777,7 +776,7 @@ struct FileMgr {
      */
     static fdb_status destroy_file(
             const char* filename,
-            struct FileMgrConfig* config,
+            FileMgrConfig* config,
             std::unordered_set<std::string>* destroy_set = nullptr);
 
     /**
@@ -788,7 +787,7 @@ struct FileMgr {
      * @return The lock, which is released when it goes out of scope.
      */
     [[nodiscard]] static std::unique_lock<std::mutex> lock_open(
-            struct FileMgrConfig* config);
+            FileMgrConfig* config);
 
     /**
      * Check if a block is a commit (DB) header.
@@ -814,28 +813,28 @@ struct FileMgr {
     std::atomic<uint64_t> last_writable_bmp_revnum{0};
     std::atomic<uint8_t> io_in_prog{0};
     std::unique_ptr<Wal> wal;
-    struct FileMgrHeader header{};
+    FileMgrHeader header{};
     FileOps* ops = nullptr;
     std::atomic<file_status_t> status{file_status_t::FILE_NORMAL};
-    std::unique_ptr<struct FileMgrConfig> config;
+    std::unique_ptr<FileMgrConfig> config;
 
     // Old file name before compaction (empty if none)
     std::string old_filename;
     // New file name after compaction (empty if none)
     std::string new_filename;
 
-    std::atomic<struct FnameDicItem*> bcache{nullptr};
+    std::atomic<FnameDicItem*> bcache{nullptr};
     Transaction global_txn{};
     bool in_place_compaction = false;
-    struct KvsHeader* kv_header = nullptr;
-    void (*free_kv_header)(struct FileMgr* file) = nullptr; // callback function
+    KvsHeader* kv_header = nullptr;
+    void (*free_kv_header)(FileMgr* file) = nullptr; // callback function
     std::atomic<uint32_t> throttling_delay{0};
 
     // File format version
     filemgr_magic_t version = 0;
 
     // superblock
-    struct Superblock* sb = nullptr;
+    Superblock* sb = nullptr;
 
     std::array<LatencyStat, FDB_LATENCY_NUM_STATS> lat_stats;
 
@@ -857,24 +856,24 @@ struct FileMgr {
     std::unique_ptr<std::list<StaleData>> stale_list;
     // in-memory clone of system docs for reusable block info
     // (they are pointed to by stale-block-tree)
-    struct AvlTree stale_info_tree{};
+    AvlTree stale_info_tree{};
     // temporary tree for merging stale regions
-    struct AvlTree mergetree{};
+    AvlTree mergetree{};
     std::atomic<bool> stale_info_tree_loaded{false};
 
     // in-memory index for a set of dirty index block updates
-    struct AvlTree dirty_update_idx{};
+    AvlTree dirty_update_idx{};
     // counter for the set of dirty index updates
     std::atomic<uint64_t> dirty_update_counter{0};
     // latest dirty (immutable but not committed yet) update
-    struct FileMgrDirtyUpdateNode* latest_dirty_update = nullptr;
+    FileMgrDirtyUpdateNode* latest_dirty_update = nullptr;
     // protects dirty_update_idx and latest_dirty_update
     std::mutex dirty_update_lock;
 
     /**
      * Index for fdb_file_handle belonging to the same filemgr handle.
      */
-    struct AvlTree fhandle_idx{};
+    AvlTree fhandle_idx{};
     /**
      * Protects the file handle index.
      */
@@ -951,7 +950,7 @@ struct FileMgrFhandleIdxNode {
     /**
      * AVL tree element.
      */
-    struct AvlNode avl;
+    AvlNode avl;
 };
 
 /**
@@ -960,4 +959,4 @@ struct FileMgrFhandleIdxNode {
  * @param node Pointer to dirty update entry to increase reference counter.
  * @return void.
  */
-void filemgr_dirty_update_inc_ref_count(struct FileMgrDirtyUpdateNode* node);
+void filemgr_dirty_update_inc_ref_count(FileMgrDirtyUpdateNode* node);

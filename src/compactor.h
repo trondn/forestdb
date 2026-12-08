@@ -29,21 +29,21 @@ struct CompactorConfig {
     size_t num_threads;
 };
 
-void compactor_init(struct CompactorConfig* config);
+void compactor_init(CompactorConfig* config);
 void compactor_shutdown();
-bool compactor_switch_compaction_flag(struct FileMgr* file, bool flag);
-fdb_status compactor_register_file(struct FileMgr* file,
+bool compactor_switch_compaction_flag(FileMgr* file, bool flag);
+fdb_status compactor_register_file(FileMgr* file,
                                    fdb_config* config,
                                    ErrLogCallback* log_callback);
 
-fdb_status compactor_register_file_removing(
-        std::unique_ptr<struct FileMgr> file, ErrLogCallback* log_callback);
+fdb_status compactor_register_file_removing(std::unique_ptr<FileMgr> file,
+                                            ErrLogCallback* log_callback);
 bool compactor_is_file_removed(const char *filename);
 
-void compactor_deregister_file(struct FileMgr* file);
-void compactor_change_threshold(struct FileMgr* file, size_t new_threshold);
-void compactor_switch_file(struct FileMgr* old_file,
-                           struct FileMgr* new_file,
+void compactor_deregister_file(FileMgr* file);
+void compactor_change_threshold(FileMgr* file, size_t new_threshold);
+void compactor_switch_file(FileMgr* old_file,
+                           FileMgr* new_file,
                            ErrLogCallback* log_callback);
 void compactor_get_virtual_filename(const char *filename,
                                     char *virtual_filename);
@@ -71,5 +71,4 @@ fdb_status compactor_destroy_file(char *filename,
  * @param interval Daemon compaction interval to be set
  * @return FDB_RESULT_SUCCESS upon successful interval change
  */
-fdb_status compactor_set_compaction_interval(struct FileMgr* file,
-                                             size_t interval);
+fdb_status compactor_set_compaction_interval(FileMgr* file, size_t interval);

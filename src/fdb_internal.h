@@ -109,35 +109,35 @@ void fdb_file_handle_add_cmp_func(fdb_file_handle *fhandle,
                                   fdb_custom_cmp_variable cmp_func);
 void fdb_file_handle_free(fdb_file_handle *fhandle);
 
-std::vector<CmpFuncNode> fdb_cmp_func_list_from_filemgr(struct FileMgr* file);
+std::vector<CmpFuncNode> fdb_cmp_func_list_from_filemgr(FileMgr* file);
 
 fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle);
 fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux);
 
 void fdb_kvs_info_create(fdb_kvs_handle* root_handle,
                          fdb_kvs_handle* handle,
-                         struct FileMgr* file,
+                         FileMgr* file,
                          const char* kvs_name);
 void fdb_kvs_info_free(fdb_kvs_handle *handle);
-void fdb_kvs_header_reset_all_stats(struct FileMgr* file);
-void fdb_kvs_header_create(struct FileMgr* file);
+void fdb_kvs_header_reset_all_stats(FileMgr* file);
+void fdb_kvs_header_create(FileMgr* file);
 uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle);
 
 struct KvsHeader;
 
-void fdb_kvs_header_read(struct KvsHeader* kv_header,
+void fdb_kvs_header_read(KvsHeader* kv_header,
                          DocioHandle* dhandle,
                          uint64_t kv_info_offset,
                          uint64_t version,
                          bool only_seq_nums);
 void fdb_kvs_header_copy(fdb_kvs_handle* handle,
-                         struct FileMgr* new_file,
+                         FileMgr* new_file,
                          DocioHandle* new_dhandle,
                          uint64_t* new_file_kv_info_offset,
                          bool create_new);
-void _fdb_kvs_init_root(fdb_kvs_handle* handle, struct FileMgr* file);
-void _fdb_kvs_header_create(struct KvsHeader** kv_header_ptr);
-void _fdb_kvs_header_import(struct KvsHeader* kv_header,
+void _fdb_kvs_init_root(fdb_kvs_handle* handle, FileMgr* file);
+void _fdb_kvs_header_create(KvsHeader** kv_header_ptr);
+void _fdb_kvs_header_import(KvsHeader* kv_header,
                             void* data,
                             size_t len,
                             uint64_t version,
@@ -145,15 +145,15 @@ void _fdb_kvs_header_import(struct KvsHeader* kv_header,
 
 fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
                                   fdb_snapshot_info_t *snap_info);
-void _fdb_kvs_header_free(struct KvsHeader* kv_header);
-fdb_seqnum_t _fdb_kvs_get_seqnum(struct KvsHeader* kv_header, fdb_kvs_id_t id);
+void _fdb_kvs_header_free(KvsHeader* kv_header);
+fdb_seqnum_t _fdb_kvs_get_seqnum(KvsHeader* kv_header, fdb_kvs_id_t id);
 uint64_t _kvs_stat_get_sum_attr(void* data, uint64_t version, KvsStatAttr attr);
 
 bool _fdb_kvs_is_busy(fdb_file_handle *fhandle);
 
-void fdb_kvs_header_free(struct FileMgr* file);
+void fdb_kvs_header_free(FileMgr* file);
 
-char* _fdb_kvs_get_name(fdb_kvs_handle* kv_ins, struct FileMgr* file);
+char* _fdb_kvs_get_name(fdb_kvs_handle* kv_ins, FileMgr* file);
 /**
  * Extracts the KV Store name from a key sample and offset to start of user key
  * @param handle - pointer to root handle
@@ -168,7 +168,7 @@ fdb_status _fdb_kvs_clone_snapshot(fdb_kvs_handle *handle_in,
 fdb_status _fdb_kvs_open(fdb_kvs_handle* root_handle,
                          fdb_config* config,
                          fdb_kvs_config* kvs_config,
-                         struct FileMgr* file,
+                         FileMgr* file,
                          const char* filename,
                          const char* kvs_name,
                          fdb_kvs_handle* handle);
@@ -185,12 +185,10 @@ void _fdb_kvs_createNLinkKVHandle(fdb_file_handle* fhandle,
 fdb_status _fdb_kvs_close(fdb_kvs_handle *handle);
 fdb_status fdb_kvs_close_all(fdb_kvs_handle *root_handle);
 
-fdb_seqnum_t fdb_kvs_get_seqnum(struct FileMgr* file, fdb_kvs_id_t id);
+fdb_seqnum_t fdb_kvs_get_seqnum(FileMgr* file, fdb_kvs_id_t id);
 fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle);
 
-void fdb_kvs_set_seqnum(struct FileMgr* file,
-                        fdb_kvs_id_t id,
-                        fdb_seqnum_t seqnum);
+void fdb_kvs_set_seqnum(FileMgr* file, fdb_kvs_id_t id, fdb_seqnum_t seqnum);
 
 fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum);
 
@@ -252,8 +250,8 @@ inline void _fdb_export_dirty_root(fdb_kvs_handle* handle,
 // 1. fetch dirty update if exist,
 // 2. and assign dirty root nodes to FDB handle
 inline void _fdb_dirty_update_ready(fdb_kvs_handle* handle,
-                                    struct FileMgrDirtyUpdateNode** prev_node,
-                                    struct FileMgrDirtyUpdateNode** new_node,
+                                    FileMgrDirtyUpdateNode** prev_node,
+                                    FileMgrDirtyUpdateNode** new_node,
                                     bid_t* dirty_idtree_root,
                                     bid_t* dirty_seqtree_root,
                                     bool dirty_wal_flush) {
@@ -290,8 +288,8 @@ inline void _fdb_dirty_update_ready(fdb_kvs_handle* handle,
 // 2. update corresponding dirty update entry,
 // 3. make new_node immutable, and close previous immutable node
 inline void _fdb_dirty_update_finalize(fdb_kvs_handle* handle,
-                                       struct FileMgrDirtyUpdateNode* prev_node,
-                                       struct FileMgrDirtyUpdateNode* new_node,
+                                       FileMgrDirtyUpdateNode* prev_node,
+                                       FileMgrDirtyUpdateNode* new_node,
                                        bid_t* dirty_idtree_root,
                                        bid_t* dirty_seqtree_root,
                                        bool commit) {

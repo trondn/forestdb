@@ -47,11 +47,11 @@ enum class WalInsertBy : uint8_t {
 };
 
 struct WalItemHeader {
-    struct AvlNode avl_key;
+    AvlNode avl_key;
     void *key;
     uint16_t keylen;
     uint8_t chunksize;
-    struct List items;
+    List items;
 };
 
 typedef uint64_t wal_snapid_t;
@@ -125,7 +125,7 @@ struct SnapHandle {
     /**
      * Link to the tree of snapshots indexed by (kvs_id, snap_id) pair.
      */
-    struct AvlNode avl_id{};
+    AvlNode avl_id{};
     /**
      * Unique KV Store ID (keep as second member).
      */
@@ -166,21 +166,21 @@ struct SnapHandle {
     /**
      * Local DB stats for cloned snapshots
      */
-    struct KvsStat stat{};
+    KvsStat stat{};
     /**
      * Custom compare function context and callback set by user.
      * TODO: Store original pointer on which snapshot was taken & use to clone
      * index nodes as well!
      */
-    struct KeyCmpInfo cmp_info{};
+    KeyCmpInfo cmp_info{};
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by key range
      */
-    struct AvlTree key_tree{};
+    AvlTree key_tree{};
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by sequence number
      */
-    struct AvlTree seq_tree{};
+    AvlTree seq_tree{};
 };
 
 static_assert(std::is_standard_layout_v<SnapHandle>,
@@ -191,8 +191,8 @@ static_assert(std::is_standard_layout_v<SnapHandle>,
 #define WAL_ITEM_MULTI_KV_INS_MODE (0x04)
 #define WAL_ITEM_FLUSHED_OUT (0x08)
 struct WalItem {
-    struct ListElem list_elem; // for wal_item_header's 'items'
-    struct AvlNode avl_seq; // used for indexing by sequence number
+    ListElem list_elem; // for wal_item_header's 'items'
+    AvlNode avl_seq; // used for indexing by sequence number
     WalItemHeader* header;
     Transaction* txn;
     uint64_t txn_id; // used to track closed transactions
@@ -204,30 +204,30 @@ struct WalItem {
     fdb_seqnum_t seqnum;
     uint64_t old_offset;
     union { // for offset-based sorting for WAL flush
-        struct ListElem list_elem_txn; // for transaction
-        struct AvlNode avl_flush;
-        struct ListElem list_elem_flush;
-        struct AvlNode avl_keysnap; // for durable snapshot unique key lookup
+        ListElem list_elem_txn; // for transaction
+        AvlNode avl_flush;
+        ListElem list_elem_flush;
+        AvlNode avl_keysnap; // for durable snapshot unique key lookup
     };
 };
 
 typedef fdb_status wal_flush_func(fdb_kvs_handle* handle,
                                   WalItem* item,
-                                  struct AvlTree* stale_seqnum_list,
-                                  struct AvlTree* kvs_delta_stats);
+                                  AvlTree* stale_seqnum_list,
+                                  AvlTree* kvs_delta_stats);
 
 /**
  * Pointer of function that purges stale entries from the sequence tree
  * as part of WAL flush.
  */
 typedef fdb_status wal_flush_seq_purge_func(fdb_kvs_handle* handle,
-                                            struct AvlTree* stale_seqnum_list,
-                                            struct AvlTree* kvs_delta_stats);
+                                            AvlTree* stale_seqnum_list,
+                                            AvlTree* kvs_delta_stats);
 
 /**
  * Pointer of function that updates a KV store stats for each WAL flush
  */
-typedef void wal_flush_kvs_delta_stats_func(struct FileMgr* file,
+typedef void wal_flush_kvs_delta_stats_func(FileMgr* file,
                                             AvlTree* kvs_delta_stats);
 
 typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
@@ -250,7 +250,7 @@ enum class WalDirtyStatus : uint8_t {
 };
 
 struct WalShard {
-    struct AvlTree _map{};
+    AvlTree _map{};
     // protects _map
     std::mutex mutex;
 };
@@ -292,23 +292,23 @@ struct Wal {
     bool try_restore();
 
     fdb_status insert(Transaction* txn,
-                      struct KeyCmpInfo* cmp_info,
+                      KeyCmpInfo* cmp_info,
                       fdb_doc* doc,
                       uint64_t offset,
                       WalInsertBy caller);
     fdb_status immediate_remove(Transaction* txn,
-                                struct KeyCmpInfo* cmp_info,
+                                KeyCmpInfo* cmp_info,
                                 fdb_doc* doc,
                                 uint64_t offset,
                                 WalInsertBy caller);
     fdb_status find(Transaction* txn,
-                    struct KeyCmpInfo* cmp_info,
+                    KeyCmpInfo* cmp_info,
                     SnapHandle* shandle,
                     fdb_doc* doc,
                     uint64_t* offset);
     fdb_status find_kv_id(Transaction* txn,
                           fdb_kvs_id_t kv_id,
-                          struct KeyCmpInfo* cmp_info,
+                          KeyCmpInfo* cmp_info,
                           SnapHandle* shandle,
                           fdb_doc* doc,
                           uint64_t* offset);
@@ -343,7 +343,7 @@ struct Wal {
     WalDirtyStatus get_dirty_status();
 
     /** The file owning this WAL (set by filemgr::open()). */
-    struct FileMgr* file = nullptr;
+    FileMgr* file = nullptr;
     bool initialized = false;
     std::atomic<uint8_t>
             isPopulated; // Set when WAL is first populated OR restored
@@ -359,7 +359,7 @@ struct Wal {
     std::vector<WalShard> seq_shards;
     size_t num_shards;
     // Global shared WAL Snapshot Data
-    struct AvlTree wal_snapshot_tree;
+    AvlTree wal_snapshot_tree;
     // protects the transaction list and the snapshot tree
     std::mutex mutex;
 
@@ -368,14 +368,14 @@ private:
     SnapHandle* fetch_snapshot(fdb_kvs_id_t kv_id);
     void update_stat(fdb_kvs_id_t kv_id, WalUpdateType type);
     fdb_status insert_impl(Transaction* txn,
-                           struct KeyCmpInfo* cmp_info,
+                           KeyCmpInfo* cmp_info,
                            fdb_doc* doc,
                            uint64_t offset,
                            WalInsertBy caller,
                            bool immediate_remove);
     fdb_status find_impl(Transaction* txn,
                          fdb_kvs_id_t kv_id,
-                         struct KeyCmpInfo* cmp_info,
+                         KeyCmpInfo* cmp_info,
                          SnapHandle* shandle,
                          fdb_doc* doc,
                          uint64_t* offset);
@@ -396,7 +396,7 @@ private:
 };
 
 struct WalCursor {
-    struct AvlNode avl_merge; // avl node for merge sort across all shards
+    AvlNode avl_merge; // avl node for merge sort across all shards
     WalItem* item; // pointer to the shared WAL snapshot item
     WalItem* first_item; // first key/seqnum item in snapshot of shard
     WalItem* last_item; // last key/seqnum item in snapshot of shard
@@ -499,14 +499,13 @@ private:
     IteratorDirection direction =
             IteratorDirection::None; // forward/backward/none to
                                      // avoid grabbing all locks
-    struct AvlTree merge_tree{}; // AVL tree to perform merge-sort over cursors
-    struct AvlNode* cursor_pos =
-            nullptr; // points to shard that returns current item
+    AvlTree merge_tree{}; // AVL tree to perform merge-sort over cursors
+    AvlNode* cursor_pos = nullptr; // points to shard that returns current item
     WalItem* item_prev = nullptr; // points to previous iterator item returned
     std::vector<WalCursor> cursors; // cursor to item from each shard's tree
 };
 
 union WalFlushItems {
-    struct AvlTree tree; // if WAL items are to be sorted by offset
-    struct List list; // if WAL items need not be sorted
+    AvlTree tree; // if WAL items are to be sorted by offset
+    List list; // if WAL items need not be sorted
 };

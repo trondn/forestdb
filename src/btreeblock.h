@@ -54,7 +54,7 @@ struct BTreeBlkHandle {
      * @return Owning pointer to the initialized handle.
      */
     static std::unique_ptr<BTreeBlkHandle> create(
-            struct FileMgr* file,
+            FileMgr* file,
             uint32_t nodesize,
             ErrLogCallback* log_callback = nullptr);
 
@@ -64,7 +64,7 @@ struct BTreeBlkHandle {
      * @param file_arg the file the B+tree nodes are stored in
      * @param nodesize_arg the B+tree node size in bytes
      */
-    void init(struct FileMgr* file_arg, uint32_t nodesize_arg);
+    void init(FileMgr* file_arg, uint32_t nodesize_arg);
     /** Release the resources set up by init(). */
     void reset();
     void reset_subblock_info();
@@ -73,16 +73,16 @@ struct BTreeBlkHandle {
     fdb_status end();
     fdb_status operation_end();
 
-    void set_dirty_update(struct FileMgrDirtyUpdateNode* node) {
+    void set_dirty_update(FileMgrDirtyUpdateNode* node) {
         dirty_update = node;
     }
-    void set_dirty_update_writer(struct FileMgrDirtyUpdateNode* node) {
+    void set_dirty_update_writer(FileMgrDirtyUpdateNode* node) {
         dirty_update_writer = node;
     }
     void clear_dirty_update() {
         dirty_update = dirty_update_writer = nullptr;
     }
-    struct FileMgrDirtyUpdateNode* get_dirty_update() {
+    FileMgrDirtyUpdateNode* get_dirty_update() {
         return dirty_update;
     }
 
@@ -101,9 +101,9 @@ struct BTreeBlkHandle {
     uint16_t nnodeperblock = 0;
     int64_t nlivenodes = 0;
     int64_t ndeltanodes = 0;
-    struct List alc_list{};
-    struct List read_list{};
-    struct FileMgr* file = nullptr;
+    List alc_list{};
+    List read_list{};
+    FileMgr* file = nullptr;
     ErrLogCallback* log_callback = nullptr;
 
     std::vector<AlignedBufferPtr> blockpool;
@@ -111,9 +111,9 @@ struct BTreeBlkHandle {
     uint32_t nsb = 0;
     std::vector<BTreeBlkSubblocks> sb;
     // dirty update entry for read
-    struct FileMgrDirtyUpdateNode* dirty_update = nullptr;
+    FileMgrDirtyUpdateNode* dirty_update = nullptr;
     // dirty update entry for the current WAL flushing
-    struct FileMgrDirtyUpdateNode* dirty_update_writer = nullptr;
+    FileMgrDirtyUpdateNode* dirty_update_writer = nullptr;
 
 private:
     void get_aligned_block(BTreeBlkBlock* block);

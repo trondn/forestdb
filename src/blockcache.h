@@ -24,24 +24,24 @@
 enum class bcache_dirty_t : uint8_t { BCACHE_REQ_CLEAN, BCACHE_REQ_DIRTY };
 
 void bcache_init(int nblock, int blocksize);
-int bcache_read(struct FileMgr* file, bid_t bid, std::span<uint8_t> buf);
-bool bcache_invalidate_block(struct FileMgr* file, bid_t bid);
-int bcache_write(struct FileMgr* file,
+int bcache_read(FileMgr* file, bid_t bid, std::span<uint8_t> buf);
+bool bcache_invalidate_block(FileMgr* file, bid_t bid);
+int bcache_write(FileMgr* file,
                  bid_t bid,
                  std::span<const uint8_t> buf,
                  bcache_dirty_t dirty,
                  bool final_write);
-int bcache_write_partial(struct FileMgr* file,
+int bcache_write_partial(FileMgr* file,
                          bid_t bid,
                          std::span<const uint8_t> buf,
                          size_t offset,
                          bool final_write);
-void bcache_remove_dirty_blocks(struct FileMgr* file);
-void bcache_remove_clean_blocks(struct FileMgr* file);
-bool bcache_remove_file(struct FileMgr* file);
-uint64_t bcache_get_num_blocks(struct FileMgr* file);
-fdb_status bcache_flush(struct FileMgr* file);
-uint64_t bcache_get_num_immutable(struct FileMgr* file);
-fdb_status bcache_flush_immutable(struct FileMgr* file);
+void bcache_remove_dirty_blocks(FileMgr* file);
+void bcache_remove_clean_blocks(FileMgr* file);
+bool bcache_remove_file(FileMgr* file);
+uint64_t bcache_get_num_blocks(FileMgr* file);
+fdb_status bcache_flush(FileMgr* file);
+uint64_t bcache_get_num_immutable(FileMgr* file);
+fdb_status bcache_flush_immutable(FileMgr* file);
 void bcache_shutdown();
 uint64_t bcache_get_num_free_blocks();

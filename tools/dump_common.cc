@@ -18,10 +18,10 @@
 #include "dump_common.h"
 #include "kvs_stat.h"
 
-int _kvs_cmp_name_fdb_dump(struct AvlNode* a, struct AvlNode* b, void* aux) {
-    struct KvsNode *aa, *bb;
-    aa = _get_entry(a, struct KvsNode, avl_name);
-    bb = _get_entry(b, struct KvsNode, avl_name);
+int _kvs_cmp_name_fdb_dump(AvlNode* a, AvlNode* b, void* aux) {
+    KvsNode *aa, *bb;
+    aa = _get_entry(a, KvsNode, avl_name);
+    bb = _get_entry(b, KvsNode, avl_name);
     return strcmp(aa->kvs_name, bb->kvs_name);
 }
 
@@ -130,8 +130,8 @@ void print_header(fdb_kvs_handle *db)
             // multi KV instance mode
             uint64_t i;
             fdb_kvs_name_list name_list;
-            struct KvsNode *node, query;
-            struct AvlNode* a;
+            KvsNode *node, query;
+            AvlNode* a;
 
             ndocs = kvs_stat_get_sum(db->file, KvsStatAttr::NumDocs);
             ndeletes = kvs_stat_get_sum(db->file, KvsStatAttr::NumDeletes);
@@ -165,7 +165,7 @@ void print_header(fdb_kvs_handle *db)
                     }
 
                     printf("      KV store name: %s\n", name_list.kvs_names[i]);
-                    node = _get_entry(a, struct KvsNode, avl_name);
+                    node = _get_entry(a, KvsNode, avl_name);
                     seqnum = node->seqnum;
                     ndocs = node->stat.ndocs;
                     ndeletes = node->stat.ndeletes;

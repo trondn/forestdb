@@ -22,10 +22,10 @@
 
 #include <mutex>
 
-int kvs_stat_id_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
-    struct KvsNode *aa, *bb;
-    aa = _get_entry(a, struct KvsNode, avl_id);
-    bb = _get_entry(b, struct KvsNode, avl_id);
+int kvs_stat_id_cmp(AvlNode* a, AvlNode* b, void* aux) {
+    KvsNode *aa, *bb;
+    aa = _get_entry(a, KvsNode, avl_id);
+    bb = _get_entry(b, KvsNode, avl_id);
 
     if (aa->id < bb->id) {
         return -1;
@@ -36,22 +36,20 @@ int kvs_stat_id_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     return 0;
 }
 
-void kvs_stat_set(struct FileMgr* file,
-                  fdb_kvs_id_t kv_id,
-                  struct KvsStat stat) {
+void kvs_stat_set(FileMgr* file, fdb_kvs_id_t kv_id, KvsStat stat) {
     if (kv_id == 0) {
         std::scoped_lock file_guard(file->file_lock);
         file->header.stat = stat;
     } else {
-        struct AvlNode* a;
-        struct KvsNode query, *node;
-        struct KvsHeader* kv_header = file->kv_header;
+        AvlNode* a;
+        KvsNode query, *node;
+        KvsHeader* kv_header = file->kv_header;
 
         std::scoped_lock kv_header_guard(kv_header->mutex);
         query.id = kv_id;
         a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
         if (a) {
-            node = _get_entry(a, struct KvsNode, avl_id);
+            node = _get_entry(a, KvsNode, avl_id);
             node->stat = stat;
         }
     }
@@ -61,9 +59,7 @@ void kvs_stat_set(struct FileMgr* file,
  * Apply a delta to an attribute of the stats (the caller holds the lock
  * protecting them).
  */
-static void kvs_stat_apply_delta(struct KvsStat* stat,
-                                 KvsStatAttr attr,
-                                 int delta) {
+static void kvs_stat_apply_delta(KvsStat* stat, KvsStatAttr attr, int delta) {
     if (attr == KvsStatAttr::DataSize) {
         stat->datasize += delta;
     } else if (attr == KvsStatAttr::NumDocs) {
@@ -81,7 +77,7 @@ static void kvs_stat_apply_delta(struct KvsStat* stat,
     }
 }
 
-void kvs_stat_update_attr(struct FileMgr* file,
+void kvs_stat_update_attr(FileMgr* file,
                           fdb_kvs_id_t kv_id,
                           KvsStatAttr attr,
                           int delta) {
@@ -92,30 +88,29 @@ void kvs_stat_update_attr(struct FileMgr* file,
         return;
     }
 
-    struct KvsHeader* kv_header = file->kv_header;
-    struct KvsNode query;
+    KvsHeader* kv_header = file->kv_header;
+    KvsNode query;
     std::scoped_lock kv_header_guard(kv_header->mutex);
     query.id = kv_id;
-    struct AvlNode* a =
-            avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
+    AvlNode* a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
     // the KV instance corresponding to the kv_id may already be removed
     if (a) {
-        struct KvsNode* node = _get_entry(a, struct KvsNode, avl_id);
+        KvsNode* node = _get_entry(a, KvsNode, avl_id);
         kvs_stat_apply_delta(&node->stat, attr, delta);
     }
 }
 
-int kvs_stat_get_kv_header(struct KvsHeader* kv_header,
+int kvs_stat_get_kv_header(KvsHeader* kv_header,
                            fdb_kvs_id_t kv_id,
-                           struct KvsStat* stat) {
+                           KvsStat* stat) {
     int ret = 0;
-    struct AvlNode* a;
-    struct KvsNode query, *node;
+    AvlNode* a;
+    KvsNode query, *node;
 
     query.id = kv_id;
     a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
     if (a) {
-        node = _get_entry(a, struct KvsNode, avl_id);
+        node = _get_entry(a, KvsNode, avl_id);
         *stat = node->stat;
     } else {
         ret = -1;
@@ -123,16 +118,14 @@ int kvs_stat_get_kv_header(struct KvsHeader* kv_header,
     return ret;
 }
 
-int kvs_stat_get(struct FileMgr* file,
-                 fdb_kvs_id_t kv_id,
-                 struct KvsStat* stat) {
+int kvs_stat_get(FileMgr* file, fdb_kvs_id_t kv_id, KvsStat* stat) {
     int ret = 0;
 
     if (kv_id == 0) {
         std::scoped_lock file_guard(file->file_lock);
         *stat = file->header.stat;
     } else {
-        struct KvsHeader* kv_header = file->kv_header;
+        KvsHeader* kv_header = file->kv_header;
 
         std::scoped_lock kv_header_guard(kv_header->mutex);
         ret = kvs_stat_get_kv_header(kv_header, kv_id, stat);
@@ -141,10 +134,10 @@ int kvs_stat_get(struct FileMgr* file,
     return ret;
 }
 
-uint64_t kvs_stat_get_sum(struct FileMgr* file, KvsStatAttr attr) {
-    struct AvlNode* a;
-    struct KvsNode* node;
-    struct KvsHeader* kv_header = file->kv_header;
+uint64_t kvs_stat_get_sum(FileMgr* file, KvsStatAttr attr) {
+    AvlNode* a;
+    KvsNode* node;
+    KvsHeader* kv_header = file->kv_header;
 
     uint64_t ret = 0;
     {
@@ -170,7 +163,7 @@ uint64_t kvs_stat_get_sum(struct FileMgr* file, KvsStatAttr attr) {
         std::scoped_lock kv_header_guard(kv_header->mutex);
         a = avl_first(kv_header->idx_id);
         while (a) {
-            node = _get_entry(a, struct KvsNode, avl_id);
+            node = _get_entry(a, KvsNode, avl_id);
             a = avl_next(&node->avl_id);
 
             if (attr == KvsStatAttr::DataSize) {
@@ -194,17 +187,17 @@ uint64_t kvs_stat_get_sum(struct FileMgr* file, KvsStatAttr attr) {
     return ret;
 }
 
-int kvs_ops_stat_get_kv_header(struct KvsHeader* kv_header,
+int kvs_ops_stat_get_kv_header(KvsHeader* kv_header,
                                fdb_kvs_id_t kv_id,
-                               struct KvsOpsStat* stat) {
+                               KvsOpsStat* stat) {
     int ret = 0;
-    struct AvlNode* a;
-    struct KvsNode query, *node;
+    AvlNode* a;
+    KvsNode query, *node;
 
     query.id = kv_id;
     a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
     if (a) {
-        node = _get_entry(a, struct KvsNode, avl_id);
+        node = _get_entry(a, KvsNode, avl_id);
         *stat = node->op_stat;
     } else {
         ret = -1;
@@ -212,16 +205,14 @@ int kvs_ops_stat_get_kv_header(struct KvsHeader* kv_header,
     return ret;
 }
 
-int kvs_ops_stat_get(struct FileMgr* file,
-                     fdb_kvs_id_t kv_id,
-                     struct KvsOpsStat* stat) {
+int kvs_ops_stat_get(FileMgr* file, fdb_kvs_id_t kv_id, KvsOpsStat* stat) {
     int ret = 0;
 
     if (kv_id == 0) {
         std::scoped_lock file_guard(file->file_lock);
         *stat = file->header.op_stat;
     } else {
-        struct KvsHeader* kv_header = file->kv_header;
+        KvsHeader* kv_header = file->kv_header;
 
         std::scoped_lock kv_header_guard(kv_header->mutex);
         ret = kvs_ops_stat_get_kv_header(kv_header, kv_id, stat);
@@ -230,7 +221,7 @@ int kvs_ops_stat_get(struct FileMgr* file,
     return ret;
 }
 
-void kvs_ops_stat_init(struct KvsOpsStat* stat) {
+void kvs_ops_stat_init(KvsOpsStat* stat) {
     stat->num_sets.store(0);
     stat->num_dels.store(0);
     stat->num_commits.store(0);

@@ -58,7 +58,7 @@ struct ReusableBlock {
 
 struct ReusableBlockList {
     size_t n_blocks;
-    struct ReusableBlock* blocks;
+    ReusableBlock* blocks;
 };
 
 struct StaleHeaderInfo {
@@ -84,7 +84,7 @@ struct StaleInfoEntry {
 // in-memory structure for stale info
 // (corresponding to a commit, an entry of stale-block-tree)
 struct StaleInfoCommit {
-    struct AvlNode avl{};
+    AvlNode avl{};
     // commit revision number
     filemgr_header_revnum_t revnum = 0;
     // list of system docs (there will be more than one doc)
