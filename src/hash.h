@@ -10,32 +10,34 @@
 
 #include "avltree.h"
 
-struct hash_elem {
+struct HashElem {
     struct AvlNode avl;
 };
 
-struct hash;
+struct Hash;
 
-typedef uint32_t hash_hash_func(struct hash *hash, struct hash_elem *e);
-typedef int hash_cmp_func(struct hash_elem *a, struct hash_elem *b);
+typedef uint32_t hash_hash_func(struct Hash* hash, struct HashElem* e);
+typedef int hash_cmp_func(struct HashElem* a, struct HashElem* b);
 //typedef int hash_cmp_func(void *a, void *b);
-typedef void hash_free_func(struct hash_elem *e);
-typedef void *hash_check_func(struct hash_elem *e, void *ctx);
+typedef void hash_free_func(struct HashElem* e);
+typedef void* hash_check_func(struct HashElem* e, void* ctx);
 
-struct hash {
+struct Hash {
     size_t nbuckets;
     struct AvlTree* buckets;
 
     hash_hash_func *hash_func;
     hash_cmp_func *cmp;
     avl_cmp_func *avl_cmp;
-
 };
 
-void hash_init(struct hash *hash, int nbuckets, hash_hash_func *hash_func, hash_cmp_func *cmp_func);
-void hash_insert(struct hash *hash, struct hash_elem *e);
-struct hash_elem * hash_find(struct hash *hash, struct hash_elem *e);
-void *hash_scan(struct hash *hash, hash_check_func *check_func, void *ctx);
-struct hash_elem * hash_remove(struct hash *hash, struct hash_elem *e);
-void hash_free(struct hash *hash);
-void hash_free_active(struct hash *hash, hash_free_func *free_func);
+void hash_init(struct Hash* hash,
+               int nbuckets,
+               hash_hash_func* hash_func,
+               hash_cmp_func* cmp_func);
+void hash_insert(struct Hash* hash, struct HashElem* e);
+struct HashElem* hash_find(struct Hash* hash, struct HashElem* e);
+void* hash_scan(struct Hash* hash, hash_check_func* check_func, void* ctx);
+struct HashElem* hash_remove(struct Hash* hash, struct HashElem* e);
+void hash_free(struct Hash* hash);
+void hash_free_active(struct Hash* hash, hash_free_func* free_func);

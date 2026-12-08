@@ -50,7 +50,7 @@
 static std::mutex bcache_lock;
 
 // hash table for filename
-static struct hash fnamedic;
+static struct Hash fnamedic;
 
 // free block list
 static std::atomic<uint64_t> freelist_count(0);
@@ -84,7 +84,7 @@ struct BcacheShard {
     // tree for index nodes
     struct AvlTree tree_idx;
     // hash table for block lookup
-    struct hash hashtable;
+    struct Hash hashtable;
     // list elem for shard LRU
     struct ListElem le;
 };
@@ -104,7 +104,7 @@ struct FnameDicItem {
     // list elem for FILE_ZOMBIE
     struct ListElem le;
     // hash elem for FNAMEDIC
-    struct hash_elem hash_elem;
+    struct HashElem hash_elem;
 
     std::atomic<uint32_t> ref_count;
     std::atomic<uint64_t> nvictim;
@@ -140,7 +140,7 @@ struct BcacheItem {
     // contents address
     void *addr;
     // hash elem for lookup hash table
-    struct hash_elem hash_elem;
+    struct HashElem hash_elem;
     // list elem for {free, clean, dirty} lists
     struct ListElem list_elem;
     // flag
@@ -162,13 +162,13 @@ inline int _dirty_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     return _CMP_U64(aa->item->bid, bb->item->bid);
 }
 
-inline uint32_t _fname_hash(struct hash* hash, struct hash_elem* e) {
+inline uint32_t _fname_hash(struct Hash* hash, struct HashElem* e) {
     struct FnameDicItem* item;
     item = _get_entry(e, struct FnameDicItem, hash_elem);
     return item->hash % ((unsigned)(BCACHE_NDICBUCKET));
 }
 
-inline int _fname_cmp(struct hash_elem* a, struct hash_elem* b) {
+inline int _fname_cmp(struct HashElem* a, struct HashElem* b) {
     size_t len;
     struct FnameDicItem *aa, *bb;
     aa = _get_entry(a, struct FnameDicItem, hash_elem);
@@ -186,12 +186,12 @@ inline int _fname_cmp(struct hash_elem* a, struct hash_elem* b) {
     }
 }
 
-inline uint32_t _bcache_hash(struct hash* hash, struct hash_elem* e) {
+inline uint32_t _bcache_hash(struct Hash* hash, struct HashElem* e) {
     struct BcacheItem* item = _get_entry(e, struct BcacheItem, hash_elem);
     return (item->bid) % ((uint32_t)BCACHE_NBUCKET);
 }
 
-inline int _bcache_cmp(struct hash_elem* a, struct hash_elem* b) {
+inline int _bcache_cmp(struct HashElem* a, struct HashElem* b) {
     struct BcacheItem *aa, *bb;
     aa = _get_entry(a, struct BcacheItem, hash_elem);
     bb = _get_entry(b, struct BcacheItem, hash_elem);
@@ -872,7 +872,7 @@ inline void _bcache_set_score(struct BcacheItem* item) {
 }
 
 int bcache_read(struct FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
-    struct hash_elem *h;
+    struct HashElem* h;
     struct BcacheItem* item;
     struct BcacheItem query;
     struct FnameDicItem* fname;
@@ -927,7 +927,7 @@ int bcache_read(struct FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
 }
 
 bool bcache_invalidate_block(struct FileMgr* file, bid_t bid) {
-    struct hash_elem *h;
+    struct HashElem* h;
     struct BcacheItem* item;
     struct BcacheItem query;
     struct FnameDicItem* fname;
@@ -993,7 +993,7 @@ int bcache_write(struct FileMgr* file,
                  std::span<const uint8_t> buf,
                  bcache_dirty_t dirty,
                  bool final_write) {
-    struct hash_elem* h = nullptr;
+    struct HashElem* h = nullptr;
     struct BcacheItem* item;
     struct BcacheItem query;
     struct FnameDicItem* fname_new;
@@ -1110,7 +1110,7 @@ int bcache_write_partial(struct FileMgr* file,
                          size_t offset,
                          bool final_write) {
     const size_t len = buf.size();
-    struct hash_elem *h;
+    struct HashElem* h;
     struct BcacheItem* item;
     struct BcacheItem query;
     struct FnameDicItem* fname_new;
@@ -1383,14 +1383,14 @@ uint64_t bcache_get_num_immutable(struct FileMgr* file) {
 }
 
 // LCOV_EXCL_START
-inline void _bcache_free_bcache_item(struct hash_elem* h) {
+inline void _bcache_free_bcache_item(struct HashElem* h) {
     struct BcacheItem* item = _get_entry(h, struct BcacheItem, hash_elem);
     free(item);
 }
 // LCOV_EXCL_STOP
 
 // LCOV_EXCL_START
-inline void _bcache_free_fnamedic(struct hash_elem* h) {
+inline void _bcache_free_fnamedic(struct HashElem* h) {
     size_t i = 0;
     struct FnameDicItem* item;
     item = _get_entry(h, struct FnameDicItem, hash_elem);

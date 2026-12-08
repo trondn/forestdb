@@ -26,17 +26,15 @@
 
 struct item {
     int val;
-    struct hash_elem e;
+    struct HashElem e;
 };
 
-unsigned hash_func(struct hash *hash, struct hash_elem *e)
-{
+unsigned hash_func(struct Hash* hash, struct HashElem* e) {
     struct item *it = _get_entry(e, struct item, e);
     return it->val % hash->nbuckets;
 }
 
-int hash_cmp(struct hash_elem *a, struct hash_elem *b)
-{
+int hash_cmp(struct HashElem* a, struct HashElem* b) {
     struct item *aa, *bb;
     aa = _get_entry(a, struct item, e);
     bb = _get_entry(b, struct item, e);
@@ -49,9 +47,9 @@ void basic_test()
 {
     TEST_INIT();
 
-    struct hash hash;
+    struct Hash hash;
     struct item items[16], query, *result;
-    struct hash_elem *e;
+    struct HashElem* e;
     int i;
 
     hash_init(&hash, 4, hash_func, hash_cmp);
