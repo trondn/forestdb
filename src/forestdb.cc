@@ -21,6 +21,7 @@
 #include <fcntl.h>
 #include <time.h>
 
+#include <array>
 #include <chrono>
 #include <mutex>
 #include <new>
@@ -284,7 +285,8 @@ void fdb_fetch_header(uint64_t version,
 // read the revnum of the given header of BID
 inline filemgr_header_revnum_t _fdb_get_header_revnum(fdb_kvs_handle* handle,
                                                       bid_t bid) {
-    uint8_t *buf = alca(uint8_t, handle->file->blocksize);
+    std::vector<uint8_t> buf_storage(handle->file->blocksize);
+    uint8_t* buf = buf_storage.data();
     auto header = handle->file->fetch_header(bid, buf, &handle->log_callback);
     if (!header) {
         return 0;
@@ -294,7 +296,8 @@ inline filemgr_header_revnum_t _fdb_get_header_revnum(fdb_kvs_handle* handle,
 
 inline filemgr_header_revnum_t _fdb_get_bmp_revnum(fdb_kvs_handle* handle,
                                                    bid_t bid) {
-    uint8_t *buf = alca(uint8_t, handle->file->blocksize);
+    std::vector<uint8_t> buf_storage(handle->file->blocksize);
+    uint8_t* buf = buf_storage.data();
     auto header = handle->file->fetch_header(bid, buf, &handle->log_callback);
     if (!header) {
         return 0;
@@ -2606,16 +2609,16 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
     fdb_seqnum_t _seqnum;
     fdb_kvs_id_t kv_id = 0;
     fdb_status fs = FDB_RESULT_SUCCESS;
-    uint8_t *var_key = alca(uint8_t, handle->config.chunksize);
     int size_id, size_seq;
-    uint8_t *kvid_seqnum;
+    std::array<uint8_t, sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t)>
+            kvid_seqnum_storage;
+    uint8_t* kvid_seqnum = kvid_seqnum_storage.data();
     uint64_t old_offset;
     int64_t _offset;
     int64_t delta;
     DocioObject _doc;
     FileMgr* file = handle->dhandle->file;
 
-    memset(var_key, 0, handle->config.chunksize);
     if (handle->kvs) {
         buf2kvid(handle->config.chunksize, item->header->key, &kv_id);
     } else {
@@ -2667,7 +2670,6 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
 
                 size_id = sizeof(fdb_kvs_id_t);
                 size_seq = sizeof(fdb_seqnum_t);
-                kvid_seqnum = alca(uint8_t, size_id + size_seq);
                 kvid2buf(size_id, kv_id, kvid_seqnum);
                 memcpy(kvid_seqnum + size_id, &_seqnum, size_seq);
                 handle->seqtrie->insert(kvid_seqnum,
@@ -2920,7 +2922,8 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
         uint64_t kv_info_offset, header_flags;
         size_t header_len;
         char *new_filename;
-        uint8_t *buf = alca(uint8_t, handle->config.blocksize);
+        std::vector<uint8_t> buf_storage(handle->config.blocksize);
+        uint8_t* buf = buf_storage.data();
         bid_t trie_root_bid, seq_root_bid, stale_root_bid;
         fdb_config config = handle->config;
 
@@ -3082,11 +3085,13 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
 
     doc_kv = *doc;
 
+    std::vector<uint8_t> kv_key;
     if (handle->kvs) {
         // multi KV instance mode
         int size_chunk = handle->config.chunksize;
         doc_kv.keylen = doc->keylen + size_chunk;
-        doc_kv.key = alca(uint8_t, doc_kv.keylen);
+        kv_key.resize(doc_kv.keylen);
+        doc_kv.key = kv_key.data();
         kvid2buf(size_chunk, handle->kvs->id, doc_kv.key);
         memcpy((uint8_t*)doc_kv.key + size_chunk, doc->key, doc->keylen);
     }
@@ -3223,11 +3228,13 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
         return FDB_RESULT_HANDLE_BUSY;
     }
 
+    std::vector<uint8_t> kv_key;
     if (handle->kvs) {
         // multi KV instance mode
         int size_chunk = handle->config.chunksize;
         doc_kv.keylen = doc->keylen + size_chunk;
-        doc_kv.key = alca(uint8_t, doc_kv.keylen);
+        kv_key.resize(doc_kv.keylen);
+        doc_kv.key = kv_key.data();
         kvid2buf(size_chunk, handle->kvs->id, doc_kv.key);
         memcpy((uint8_t*)doc_kv.key + size_chunk, doc->key, doc->keylen);
     }
@@ -3392,14 +3399,15 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
         _seqnum = _endian_encode(doc->seqnum);
         if (handle->kvs) {
             int size_id, size_seq;
-            uint8_t *kv_seqnum;
+            std::array<uint8_t, sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t)>
+                    kv_seqnum_storage;
+            uint8_t* kv_seqnum = kv_seqnum_storage.data();
             HBTrieResult hr;
             fdb_kvs_id_t _kv_id;
 
             _kv_id = _endian_encode(handle->kvs->id);
             size_id = sizeof(fdb_kvs_id_t);
             size_seq = sizeof(fdb_seqnum_t);
-            kv_seqnum = alca(uint8_t, size_id + size_seq);
             memcpy(kv_seqnum, &_kv_id, size_id);
             memcpy(kv_seqnum + size_id, &_seqnum, size_seq);
             hr = handle->seqtrie->find(
@@ -3552,14 +3560,15 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
         _seqnum = _endian_encode(doc->seqnum);
         if (handle->kvs) {
             int size_id, size_seq;
-            uint8_t *kv_seqnum;
+            std::array<uint8_t, sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t)>
+                    kv_seqnum_storage;
+            uint8_t* kv_seqnum = kv_seqnum_storage.data();
             HBTrieResult hr;
             fdb_kvs_id_t _kv_id;
 
             _kv_id = _endian_encode(handle->kvs->id);
             size_id = sizeof(fdb_kvs_id_t);
             size_seq = sizeof(fdb_seqnum_t);
-            kv_seqnum = alca(uint8_t, size_id + size_seq);
             memcpy(kv_seqnum, &_kv_id, size_id);
             memcpy(kv_seqnum + size_id, &_seqnum, size_seq);
             hr = handle->seqtrie->find(
@@ -3803,12 +3812,14 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
     _doc.meta = doc->meta;
     _doc.body = doc->deleted ? nullptr : doc->body;
 
+    std::vector<uint8_t> kv_key;
     if (handle->kvs) {
         // multi KV instance mode
         // allocate more (temporary) space for key, to store ID number
         int size_chunk = handle->config.chunksize;
         _doc.length.keylen = doc->keylen + size_chunk;
-        _doc.key = alca(uint8_t, _doc.length.keylen);
+        kv_key.resize(_doc.length.keylen);
+        _doc.key = kv_key.data();
         // copy ID
         kvid2buf(size_chunk, handle->kvs->id, _doc.key);
         // copy key
@@ -4110,7 +4121,8 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
         fdb_get_reusable_block() in staleblock.cc
     */
 
-    uint8_t *buf = alca(uint8_t, handle->config.blocksize);
+    std::vector<uint8_t> buf_storage(handle->config.blocksize);
+    uint8_t* buf = buf_storage.data();
     uint16_t new_filename_len = 0;
     uint16_t old_filename_len = 0;
     uint16_t _edn_safe_16;
@@ -5683,7 +5695,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
     fdb_kvs_handle new_handle;
     fdb_status fs = FDB_RESULT_SUCCESS;
     ErrLogCallback* log_callback;
-    uint8_t *hdr_buf = alca(uint8_t, blocksize);
+    std::vector<uint8_t> hdr_buf_storage(blocksize);
+    uint8_t* hdr_buf = hdr_buf_storage.data();
 
     bid_t compactor_bid_prev, writer_bid_prev;
     bid_t compactor_curr_bid, writer_curr_bid;
@@ -7180,7 +7193,8 @@ fdb_status fdb_destroy(const char *fname,
     fdb_config config;
     FileMgrConfig fconfig;
     fdb_status status = FDB_RESULT_SUCCESS;
-    char *filename = (char *)alca(uint8_t, FDB_MAX_FILENAME_LEN);
+    std::array<char, FDB_MAX_FILENAME_LEN> filename_storage;
+    char* filename = filename_storage.data();
 
     if (fdbconfig) {
         if (validate_fdb_config(fdbconfig)) {
