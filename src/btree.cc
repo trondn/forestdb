@@ -386,7 +386,8 @@ return: 1 (index# of the key '4')
 */
 idx_t BTree::find_entry(BNode* node, void* key) {
     idx_t start, end, middle, temp;
-    uint8_t* k = alca(uint8_t, ksize);
+    std::vector<uint8_t> k_storage(ksize);
+    uint8_t* k = k_storage.data();
     int cmp;
         idx_t *_map1[3] = {&end, &start, &start};
         idx_t *_map2[3] = {&temp, &end, &temp};
@@ -440,7 +441,8 @@ idx_t BTree::find_entry(BNode* node, void* key) {
 
 idx_t BTree::add_entry(BNode* node, void* key, void* value) {
     idx_t idx, idx_insert;
-    uint8_t* k = alca(uint8_t, ksize);
+    std::vector<uint8_t> k_storage(ksize);
+    uint8_t* k = k_storage.data();
 
     if (kv_ops->init_kv_var)
         kv_ops->init_kv_var(this, k, nullptr);
@@ -516,8 +518,10 @@ idx_t BTree::remove_entry(BNode* node, void* key) {
 
 void BTree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
     int i;
-    uint8_t* k = alca(uint8_t, ksize);
-    uint8_t* v = alca(uint8_t, vsize);
+    std::vector<uint8_t> k_storage(ksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(vsize);
+    uint8_t* v = v_storage.data();
     void *addr;
     bid_t _bid;
     BNode* node;
@@ -560,8 +564,10 @@ BTreeResult BTree::get_key_range(idx_t num,
                                  void* key_begin,
                                  void* key_end) {
     void *addr;
-    uint8_t* k = alca(uint8_t, ksize);
-    uint8_t* v = alca(uint8_t, vsize);
+    std::vector<uint8_t> k_storage(ksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(vsize);
+    uint8_t* v = v_storage.data();
     idx_t idx_begin, idx_end, idx;
     bid_t bid;
     BNode *root, *node;
@@ -626,11 +632,16 @@ BTreeResult BTree::get_key_range(idx_t num,
 
 BTreeResult BTree::find(void* key, void* value_buf) {
     void *addr;
-    uint8_t* k = alca(uint8_t, ksize);
-    uint8_t* v = alca(uint8_t, vsize);
-    idx_t* idx = alca(idx_t, height);
-    bid_t* bid = alca(bid_t, height);
-    BNode** node = alca(BNode*, height);
+    std::vector<uint8_t> k_storage(ksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(vsize);
+    uint8_t* v = v_storage.data();
+    std::vector<idx_t> idx_storage(height);
+    idx_t* idx = idx_storage.data();
+    std::vector<bid_t> bid_storage(height);
+    bid_t* bid = bid_storage.data();
+    std::vector<BNode*> node_storage(height);
+    BNode** node = node_storage.data();
     int i;
 
     if (kv_ops->init_kv_var)
@@ -702,17 +713,17 @@ int BTree::split_node(void* key,
     void *addr;
     size_t nnode = nsplitnode;
     size_t j;
-    int *nentry = alca(int, nnode);
-    memset(nentry, 0, nnode * sizeof(int));
+    std::vector<int> nentry_storage(nnode);
+    int* nentry = nentry_storage.data();
     bid_t _bid;
-    bid_t *new_bid = alca(bid_t, nnode);
-    memset(new_bid, 0, nnode * sizeof(bid_t));
-    idx_t *split_idx = alca(idx_t, nnode+1);
-    memset(split_idx, 0, (nnode + 1) * sizeof(idx_t));
-    idx_t* idx_ins = alca(idx_t, height);
-    memset(idx_ins, 0, height * sizeof(idx_t));
-    BNode** new_node = alca(BNode*, nnode);
-    memset(new_node, 0, nnode * sizeof(BNode*));
+    std::vector<bid_t> new_bid_storage(nnode);
+    bid_t* new_bid = new_bid_storage.data();
+    std::vector<idx_t> split_idx_storage(nnode + 1);
+    idx_t* split_idx = split_idx_storage.data();
+    std::vector<idx_t> idx_ins_storage(height);
+    idx_t* idx_ins = idx_ins_storage.data();
+    std::vector<BNode*> new_node_storage(nnode);
+    BNode** new_node = new_node_storage.data();
 
     // allocate new block(s)
     new_node[0] = node[i];
@@ -784,7 +795,8 @@ int BTree::split_node(void* key,
         // allocate new block for new root node
         bid_t new_root_bid;
         BNode* new_root;
-        uint8_t* buf = alca(uint8_t, blksize);
+        std::vector<uint8_t> buf_storage(blksize);
+        uint8_t* buf = buf_storage.data();
         BTreeMeta meta;
 
         meta.size = read_meta(buf);
@@ -866,25 +878,35 @@ int BTree::move_modified_node(void* key,
 BTreeResult BTree::insert(void* key, void* value) {
     void *addr;
     size_t nsplitnode = 1;
-    uint8_t* k = alca(uint8_t, ksize);
-    uint8_t* v = alca(uint8_t, vsize);
+    std::vector<uint8_t> k_storage(ksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(vsize);
+    uint8_t* v = v_storage.data();
     // index# and block ID for each level
-    idx_t* idx = alca(idx_t, height);
-    bid_t* bid = alca(bid_t, height);
+    std::vector<idx_t> idx_storage(height);
+    idx_t* idx = idx_storage.data();
+    std::vector<bid_t> bid_storage(height);
+    bid_t* bid = bid_storage.data();
     bid_t _bid;
     // flags
-    int8_t* modified = alca(int8_t, height);
-    int8_t* moved = alca(int8_t, height);
-    int8_t* ins = alca(int8_t, height);
-    int8_t* minkey_replace = alca(int8_t, height);
+    std::vector<int8_t> modified_storage(height);
+    int8_t* modified = modified_storage.data();
+    std::vector<int8_t> moved_storage(height);
+    int8_t* moved = moved_storage.data();
+    std::vector<int8_t> ins_storage(height);
+    int8_t* ins = ins_storage.data();
+    std::vector<int8_t> minkey_replace_storage(height);
+    int8_t* minkey_replace = minkey_replace_storage.data();
     int8_t height_growup;
 
     // key, value to be inserted
     std::vector<std::vector<KVInsItem>> kv_ins_list(height);
 
     // index# where kv is inserted
-    idx_t* idx_ins = alca(idx_t, height);
-    BNode** node = alca(BNode*, height);
+    std::vector<idx_t> idx_ins_storage(height);
+    idx_t* idx_ins = idx_ins_storage.data();
+    std::vector<BNode*> node_storage(height);
+    BNode** node = node_storage.data();
     int i, _is_update = 0;
 
     // initialize flags
@@ -1081,21 +1103,32 @@ BTreeResult BTree::insert(void* key, void* value) {
 
 BTreeResult BTree::remove(void* key) {
     void *addr;
-    uint8_t* k = alca(uint8_t, ksize);
-    uint8_t* v = alca(uint8_t, vsize);
-    uint8_t* kk = alca(uint8_t, ksize);
-    uint8_t* vv = alca(uint8_t, vsize);
+    std::vector<uint8_t> k_storage(ksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(vsize);
+    uint8_t* v = v_storage.data();
+    std::vector<uint8_t> kk_storage(ksize);
+    uint8_t* kk = kk_storage.data();
+    std::vector<uint8_t> vv_storage(vsize);
+    uint8_t* vv = vv_storage.data();
     // index# and block ID for each level
-    idx_t* idx = alca(idx_t, height);
-    bid_t* bid = alca(bid_t, height);
+    std::vector<idx_t> idx_storage(height);
+    idx_t* idx = idx_storage.data();
+    std::vector<bid_t> bid_storage(height);
+    bid_t* bid = bid_storage.data();
     bid_t _bid;
     // flags
-    int8_t* modified = alca(int8_t, height);
-    int8_t* moved = alca(int8_t, height);
-    int8_t* rmv = alca(int8_t, height);
+    std::vector<int8_t> modified_storage(height);
+    int8_t* modified = modified_storage.data();
+    std::vector<int8_t> moved_storage(height);
+    int8_t* moved = moved_storage.data();
+    std::vector<int8_t> rmv_storage(height);
+    int8_t* rmv = rmv_storage.data();
     // index# of removed key
-    idx_t* idx_rmv = alca(idx_t, height);
-    BNode** node = alca(BNode*, height);
+    std::vector<idx_t> idx_rmv_storage(height);
+    idx_t* idx_rmv = idx_rmv_storage.data();
+    std::vector<BNode*> node_storage(height);
+    BNode** node = node_storage.data();
     int i;
 
     // initialize flags
@@ -1195,7 +1228,8 @@ BTreeResult BTree::remove(void* key) {
                     // if root node, shrink the height
 
                     // allocate new block for new root node
-                    uint8_t* buf = alca(uint8_t, blksize);
+                    std::vector<uint8_t> buf_storage(blksize);
+                    uint8_t* buf = buf_storage.data();
                     uint32_t nodesize = 0, new_rootsize = 0;
                     bid_t child_bid, new_root_bid;
                     BNode *new_root, *child;
@@ -1343,8 +1377,10 @@ BTreeResult BTreeIterator::prev_impl(void* key_buf,
     BTree* btree_arg;
     btree_arg = &btree;
     int i;
-    uint8_t* k = alca(uint8_t, btree_arg->ksize);
-    uint8_t* v = alca(uint8_t, btree_arg->vsize);
+    std::vector<uint8_t> k_storage(btree_arg->ksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(btree_arg->vsize);
+    uint8_t* v = v_storage.data();
     void* addr_arg;
     BNode* node_arg;
     BTreeResult r;
@@ -1492,8 +1528,10 @@ BTreeResult BTreeIterator::next_impl(void* key_buf,
     BTree* btree_arg;
     btree_arg = &btree;
     int i;
-    uint8_t* k = alca(uint8_t, btree_arg->ksize);
-    uint8_t* v = alca(uint8_t, btree_arg->vsize);
+    std::vector<uint8_t> k_storage(btree_arg->ksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(btree_arg->vsize);
+    uint8_t* v = v_storage.data();
     void* addr_arg;
     BNode* node_arg;
     BTreeResult r;
