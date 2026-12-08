@@ -57,15 +57,15 @@ struct reusable_block {
     bid_t count;
 };
 
-typedef struct {
+struct reusable_block_list {
     size_t n_blocks;
     struct reusable_block *blocks;
-} reusable_block_list;
+};
 
-typedef struct {
+struct stale_header_info {
     filemgr_header_revnum_t revnum;
     bid_t bid;
-} stale_header_info;
+};
 
 // in-memory structure for stale info
 // (corresponding to a system doc)
