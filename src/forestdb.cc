@@ -5554,6 +5554,227 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
 }
 
 /**
+ * Get the sequence numbers of the KV stores (except the default one) in
+ * the in-memory KV header of the given file.
+ */
+static std::map<fdb_kvs_id_t, fdb_seqnum_t> _fdb_get_kvs_seqnums(
+        FileMgr* file) {
+    std::map<fdb_kvs_id_t, fdb_seqnum_t> seqnums;
+    KvsHeader* kv_header = file->kv_header;
+    if (kv_header == nullptr) {
+        return seqnums;
+    }
+    std::scoped_lock kv_header_guard(kv_header->mutex);
+    for (AvlNode* a = avl_first(kv_header->idx_id); a; a = avl_next(a)) {
+        auto* node = _get_entry(a, KvsNode, avl_id);
+        seqnums[node->id] = node->seqnum;
+    }
+    return seqnums;
+}
+
+/**
+ * Replace the index roots of a KV store in the new file of
+ * fdb_compact_upto() by the given ones (BLK_NOT_FOUND for an empty KV
+ * store), as fdb_rollback() does in the old file.
+ */
+static fdb_status _fdb_compact_reset_kvs_roots(fdb_kvs_handle* new_handle,
+                                               fdb_kvs_id_t kv_id,
+                                               bid_t trie_root,
+                                               bid_t seq_root) {
+    if (!new_handle->kvs) {
+        // single KV store: the roots of the file's indexes
+        new_handle->trie->root_bid = trie_root;
+        if (new_handle->config.seqtree_opt == FDB_SEQTREE_USE) {
+            BTree* seqtree = new_handle->seqtree;
+            BTreeResult br;
+            if (seq_root == BLK_NOT_FOUND) {
+                br = seqtree->init(new_handle->bhandle,
+                                   seqtree->blk_ops,
+                                   seqtree->kv_ops,
+                                   seqtree->blksize,
+                                   seqtree->ksize,
+                                   seqtree->vsize,
+                                   0x0,
+                                   nullptr);
+            } else {
+                br = seqtree->init_from_bid(new_handle->bhandle,
+                                            seqtree->blk_ops,
+                                            seqtree->kv_ops,
+                                            seqtree->blksize,
+                                            seq_root);
+            }
+            if (br != BTreeResult::BTREE_RESULT_SUCCESS) {
+                return FDB_RESULT_COMPACTION_FAIL;
+            }
+        }
+        return new_handle->bhandle->end();
+    }
+
+    // multi KV instance mode: the KV store's sub-trees in the HB+tries,
+    // read from (a copy of) the tries with the given roots
+    const auto replace = [&](HBTrie* trie, size_t keylen, bid_t root) {
+        std::vector<uint8_t> kv_id_buf(keylen);
+        kvid2buf(keylen, kv_id, kv_id_buf.data());
+        bid_t sub_root = BLK_NOT_FOUND;
+        HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
+        if (root != BLK_NOT_FOUND) {
+            HBTrie old_trie(*trie);
+            old_trie.root_bid = root;
+            hr = old_trie.find_partial(kv_id_buf.data(), keylen, &sub_root);
+        }
+        if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            return FDB_RECOVERABLE_ERR;
+        }
+        if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
+            bid_t dummy;
+            hr = trie->insert_partial(
+                    kv_id_buf.data(), keylen, &sub_root, &dummy);
+        } else {
+            // the KV store was empty
+            hr = trie->remove_partial(kv_id_buf.data(), keylen);
+        }
+        if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
+            return FDB_RECOVERABLE_ERR;
+        }
+        return new_handle->bhandle->end();
+    };
+    fdb_status fs =
+            replace(new_handle->trie, new_handle->trie->chunksize, trie_root);
+    if (fs == FDB_RESULT_SUCCESS &&
+        new_handle->config.seqtree_opt == FDB_SEQTREE_USE) {
+        fs = replace(new_handle->seqtrie, sizeof(fdb_kvs_id_t), seq_root);
+    }
+    return fs;
+}
+
+/**
+ * Replay a rollback of a KV store found in the delta phase of
+ * fdb_compact_upto() in the new file.
+ *
+ * fdb_rollback() doesn't remove anything from the file: it replaces the
+ * index roots of the KV store by those of the newest earlier commit
+ * header where its sequence number is the requested one, and commits.
+ * The documents written to the KV store after that header stay in the
+ * file, and the delta phase moves them to the new file as well. Do what
+ * fdb_rollback() did in the new file (which has a copy of every commit
+ * header since the compaction marker): replace the KV store's index
+ * roots (and its stats) by those of the newest commit header in the new
+ * file where its sequence number is the given one. That also drops the
+ * documents of the KV store moved after that header.
+ *
+ * A rollback to sequence number 0 empties the KV store.
+ *
+ * @param new_handle The handle on the new file.
+ * @param kv_id The ID of the KV store which was rolled back.
+ * @param seqnum The sequence number it was rolled back to.
+ * @param log_callback The log callback.
+ * @param revnum Set to the revision number of the commit header whose
+ *        index roots were restored (0 for a rollback to 0). The index
+ *        nodes which are live again may have been recorded as stale since
+ *        then; the caller must drop those records (as fdb_rollback() does),
+ *        or the blocks are reused.
+ * @return FDB_RESULT_SUCCESS, or FDB_RESULT_COMPACTION_FAIL if the commit
+ *         header isn't in the new file (it's older than the compaction
+ *         marker).
+ */
+static fdb_status _fdb_compact_replay_rollback(
+        fdb_kvs_handle* new_handle,
+        fdb_kvs_id_t kv_id,
+        fdb_seqnum_t seqnum,
+        ErrLogCallback* log_callback,
+        filemgr_header_revnum_t* revnum) {
+    FileMgr* new_file = new_handle->file;
+    *revnum = 0;
+    KvsStat stat{};
+    bid_t trie_root = BLK_NOT_FOUND;
+    bid_t seq_root = BLK_NOT_FOUND;
+
+    if (seqnum != 0) {
+        std::vector<uint8_t> hdr_buf(new_file->blocksize);
+        std::optional<FileMgrHeaderInfo> header;
+        if (auto latest = new_file->fetch_header(
+                    new_file->get_header_bid(), hdr_buf.data(), log_callback)) {
+            header = *latest;
+        }
+        bool found = false;
+        while (header && header->len && !found) {
+            bid_t stale_root;
+            uint64_t ndocs, ndeletes, nlivenodes, datasize, dummy64;
+            uint64_t kv_info_offset, header_flags;
+            char* new_filename = nullptr;
+            fdb_fetch_header(header->version,
+                             hdr_buf.data(),
+                             &trie_root,
+                             &seq_root,
+                             &stale_root,
+                             &ndocs,
+                             &ndeletes,
+                             &nlivenodes,
+                             &datasize,
+                             &dummy64,
+                             &kv_info_offset,
+                             &header_flags,
+                             &new_filename,
+                             nullptr);
+            fdb_seqnum_t hdr_seqnum = header->seqnum;
+            if (kv_id == 0) {
+                stat.ndocs = ndocs;
+                stat.ndeletes = ndeletes;
+                stat.nlivenodes = nlivenodes;
+                stat.datasize = datasize;
+            } else if (kv_info_offset != BLK_NOT_FOUND) {
+                KvsHeader* kv_header;
+                _fdb_kvs_header_create(&kv_header);
+                fdb_kvs_header_read(kv_header,
+                                    new_handle->dhandle,
+                                    kv_info_offset,
+                                    header->version,
+                                    false);
+                hdr_seqnum = _fdb_kvs_get_seqnum(kv_header, kv_id);
+                kvs_stat_get_kv_header(kv_header, kv_id, &stat);
+                _fdb_kvs_header_free(kv_header);
+            } else {
+                hdr_seqnum = 0;
+            }
+            if (hdr_seqnum == seqnum) {
+                found = true;
+                *revnum = header->revnum;
+            } else {
+                header = new_file->fetch_prev_header(
+                        header->bid, hdr_buf.data(), log_callback);
+            }
+        }
+        if (!found) {
+            return fdb_log(log_callback,
+                           FDB_RESULT_COMPACTION_FAIL,
+                           "Can't compact up to the given snapshot marker of "
+                           "the database file '{}': the KV store {} was "
+                           "rolled back to sequence number {} after the "
+                           "marker, which is older than the marker.",
+                           new_file->filename.c_str(),
+                           kv_id,
+                           seqnum);
+        }
+    }
+
+    fdb_status fs = _fdb_compact_reset_kvs_roots(
+            new_handle, kv_id, trie_root, seq_root);
+    if (fs != FDB_RESULT_SUCCESS) {
+        return fs;
+    }
+
+    // restore the stats as of the header (as fdb_rollback() does)
+    KvsStat current;
+    kvs_stat_get(new_file, kv_id, &current);
+    current.ndocs = stat.ndocs;
+    current.ndeletes = stat.ndeletes;
+    current.nlivenodes = stat.nlivenodes;
+    current.datasize = stat.datasize;
+    kvs_stat_set(new_file, kv_id, current);
+    return FDB_RESULT_SUCCESS;
+}
+
+/**
  * Append a batch of documents moved during the delta phase of the
  * compaction to the new file, and flush them into its indexes.
  *
@@ -5760,6 +5981,10 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
     new_handle.bhandle = new_bhandle;
     new_handle.kv_info_offset = BLK_NOT_FOUND;
 
+    // The highest sequence number of each KV store in the documents moved
+    // since the last commit header (to detect rollbacks)
+    std::map<fdb_kvs_id_t, fdb_seqnum_t> moved_seqnums;
+
     std::vector<DocioObject> doc(FDB_COMP_BATCHSIZE);
     std::vector<uint64_t> old_offset_array(FDB_COMP_BATCHSIZE);
     c = old_offset = new_offset = sum_docsize = n_moved_docs = 0;
@@ -5826,6 +6051,24 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                     goto move_delta_next_loop;
                 }
 
+                // A KV store whose sequence number in this header is
+                // lower than the highest one it had since the previous
+                // header (in that header, or in the documents moved since)
+                // was rolled back (see _fdb_compact_replay_rollback()).
+                std::vector<std::pair<fdb_kvs_id_t, fdb_seqnum_t>> rollbacks;
+                const auto check_rollback = [&](fdb_kvs_id_t kv_id,
+                                                fdb_seqnum_t prev_seqnum,
+                                                fdb_seqnum_t hdr_seqnum) {
+                    auto moved = moved_seqnums.find(kv_id);
+                    if (moved != moved_seqnums.end()) {
+                        prev_seqnum = std::max(prev_seqnum, moved->second);
+                    }
+                    if (hdr_seqnum < prev_seqnum) {
+                        rollbacks.emplace_back(kv_id, hdr_seqnum);
+                    }
+                };
+                check_rollback(0, new_file->get_seqnum(), seqnum);
+
                 new_file->set_seqnum(seqnum);
                 if (new_handle.kvs) {
                     uint64_t dummy64;
@@ -5846,9 +6089,19 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                      &compacted_filename,
                                      nullptr);
 
+                    const auto prev_seqnums = _fdb_get_kvs_seqnums(new_file);
                     fdb_kvs_header_read(new_file->kv_header, handle->dhandle,
                                         kv_info_offset, version, true);
+                    for (const auto& [kv_id, hdr_seqnum] :
+                         _fdb_get_kvs_seqnums(new_file)) {
+                        auto prev = prev_seqnums.find(kv_id);
+                        check_rollback(
+                                kv_id,
+                                prev == prev_seqnums.end() ? 0 : prev->second,
+                                hdr_seqnum);
+                    }
                 }
+                moved_seqnums.clear();
 
                 // As this block is a commit header, flush the WAL and write
                 // the commit header to the new file.
@@ -5869,6 +6122,30 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                     c = sum_docsize = 0;
                 }
                 handle->bhandle->end();
+
+                filemgr_header_revnum_t rollback_revnum = 0;
+                for (const auto& [kv_id, kv_seqnum] : rollbacks) {
+                    filemgr_header_revnum_t revnum;
+                    fs = _fdb_compact_replay_rollback(&new_handle,
+                                                      kv_id,
+                                                      kv_seqnum,
+                                                      log_callback,
+                                                      &revnum);
+                    if (fs != FDB_RESULT_SUCCESS) {
+                        return fs;
+                    }
+                    if (revnum &&
+                        (rollback_revnum == 0 || revnum < rollback_revnum)) {
+                        rollback_revnum = revnum;
+                    }
+                }
+                if (rollback_revnum) {
+                    // the index nodes live again must not be reused
+                    new_handle.rollback_revnum = rollback_revnum;
+                    fdb_rollback_stale_blocks(
+                            &new_handle, new_file->get_header_revnum() + 1);
+                    new_handle.rollback_revnum = 0;
+                }
 
                 if (new_handle.kvs) {
                     // multi KV instance mode .. append up-to-date KV header
@@ -6011,6 +6288,16 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                             }
                         }
 
+                        if (compact_upto) {
+                            fdb_kvs_id_t kv_id = 0;
+                            if (handle->kvs) {
+                                buf2kvid(handle->config.chunksize,
+                                         doc[c].key,
+                                         &kv_id);
+                            }
+                            auto& moved = moved_seqnums[kv_id];
+                            moved = std::max(moved, doc[c].seqnum);
+                        }
                         old_offset_array[c] = offset;
                         sum_docsize += _fdb_get_docsize(doc[c].length);
                         c++;
