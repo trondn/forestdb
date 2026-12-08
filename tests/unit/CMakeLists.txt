@@ -25,10 +25,6 @@ cb_add_test_executable(bcache_test
 target_link_libraries(bcache_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
                       ${DL_LIBRARIES})
 
-cb_add_test_executable(block_lock_table_test
-               block_lock_table_test.cc)
-target_link_libraries(block_lock_table_test ${PTHREAD_LIB})
-
 cb_add_test_executable(filemgr_test
                filemgr_test.cc
                ${ROOT_SRC}/avltree.cc
@@ -130,7 +126,6 @@ target_link_libraries(btree_kv_test ${LIBM})
 # add test target
 forestdb_add_test(hash_test)
 forestdb_add_test(bcache_test)
-forestdb_add_test(block_lock_table_test)
 forestdb_add_test(filemgr_test)
 forestdb_add_test(btreeblock_test)
 forestdb_add_test(docio_test)
@@ -143,8 +138,10 @@ if (NOT TARGET GTest::gtest)
 endif()
 
 cb_add_test_executable(forestdb_unit_tests
+                       block_lock_table_gtest.cc
                        raii_utils_gtest.cc)
 target_link_libraries(forestdb_unit_tests
+                      ${PTHREAD_LIB}
                       GTest::gtest
                       GTest::gtest_main)
 forestdb_add_test(forestdb_unit_tests)

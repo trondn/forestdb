@@ -14,100 +14,92 @@
  *   limitations under the License.
  */
 
+#include <gtest/gtest.h>
+
 #include <atomic>
 #include <chrono>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "block_lock_table.h"
-#include "test.h"
 
 using namespace std::chrono_literals;
+
+// Note: only EXPECT_* is used while helper threads are running, as an
+// ASSERT_* returning early would skip join() and terminate the process.
 
 /**
  * Readers of the same block, and anyone locking different blocks, don't
  * block each other (if they did, the test would hang).
  */
-void non_conflicting_test() {
-    TEST_INIT();
-
+TEST(BlockLockTableTest, NonConflicting) {
     BlockLockTable table;
     auto reader1 = table.lock_shared(1);
     auto reader2 = table.lock_shared(1);
     auto writer = table.lock(2);
     auto other_reader = table.lock_shared(3);
-    TEST_CHK(reader1.owns_lock());
-    TEST_CHK(reader2.owns_lock());
-    TEST_CHK(writer.owns_lock());
-    TEST_CHK(other_reader.owns_lock());
+    EXPECT_TRUE(reader1.owns_lock());
+    EXPECT_TRUE(reader2.owns_lock());
+    EXPECT_TRUE(writer.owns_lock());
+    EXPECT_TRUE(other_reader.owns_lock());
 
     reader1.reset();
-    TEST_CHK(!reader1.owns_lock());
+    EXPECT_FALSE(reader1.owns_lock());
     // resetting twice is harmless
     reader1.reset();
-
-    TEST_RESULT("non conflicting test");
+    EXPECT_FALSE(reader1.owns_lock());
 }
 
-/**
- * A writer waits for the readers of the block, and readers wait for the
- * writer.
- */
-void conflicting_test() {
-    TEST_INIT();
-
+/** A writer waits for the readers of the block. */
+TEST(BlockLockTableTest, WriterWaitsForReader) {
     BlockLockTable table;
     std::atomic<bool> acquired{false};
 
-    // writer waits for the reader
     auto reader = table.lock_shared(7);
     std::thread writer_thread([&table, &acquired]() {
         auto writer = table.lock(7);
         acquired = true;
     });
     std::this_thread::sleep_for(50ms);
-    TEST_CHK(!acquired);
+    EXPECT_FALSE(acquired);
     reader.reset();
     writer_thread.join();
-    TEST_CHK(acquired);
+    EXPECT_TRUE(acquired);
+}
 
-    // reader waits for the writer
-    acquired = false;
+/** A reader waits for the writer of the block. */
+TEST(BlockLockTableTest, ReaderWaitsForWriter) {
+    BlockLockTable table;
+    std::atomic<bool> acquired{false};
+
     auto writer = table.lock(7);
     std::thread reader_thread([&table, &acquired]() {
         auto reader = table.lock_shared(7);
         acquired = true;
     });
     std::this_thread::sleep_for(50ms);
-    TEST_CHK(!acquired);
+    EXPECT_FALSE(acquired);
     writer.reset();
     reader_thread.join();
-    TEST_CHK(acquired);
-
-    TEST_RESULT("conflicting test");
+    EXPECT_TRUE(acquired);
 }
 
-/**
- * Moving a guard moves the ownership of the lock.
- */
-void move_test() {
-    TEST_INIT();
-
+/** Moving a guard moves the ownership of the lock. */
+TEST(BlockLockTableTest, Move) {
     BlockLockTable table;
     BlockLockTable::Guard guard;
-    TEST_CHK(!guard.owns_lock());
+    EXPECT_FALSE(guard.owns_lock());
     {
         auto writer = table.lock(5);
         guard = std::move(writer);
-        TEST_CHK(!writer.owns_lock());
+        EXPECT_FALSE(writer.owns_lock());
     }
-    TEST_CHK(guard.owns_lock());
+    EXPECT_TRUE(guard.owns_lock());
     guard.reset();
     // the block is free again
     auto again = table.lock(5);
-    TEST_CHK(again.owns_lock());
-
-    TEST_RESULT("move test");
+    EXPECT_TRUE(again.owns_lock());
 }
 
 /**
@@ -115,15 +107,13 @@ void move_test() {
  * mutually exclusive, and readers must never see a block while it is
  * being written.
  */
-void stress_test() {
-    TEST_INIT();
-
+TEST(BlockLockTableTest, Stress) {
     constexpr int num_blocks = 4;
     constexpr int num_threads = 8;
     constexpr int iterations = 20000;
 
     BlockLockTable table;
-    // value[block] is odd while a writer is updating it
+    // values[block] is odd while a writer is updating it
     std::vector<std::atomic<uint64_t>> values(num_blocks);
     std::atomic<bool> failed{false};
 
@@ -151,15 +141,5 @@ void stress_test() {
     for (auto& thread : threads) {
         thread.join();
     }
-    TEST_CHK(!failed);
-
-    TEST_RESULT("stress test");
-}
-
-int main() {
-    non_conflicting_test();
-    conflicting_test();
-    move_test();
-    stress_test();
-    return 0;
+    EXPECT_FALSE(failed);
 }
