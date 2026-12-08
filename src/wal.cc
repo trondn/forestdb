@@ -310,20 +310,20 @@ inline fdb_status _wal_snapshot_init(SnapHandle* shandle,
 void Wal::update_stat(fdb_kvs_id_t kv_id, WalUpdateType type) {
     switch (type) {
         case _WAL_NEW_DEL: // inserted deleted doc: ++wal_ndocs, ++wal_ndeletes
-            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, 1);
+            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, 1);
         case _WAL_NEW_SET: // inserted new doc: ++wal_ndocs
-            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, 1);
+            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDocs, 1);
             break;
         case _WAL_SET_TO_DEL: // update prev doc to deleted: ++wal_ndeletes
-            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, 1);
+            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, 1);
             break;
         case _WAL_DEL_TO_SET: // update prev deleted doc to set: --wal_ndeletes
-            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
+            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, -1);
             break;
         case _WAL_DROP_DELETE: // drop deleted item: --wal_ndocs,--wal_ndeletes
-            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
+            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, -1);
         case _WAL_DROP_SET: // drop item: --wal_ndocs
-            kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, -1);
+            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDocs, -1);
             break;
     }
 }
@@ -1033,9 +1033,9 @@ void Wal::release_item(size_t shard_num, fdb_kvs_id_t kv_id, WalItem* item) {
 
     if (item->action == WAL_ACT_LOGICAL_REMOVE ||
         item->action == WAL_ACT_REMOVE) {
-        kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDELETES, -1);
+        kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, -1);
     }
-    kvs_stat_update_attr(file, kv_id, KVS_STAT_WAL_NDOCS, -1);
+    kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDocs, -1);
     size.fetch_sub(1);
     num_flushable.fetch_sub(1);
     if (item->action != WAL_ACT_REMOVE) {
@@ -2419,11 +2419,11 @@ size_t Wal::get_num_flushable() {
 }
 
 size_t Wal::get_num_docs() {
-    return kvs_stat_get_sum(file, KVS_STAT_WAL_NDOCS);
+    return kvs_stat_get_sum(file, KvsStatAttr::WalNumDocs);
 }
 
 size_t Wal::get_num_deletes() {
-    return kvs_stat_get_sum(file, KVS_STAT_WAL_NDELETES);
+    return kvs_stat_get_sum(file, KvsStatAttr::WalNumDeletes);
 }
 
 size_t Wal::get_datasize() {

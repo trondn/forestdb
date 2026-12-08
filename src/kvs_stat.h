@@ -60,7 +60,7 @@ void kvs_stat_set(struct filemgr* file,
  */
 void kvs_stat_update_attr(struct filemgr* file,
                           fdb_kvs_id_t kv_id,
-                          kvs_stat_attr_t attr,
+                          KvsStatAttr attr,
                           int delta);
 
 /**
@@ -95,7 +95,7 @@ int kvs_stat_get(struct filemgr* file,
  * @param attr The statistic to sum.
  * @return The sum.
  */
-uint64_t kvs_stat_get_sum(struct filemgr* file, kvs_stat_attr_t attr);
+uint64_t kvs_stat_get_sum(struct filemgr* file, KvsStatAttr attr);
 
 /**
  * Get the operation statistics of a (non-default) KV store from a KV

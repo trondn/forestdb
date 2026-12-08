@@ -136,12 +136,12 @@ void print_header(fdb_kvs_handle *db)
             struct kvs_node *node, query;
             struct avl_node *a;
 
-            ndocs = kvs_stat_get_sum(db->file, KVS_STAT_NDOCS);
-            ndeletes = kvs_stat_get_sum(db->file, KVS_STAT_NDELETES);
-            nlivenodes = kvs_stat_get_sum(db->file, KVS_STAT_NLIVENODES);
+            ndocs = kvs_stat_get_sum(db->file, KvsStatAttr::NumDocs);
+            ndeletes = kvs_stat_get_sum(db->file, KvsStatAttr::NumDeletes);
+            nlivenodes = kvs_stat_get_sum(db->file, KvsStatAttr::NumLiveNodes);
             ndocs_wal_inserted = db->file->wal->get_size();
             ndocs_wal_deleted = db->file->wal->get_num_deletes();
-            datasize = kvs_stat_get_sum(db->file, KVS_STAT_DATASIZE);
+            datasize = kvs_stat_get_sum(db->file, KvsStatAttr::DataSize);
             datasize_wal = db->file->wal->get_datasize();
 
             printf("    # documents in the main index: %" _F64

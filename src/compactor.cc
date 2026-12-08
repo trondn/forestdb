@@ -173,8 +173,8 @@ inline uint64_t _compactor_estimate_space(struct openfiles_elem* elem) {
     uint64_t datasize;
     uint64_t nlivenodes;
 
-    datasize = kvs_stat_get_sum(elem->file, KVS_STAT_DATASIZE);
-    nlivenodes = kvs_stat_get_sum(elem->file, KVS_STAT_NLIVENODES);
+    datasize = kvs_stat_get_sum(elem->file, KvsStatAttr::DataSize);
+    nlivenodes = kvs_stat_get_sum(elem->file, KvsStatAttr::NumLiveNodes);
 
     ret = datasize;
     ret += nlivenodes * elem->config.blocksize;

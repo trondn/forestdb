@@ -873,9 +873,9 @@ fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
     return FDB_RESULT_SUCCESS;
 }
 
-uint64_t _kvs_stat_get_sum_attr(void *data, uint64_t version,
-                                kvs_stat_attr_t attr)
-{
+uint64_t _kvs_stat_get_sum_attr(void* data,
+                                uint64_t version,
+                                KvsStatAttr attr) {
     uint64_t ret = 0;
     int i, offset = 0;
     uint16_t name_len, _name_len;
@@ -917,7 +917,7 @@ uint64_t _kvs_stat_get_sum_attr(void *data, uint64_t version,
         offset += sizeof(uint64_t);
 
         // pick just the attribute requested, skipping over rest..
-        if (attr == KVS_STAT_NLIVENODES) {
+        if (attr == KvsStatAttr::NumLiveNodes) {
             memcpy(&nlivenodes, (uint8_t *)data + offset, sizeof(nlivenodes));
             ret += _endian_decode(nlivenodes);
             // skip over nlivenodes just read
@@ -925,14 +925,14 @@ uint64_t _kvs_stat_get_sum_attr(void *data, uint64_t version,
             // skip over ndocs, datasize, flags (and deltasize, ndeletes)
             offset += sizeof(nlivenodes) + sizeof(ndocs) + sizeof(datasize)
                    + sizeof(flags) + (is_deltasize ? sizeof(deltasize)*2 : 0);
-        } else if (attr == KVS_STAT_DATASIZE) {
+        } else if (attr == KvsStatAttr::DataSize) {
             offset += sizeof(nlivenodes) + sizeof(ndocs);
             memcpy(&datasize, (uint8_t *)data + offset, sizeof(datasize));
             ret += _endian_decode(datasize);
             // skip over datasize, flags (and deltasize, ndeletes)
             offset += sizeof(datasize) + sizeof(flags)
                    + (is_deltasize ? sizeof(deltasize)*2 : 0);
-        } else if (attr == KVS_STAT_DELTASIZE) {
+        } else if (attr == KvsStatAttr::DeltaSize) {
             if (is_deltasize) {
                 offset += sizeof(nlivenodes) + sizeof(ndocs) + sizeof (datasize)
                         + sizeof(flags);
