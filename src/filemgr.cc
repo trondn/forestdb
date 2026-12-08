@@ -2270,9 +2270,7 @@ bool FileMgr::set_kv_header(KvsHeader* kv_header,
 }
 
 KvsHeader* FileMgr::get_kv_header() {
-    KvsHeader* kv_header = nullptr;
     std::scoped_lock file_guard(file_lock);
-    kv_header = this->kv_header;
     return kv_header;
 }
 
