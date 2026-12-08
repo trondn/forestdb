@@ -151,7 +151,7 @@ static void *_reader_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct reader_thread_args *args = (struct reader_thread_args *)voidargs;
+    reader_thread_args* args = (reader_thread_args*)voidargs;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
@@ -196,7 +196,7 @@ static void *_rollback_reader_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct reader_thread_args *args = (struct reader_thread_args *)voidargs;
+    reader_thread_args* args = (reader_thread_args*)voidargs;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
@@ -255,7 +255,7 @@ static void *_snapshot_reader_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct reader_thread_args *args = (struct reader_thread_args *)voidargs;
+    reader_thread_args* args = (reader_thread_args*)voidargs;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
@@ -328,7 +328,7 @@ static void *_rollback_snapshot_reader_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct reader_thread_args *args = (struct reader_thread_args *)voidargs;
+    reader_thread_args* args = (reader_thread_args*)voidargs;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
@@ -413,7 +413,7 @@ static void *_writer_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct writer_thread_args *args = (struct writer_thread_args *)voidargs;
+    writer_thread_args* args = (writer_thread_args*)voidargs;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
@@ -470,7 +470,7 @@ static void *_compactor_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct compactor_thread_args *args = (struct compactor_thread_args *)voidargs;
+    compactor_thread_args* args = (compactor_thread_args*)voidargs;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_status status;
@@ -534,7 +534,7 @@ static void test_multi_readers(multi_reader_type reader_type,
 
     // create reader threads.
     std::vector<std::thread> tid(n_readers);
-    struct reader_thread_args *args = alca(struct reader_thread_args, n_readers);
+    reader_thread_args* args = alca(reader_thread_args, n_readers);
     for (size_t i = 0; i < n_readers; ++i){
         args[i].tid = i;
         args[i].ndocs = num_docs;
@@ -612,7 +612,7 @@ static void test_writer_multi_readers(writer_type wtype,
 
     // create one writer thread and multiple reader threads.
     std::vector<std::thread> tid(num_readers + 1);
-    struct reader_thread_args *args = alca(struct reader_thread_args, num_readers);
+    reader_thread_args* args = alca(reader_thread_args, num_readers);
     size_t i = 0;
     for (; i < num_readers; ++i){
         args[i].tid = i;
@@ -637,7 +637,7 @@ static void test_writer_multi_readers(writer_type wtype,
         }
     }
 
-    struct writer_thread_args wargs;
+    writer_thread_args wargs;
     wargs.wtype = wtype;
     wargs.tid = i;
     wargs.ndocs = num_docs;
@@ -703,8 +703,7 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
 
     // create reader threads.
     std::vector<std::thread> tid(n_readers);
-    struct reader_thread_args *args = alca(struct reader_thread_args,
-                                           n_readers);
+    reader_thread_args* args = alca(reader_thread_args, n_readers);
     for (size_t i = 0; i < n_readers; ++i){
         args[i].tid = i;
         args[i].ndocs = num_docs;
@@ -791,7 +790,7 @@ static void test_rollback_compaction(const char *test_name) {
 
     // create compaction thread.
     std::thread tid;
-    struct compactor_thread_args args;
+    compactor_thread_args args;
     args.config = &fconfig;
     args.kvs_config = &kvs_config;
     tid = std::thread(_compactor_thread, &args);

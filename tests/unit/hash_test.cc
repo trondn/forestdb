@@ -26,18 +26,18 @@
 
 struct item {
     int val;
-    struct HashElem e;
+    HashElem e;
 };
 
-unsigned hash_func(struct Hash* hash, struct HashElem* e) {
-    struct item *it = _get_entry(e, struct item, e);
+unsigned hash_func(Hash* hash, HashElem* e) {
+    item* it = _get_entry(e, item, e);
     return it->val % hash->nbuckets;
 }
 
-int hash_cmp(struct HashElem* a, struct HashElem* b) {
-    struct item *aa, *bb;
-    aa = _get_entry(a, struct item, e);
-    bb = _get_entry(b, struct item, e);
+int hash_cmp(HashElem* a, HashElem* b) {
+    item *aa, *bb;
+    aa = _get_entry(a, item, e);
+    bb = _get_entry(b, item, e);
     if (aa->val < bb->val) return -1;
     else if (aa->val > bb->val) return 1;
     else return 0;
@@ -47,9 +47,9 @@ void basic_test()
 {
     TEST_INIT();
 
-    struct Hash hash;
-    struct item items[16], query, *result;
-    struct HashElem* e;
+    Hash hash;
+    item items[16], query, *result;
+    HashElem* e;
     int i;
 
     hash_init(&hash, 4, hash_func, hash_cmp);
@@ -62,14 +62,14 @@ void basic_test()
     for (i=0;i<16;++i){
         query.val = i;
         e = hash_find(&hash, &query.e);
-        result = _get_entry(e, struct item, e);
+        result = _get_entry(e, item, e);
         TEST_CHK(result->val == query.val);
     }
 
     for (i=1;i<16;i+=2){
         query.val = i;
         e = hash_remove(&hash, &query.e);
-        result = _get_entry(e, struct item, e);
+        result = _get_entry(e, item, e);
         TEST_CHK(result->val == query.val);
     }
 
@@ -78,7 +78,7 @@ void basic_test()
         e = hash_find(&hash, &query.e);
         TEST_CHK((i % 2 == 1 && e == nullptr) || (i % 2 == 0 && e));
         if (e) {
-            result = _get_entry(e, struct item, e);
+            result = _get_entry(e, item, e);
             TEST_CHK(result->val == query.val);
         }
     }

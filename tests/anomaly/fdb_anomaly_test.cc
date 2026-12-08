@@ -351,7 +351,7 @@ struct shared_data {
 };
 
 void *bad_thread(void *voidargs) {
-    struct shared_data *data = (struct shared_data *)voidargs;
+    shared_data* data = (shared_data*)voidargs;
     fdb_kvs_handle *db = data->db;
     fdb_iterator *itr = data->iterator;
     fdb_status s;
@@ -404,7 +404,7 @@ void *bad_thread(void *voidargs) {
  */
 class PwriteHangOps : public ForwardingFileOps {
 public:
-    explicit PwriteHangOps(struct shared_data& data) : data(data) {
+    explicit PwriteHangOps(shared_data& data) : data(data) {
     }
 
     std::expected<size_t, std::error_code> pwrite(int fd,
@@ -418,7 +418,7 @@ public:
     }
 
 private:
-    struct shared_data& data;
+    shared_data& data;
 };
 
 void handle_busy_test()
@@ -430,7 +430,7 @@ void handle_busy_test()
 
     char keybuf[16], metabuf[16], bodybuf[16];
     fdb_doc **doc = alca(fdb_doc *, n);
-    struct shared_data data;
+    shared_data data;
     fdb_kvs_handle *db;
     fdb_iterator *itr;
     fdb_status status;
@@ -438,7 +438,7 @@ void handle_busy_test()
     // remove previous anomaly_test files
     remove_files_with_prefix("anomaly_test");
 
-    memset(&data, 0, sizeof(struct shared_data));
+    memset(&data, 0, sizeof(shared_data));
 
     // Make pwrite() call the API, all other operations work as normal
     PwriteHangOps write_hang_ops(data);

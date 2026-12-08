@@ -334,7 +334,7 @@ struct ops_args {
 };
 
 static void *invoke_writer_ops(void *args) {
-    struct ops_args *oa = static_cast<ops_args *>(args);
+    ops_args* oa = static_cast<ops_args*>(args);
     int i = 0, j;
     fdb_status status;
     std::chrono::time_point<std::chrono::system_clock> start, end;
@@ -546,7 +546,7 @@ void snap_handle_reader_ops(SnapHandlePool *shp) {
 }
 
 static void *invoke_reader_ops(void *args) {
-    struct ops_args *oa = static_cast<ops_args *>(args);
+    ops_args* oa = static_cast<ops_args*>(args);
     std::chrono::time_point<std::chrono::system_clock> start, end;
     start = std::chrono::system_clock::now();
 
@@ -614,7 +614,7 @@ void test_readers_writers_with_handle_pool(int nhandles,
 
     std::vector<std::thread> threads(writers + readers);
 
-    struct ops_args oa{hp, (float)time, useSnapHandlePool};
+    ops_args oa{hp, (float)time, useSnapHandlePool};
 
     int threadid = 0;
     // Spawn writer thread(s)

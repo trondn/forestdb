@@ -46,12 +46,12 @@ void basic_test()
     uint64_t offset;
     uint32_t docsize;
     int blocksize = 128;
-    struct FileMgr* file;
+    FileMgr* file;
     char keybuf[1024];
     char metabuf[1024];
     char bodybuf[4096];
     DocioObject doc;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     char *fname = (char *) "./docio_testfile";
 
     doc.key = (void*)keybuf;
