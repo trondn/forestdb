@@ -77,7 +77,7 @@ struct SnapHandle {
      * @param key_cmp_info custom comparison function
      * @return the new snapshot
      */
-    static SnapHandle* open_durable(filemgr& file,
+    static SnapHandle* open_durable(FileMgr& file,
                                     Transaction* txn,
                                     fdb_seqnum_t seqnum,
                                     KeyCmpInfo& key_cmp_info);
@@ -100,7 +100,7 @@ struct SnapHandle {
      * @param file the underlying file
      * @param is_multi_kv whether the WAL holds multiple KV stores
      */
-    void copy_from_wal(filemgr& file, bool is_multi_kv);
+    void copy_from_wal(FileMgr& file, bool is_multi_kv);
 
     /**
      * Insert an immutable document into the snapshot's own trees.
@@ -227,8 +227,8 @@ typedef fdb_status wal_flush_seq_purge_func(fdb_kvs_handle* handle,
 /**
  * Pointer of function that updates a KV store stats for each WAL flush
  */
-typedef void wal_flush_kvs_delta_stats_func(struct filemgr *file,
-                                            avl_tree *kvs_delta_stats);
+typedef void wal_flush_kvs_delta_stats_func(struct FileMgr* file,
+                                            avl_tree* kvs_delta_stats);
 
 typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
                                            WalItem* item,
@@ -343,7 +343,7 @@ struct Wal {
     WalDirtyStatus get_dirty_status();
 
     /** The file owning this WAL (set by filemgr::open()). */
-    struct filemgr* file = nullptr;
+    struct FileMgr* file = nullptr;
     bool initialized = false;
     std::atomic<uint8_t>
             isPopulated; // Set when WAL is first populated OR restored
@@ -422,7 +422,7 @@ public:
      *         sequence number when the file doesn't use a sequence tree
      */
     static std::expected<std::unique_ptr<WalIterator>, fdb_status> create(
-            filemgr& file, SnapHandle& shandle, bool by_key);
+            FileMgr& file, SnapHandle& shandle, bool by_key);
 
     WalIterator(const WalIterator&) = delete;
     WalIterator& operator=(const WalIterator&) = delete;
@@ -474,7 +474,7 @@ public:
     WalItem* last();
 
 private:
-    WalIterator(filemgr& file, SnapHandle& snapshot, bool key_order);
+    WalIterator(FileMgr& file, SnapHandle& snapshot, bool key_order);
 
     bool is_my_kvs(WalItemHeader* header) const;
     WalItem* search_greater_bykey(WalItem* query);

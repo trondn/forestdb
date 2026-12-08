@@ -58,7 +58,7 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
                                      bool system_doc_only) {
     int ret;
     size_t buflen = 0;
-    struct filemgr *file = handle->file;
+    struct FileMgr* file = handle->file;
     struct avl_node *a;
     struct StaleInfoCommit *item, query;
 
@@ -140,7 +140,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     filemgr_header_revnum_t revnum, _revnum;
     BTreeIterator bit;
     BTreeResult br;
-    struct filemgr *file = handle->file;
+    struct FileMgr* file = handle->file;
     DocioObject doc;
     bool expected = false;
 

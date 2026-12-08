@@ -65,7 +65,7 @@ static std::mutex initial_lock;
 
 static std::atomic<uint8_t> filemgr_initialized(0);
 static struct FileMgrConfig global_config;
-static std::unordered_map<std::string, std::unique_ptr<filemgr>> open_files;
+static std::unordered_map<std::string, std::unique_ptr<FileMgr>> open_files;
 /**
  * Serializes opening, closing and removing files, and protects the open_files
  * map.
@@ -210,7 +210,7 @@ static void _log_errno_str(ErrLogCallback* log_callback,
     _log_errno_str(log_callback, error.status, what, filename, error.error);
 }
 
-void filemgr::init(struct FileMgrConfig* config) {
+void FileMgr::init(struct FileMgrConfig* config) {
     // global initialization
     // initialized only once at first time
     if (!filemgr_initialized) {
@@ -232,7 +232,7 @@ void filemgr::init(struct FileMgrConfig* config) {
     }
 }
 
-void filemgr::set_file_removal_callbacks(register_file_removal_func regis_func,
+void FileMgr::set_file_removal_callbacks(register_file_removal_func regis_func,
                                          check_file_removal_func check_func) {
     register_file_removal = regis_func;
     is_file_removed = check_func;
@@ -328,7 +328,7 @@ private:
  * @param buf The buffer to read the block into.
  * @param bid The block ID of the block to read.
  */
-static std::expected<void, FileError> filemgr_read_block(struct filemgr* file,
+static std::expected<void, FileError> filemgr_read_block(struct FileMgr* file,
                                                          void* buf,
                                                          bid_t bid) {
     auto nread = file->ops->pread(
@@ -344,7 +344,7 @@ static std::expected<void, FileError> filemgr_read_block(struct filemgr* file,
     return {};
 }
 
-std::expected<void, FileError> filemgr::write_blocks(void* buf,
+std::expected<void, FileError> FileMgr::write_blocks(void* buf,
                                                      unsigned num_blocks,
                                                      bid_t start_bid) {
     const size_t blocksize = this->blocksize;
@@ -362,7 +362,7 @@ std::expected<void, FileError> filemgr::write_blocks(void* buf,
     return {};
 }
 
-bool filemgr::is_writable(bid_t bid) {
+bool FileMgr::is_writable(bid_t bid) {
     if (sb_bmp_exists(sb) && sb_ops.is_writable) {
         // block reusing is enabled
         return sb_ops.is_writable(this, bid);
@@ -376,7 +376,7 @@ bool filemgr::is_writable(bid_t bid) {
     }
 }
 
-uint64_t filemgr::get_sb_bmp_revnum() {
+uint64_t FileMgr::get_sb_bmp_revnum() {
     if (sb && sb_ops.get_bmp_revnum) {
         return sb_ops.get_bmp_revnum(this);
     } else {
@@ -384,7 +384,7 @@ uint64_t filemgr::get_sb_bmp_revnum() {
     }
 }
 
-static fdb_status _filemgr_read_header(struct filemgr* file,
+static fdb_status _filemgr_read_header(struct FileMgr* file,
                                        ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_magic_t magic = ver_get_latest_magic();
@@ -590,14 +590,14 @@ static fdb_status _filemgr_read_header(struct filemgr* file,
     return status;
 }
 
-size_t filemgr::get_ref_count() {
+size_t FileMgr::get_ref_count() {
     size_t ret = 0;
     std::lock_guard<std::mutex> file_guard(file_lock);
     ret = ref_count.load();
     return ret;
 }
 
-uint64_t filemgr::get_bcache_used_space() {
+uint64_t FileMgr::get_bcache_used_space() {
     uint64_t bcache_free_space = 0;
     if (global_config.ncacheblock) { // If buffer cache is indeed configured
         bcache_free_space = bcache_get_num_free_blocks();
@@ -617,7 +617,7 @@ fdb_status filemgr_does_file_exist(const char* filename) {
     return FDB_RESULT_SUCCESS;
 }
 
-static fdb_status _filemgr_load_sb(struct filemgr* file,
+static fdb_status _filemgr_load_sb(struct FileMgr* file,
                                    ErrLogCallback* log_callback) {
     fdb_status status = FDB_RESULT_SUCCESS;
     struct SbConfig sconfig;
@@ -636,8 +636,7 @@ static fdb_status _filemgr_load_sb(struct filemgr* file,
     return status;
 }
 
-static filemgr* get_instance_UNLOCKED(const char *filename)
-{
+static FileMgr* get_instance_UNLOCKED(const char* filename) {
     if (!filename || !*filename) {
         // no file name (an empty std::string member)
         return nullptr;
@@ -647,14 +646,14 @@ static filemgr* get_instance_UNLOCKED(const char *filename)
     return it != open_files.end() ? it->second.get() : nullptr;
 }
 
-struct filemgr* filemgr::get_instance(const char* filename) {
+struct FileMgr* FileMgr::get_instance(const char* filename) {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
     return get_instance_UNLOCKED(filename);
 }
 
-struct filemgr* filemgr::acquire_if_open(const char* filename) {
+struct FileMgr* FileMgr::acquire_if_open(const char* filename) {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
-    struct filemgr* file = get_instance_UNLOCKED(filename);
+    struct FileMgr* file = get_instance_UNLOCKED(filename);
     if (!file || file->status.load() == file_status_t::FILE_CLOSED) {
         return nullptr;
     }
@@ -664,13 +663,13 @@ struct filemgr* filemgr::acquire_if_open(const char* filename) {
     return file;
 }
 
-bool filemgr::is_removal_pending(const char* filename) {
+bool FileMgr::is_removal_pending(const char* filename) {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
-    struct filemgr* file = get_instance_UNLOCKED(filename);
+    struct FileMgr* file = get_instance_UNLOCKED(filename);
     return file && file->status.load() == file_status_t::FILE_REMOVED_PENDING;
 }
 
-std::expected<filemgr*, fdb_status> filemgr::open(
+std::expected<FileMgr*, fdb_status> FileMgr::open(
         const char* filename,
         FileOps* ops,
         struct FileMgrConfig* config,
@@ -680,7 +679,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     int fd = -1;
     fdb_status status;
 
-    filemgr::init(config);
+    FileMgr::init(config);
 
     // check whether file is already opened or not
     std::unique_lock<std::mutex> open_guard(filemgr_openlock);
@@ -688,7 +687,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     if (it != open_files.end()) {
         // already opened (return existing structure)
-        struct filemgr* file = it->second.get();
+        struct FileMgr* file = it->second.get();
 
         if (++file->ref_count > 1 &&
             file->status.load() != file_status_t::FILE_CLOSED) {
@@ -778,7 +777,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         return std::unexpected(open_status);
     }
     fd = *opened;
-    auto file = std::make_unique<filemgr>();
+    auto file = std::make_unique<FileMgr>();
     file->filename = filename;
 
     file->ref_count.store(1);
@@ -871,7 +870,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     file->global_txn.items = new list{};
     list_init(file->global_txn.items);
 
-    filemgr* raw_file = file.get();
+    FileMgr* raw_file = file.get();
     open_files.emplace(raw_file->filename, std::move(file));
 
     open_guard.unlock();
@@ -888,7 +887,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
     return raw_file;
 }
 
-uint64_t filemgr::update_header(std::span<const uint8_t> buf, bool inc_revnum) {
+uint64_t FileMgr::update_header(std::span<const uint8_t> buf, bool inc_revnum) {
     uint64_t ret;
 
     std::lock_guard<std::mutex> file_guard(file_lock);
@@ -906,7 +905,7 @@ uint64_t filemgr::update_header(std::span<const uint8_t> buf, bool inc_revnum) {
     return ret;
 }
 
-filemgr_header_revnum_t filemgr::get_header_revnum() {
+filemgr_header_revnum_t FileMgr::get_header_revnum() {
     filemgr_header_revnum_t ret;
     std::lock_guard<std::mutex> file_guard(file_lock);
     ret = header.revnum;
@@ -915,15 +914,15 @@ filemgr_header_revnum_t filemgr::get_header_revnum() {
 
 // 'get_seqnum' and 'set_seqnum' have to be protected by
 // 'lock_writer' & 'unlock_writer'.
-fdb_seqnum_t filemgr::get_seqnum() {
+fdb_seqnum_t FileMgr::get_seqnum() {
     return header.seqnum;
 }
 
-void filemgr::set_seqnum(fdb_seqnum_t seqnum) {
+void FileMgr::set_seqnum(fdb_seqnum_t seqnum) {
     header.seqnum = seqnum;
 }
 
-FileMgrHeaderInfo filemgr::get_header(void* buf) {
+FileMgrHeaderInfo FileMgr::get_header(void* buf) {
     FileMgrHeaderInfo info;
     std::lock_guard<std::mutex> file_guard(file_lock);
 
@@ -939,7 +938,7 @@ FileMgrHeaderInfo filemgr::get_header(void* buf) {
     return info;
 }
 
-std::expected<FileMgrHeaderInfo, fdb_status> filemgr::fetch_header(
+std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
         bid_t bid, void* buf, ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_header_len_t hdr_len;
@@ -1042,7 +1041,7 @@ std::expected<FileMgrHeaderInfo, fdb_status> filemgr::fetch_header(
     return info;
 }
 
-std::optional<FileMgrHeaderInfo> filemgr::fetch_prev_header(
+std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
         bid_t bid, void* buf, ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
     fdb_seqnum_t _seqnum;
@@ -1225,7 +1224,7 @@ std::optional<FileMgrHeaderInfo> filemgr::fetch_prev_header(
  *
  * @return FDB_RESULT_SUCCESS, or the error.
  */
-static fdb_status _filemgr_close_fd(struct filemgr* file,
+static fdb_status _filemgr_close_fd(struct FileMgr* file,
                                     ErrLogCallback* log_callback) {
     auto closed = file->ops->close(file->fd);
     if (!closed) {
@@ -1241,7 +1240,7 @@ static fdb_status _filemgr_close_fd(struct filemgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr::close(bool cleanup_cache_onclose,
+fdb_status FileMgr::close(bool cleanup_cache_onclose,
                           const char* orig_file_name,
                           ErrLogCallback* log_callback) {
     fdb_status rv = FDB_RESULT_SUCCESS;
@@ -1289,7 +1288,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
 
         if (status.load() == file_status_t::FILE_REMOVED_PENDING) {
             bool foreground_deletion = false;
-            struct filemgr* new_file =
+            struct FileMgr* new_file =
                     get_instance_UNLOCKED(new_filename.c_str());
 
             // immediately remove file if background remove function is not set
@@ -1318,7 +1317,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
             file_lock.unlock();
             auto it = open_files.find(filename);
             fdb_assert(it != open_files.end(), 0, 0);
-            std::unique_ptr<filemgr> owned = std::move(it->second);
+            std::unique_ptr<FileMgr> owned = std::move(it->second);
             open_files.erase(it);
 
             if (foreground_deletion) {
@@ -1340,7 +1339,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
                             open_files.find(orig_file_name) != open_files.end();
 
                     // get old file's ref count if exists
-                    struct filemgr* old_file =
+                    struct FileMgr* old_file =
                             get_instance_UNLOCKED(old_filename.c_str());
                     if (old_file) {
                         old_file_refcount = old_file->ref_count.load();
@@ -1384,7 +1383,7 @@ fdb_status filemgr::close(bool cleanup_cache_onclose,
     return rv;
 }
 
-void filemgr::remove_all_buffer_blocks() {
+void FileMgr::remove_all_buffer_blocks() {
     // remove all cached blocks
     if (global_config.ncacheblock > 0 &&
         bcache.load(std::memory_order_relaxed)) {
@@ -1397,11 +1396,11 @@ void filemgr::remove_all_buffer_blocks() {
 
 void _free_fhandle_idx(struct avl_tree *idx);
 
-filemgr::filemgr() {
+FileMgr::FileMgr() {
     dirty_update_init();
 }
 
-filemgr::~filemgr() {
+FileMgr::~FileMgr() {
     // remove all cached blocks
     if (global_config.ncacheblock > 0 &&
         bcache.load(std::memory_order_relaxed)) {
@@ -1447,13 +1446,13 @@ filemgr::~filemgr() {
 
 // permanently remove file from cache (not just close)
 // LCOV_EXCL_START
-void filemgr::remove_file(ErrLogCallback* log_callback) {
+void FileMgr::remove_file(ErrLogCallback* log_callback) {
     if (ref_count.load() > 0) {
         return;
     }
 
     // remove from global open_files map
-    std::unique_ptr<filemgr> owned;
+    std::unique_ptr<FileMgr> owned;
     {
         std::lock_guard<std::mutex> guard(filemgr_openlock);
         auto it = open_files.find(filename);
@@ -1462,7 +1461,7 @@ void filemgr::remove_file(ErrLogCallback* log_callback) {
         open_files.erase(it);
     }
 
-    struct filemgr* new_file = filemgr::get_instance(new_filename.c_str());
+    struct FileMgr* new_file = FileMgr::get_instance(new_filename.c_str());
 
     if (!background_file_removal() ||
         (new_file && new_file->in_place_compaction)) {
@@ -1473,7 +1472,7 @@ void filemgr::remove_file(ErrLogCallback* log_callback) {
 }
 // LCOV_EXCL_STOP
 
-fdb_status filemgr::shutdown() {
+fdb_status FileMgr::shutdown() {
     fdb_status ret = FDB_RESULT_SUCCESS;
     bool has_open_file = false;
     if (filemgr_initialized) {
@@ -1516,7 +1515,7 @@ fdb_status filemgr::shutdown() {
  * Write a zero byte at the given offset (to extend the file when the block
  * cache is disabled), and log the error if it fails.
  */
-static void _filemgr_write_zero_byte(struct filemgr* file,
+static void _filemgr_write_zero_byte(struct FileMgr* file,
                                      cs_off_t offset,
                                      ErrLogCallback* log_callback) {
     const uint8_t zero = 0x0;
@@ -1530,7 +1529,7 @@ static void _filemgr_write_zero_byte(struct filemgr* file,
     }
 }
 
-bid_t filemgr::alloc(ErrLogCallback* log_callback) {
+bid_t FileMgr::alloc(ErrLogCallback* log_callback) {
     std::lock_guard<std::mutex> file_guard(file_lock);
     bid_t bid = BLK_NOT_FOUND;
 
@@ -1555,7 +1554,7 @@ bid_t filemgr::alloc(ErrLogCallback* log_callback) {
 
 // Note that both alloc_multiple & alloc_multiple_cond are not used in
 // the new version of DB file (with superblock support).
-void filemgr::alloc_multiple(int nblock,
+void FileMgr::alloc_multiple(int nblock,
                              bid_t* begin,
                              bid_t* end,
                              ErrLogCallback* log_callback) {
@@ -1571,7 +1570,7 @@ void filemgr::alloc_multiple(int nblock,
 }
 
 // atomically allocate NBLOCK blocks only when current file position is same to nextbid
-bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
+bid_t FileMgr::alloc_multiple_cond(bid_t nextbid,
                                    int nblock,
                                    bid_t* begin,
                                    bid_t* end,
@@ -1595,7 +1594,7 @@ bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
     return bid;
 }
 
-inline fdb_status _filemgr_crc32_check(struct filemgr* file, void* buf) {
+inline fdb_status _filemgr_crc32_check(struct FileMgr* file, void* buf) {
     if ( *((uint8_t*)buf + file->blocksize-1) == BLK_MARKER_BNODE ) {
         uint32_t crc_file = 0;
         memcpy(&crc_file, (uint8_t *) buf + BTREE_CRC_OFFSET, sizeof(crc_file));
@@ -1611,7 +1610,7 @@ inline fdb_status _filemgr_crc32_check(struct filemgr* file, void* buf) {
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr::invalidate_dbheader(bid_t bid,
+fdb_status FileMgr::invalidate_dbheader(bid_t bid,
                                         ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
 
@@ -1641,7 +1640,7 @@ fdb_status filemgr::invalidate_dbheader(bid_t bid,
     (void)ops->fsync(fd);
     return FDB_RESULT_SUCCESS;
 }
-bool filemgr::is_fully_resident() {
+bool FileMgr::is_fully_resident() {
     bool ret = false;
     if (global_config.ncacheblock > 0) {
         //TODO: A better thing to do is to track number of document blocks
@@ -1656,7 +1655,7 @@ bool filemgr::is_fully_resident() {
     return ret;
 }
 
-uint64_t filemgr::flush_immutable(ErrLogCallback* log_callback) {
+uint64_t FileMgr::flush_immutable(ErrLogCallback* log_callback) {
     uint64_t ret = 0;
     if (global_config.ncacheblock > 0) {
         if (io_in_prog.load()) {
@@ -1677,7 +1676,7 @@ uint64_t filemgr::flush_immutable(ErrLogCallback* log_callback) {
     return ret;
 }
 
-fdb_status filemgr::read(bid_t bid,
+fdb_status FileMgr::read(bid_t bid,
                          void* buf,
                          ErrLogCallback* log_callback,
                          bool read_on_cache_miss) {
@@ -1822,7 +1821,7 @@ fdb_status filemgr::read(bid_t bid,
     return status;
 }
 
-fdb_status filemgr::write_offset(bid_t bid,
+fdb_status FileMgr::write_offset(bid_t bid,
                                  uint64_t offset,
                                  std::span<uint8_t> buf,
                                  bool final_write,
@@ -1980,7 +1979,7 @@ fdb_status filemgr::write_offset(bid_t bid,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr::write(bid_t bid, void* buf, ErrLogCallback* log_callback) {
+fdb_status FileMgr::write(bid_t bid, void* buf, ErrLogCallback* log_callback) {
     return write_offset(
             bid,
             0,
@@ -1994,7 +1993,7 @@ fdb_status filemgr::write(bid_t bid, void* buf, ErrLogCallback* log_callback) {
  *
  * @return FDB_RESULT_SUCCESS, or the error.
  */
-static fdb_status _filemgr_fsync(struct filemgr* file,
+static fdb_status _filemgr_fsync(struct FileMgr* file,
                                  ErrLogCallback* log_callback) {
     auto synced = file->ops->fsync(file->fd);
     if (!synced) {
@@ -2010,7 +2009,7 @@ static fdb_status _filemgr_fsync(struct filemgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr::commit(bool sync, ErrLogCallback* log_callback) {
+fdb_status FileMgr::commit(bool sync, ErrLogCallback* log_callback) {
     // append header at the end of the file
     uint64_t bmp_revnum = 0;
     if (sb_ops.get_bmp_revnum) {
@@ -2019,7 +2018,7 @@ fdb_status filemgr::commit(bool sync, ErrLogCallback* log_callback) {
     return commit_bid(BLK_NOT_FOUND, bmp_revnum, sync, log_callback);
 }
 
-fdb_status filemgr::commit_bid(bid_t bid,
+fdb_status FileMgr::commit_bid(bid_t bid,
                                uint64_t bmp_revnum,
                                bool sync,
                                ErrLogCallback* log_callback) {
@@ -2204,7 +2203,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
     return (fdb_status) result;
 }
 
-fdb_status filemgr::sync(bool sync_option, ErrLogCallback* log_callback) {
+fdb_status FileMgr::sync(bool sync_option, ErrLogCallback* log_callback) {
     fdb_status result = FDB_RESULT_SUCCESS;
     if (global_config.ncacheblock > 0) {
         result = bcache_flush(this);
@@ -2223,12 +2222,12 @@ fdb_status filemgr::sync(bool sync_option, ErrLogCallback* log_callback) {
     return result;
 }
 
-void filemgr::update_file_status(file_status_t status) {
+void FileMgr::update_file_status(file_status_t status) {
     std::lock_guard<std::mutex> file_guard(file_lock);
     this->status.store(status);
 }
 
-bool filemgr::update_file_linkage(const char* old_filename,
+bool FileMgr::update_file_linkage(const char* old_filename,
                                   const char* new_filename) {
     bool ret = true;
     std::lock_guard<std::mutex> file_guard(file_lock);
@@ -2246,13 +2245,13 @@ bool filemgr::update_file_linkage(const char* old_filename,
     return ret;
 }
 
-void filemgr::clear_file_linkage() {
+void FileMgr::clear_file_linkage() {
     std::lock_guard<std::mutex> file_guard(file_lock);
     old_filename.clear();
     new_filename.clear();
 }
 
-void filemgr::set_compaction_state(struct filemgr* new_file,
+void FileMgr::set_compaction_state(struct FileMgr* new_file,
                                    file_status_t status) {
     {
         std::lock_guard<std::mutex> file_guard(file_lock);
@@ -2270,8 +2269,8 @@ void filemgr::set_compaction_state(struct filemgr* new_file,
     }
 }
 
-bool filemgr::set_kv_header(struct KvsHeader* kv_header,
-                            void (*free_kv_header)(struct filemgr* file)) {
+bool FileMgr::set_kv_header(struct KvsHeader* kv_header,
+                            void (*free_kv_header)(struct FileMgr* file)) {
     bool ret;
     std::lock_guard<std::mutex> file_guard(file_lock);
 
@@ -2286,7 +2285,7 @@ bool filemgr::set_kv_header(struct KvsHeader* kv_header,
     return ret;
 }
 
-struct KvsHeader* filemgr::get_kv_header() {
+struct KvsHeader* FileMgr::get_kv_header() {
     struct KvsHeader* kv_header = nullptr;
     std::lock_guard<std::mutex> file_guard(file_lock);
     kv_header = this->kv_header;
@@ -2295,10 +2294,10 @@ struct KvsHeader* filemgr::get_kv_header() {
 
 // Check if there is a file that still points to the old_file that is being
 // compacted away. If so open the file and return its pointer.
-struct filemgr* filemgr::search_stale_links() {
+struct FileMgr* FileMgr::search_stale_links() {
     std::lock_guard<std::mutex> guard(filemgr_openlock);
     for (auto& [name, file_ptr] : open_files) {
-        struct filemgr* file = file_ptr.get();
+        struct FileMgr* file = file_ptr.get();
         std::lock_guard<std::mutex> file_guard(file->file_lock);
         if (file->status.load() == file_status_t::FILE_REMOVED_PENDING &&
             file->new_filename == filename) {
@@ -2312,8 +2311,8 @@ struct filemgr* filemgr::search_stale_links() {
     return nullptr;
 }
 
-char* filemgr::redirect_old_file(
-        struct filemgr* new_file,
+char* FileMgr::redirect_old_file(
+        struct FileMgr* new_file,
         filemgr_redirect_hdr_func redirect_header_func) {
     if (!new_file) {
         return nullptr;
@@ -2329,7 +2328,7 @@ char* filemgr::redirect_old_file(
     std::lock_guard<std::mutex> open_guard(filemgr_openlock);
     file_lock.lock();
 
-    struct filemgr* new_file_of_very_old_file =
+    struct FileMgr* new_file_of_very_old_file =
             get_instance_UNLOCKED(new_filename.c_str());
 
     if (header.size == 0 || !new_file_of_very_old_file) {
@@ -2392,7 +2391,7 @@ int compare_directory_paths(const char* file1, const char* file2) {
     return dir1.compare(dir2);
 }
 
-void filemgr::remove_pending(struct filemgr* new_file,
+void FileMgr::remove_pending(struct FileMgr* new_file,
                              ErrLogCallback* log_callback) {
     if (new_file == nullptr) {
         return;
@@ -2430,8 +2429,8 @@ void filemgr::remove_pending(struct filemgr* new_file,
         // LCOV_EXCL_START
         file_lock.unlock();
 
-        struct filemgr* new_file_of_old_file =
-                filemgr::get_instance(new_filename.c_str());
+        struct FileMgr* new_file_of_old_file =
+                FileMgr::get_instance(new_filename.c_str());
 
         if (!background_file_removal() ||
             (new_file_of_old_file &&
@@ -2446,7 +2445,7 @@ void filemgr::remove_pending(struct filemgr* new_file,
 }
 
 // migrate default kv store stats over to new_file
-struct KvsOpsStat* filemgr::migrate_op_stats(struct filemgr* new_file,
+struct KvsOpsStat* FileMgr::migrate_op_stats(struct FileMgr* new_file,
                                              struct KvsInfo* kvs) {
     KvsOpsStat* ret = nullptr;
     if (new_file == nullptr) {
@@ -2460,11 +2459,11 @@ struct KvsOpsStat* filemgr::migrate_op_stats(struct filemgr* new_file,
 }
 
 // Note: the open lock (see lock_open()) must be held when calling this.
-fdb_status filemgr::destroy_file(
+fdb_status FileMgr::destroy_file(
         const char* filename,
         struct FileMgrConfig* config,
         std::unordered_set<std::string>* destroy_file_set) {
-    struct filemgr* file = nullptr;
+    struct FileMgr* file = nullptr;
     std::unordered_set<std::string> to_destroy_files;
     std::unordered_set<std::string>* destroy_set =
             destroy_file_set ? destroy_file_set : &to_destroy_files;
@@ -2490,7 +2489,7 @@ fdb_status filemgr::destroy_file(
         }
         file->file_lock.unlock();
         if (!file->old_filename.empty()) {
-            status = filemgr::destroy_file(
+            status = FileMgr::destroy_file(
                     file->old_filename.c_str(), config, destroy_set);
             if (status != FDB_RESULT_SUCCESS) {
                 return status;
@@ -2508,7 +2507,7 @@ fdb_status filemgr::destroy_file(
             }
         }
     } else { // file not in memory, read on-disk to destroy older versions..
-        struct filemgr on_disk;
+        struct FileMgr on_disk;
         file = &on_disk;
         file->filename = filename;
         file->ops = get_filemgr_ops();
@@ -2565,7 +2564,7 @@ fdb_status filemgr::destroy_file(
                     old_filename = (char *)file->header.data + old_fnamelen_off
                                    + 2 + new_filename_len;
                     if (old_filename_len) {
-                        status = filemgr::destroy_file(
+                        status = FileMgr::destroy_file(
                                 old_filename, config, destroy_set);
                     }
                 }
@@ -2585,14 +2584,14 @@ fdb_status filemgr::destroy_file(
     return status;
 }
 
-bool filemgr::is_rollback_on() {
+bool FileMgr::is_rollback_on() {
     bool rv;
     std::lock_guard<std::mutex> file_guard(file_lock);
     rv = (fflags & FILEMGR_ROLLBACK_IN_PROG);
     return rv;
 }
 
-void filemgr::set_rollback(uint8_t new_val) {
+void FileMgr::set_rollback(uint8_t new_val) {
     std::lock_guard<std::mutex> file_guard(file_lock);
     if (new_val) {
         fflags |= FILEMGR_ROLLBACK_IN_PROG;
@@ -2601,7 +2600,7 @@ void filemgr::set_rollback(uint8_t new_val) {
     }
 }
 
-void filemgr::set_cancel_compaction(bool cancel) {
+void FileMgr::set_cancel_compaction(bool cancel) {
     std::lock_guard<std::mutex> file_guard(file_lock);
     if (cancel) {
         fflags |= FILEMGR_CANCEL_COMPACTION;
@@ -2610,31 +2609,31 @@ void filemgr::set_cancel_compaction(bool cancel) {
     }
 }
 
-bool filemgr::is_compaction_cancellation_requested() {
+bool FileMgr::is_compaction_cancellation_requested() {
     bool rv;
     std::lock_guard<std::mutex> file_guard(file_lock);
     rv = (fflags & FILEMGR_CANCEL_COMPACTION);
     return rv;
 }
 
-void filemgr::set_successfully_compacted() {
+void FileMgr::set_successfully_compacted() {
     std::lock_guard<std::mutex> file_guard(file_lock);
     fflags |= FILEMGR_SUCCESSFULLY_COMPACTED;
 }
 
-bool filemgr::is_successfully_compacted() {
+bool FileMgr::is_successfully_compacted() {
     bool rv;
     std::lock_guard<std::mutex> file_guard(file_lock);
     rv = (fflags & FILEMGR_SUCCESSFULLY_COMPACTED);
     return rv;
 }
 
-void filemgr::set_in_place_compaction(bool in_place_compaction) {
+void FileMgr::set_in_place_compaction(bool in_place_compaction) {
     std::lock_guard<std::mutex> file_guard(file_lock);
     this->in_place_compaction = in_place_compaction;
 }
 
-bool filemgr::is_in_place_compaction_set()
+bool FileMgr::is_in_place_compaction_set()
 
 {
     bool ret = false;
@@ -2643,24 +2642,24 @@ bool filemgr::is_in_place_compaction_set()
     return ret;
 }
 
-std::unique_lock<std::mutex> filemgr::lock_open(struct FileMgrConfig* config) {
-    filemgr::init(config);
+std::unique_lock<std::mutex> FileMgr::lock_open(struct FileMgrConfig* config) {
+    FileMgr::init(config);
     return std::unique_lock<std::mutex>(filemgr_openlock);
 }
 
-void filemgr::lock_writer() {
+void FileMgr::lock_writer() {
     writer_lock.mutex.lock();
     writer_lock.locked = true;
 }
 
-void filemgr::unlock_writer() {
+void FileMgr::unlock_writer() {
     if (writer_lock.locked) {
         writer_lock.locked = false;
         writer_lock.mutex.unlock();
     }
 }
 
-bool filemgr::is_commit_header(std::span<const uint8_t> head_buffer) {
+bool FileMgr::is_commit_header(std::span<const uint8_t> head_buffer) {
     const size_t blocksize = head_buffer.size();
     uint8_t marker = head_buffer[blocksize - BLK_MARKER_SIZE];
     if (marker != BLK_MARKER_DBHEADER) {
@@ -2676,19 +2675,19 @@ bool filemgr::is_commit_header(std::span<const uint8_t> head_buffer) {
     return ver_is_valid_magic(magic);
 }
 
-void filemgr::set_throttling_delay(uint64_t delay_us) {
+void FileMgr::set_throttling_delay(uint64_t delay_us) {
     throttling_delay.store(delay_us, std::memory_order_relaxed);
 }
 
-uint32_t filemgr::get_throttling_delay() {
+uint32_t FileMgr::get_throttling_delay() {
     return throttling_delay.load(std::memory_order_relaxed);
 }
 
-void filemgr::clear_stale_list() {
+void FileMgr::clear_stale_list() {
     stale_list.reset();
 }
 
-void filemgr::clear_stale_info_tree() {
+void FileMgr::clear_stale_info_tree() {
     struct avl_node* a;
     struct StaleInfoCommit* commit;
 
@@ -2701,7 +2700,7 @@ void filemgr::clear_stale_info_tree() {
     }
 }
 
-void filemgr::clear_mergetree() {
+void FileMgr::clear_mergetree() {
     struct avl_node *a;
     struct StaleData* entry;
 
@@ -2714,7 +2713,7 @@ void filemgr::clear_mergetree() {
     }
 }
 
-void filemgr::add_stale_block(bid_t pos, size_t len) {
+void FileMgr::add_stale_block(bid_t pos, size_t len) {
     if (stale_list) {
         if (!stale_list->empty()) {
             auto& item = stale_list->back();
@@ -2732,10 +2731,9 @@ void filemgr::add_stale_block(bid_t pos, size_t len) {
     }
 }
 
-size_t filemgr_actual_stale_length(struct filemgr *file,
+size_t filemgr_actual_stale_length(struct FileMgr* file,
                                    bid_t offset,
-                                   size_t length)
-{
+                                   size_t length) {
     size_t actual_len;
     bid_t start_bid, end_bid;
 
@@ -2753,7 +2751,7 @@ size_t filemgr_actual_stale_length(struct filemgr *file,
 
 // if a document is not physically consecutive,
 // return all fragmented regions.
-std::vector<StaleData> filemgr::actual_stale_regions(bid_t offset,
+std::vector<StaleData> FileMgr::actual_stale_regions(bid_t offset,
                                                      size_t length) {
     std::vector<StaleData> regions;
 
@@ -2803,7 +2801,7 @@ std::vector<StaleData> filemgr::actual_stale_regions(bid_t offset,
     return regions;
 }
 
-void filemgr::mark_stale(bid_t offset, size_t length) {
+void FileMgr::mark_stale(bid_t offset, size_t length) {
     if (stale_list && length) {
         for (const auto& region : actual_stale_regions(offset, length)) {
             add_stale_block(region.pos, region.len);
@@ -2836,7 +2834,7 @@ void _free_fhandle_idx(struct avl_tree *idx)
     }
 }
 
-bool filemgr::fhandle_add(void* fhandle) {
+bool FileMgr::fhandle_add(void* fhandle) {
     bool ret;
     struct FileMgrFhandleIdxNode *item, query;
     struct avl_node *a;
@@ -2859,7 +2857,7 @@ bool filemgr::fhandle_add(void* fhandle) {
     return ret;
 }
 
-bool filemgr::fhandle_remove(void* fhandle) {
+bool FileMgr::fhandle_remove(void* fhandle) {
     bool ret;
     struct FileMgrFhandleIdxNode *item, query;
     struct avl_node *a;
@@ -2882,15 +2880,15 @@ bool filemgr::fhandle_remove(void* fhandle) {
 }
 
 static void _filemgr_dirty_update_remove_node(
-        struct filemgr* file, struct FileMgrDirtyUpdateNode* node);
+        struct FileMgr* file, struct FileMgrDirtyUpdateNode* node);
 
-void filemgr::dirty_update_init() {
+void FileMgr::dirty_update_init() {
     avl_init(&dirty_update_idx, nullptr);
     dirty_update_counter.store(0);
     latest_dirty_update = nullptr;
 }
 
-void filemgr::dirty_update_free() {
+void FileMgr::dirty_update_free() {
     struct avl_node* a = avl_first(&dirty_update_idx);
     struct FileMgrDirtyUpdateNode* node;
 
@@ -2922,7 +2920,7 @@ inline int _dirty_blocks_cmp(struct avl_node* a,
     return _CMP_U64(aa->bid, bb->bid);
 }
 
-struct FileMgrDirtyUpdateNode* filemgr::dirty_update_new_node() {
+struct FileMgrDirtyUpdateNode* FileMgr::dirty_update_new_node() {
     struct FileMgrDirtyUpdateNode* node;
 
     node = (struct FileMgrDirtyUpdateNode*)calloc(
@@ -2940,7 +2938,7 @@ struct FileMgrDirtyUpdateNode* filemgr::dirty_update_new_node() {
     return node;
 }
 
-struct FileMgrDirtyUpdateNode* filemgr::dirty_update_get_latest() {
+struct FileMgrDirtyUpdateNode* FileMgr::dirty_update_get_latest() {
     struct FileMgrDirtyUpdateNode* node = nullptr;
 
     // find the first immutable node from the end
@@ -2961,7 +2959,7 @@ void filemgr_dirty_update_inc_ref_count(struct FileMgrDirtyUpdateNode* node) {
     node->ref_count.fetch_add(1);
 }
 
-inline void filemgr_dirty_update_flush(struct filemgr* file,
+inline void filemgr_dirty_update_flush(struct FileMgr* file,
                                        struct FileMgrDirtyUpdateNode* node,
                                        ErrLogCallback* log_callback) {
     struct avl_node *a;
@@ -2983,7 +2981,7 @@ inline void filemgr_dirty_update_flush(struct filemgr* file,
     node->expired = true;
 }
 
-void filemgr::dirty_update_commit(struct FileMgrDirtyUpdateNode* commit_node,
+void FileMgr::dirty_update_commit(struct FileMgrDirtyUpdateNode* commit_node,
                                   ErrLogCallback* log_callback) {
     struct avl_node *a;
     struct FileMgrDirtyUpdateNode* node;
@@ -3017,7 +3015,7 @@ void filemgr::dirty_update_commit(struct FileMgrDirtyUpdateNode* commit_node,
     }
 }
 
-void filemgr::dirty_update_set_immutable(
+void FileMgr::dirty_update_set_immutable(
         struct FileMgrDirtyUpdateNode* prev_node,
         struct FileMgrDirtyUpdateNode* node) {
     struct avl_node *a;
@@ -3122,7 +3120,7 @@ void filemgr::dirty_update_set_immutable(
 }
 
 static void _filemgr_dirty_update_remove_node(
-        struct filemgr* file, struct FileMgrDirtyUpdateNode* node) {
+        struct FileMgr* file, struct FileMgrDirtyUpdateNode* node) {
     struct avl_node *a;
     struct FileMgrDirtyUpdateBlock* block;
 
@@ -3142,7 +3140,7 @@ static void _filemgr_dirty_update_remove_node(
     free(node);
 }
 
-void filemgr::dirty_update_remove_node(struct FileMgrDirtyUpdateNode* node) {
+void FileMgr::dirty_update_remove_node(struct FileMgrDirtyUpdateNode* node) {
     if (node == nullptr)
         return;
 
@@ -3154,7 +3152,7 @@ void filemgr::dirty_update_remove_node(struct FileMgrDirtyUpdateNode* node) {
     _filemgr_dirty_update_remove_node(this, node);
 }
 
-void filemgr::dirty_update_close_node(struct FileMgrDirtyUpdateNode* node) {
+void FileMgr::dirty_update_close_node(struct FileMgrDirtyUpdateNode* node) {
     if (!node) {
         return;
     }
@@ -3164,7 +3162,7 @@ void filemgr::dirty_update_close_node(struct FileMgrDirtyUpdateNode* node) {
     node->ref_count.fetch_sub(1);
 }
 
-fdb_status filemgr::write_dirty(bid_t bid,
+fdb_status FileMgr::write_dirty(bid_t bid,
                                 void* buf,
                                 struct FileMgrDirtyUpdateNode* node,
                                 ErrLogCallback* log_callback) {
@@ -3189,7 +3187,7 @@ fdb_status filemgr::write_dirty(bid_t bid,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr::read_dirty(bid_t bid,
+fdb_status FileMgr::read_dirty(bid_t bid,
                                void* buf,
                                struct FileMgrDirtyUpdateNode* node_reader,
                                struct FileMgrDirtyUpdateNode* node_writer,
@@ -3247,9 +3245,7 @@ fdb_seqnum_t _fdb_kvs_get_seqnum(struct KvsHeader* kv_header, fdb_kvs_id_t id) {
     return seqnum;
 }
 
-fdb_seqnum_t fdb_kvs_get_seqnum(struct filemgr *file,
-                                fdb_kvs_id_t id)
-{
+fdb_seqnum_t fdb_kvs_get_seqnum(struct FileMgr* file, fdb_kvs_id_t id) {
     if (id == 0) {
         // default KV instance
         return file->get_seqnum();
@@ -3258,7 +3254,7 @@ fdb_seqnum_t fdb_kvs_get_seqnum(struct filemgr *file,
     return _fdb_kvs_get_seqnum(file->kv_header, id);
 }
 
-struct KvsOpsStat* filemgr::get_ops_stats(struct KvsInfo* kvs) {
+struct KvsOpsStat* FileMgr::get_ops_stats(struct KvsInfo* kvs) {
     struct KvsOpsStat* stat = nullptr;
     if (!kvs || (kvs && kvs->id == 0)) {
         return &header.op_stat;
@@ -3303,7 +3299,7 @@ const char *filemgr_latency_stat_name(fdb_latency_stat_type stat)
     return nullptr;
 }
 
-void filemgr::migrate_latency_stats(struct filemgr* dst) {
+void FileMgr::migrate_latency_stats(struct FileMgr* dst) {
     for (int type = 0; type < FDB_LATENCY_NUM_STATS; ++type) {
         dst->lat_stats[type].lat_min.store(lat_stats[type].lat_min.load(),
                                            std::memory_order_relaxed);
@@ -3316,7 +3312,7 @@ void filemgr::migrate_latency_stats(struct filemgr* dst) {
     }
 }
 
-void filemgr::update_latency_stat(fdb_latency_stat_type type, uint32_t val) {
+void FileMgr::update_latency_stat(fdb_latency_stat_type type, uint32_t val) {
     static constexpr int MAX_STAT_UPDATE_RETRIES = 5;
     int retry = MAX_STAT_UPDATE_RETRIES;
     do {
@@ -3346,7 +3342,7 @@ void filemgr::update_latency_stat(fdb_latency_stat_type type, uint32_t val) {
     lat_stats[type].lat_num.fetch_add(1, std::memory_order_relaxed);
 }
 
-void filemgr::get_latency_stat(fdb_latency_stat_type type,
+void FileMgr::get_latency_stat(fdb_latency_stat_type type,
                                fdb_latency_stat* stat) {
     uint64_t num = lat_stats[type].lat_num.load(std::memory_order_relaxed);
     if (!num) {
@@ -3361,7 +3357,7 @@ void filemgr::get_latency_stat(fdb_latency_stat_type type,
 }
 
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
-void filemgr::dump_latency_stat(ErrLogCallback* log_callback) {
+void FileMgr::dump_latency_stat(ErrLogCallback* log_callback) {
     FILE *lat_file;
     const std::string latency_file_path = filename + ".lat";
     lat_file = fopen(latency_file_path.c_str(), "a");

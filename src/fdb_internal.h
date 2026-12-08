@@ -109,18 +109,18 @@ void fdb_file_handle_add_cmp_func(fdb_file_handle *fhandle,
                                   fdb_custom_cmp_variable cmp_func);
 void fdb_file_handle_free(fdb_file_handle *fhandle);
 
-std::vector<CmpFuncNode> fdb_cmp_func_list_from_filemgr(struct filemgr* file);
+std::vector<CmpFuncNode> fdb_cmp_func_list_from_filemgr(struct FileMgr* file);
 
 fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle);
 fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux);
 
-void fdb_kvs_info_create(fdb_kvs_handle *root_handle,
-                         fdb_kvs_handle *handle,
-                         struct filemgr *file,
-                         const char *kvs_name);
+void fdb_kvs_info_create(fdb_kvs_handle* root_handle,
+                         fdb_kvs_handle* handle,
+                         struct FileMgr* file,
+                         const char* kvs_name);
 void fdb_kvs_info_free(fdb_kvs_handle *handle);
-void fdb_kvs_header_reset_all_stats(struct filemgr *file);
-void fdb_kvs_header_create(struct filemgr *file);
+void fdb_kvs_header_reset_all_stats(struct FileMgr* file);
+void fdb_kvs_header_create(struct FileMgr* file);
 uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle);
 
 struct KvsHeader;
@@ -131,11 +131,11 @@ void fdb_kvs_header_read(struct KvsHeader* kv_header,
                          uint64_t version,
                          bool only_seq_nums);
 void fdb_kvs_header_copy(fdb_kvs_handle* handle,
-                         struct filemgr* new_file,
+                         struct FileMgr* new_file,
                          DocioHandle* new_dhandle,
                          uint64_t* new_file_kv_info_offset,
                          bool create_new);
-void _fdb_kvs_init_root(fdb_kvs_handle *handle, struct filemgr *file);
+void _fdb_kvs_init_root(fdb_kvs_handle* handle, struct FileMgr* file);
 void _fdb_kvs_header_create(struct KvsHeader** kv_header_ptr);
 void _fdb_kvs_header_import(struct KvsHeader* kv_header,
                             void* data,
@@ -151,9 +151,9 @@ uint64_t _kvs_stat_get_sum_attr(void* data, uint64_t version, KvsStatAttr attr);
 
 bool _fdb_kvs_is_busy(fdb_file_handle *fhandle);
 
-void fdb_kvs_header_free(struct filemgr *file);
+void fdb_kvs_header_free(struct FileMgr* file);
 
-char* _fdb_kvs_get_name(fdb_kvs_handle *kv_ins, struct filemgr *file);
+char* _fdb_kvs_get_name(fdb_kvs_handle* kv_ins, struct FileMgr* file);
 /**
  * Extracts the KV Store name from a key sample and offset to start of user key
  * @param handle - pointer to root handle
@@ -165,13 +165,13 @@ const char* _fdb_kvs_extract_name_off(fdb_kvs_handle *handle, void *keybuf,
 
 fdb_status _fdb_kvs_clone_snapshot(fdb_kvs_handle *handle_in,
                                    fdb_kvs_handle *handle_out);
-fdb_status _fdb_kvs_open(fdb_kvs_handle *root_handle,
-                         fdb_config *config,
-                         fdb_kvs_config *kvs_config,
-                         struct filemgr *file,
-                         const char *filename,
-                         const char *kvs_name,
-                         fdb_kvs_handle *handle);
+fdb_status _fdb_kvs_open(fdb_kvs_handle* root_handle,
+                         fdb_config* config,
+                         fdb_kvs_config* kvs_config,
+                         struct FileMgr* file,
+                         const char* filename,
+                         const char* kvs_name,
+                         fdb_kvs_handle* handle);
 
 /**
  * Link a given KV Store handle into the file handle's list of
@@ -185,11 +185,10 @@ void _fdb_kvs_createNLinkKVHandle(fdb_file_handle* fhandle,
 fdb_status _fdb_kvs_close(fdb_kvs_handle *handle);
 fdb_status fdb_kvs_close_all(fdb_kvs_handle *root_handle);
 
-fdb_seqnum_t fdb_kvs_get_seqnum(struct filemgr *file,
-                                fdb_kvs_id_t id);
+fdb_seqnum_t fdb_kvs_get_seqnum(struct FileMgr* file, fdb_kvs_id_t id);
 fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle);
 
-void fdb_kvs_set_seqnum(struct filemgr *file,
+void fdb_kvs_set_seqnum(struct FileMgr* file,
                         fdb_kvs_id_t id,
                         fdb_seqnum_t seqnum);
 

@@ -284,7 +284,7 @@ SnapHandle* Wal::fetch_snapshot(fdb_kvs_id_t kv_id) {
 }
 
 inline fdb_status _wal_snapshot_init(SnapHandle* shandle,
-                                     filemgr* file,
+                                     FileMgr* file,
                                      Transaction* txn,
                                      fdb_seqnum_t seqnum,
                                      KeyCmpInfo* key_cmp_info) {
@@ -1398,7 +1398,7 @@ std::expected<SnapHandle*, fdb_status> SnapHandle::clone(
     return std::unexpected(FDB_RESULT_INVALID_ARGS);
 }
 
-SnapHandle* SnapHandle::open_durable(filemgr& file,
+SnapHandle* SnapHandle::open_durable(FileMgr& file,
                                      Transaction* txn,
                                      fdb_seqnum_t seqnum,
                                      KeyCmpInfo& key_cmp_info) {
@@ -1469,7 +1469,7 @@ void SnapHandle::insert(const fdb_doc& doc, uint64_t offset) {
     }
 }
 
-void SnapHandle::copy_from_wal(filemgr& file, bool is_multi_kv) {
+void SnapHandle::copy_from_wal(FileMgr& file, bool is_multi_kv) {
     struct list_elem *ee;
     struct avl_node *a;
     WalItem* item;
@@ -1607,7 +1607,7 @@ void SnapHandle::release() {
     }
 }
 
-WalIterator::WalIterator(filemgr& file, SnapHandle& snapshot, bool key_order)
+WalIterator::WalIterator(FileMgr& file, SnapHandle& snapshot, bool key_order)
     : shandle(&snapshot),
       by_key(key_order),
       multi_kvs(snapshot.cmp_info.kvs != nullptr) {
@@ -1625,7 +1625,7 @@ WalIterator::WalIterator(filemgr& file, SnapHandle& snapshot, bool key_order)
 }
 
 std::expected<std::unique_ptr<WalIterator>, fdb_status> WalIterator::create(
-        filemgr& file, SnapHandle& shandle, bool by_key) {
+        FileMgr& file, SnapHandle& shandle, bool by_key) {
     // Iteration over a sequence range requires the sequence tree
     if (!by_key && file.config->seqtree_opt != FDB_SEQTREE_USE) {
         return std::unexpected(FDB_RESULT_INVALID_CONFIG);

@@ -193,7 +193,7 @@ int process_file(struct InputOption* opt) {
     char *filename = opt->filename;
     uint64_t file_size;
     size_t num_blocks;
-    struct filemgr file;
+    struct FileMgr file;
     uint8_t block_buf[BLK_SIZE];
     fdb_status fs;
 

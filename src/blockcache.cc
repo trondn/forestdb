@@ -96,7 +96,7 @@ struct FnameDicItem {
 
     // current opened filemgr instance
     // (can be changed on-the-fly when file is closed and re-opened)
-    struct filemgr *curfile;
+    struct FileMgr* curfile;
 
     // Shards of the block cache for a file.
     std::vector<BcacheShard> shards;
@@ -733,7 +733,7 @@ static struct list_elem* _bcache_evict(struct FnameDicItem* curfile) {
     return &item->list_elem;
 }
 
-static struct FnameDicItem* _fname_create(struct filemgr* file) {
+static struct FnameDicItem* _fname_create(struct FileMgr* file) {
     // TODO: we MUST NOT directly read file sturcture
 
     struct FnameDicItem* fname_new;
@@ -870,7 +870,7 @@ inline void _bcache_set_score(struct BcacheItem* item) {
     }
 }
 
-int bcache_read(struct filemgr* file, bid_t bid, std::span<uint8_t> buf) {
+int bcache_read(struct FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
     struct hash_elem *h;
     struct BcacheItem* item;
     struct BcacheItem query;
@@ -925,8 +925,7 @@ int bcache_read(struct filemgr* file, bid_t bid, std::span<uint8_t> buf) {
     return 0;
 }
 
-bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
-{
+bool bcache_invalidate_block(struct FileMgr* file, bid_t bid) {
     struct hash_elem *h;
     struct BcacheItem* item;
     struct BcacheItem query;
@@ -988,7 +987,7 @@ bool bcache_invalidate_block(struct filemgr *file, bid_t bid)
     return ret;
 }
 
-int bcache_write(struct filemgr* file,
+int bcache_write(struct FileMgr* file,
                  bid_t bid,
                  std::span<const uint8_t> buf,
                  bcache_dirty_t dirty,
@@ -1104,7 +1103,7 @@ int bcache_write(struct filemgr* file,
     return bcache_blocksize;
 }
 
-int bcache_write_partial(struct filemgr* file,
+int bcache_write_partial(struct FileMgr* file,
                          bid_t bid,
                          std::span<const uint8_t> buf,
                          size_t offset,
@@ -1198,8 +1197,7 @@ int bcache_write_partial(struct filemgr* file,
 // flush and synchronize a batch of contiguous dirty immutable blocks in file
 // dirty blocks will be changed to clean blocks (not discarded)
 // Note: This function can be invoked as part of background flushing
-fdb_status bcache_flush_immutable(struct filemgr *file)
-{
+fdb_status bcache_flush_immutable(struct FileMgr* file) {
     struct FnameDicItem* fname_item;
     fdb_status status = FDB_RESULT_SUCCESS;
     fname_item = file->bcache;
@@ -1211,8 +1209,7 @@ fdb_status bcache_flush_immutable(struct filemgr *file)
 
 // remove all dirty blocks of the FILE
 // (they are only discarded and not written back)
-void bcache_remove_dirty_blocks(struct filemgr *file)
-{
+void bcache_remove_dirty_blocks(struct FileMgr* file) {
     struct FnameDicItem* fname_item;
 
     fname_item = file->bcache;
@@ -1228,8 +1225,7 @@ void bcache_remove_dirty_blocks(struct filemgr *file)
 }
 
 // remove all clean blocks of the FILE
-void bcache_remove_clean_blocks(struct filemgr *file)
-{
+void bcache_remove_clean_blocks(struct FileMgr* file) {
     struct list_elem *e;
     struct BcacheItem* item;
     struct FnameDicItem* fname_item;
@@ -1263,8 +1259,7 @@ void bcache_remove_clean_blocks(struct filemgr *file)
 // remove file from filename dictionary
 // MUST sure that there is no dirty block belongs to this FILE
 // (or memory leak occurs)
-bool bcache_remove_file(struct filemgr *file)
-{
+bool bcache_remove_file(struct FileMgr* file) {
     bool rv = false;
     struct FnameDicItem* fname_item;
 
@@ -1302,8 +1297,7 @@ bool bcache_remove_file(struct filemgr *file)
 
 // flush and synchronize all dirty blocks of the FILE
 // dirty blocks will be changed to clean blocks (not discarded)
-fdb_status bcache_flush(struct filemgr *file)
-{
+fdb_status bcache_flush(struct FileMgr* file) {
     struct FnameDicItem* fname_item;
     fdb_status status = FDB_RESULT_SUCCESS;
 
@@ -1371,8 +1365,7 @@ uint64_t bcache_get_num_free_blocks()
     return freelist_count;
 }
 
-uint64_t bcache_get_num_blocks(struct filemgr *file)
-{
+uint64_t bcache_get_num_blocks(struct FileMgr* file) {
     struct FnameDicItem* fname = file->bcache;
     if (fname) {
         return fname->nitems.load();
@@ -1380,14 +1373,12 @@ uint64_t bcache_get_num_blocks(struct filemgr *file)
     return 0;
 }
 
-uint64_t bcache_get_num_immutable(struct filemgr *file)
-{
+uint64_t bcache_get_num_immutable(struct FileMgr* file) {
     struct FnameDicItem* fname = file->bcache;
     if (fname) {
         return fname->nimmutable.load();
     }
     return 0;
-
 }
 
 // LCOV_EXCL_START

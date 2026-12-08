@@ -89,8 +89,8 @@ static struct avl_tree openfiles;
 
 struct OpenFilesElem {
     char filename[MAX_FNAMELEN]{};
-    struct filemgr* file = nullptr;
-    std::unique_ptr<struct filemgr> owned_file;
+    struct FileMgr* file = nullptr;
+    std::unique_ptr<struct FileMgr> owned_file;
     fdb_config config{};
     uint32_t register_count = 0;
     bool compaction_flag = false; // set when the file is being compacted
@@ -351,8 +351,7 @@ std::string compactor_get_next_filename(const char* file) {
     return nextfile;
 }
 
-bool compactor_switch_compaction_flag(struct filemgr *file, bool flag)
-{
+bool compactor_switch_compaction_flag(struct FileMgr* file, bool flag) {
     struct avl_node* a = nullptr;
     struct OpenFilesElem query, *elem;
 
@@ -603,7 +602,7 @@ static fdb_status _compactor_store_metafile(char* metafile,
                                             struct CompactorMeta* metadata,
                                             ErrLogCallback* log_callback);
 
-fdb_status compactor_register_file(struct filemgr* file,
+fdb_status compactor_register_file(struct FileMgr* file,
                                    fdb_config* config,
                                    ErrLogCallback* log_callback) {
     file_status_t fstatus;
@@ -664,8 +663,7 @@ fdb_status compactor_register_file(struct filemgr* file,
     return fs;
 }
 
-void compactor_deregister_file(struct filemgr *file)
-{
+void compactor_deregister_file(struct FileMgr* file) {
     struct avl_node* a = nullptr;
     struct OpenFilesElem query, *elem;
 
@@ -694,7 +692,7 @@ void compactor_deregister_file(struct filemgr *file)
 }
 
 fdb_status compactor_register_file_removing(
-        std::unique_ptr<struct filemgr> file, ErrLogCallback* log_callback) {
+        std::unique_ptr<struct FileMgr> file, ErrLogCallback* log_callback) {
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct avl_node* a = nullptr;
     struct OpenFilesElem query, *elem;
@@ -757,8 +755,7 @@ fdb_status compactor_register_file_removing(
     return fs;
 }
 
-void compactor_change_threshold(struct filemgr *file, size_t new_threshold)
-{
+void compactor_change_threshold(struct FileMgr* file, size_t new_threshold) {
     struct avl_node* a = nullptr;
     struct OpenFilesElem query, *elem;
 
@@ -771,9 +768,8 @@ void compactor_change_threshold(struct filemgr *file, size_t new_threshold)
     }
 }
 
-fdb_status compactor_set_compaction_interval(struct filemgr *file,
-                                             size_t interval)
-{
+fdb_status compactor_set_compaction_interval(struct FileMgr* file,
+                                             size_t interval) {
     struct avl_node* a = nullptr;
     struct OpenFilesElem query, *elem;
     fdb_status result = FDB_RESULT_SUCCESS;
@@ -916,8 +912,8 @@ static fdb_status _compactor_store_metafile(char* metafile,
     return FDB_RESULT_SUCCESS;
 }
 
-void compactor_switch_file(struct filemgr* old_file,
-                           struct filemgr* new_file,
+void compactor_switch_file(struct FileMgr* old_file,
+                           struct FileMgr* new_file,
                            ErrLogCallback* log_callback) {
     struct avl_node* a = nullptr;
     struct OpenFilesElem query, *elem;
@@ -996,7 +992,7 @@ fdb_status compactor_get_actual_filename(const char* filename,
         // keep the original file name for in-place compaction) on all
         // platforms.
         if (comp_mode == FDB_COMPACTION_MANUAL && does_file_exist(filename) &&
-            !filemgr::is_removal_pending(filename) &&
+            !FileMgr::is_removal_pending(filename) &&
             compactor_is_file_removed(filename)) {
             strcpy(actual_filename, filename);
             return FDB_RESULT_SUCCESS;

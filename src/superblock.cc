@@ -904,8 +904,7 @@ void sb_bmp_set(uint8_t *bmp, bid_t bid, uint64_t len)
     _sb_bmp_update(bmp, bid, len, 1);
 }
 
-bool sb_switch_reserved_blocks(struct filemgr *file)
-{
+bool sb_switch_reserved_blocks(struct FileMgr* file) {
     size_t i;
     struct superblock *sb = file->sb;
     struct SbRsvBmp* rsv = sb->rsv_bmp.get();
@@ -969,8 +968,7 @@ bool sb_switch_reserved_blocks(struct filemgr *file)
     return true;
 }
 
-bid_t sb_alloc_block(struct filemgr *file)
-{
+bid_t sb_alloc_block(struct FileMgr* file) {
     uint64_t i, node_idx, node_off, bmp_idx, bmp_off;
     bid_t ret = BLK_NOT_FOUND;
     struct superblock *sb = file->sb;
@@ -1060,8 +1058,7 @@ sb_alloc_start_over:
     return ret;
 }
 
-bool sb_bmp_is_writable(struct filemgr *file, bid_t bid)
-{
+bool sb_bmp_is_writable(struct FileMgr* file, bid_t bid) {
     if (bid < file->sb->config->num_sb) {
         // superblocks are always writable
         return true;
@@ -1181,7 +1178,7 @@ bool sb_bmp_is_writable(struct filemgr *file, bid_t bid)
     return ret;
 }
 
-fdb_status sb_write(struct filemgr* file,
+fdb_status sb_write(struct FileMgr* file,
                     size_t sb_no,
                     ErrLogCallback* log_callback) {
     int real_blocksize = file->blocksize;
@@ -1334,7 +1331,7 @@ SbRsvBmp::~SbRsvBmp() {
     bmp = nullptr;
 }
 
-static fdb_status _sb_read_given_no(struct filemgr* file,
+static fdb_status _sb_read_given_no(struct FileMgr* file,
                                     size_t sb_no,
                                     struct superblock* sb,
                                     ErrLogCallback* log_callback) {
@@ -1608,7 +1605,7 @@ inline void _sb_move(struct superblock* dst, struct superblock* src) {
     dst->num_alloc.store(src->num_alloc.load());
 }
 
-fdb_status sb_read_latest(struct filemgr* file,
+fdb_status sb_read_latest(struct FileMgr* file,
                           struct SbConfig sconfig,
                           ErrLogCallback* log_callback) {
     size_t i, max_sb_no = sconfig.num_sb;
@@ -1669,8 +1666,7 @@ fdb_status sb_read_latest(struct filemgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-uint64_t sb_get_bmp_revnum(struct filemgr *file)
-{
+uint64_t sb_get_bmp_revnum(struct FileMgr* file) {
     if (file->sb) {
         return file->sb->bmp_revnum.load();
     } else {
@@ -1678,8 +1674,7 @@ uint64_t sb_get_bmp_revnum(struct filemgr *file)
     }
 }
 
-filemgr_header_revnum_t sb_get_min_live_revnum(struct filemgr *file)
-{
+filemgr_header_revnum_t sb_get_min_live_revnum(struct FileMgr* file) {
     if (file->sb) {
         return file->sb->min_live_hdr_revnum;
     } else {
@@ -1693,7 +1688,7 @@ struct SbConfig sb_get_default_config() {
     return ret;
 }
 
-fdb_status sb_init(struct filemgr* file,
+fdb_status sb_init(struct FileMgr* file,
                    struct SbConfig sconfig,
                    ErrLogCallback* log_callback) {
     size_t i;
@@ -1741,12 +1736,9 @@ fdb_status sb_init(struct filemgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status sb_free(struct filemgr *file)
-{
+fdb_status sb_free(struct FileMgr* file) {
     delete file->sb;
     file->sb = nullptr;
 
     return FDB_RESULT_SUCCESS;
 }
-
-

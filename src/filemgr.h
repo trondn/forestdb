@@ -147,9 +147,9 @@ struct WriterLock {
     bool locked = false;
 };
 
-typedef char* filemgr_redirect_hdr_func(struct filemgr* old_file,
+typedef char* filemgr_redirect_hdr_func(struct FileMgr* old_file,
                                         uint8_t* buf,
-                                        struct filemgr* new_file);
+                                        struct FileMgr* new_file);
 
 /**
  * A failed file operation: the status to report through the ForestDB API,
@@ -197,7 +197,7 @@ static_assert(std::is_standard_layout_v<FileMgrDirtyUpdateBlock>,
               "standard layout");
 
 typedef fdb_status (*register_file_removal_func)(
-        std::unique_ptr<struct filemgr> file, ErrLogCallback* log_callback);
+        std::unique_ptr<struct FileMgr> file, ErrLogCallback* log_callback);
 typedef bool (*check_file_removal_func)(const char* filename);
 
 /**
@@ -230,11 +230,11 @@ struct FileMgrHeaderInfo {
  * owns nothing but its locks, and the destructor frees everything the
  * object owns (it doesn't close the file descriptor).
  */
-struct filemgr {
-    filemgr();
-    ~filemgr();
-    filemgr(const filemgr&) = delete;
-    filemgr& operator=(const filemgr&) = delete;
+struct FileMgr {
+    FileMgr();
+    ~FileMgr();
+    FileMgr(const FileMgr&) = delete;
+    FileMgr& operator=(const FileMgr&) = delete;
 
     size_t get_ref_count();
 
@@ -243,7 +243,7 @@ struct filemgr {
     }
 
     bool set_kv_header(struct KvsHeader* kv_header,
-                       void (*free_kv_header)(struct filemgr* file));
+                       void (*free_kv_header)(struct FileMgr* file));
 
     struct KvsHeader* get_kv_header();
 
@@ -268,16 +268,16 @@ struct filemgr {
      */
     void clear_file_linkage();
 
-    void set_compaction_state(struct filemgr* new_file, file_status_t status);
+    void set_compaction_state(struct FileMgr* new_file, file_status_t status);
 
-    void remove_pending(struct filemgr* new_file, ErrLogCallback* log_callback);
+    void remove_pending(struct FileMgr* new_file, ErrLogCallback* log_callback);
 
-    struct filemgr* search_stale_links();
+    struct FileMgr* search_stale_links();
 
-    char* redirect_old_file(struct filemgr* new_file,
+    char* redirect_old_file(struct FileMgr* new_file,
                             filemgr_redirect_hdr_func redirect_func);
 
-    struct KvsOpsStat* migrate_op_stats(struct filemgr* new_file,
+    struct KvsOpsStat* migrate_op_stats(struct FileMgr* new_file,
                                         struct KvsInfo* kvs);
 
     struct KvsOpsStat* get_ops_stats(struct KvsInfo* info);
@@ -654,7 +654,7 @@ struct filemgr {
      *
      * @param dest Pointer to the destination file manager
      */
-    void migrate_latency_stats(struct filemgr* dest);
+    void migrate_latency_stats(struct FileMgr* dest);
 
     /**
      * Update a latency stat of the file.
@@ -720,7 +720,7 @@ struct filemgr {
      * @param filename File name to find.
      * @return filemgr instance. NULL if not found.
      */
-    static struct filemgr* get_instance(const char* filename);
+    static struct FileMgr* get_instance(const char* filename);
 
     /**
      * Take a reference to the file with the given name if it is open (in
@@ -730,7 +730,7 @@ struct filemgr {
      * @param filename File name to find.
      * @return the file, or nullptr if it isn't open.
      */
-    static struct filemgr* acquire_if_open(const char* filename);
+    static struct FileMgr* acquire_if_open(const char* filename);
 
     /**
      * Check if the file with the given name has been compacted and is
@@ -751,7 +751,7 @@ struct filemgr {
      * @param log_callback Pointer to the log callback function.
      * @return The file, or the error.
      */
-    static std::expected<filemgr*, fdb_status> open(
+    static std::expected<FileMgr*, fdb_status> open(
             const char* filename,
             FileOps* ops,
             struct FileMgrConfig* config,
@@ -828,7 +828,7 @@ struct filemgr {
     Transaction global_txn{};
     bool in_place_compaction = false;
     struct KvsHeader* kv_header = nullptr;
-    void (*free_kv_header)(struct filemgr* file) = nullptr; // callback function
+    void (*free_kv_header)(struct FileMgr* file) = nullptr; // callback function
     std::atomic<uint32_t> throttling_delay{0};
 
     // File format version

@@ -36,7 +36,7 @@ int kvs_stat_id_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     }
 }
 
-void kvs_stat_set(struct filemgr* file,
+void kvs_stat_set(struct FileMgr* file,
                   fdb_kvs_id_t kv_id,
                   struct KvsStat stat) {
     if (kv_id == 0) {
@@ -81,7 +81,7 @@ static void kvs_stat_apply_delta(struct KvsStat* stat,
     }
 }
 
-void kvs_stat_update_attr(struct filemgr* file,
+void kvs_stat_update_attr(struct FileMgr* file,
                           fdb_kvs_id_t kv_id,
                           KvsStatAttr attr,
                           int delta) {
@@ -123,7 +123,7 @@ int kvs_stat_get_kv_header(struct KvsHeader* kv_header,
     return ret;
 }
 
-int kvs_stat_get(struct filemgr* file,
+int kvs_stat_get(struct FileMgr* file,
                  fdb_kvs_id_t kv_id,
                  struct KvsStat* stat) {
     int ret = 0;
@@ -141,7 +141,7 @@ int kvs_stat_get(struct filemgr* file,
     return ret;
 }
 
-uint64_t kvs_stat_get_sum(struct filemgr* file, KvsStatAttr attr) {
+uint64_t kvs_stat_get_sum(struct FileMgr* file, KvsStatAttr attr) {
     struct avl_node* a;
     struct KvsNode* node;
     struct KvsHeader* kv_header = file->kv_header;
@@ -212,7 +212,7 @@ int kvs_ops_stat_get_kv_header(struct KvsHeader* kv_header,
     return ret;
 }
 
-int kvs_ops_stat_get(struct filemgr* file,
+int kvs_ops_stat_get(struct FileMgr* file,
                      fdb_kvs_id_t kv_id,
                      struct KvsOpsStat* stat) {
     int ret = 0;

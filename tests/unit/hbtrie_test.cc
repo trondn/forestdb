@@ -90,7 +90,7 @@ void basic_test()
 
     int blocksize = 256;
     BTreeBlkHandle bhandle;
-    struct filemgr *file;
+    struct FileMgr* file;
     HBTrie trie;
     DocioObject doc;
     struct FileMgrConfig config;
@@ -125,7 +125,7 @@ void basic_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    file = filemgr::open((char*)"./hbtrie_testfile",
+    file = FileMgr::open((char*)"./hbtrie_testfile",
                          get_filemgr_ops(),
                          &config,
                          nullptr)
@@ -200,7 +200,7 @@ void basic_test()
     trie.reset();
     bhandle.reset();
     file->close(true, nullptr, nullptr);
-    filemgr::shutdown();
+    FileMgr::shutdown();
 
     TEST_RESULT("basic test");
 }
@@ -219,7 +219,7 @@ void large_test()
 
     int blocksize = 4096 * 1;
     BTreeBlkHandle bhandle;
-    struct filemgr *file;
+    struct FileMgr* file;
     HBTrie trie;
     DocioObject doc;
     struct FileMgrConfig config;
@@ -252,7 +252,7 @@ void large_test()
 
     DBG("filemgr, bcache init .. \n");
     remove_path("hbtrie_testfile");
-    file = filemgr::open((char*)"./hbtrie_testfile",
+    file = FileMgr::open((char*)"./hbtrie_testfile",
                          get_filemgr_ops(),
                          &config,
                          nullptr)
@@ -368,7 +368,7 @@ void large_test()
     DBG("trie root bid %" _F64 "\n", trie.root_bid);
 
     file->close(true, nullptr, nullptr);
-    filemgr::shutdown();
+    FileMgr::shutdown();
 
     TEST_RESULT("large test");
 }
@@ -389,7 +389,7 @@ void skew_basic_test()
 
     int blocksize = 256;
     BTreeBlkHandle bhandle;
-    struct filemgr *file;
+    struct FileMgr* file;
     HBTrie trie;
     struct FileMgrConfig config;
     uint8_t value_buf[8];
@@ -443,7 +443,7 @@ void skew_basic_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    file = filemgr::open((char*)"./hbtrie_testfile",
+    file = FileMgr::open((char*)"./hbtrie_testfile",
                          get_filemgr_ops(),
                          &config,
                          nullptr)
@@ -587,7 +587,7 @@ void skew_basic_test()
     trie.reset();
     bhandle.reset();
     file->close(true, nullptr, nullptr);
-    filemgr::shutdown();
+    FileMgr::shutdown();
 
     TEST_RESULT("skew basic test");
 }
@@ -610,7 +610,7 @@ void hbtrie_reverse_iterator_test()
     uint64_t i, v, v_out;
     char key[256], key_temp[256];
     size_t keylen;
-    struct filemgr *file;
+    struct FileMgr* file;
     BTreeBlkHandle bhandle;
     HBTrie trie;
     HBTrieIterator hit;
@@ -626,7 +626,7 @@ void hbtrie_reverse_iterator_test()
     config.chunksize = ksize;
     config.num_wal_shards = 8;
 
-    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
+    file = FileMgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     bhandle.init(file, nodesize);
     trie.init(ksize,
@@ -750,7 +750,7 @@ void hbtrie_reverse_iterator_test()
     trie.reset();
     bhandle.reset();
     file->close(true, nullptr, nullptr);
-    filemgr::shutdown();
+    FileMgr::shutdown();
 
     TEST_RESULT("HB+trie reverse iterator test");
 }
@@ -779,7 +779,7 @@ void hbtrie_partial_update_test()
     uint64_t v1[3], v2[9];
     char key[256];
     char keystr[] = "key{:05d}{:08d}{:08d}";
-    struct filemgr *file;
+    struct FileMgr* file;
     BTreeBlkHandle bhandle;
     HBTrie trie;
     struct FileMgrConfig config;
@@ -794,7 +794,7 @@ void hbtrie_partial_update_test()
     config.chunksize = ksize;
     config.num_wal_shards = 8;
 
-    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
+    file = FileMgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     bhandle.init(file, nodesize);
     trie.init(ksize,
@@ -929,7 +929,7 @@ void hbtrie_partial_update_test()
     trie.reset();
     bhandle.reset();
     file->close(true, nullptr, nullptr);
-    filemgr::shutdown();
+    FileMgr::shutdown();
 
     TEST_RESULT("HB+trie partial update test");
 }

@@ -54,7 +54,7 @@ struct BTreeBlkHandle {
      * @return Owning pointer to the initialized handle.
      */
     static std::unique_ptr<BTreeBlkHandle> create(
-            struct filemgr* file,
+            struct FileMgr* file,
             uint32_t nodesize,
             ErrLogCallback* log_callback = nullptr);
 
@@ -64,7 +64,7 @@ struct BTreeBlkHandle {
      * @param file_arg the file the B+tree nodes are stored in
      * @param nodesize_arg the B+tree node size in bytes
      */
-    void init(struct filemgr* file_arg, uint32_t nodesize_arg);
+    void init(struct FileMgr* file_arg, uint32_t nodesize_arg);
     /** Release the resources set up by init(). */
     void reset();
     void reset_subblock_info();
@@ -103,7 +103,7 @@ struct BTreeBlkHandle {
     int64_t ndeltanodes = 0;
     struct list alc_list{};
     struct list read_list{};
-    struct filemgr* file = nullptr;
+    struct FileMgr* file = nullptr;
     ErrLogCallback* log_callback = nullptr;
 
     std::vector<AlignedBufferPtr> blockpool;

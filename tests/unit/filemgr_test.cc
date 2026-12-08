@@ -26,7 +26,7 @@
 void basic_test() {
     TEST_INIT();
 
-    struct filemgr *file;
+    struct FileMgr* file;
     struct FileMgrConfig config;
     const char *dbheader = "dbheader";
     const char *dbheader2 = "dbheader2222222222";
@@ -38,12 +38,12 @@ void basic_test() {
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
 
-    file = filemgr::open((char*)"./filemgr_testfile",
+    file = FileMgr::open((char*)"./filemgr_testfile",
                          get_filemgr_ops(),
                          &config,
                          nullptr)
                    .value();
-    file = filemgr::open((char*)"./filemgr_testfile",
+    file = FileMgr::open((char*)"./filemgr_testfile",
                          get_filemgr_ops(),
                          &config,
                          nullptr)
@@ -55,7 +55,7 @@ void basic_test() {
             true);
 
     file->close(true, nullptr, nullptr);
-    file = filemgr::open((char*)"./filemgr_testfile",
+    file = FileMgr::open((char*)"./filemgr_testfile",
                          get_filemgr_ops(),
                          &config,
                          nullptr)
