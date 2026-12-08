@@ -10,12 +10,10 @@ cb_add_test_executable(bcache_test
                bcache_test.cc
                ${ROOT_SRC}/avltree.cc
                ${ROOT_SRC}/blockcache.cc
-               ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
-               ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
@@ -24,8 +22,8 @@ cb_add_test_executable(bcache_test
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
-target_link_libraries(bcache_test ${PTHREAD_LIB} ${LIBM}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
+target_link_libraries(bcache_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
+                      ${DL_LIBRARIES})
 
 cb_add_test_executable(block_lock_table_test
                block_lock_table_test.cc)
@@ -35,12 +33,10 @@ cb_add_test_executable(filemgr_test
                filemgr_test.cc
                ${ROOT_SRC}/avltree.cc
                ${ROOT_SRC}/blockcache.cc
-               ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
-               ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
@@ -49,14 +45,13 @@ cb_add_test_executable(filemgr_test
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
-target_link_libraries(filemgr_test ${PTHREAD_LIB} ${LIBM}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
+target_link_libraries(filemgr_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
+                      ${DL_LIBRARIES})
 
 cb_add_test_executable(btreeblock_test
                btreeblock_test.cc
                ${ROOT_SRC}/avltree.cc
                ${ROOT_SRC}/blockcache.cc
-               ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/btree.cc
                ${ROOT_SRC}/btree_kv.cc
                ${ROOT_SRC}/btreeblock.cc
@@ -64,7 +59,6 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
-               ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
@@ -73,20 +67,18 @@ cb_add_test_executable(btreeblock_test
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
-target_link_libraries(btreeblock_test ${PTHREAD_LIB} ${LIBM}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
+target_link_libraries(btreeblock_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
+                      ${DL_LIBRARIES})
 
 cb_add_test_executable(docio_test
                docio_test.cc
                ${ROOT_SRC}/avltree.cc
                ${ROOT_SRC}/blockcache.cc
-               ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/checksum.cc
                ${ROOT_SRC}/docio.cc
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
-               ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/list.cc
@@ -95,14 +87,13 @@ cb_add_test_executable(docio_test
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
-target_link_libraries(docio_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
+target_link_libraries(docio_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
+                      ${SNAPPY_LIBRARIES} ${DL_LIBRARIES})
 
 cb_add_test_executable(hbtrie_test
                hbtrie_test.cc
                ${ROOT_SRC}/avltree.cc
                ${ROOT_SRC}/blockcache.cc
-               ${PROJECT_SOURCE_DIR}/${BREAKPAD_SRC}
                ${ROOT_SRC}/btree.cc
                ${ROOT_SRC}/btree_kv.cc
                ${ROOT_SRC}/btree_fast_str_kv.cc
@@ -112,7 +103,6 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_SRC}/filemgr.cc
                ${ROOT_SRC}/kvs_stat.cc
                ${ROOT_SRC}/filemgr_ops.cc
-               ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
                ${ROOT_SRC}/hash.cc
                ${ROOT_SRC}/hash_functions.cc
                ${ROOT_SRC}/hbtrie.cc
@@ -122,8 +112,8 @@ cb_add_test_executable(hbtrie_test
                ${ROOT_UTILS}/crc32.cc
                ${ROOT_UTILS}/debug.cc
                ${ROOT_UTILS}/time_utils.cc)
-target_link_libraries(hbtrie_test ${PTHREAD_LIB} ${LIBM} ${SNAPPY_LIBRARIES}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
+target_link_libraries(hbtrie_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
+                      ${SNAPPY_LIBRARIES} ${DL_LIBRARIES})
 
 cb_add_test_executable(btree_str_kv_test
                btree_str_kv_test.cc
