@@ -176,14 +176,12 @@ inline int _fname_cmp(struct HashElem* a, struct HashElem* b) {
 
     if (aa->filename_len == bb->filename_len) {
         return memcmp(aa->filename, bb->filename, aa->filename_len);
-    }else {
-        len = std::min(aa->filename_len, bb->filename_len);
-        int cmp = memcmp(aa->filename, bb->filename, len);
-        if (cmp != 0) return cmp;
-        else {
-            return (int)((int)aa->filename_len - (int)bb->filename_len);
-        }
     }
+    len = std::min(aa->filename_len, bb->filename_len);
+    int cmp = memcmp(aa->filename, bb->filename, len);
+    if (cmp != 0)
+        return cmp;
+    return (int)((int)aa->filename_len - (int)bb->filename_len);
 }
 
 inline uint32_t _bcache_hash(struct Hash* hash, struct HashElem* e) {
@@ -317,9 +315,8 @@ static struct FnameDicItem* _next_dead_fname_zombie(void) {
                 list_remove(&file_zombies, e);
                 found = true;
                 break;
-            } else {
-                e = list_next(e);
             }
+            e = list_next(e);
         }
     }
     return found ? fname_item : nullptr;
@@ -441,9 +438,8 @@ static fdb_status _flush_dirty_blocks(struct FnameDicItem* fname_item,
                         break;
                     }
                     continue;
-                } else {
-                    break;
                 }
+                break;
             }
         }
 
@@ -654,10 +650,9 @@ static struct ListElem* _bcache_evict(struct FnameDicItem* curfile) {
             if (victim->nitems.load()) {
                 // select this file as victim
                 break;
-            } else {
-                victim->ref_count.fetch_sub(1);
-                victim = nullptr; // Try to select a victim again
             }
+            victim->ref_count.fetch_sub(1);
+            victim = nullptr; // Try to select a victim again
         }
     }
     fdb_assert(victim, victim, nullptr);
@@ -700,12 +695,11 @@ static struct ListElem* _bcache_evict(struct FnameDicItem* curfile) {
             if (item->score == 0) {
                 found_victim_shard = true;
                 break;
-            } else {
-                // give second chance to the item
-                item->score--;
-                list_push_front(&bshard->cleanlist, &item->list_elem);
-                shard_guard.unlock();
             }
+            // give second chance to the item
+            item->score--;
+            list_push_front(&bshard->cleanlist, &item->list_elem);
+            shard_guard.unlock();
         }
         if (!found_victim_shard) {
             // We couldn't find any non-empty shards even after 'num_shards'
@@ -1140,10 +1134,9 @@ int bcache_write_partial(struct FileMgr* file,
         // cache miss .. partial write fail .. return 0
         return 0;
 
-    } else {
-        // cache hit .. get the block
-        item = _get_entry(h, struct BcacheItem, hash_elem);
     }
+    // cache hit .. get the block
+    item = _get_entry(h, struct BcacheItem, hash_elem);
 
     if (item->flag & BCACHE_FREE) {
         DBG("Warning: failed to write on the buffer cache entry for a file "

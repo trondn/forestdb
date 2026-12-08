@@ -211,9 +211,8 @@ inline bool _compactor_is_threshold_satisfied(struct OpenFilesElem* elem) {
         }
 
         return ((filesize / 100.0 * threshold) < (filesize - active_data));
-    } else {
-        return false;
     }
+    return false;
 }
 
 // check if the file is waiting for being removed
@@ -1087,25 +1086,22 @@ fdb_status compactor_get_actual_filename(const char* filename,
                 const auto resolved = fmt::format("{}.0", filename);
                 strcpy(actual_filename, resolved.c_str());
                 return fs;
-            } else { // Manual compaction mode.
-                // Simply use the file name passed to this function.
-                strcpy(actual_filename, filename);
-                return FDB_RESULT_SUCCESS;
             }
-        } else {
-            // return the file that has the largest compaction number
-            const auto resolved =
-                    fmt::format("{}.{}", filename, max_compaction_no);
-            strcpy(actual_filename, resolved.c_str());
+            // Manual compaction mode.
+            // Simply use the file name passed to this function.
+            strcpy(actual_filename, filename);
             return FDB_RESULT_SUCCESS;
         }
-
-    } else {
-        // metadata is successfully read from the metafile .. just return the filename
-        _reconstruct_path(ret_name, (char*)filename, meta.filename);
-        strcpy(actual_filename, ret_name);
+        // return the file that has the largest compaction number
+        const auto resolved = fmt::format("{}.{}", filename, max_compaction_no);
+        strcpy(actual_filename, resolved.c_str());
         return FDB_RESULT_SUCCESS;
     }
+    // metadata is successfully read from the metafile .. just return the
+    // filename
+    _reconstruct_path(ret_name, (char*)filename, meta.filename);
+    strcpy(actual_filename, ret_name);
+    return FDB_RESULT_SUCCESS;
 }
 
 bool compactor_is_valid_mode(const char *filename, fdb_config *config)

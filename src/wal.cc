@@ -44,14 +44,12 @@
 inline int _wal_keycmp(void* key1, size_t keylen1, void* key2, size_t keylen2) {
     if (keylen1 == keylen2) {
         return memcmp(key1, key2, keylen1);
-    } else {
-        size_t len = std::min(keylen1, keylen2);
-        int cmp = memcmp(key1, key2, len);
-        if (cmp != 0) return cmp;
-        else {
-            return (int)((int)keylen1 - (int)keylen2);
-        }
     }
+    size_t len = std::min(keylen1, keylen2);
+    int cmp = memcmp(key1, key2, len);
+    if (cmp != 0)
+        return cmp;
+    return (int)((int)keylen1 - (int)keylen2);
 }
 
 inline int __wal_cmp_bykey(WalItemHeader* aa, WalItemHeader* bb, void* aux) {
@@ -68,22 +66,19 @@ inline int __wal_cmp_bykey(WalItemHeader* aa, WalItemHeader* bb, void* aux) {
 
             if (a_id < b_id) {
                 return -1;
-            } else if (a_id > b_id) {
-                return 1;
-            } else {
-                return info->kvs_config.custom_cmp(
-                            (uint8_t*)aa->key + size_chunk,
-                            aa->keylen - size_chunk,
-                            (uint8_t*)bb->key + size_chunk,
-                            bb->keylen - size_chunk);
             }
-        } else {
-            return info->kvs_config.custom_cmp(aa->key, aa->keylen,
-                                               bb->key, bb->keylen);
+            if (a_id > b_id) {
+                return 1;
+            }
+            return info->kvs_config.custom_cmp((uint8_t*)aa->key + size_chunk,
+                                               aa->keylen - size_chunk,
+                                               (uint8_t*)bb->key + size_chunk,
+                                               bb->keylen - size_chunk);
         }
-    } else {
-        return _wal_keycmp(aa->key, aa->keylen, bb->key, bb->keylen);
+        return info->kvs_config.custom_cmp(
+                aa->key, aa->keylen, bb->key, bb->keylen);
     }
+    return _wal_keycmp(aa->key, aa->keylen, bb->key, bb->keylen);
 }
 
 inline int _wal_cmp_bykey(struct AvlNode* a, struct AvlNode* b, void* aux) {
@@ -117,11 +112,11 @@ inline int __wal_cmp_byseq(WalItem* aa, WalItem* bb) {
         buf2kvid(size_chunk, bb->header->key, &id_bb);
         if (id_aa < id_bb) {
             return -1;
-        } else if (id_aa > id_bb) {
-            return 1;
-        } else {
-            return _CMP_U64(aa->seqnum, bb->seqnum);
         }
+        if (id_aa > id_bb) {
+            return 1;
+        }
+        return _CMP_U64(aa->seqnum, bb->seqnum);
     }
     return _CMP_U64(aa->seqnum, bb->seqnum);
 }
@@ -147,14 +142,16 @@ inline int _wal_snap_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
 
     if (aa->id < bb->id) { // first compare by kv id
         return -1;
-    } else if (aa->id > bb->id) {
+    }
+    if (aa->id > bb->id) {
         return 1;
-    } else { // within same kv store compare by snapshot id
-        if (aa->snap_tag_idx < bb->snap_tag_idx) {
-            return -1;
-        } else if (aa->snap_tag_idx > bb->snap_tag_idx) {
-            return 1;
-        }
+    }
+    // within same kv store compare by snapshot id
+    if (aa->snap_tag_idx < bb->snap_tag_idx) {
+        return -1;
+    }
+    if (aa->snap_tag_idx > bb->snap_tag_idx) {
+        return 1;
     }
     return 0;
 }
@@ -764,9 +761,8 @@ fdb_status Wal::find_impl(Transaction* txn,
                     if ((item->flag & WAL_ITEM_COMMITTED) ||
                         (item->txn_id == txn->txn_id)) {
                         break;
-                    } else {
-                        item = nullptr;
                     }
+                    item = nullptr;
                 } // done for all items in the header's list
             } // done for regular (non-snapshot) lookup
             if (item) {
@@ -995,32 +991,32 @@ static int _wal_flush_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
 
     if (aa->old_offset < bb->old_offset) {
         return -1;
-    } else if (aa->old_offset > bb->old_offset) {
-        return 1;
-    } else {
-        // old_offset can be 0 if the document was newly inserted
-        if (aa->offset < bb->offset) {
-            return -1;
-        } else if (aa->offset > bb->offset) {
-            return 1;
-        } else {
-            // Note: get_old_offset() may return same old_offset on different keys;
-            // this is because hbtrie_find_offset() (internally called by
-            // get_old_offset()) does not compare entire key string but just prefix
-            // only due to performance issue.
-            // As a result, this case (keys are different but both old_offset and
-            // offset are same) very rarely happens and causes crash.
-            // In this case, we need to additionally compare sequence numbers
-            // to distinguish those two different items.
-            if (aa->seqnum < bb->seqnum) {
-                return -1;
-            } else if (aa->seqnum > bb->seqnum) {
-                return 1;
-            } else {
-                return 0;
-            }
-        }
     }
+    if (aa->old_offset > bb->old_offset) {
+        return 1;
+    }
+    // old_offset can be 0 if the document was newly inserted
+    if (aa->offset < bb->offset) {
+        return -1;
+    }
+    if (aa->offset > bb->offset) {
+        return 1;
+    }
+    // Note: get_old_offset() may return same old_offset on different
+    // keys; this is because hbtrie_find_offset() (internally called by
+    // get_old_offset()) does not compare entire key string but just
+    // prefix only due to performance issue. As a result, this case
+    // (keys are different but both old_offset and offset are same) very
+    // rarely happens and causes crash. In this case, we need to
+    // additionally compare sequence numbers to distinguish those two
+    // different items.
+    if (aa->seqnum < bb->seqnum) {
+        return -1;
+    }
+    if (aa->seqnum > bb->seqnum) {
+        return 1;
+    }
+    return 0;
 }
 
 void Wal::release_item(size_t shard_num, fdb_kvs_id_t kv_id, WalItem* item) {
@@ -1547,39 +1543,38 @@ static fdb_status _wal_snap_find(SnapHandle* shandle,
                           _snap_cmp_bykey);
         if (!node) {
             return FDB_RESULT_KEY_NOT_FOUND;
-        } else {
-            item = _get_entry(node, WalItem, avl_keysnap);
-            *offset = item->offset;
-            if (item->action == WAL_ACT_INSERT) {
-                doc->deleted = false;
-            } else {
-                doc->deleted = true;
-                if (item->action == WAL_ACT_REMOVE) {
-                    *offset = BLK_NOT_FOUND;
-                }
-            }
-            doc->seqnum = item->seqnum;
-            return FDB_RESULT_SUCCESS;
         }
-    } else if (shandle->seq_tree.root) {
+        item = _get_entry(node, WalItem, avl_keysnap);
+        *offset = item->offset;
+        if (item->action == WAL_ACT_INSERT) {
+            doc->deleted = false;
+        } else {
+            doc->deleted = true;
+            if (item->action == WAL_ACT_REMOVE) {
+                *offset = BLK_NOT_FOUND;
+            }
+        }
+        doc->seqnum = item->seqnum;
+        return FDB_RESULT_SUCCESS;
+    }
+    if (shandle->seq_tree.root) {
         // search by sequence number
         query.seqnum = doc->seqnum;
         node = avl_search(&shandle->seq_tree, &query.avl_seq, _wal_cmp_byseq);
         if (!node) {
             return FDB_RESULT_KEY_NOT_FOUND;
-        } else {
-            item = _get_entry(node, WalItem, avl_seq);
-            *offset = item->offset;
-            if (item->action == WAL_ACT_INSERT) {
-                doc->deleted = false;
-            } else {
-                doc->deleted = true;
-                if (item->action == WAL_ACT_REMOVE) {
-                    *offset = BLK_NOT_FOUND;
-                }
-            }
-            return FDB_RESULT_SUCCESS;
         }
+        item = _get_entry(node, WalItem, avl_seq);
+        *offset = item->offset;
+        if (item->action == WAL_ACT_INSERT) {
+            doc->deleted = false;
+        } else {
+            doc->deleted = true;
+            if (item->action == WAL_ACT_REMOVE) {
+                *offset = BLK_NOT_FOUND;
+            }
+        }
+        return FDB_RESULT_SUCCESS;
     }
     return FDB_RESULT_KEY_NOT_FOUND;
 }
@@ -1714,9 +1709,8 @@ WalItem* WalIterator::search_greater_byseq(WalItem* query) {
             _item = _wal_get_snap_item(item->header, shandle);
             if (item == _item) {
                 break;
-            } else {
-                item = nullptr;
             }
+            item = nullptr;
             a = avl_next(a);
         }
         shard_guard.unlock();
@@ -1747,20 +1741,18 @@ WalItem* WalIterator::search_greater(WalItem* query) {
                     &shandle->key_tree, &query->avl_keysnap, _snap_cmp_bykey);
             cursor_pos = a;
             return a ? _get_entry(a, WalItem, avl_keysnap) : nullptr;
-        } else {
-            a = avl_search_greater(
-                    &shandle->seq_tree, &query->avl_seq, _wal_cmp_byseq);
-            cursor_pos = a;
-            return a ? _get_entry(a, WalItem, avl_seq) : nullptr;
         }
+        a = avl_search_greater(
+                &shandle->seq_tree, &query->avl_seq, _wal_cmp_byseq);
+        cursor_pos = a;
+        return a ? _get_entry(a, WalItem, avl_seq) : nullptr;
     }
     if (shandle->snap_tag_idx) {
         direction = IteratorDirection::Forward;
         if (by_key) {
             return search_greater_bykey(query);
-        } else {
-            return search_greater_byseq(query);
         }
+        return search_greater_byseq(query);
     } // else no items in WAL in snapshot..
     return nullptr;
 }
@@ -1840,9 +1832,8 @@ WalItem* WalIterator::search_smaller_byseq(WalItem* query) {
             _item = _wal_get_snap_item(item->header, shandle);
             if (item == _item) {
                 break;
-            } else {
-                item = nullptr;
             }
+            item = nullptr;
             a = avl_prev(a);
         }
         shard_guard.unlock();
@@ -1874,21 +1865,19 @@ WalItem* WalIterator::search_smaller(WalItem* query) {
                     &shandle->key_tree, &query->avl_keysnap, _snap_cmp_bykey);
             cursor_pos = a;
             return a ? _get_entry(a, WalItem, avl_keysnap) : nullptr;
-        } else {
-            a = avl_search_smaller(
-                    &shandle->seq_tree, &query->avl_seq, _wal_cmp_byseq);
-            cursor_pos = a;
-            return a ? _get_entry(a, WalItem, avl_seq) : nullptr;
         }
+        a = avl_search_smaller(
+                &shandle->seq_tree, &query->avl_seq, _wal_cmp_byseq);
+        cursor_pos = a;
+        return a ? _get_entry(a, WalItem, avl_seq) : nullptr;
     }
 
     if (shandle->snap_tag_idx) {
         direction = IteratorDirection::Reverse;
         if (!by_key) {
             return search_smaller_byseq(query);
-        } else {
-            return search_smaller_bykey(query);
         }
+        return search_smaller_bykey(query);
     } // else no items in WAL in for this snapshot..
     return nullptr;
 }
@@ -1956,9 +1945,8 @@ WalItem* WalIterator::next_byseq() {
         _item = _wal_get_snap_item(item->header, shandle);
         if (item == _item) {
             break;
-        } else {
-            item = nullptr;
         }
+        item = nullptr;
         a = avl_next(a);
     }
     shard_guard.unlock();
@@ -1989,10 +1977,8 @@ WalItem* WalIterator::next() {
         if (by_key) {
             return cursor_pos ? _get_entry(cursor_pos, WalItem, avl_keysnap)
                               : nullptr;
-        } else {
-            return cursor_pos ? _get_entry(cursor_pos, WalItem, avl_seq)
-                              : nullptr;
         }
+        return cursor_pos ? _get_entry(cursor_pos, WalItem, avl_seq) : nullptr;
     }
 
     if (!shandle->snap_tag_idx) { // no items in WAL in snapshot..
@@ -2083,9 +2069,8 @@ WalItem* WalIterator::prev_byseq() {
         _item = _wal_get_snap_item(item->header, shandle);
         if (item == _item) {
             break;
-        } else {
-            item = nullptr;
         }
+        item = nullptr;
         a = avl_prev(a);
     }
     shard_guard.unlock();
@@ -2116,10 +2101,8 @@ WalItem* WalIterator::prev() {
         if (by_key) {
             return cursor_pos ? _get_entry(cursor_pos, WalItem, avl_keysnap)
                               : nullptr;
-        } else {
-            return cursor_pos ? _get_entry(cursor_pos, WalItem, avl_seq)
-                              : nullptr;
         }
+        return cursor_pos ? _get_entry(cursor_pos, WalItem, avl_seq) : nullptr;
     }
 
     if (!shandle->snap_tag_idx) { // no items in WAL in snapshot..
@@ -2172,20 +2155,18 @@ WalItem* WalIterator::first() {
             a = avl_first(&shandle->key_tree);
             cursor_pos = a;
             return a ? _get_entry(a, WalItem, avl_keysnap) : nullptr;
-        } else {
-            a = avl_first(&shandle->seq_tree);
-            cursor_pos = a;
-            return a ? _get_entry(a, WalItem, avl_seq) : nullptr;
         }
+        a = avl_first(&shandle->seq_tree);
+        cursor_pos = a;
+        return a ? _get_entry(a, WalItem, avl_seq) : nullptr;
     }
 
     if (shandle->snap_tag_idx) {
         direction = IteratorDirection::Forward;
         if (by_key) {
             return first_bykey();
-        } else {
-            return first_byseq();
         }
+        return first_byseq();
     } // else no items in WAL for this snapshot
     return nullptr;
 }
@@ -2214,20 +2195,18 @@ WalItem* WalIterator::last() {
             a = avl_last(&shandle->key_tree);
             cursor_pos = a;
             return a ? _get_entry(a, WalItem, avl_keysnap) : nullptr;
-        } else {
-            a = avl_last(&shandle->seq_tree);
-            cursor_pos = a;
-            return a ? _get_entry(a, WalItem, avl_seq) : nullptr;
         }
+        a = avl_last(&shandle->seq_tree);
+        cursor_pos = a;
+        return a ? _get_entry(a, WalItem, avl_seq) : nullptr;
     }
 
     if (shandle->snap_tag_idx) { // no items in WAL in snapshot..
         direction = IteratorDirection::Reverse;
         if (by_key) {
             return last_bykey();
-        } else {
-            return last_byseq();
         }
+        return last_byseq();
     }
     return nullptr;
 }

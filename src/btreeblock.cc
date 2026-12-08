@@ -228,9 +228,8 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
             if (subblock) {
                 return (uint8_t*)block->addr + (nodesize)*offset +
                        sb[sb_arg].sb_size * idx;
-            } else {
-                return (uint8_t*)block->addr + (nodesize)*offset;
             }
+            return (uint8_t*)block->addr + (nodesize)*offset;
         }
     }
 
@@ -242,9 +241,8 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
             if (subblock) {
                 return (uint8_t*)block->addr + (nodesize)*offset +
                        sb[sb_arg].sb_size * idx;
-            } else {
-                return (uint8_t*)block->addr + (nodesize)*offset;
             }
+            return (uint8_t*)block->addr + (nodesize)*offset;
         }
     }
 
@@ -291,9 +289,8 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
     if (subblock) {
         return (uint8_t*)block->addr + (nodesize)*offset +
                sb[sb_arg].sb_size * idx;
-    } else {
-        return (uint8_t*)block->addr + (nodesize)*offset;
     }
+    return (uint8_t*)block->addr + (nodesize)*offset;
 }
 
 void* BTreeBlkHandle::read(bid_t bid) {
@@ -328,62 +325,61 @@ void* BTreeBlkHandle::move(bid_t bid, bid_t* new_bid) {
         add_stale_block(bid * nodesize, nodesize);
 
         return new_addr;
-    } else {
-        // subblock
+    }
+    // subblock
 
-        // move the target subblock
-        // into the current subblock set
-        old_addr = read_impl(_bid, sb_arg);
+    // move the target subblock
+    // into the current subblock set
+    old_addr = read_impl(_bid, sb_arg);
 
-        new_idx = sb[sb_arg].nblocks;
-        for (i = 0; i < sb[sb_arg].nblocks; ++i) {
-            if (sb[sb_arg].bitmap[i] == 0) {
-                new_idx = i;
-                break;
-            }
+    new_idx = sb[sb_arg].nblocks;
+    for (i = 0; i < sb[sb_arg].nblocks; ++i) {
+        if (sb[sb_arg].bitmap[i] == 0) {
+            new_idx = i;
+            break;
         }
-        if (sb[sb_arg].bid == BLK_NOT_FOUND || new_idx == sb[sb_arg].nblocks ||
-            !file->is_writable(sb[sb_arg].bid)) {
-            // There is no free slot in the parent block, OR
-            // the parent block is not writable.
+    }
+    if (sb[sb_arg].bid == BLK_NOT_FOUND || new_idx == sb[sb_arg].nblocks ||
+        !file->is_writable(sb[sb_arg].bid)) {
+        // There is no free slot in the parent block, OR
+        // the parent block is not writable.
 
-            // Mark all unused subblocks in the current parent block as stale
-            if (sb[sb_arg].bid != BLK_NOT_FOUND) {
-                for (i = 0; i < sb[sb_arg].nblocks; ++i) {
-                    if (sb[sb_arg].bitmap[i] == 0) {
-                        add_stale_block((sb[sb_arg].bid * nodesize) +
-                                                (i * sb[sb_arg].sb_size),
-                                        sb[sb_arg].sb_size);
-                    }
+        // Mark all unused subblocks in the current parent block as stale
+        if (sb[sb_arg].bid != BLK_NOT_FOUND) {
+            for (i = 0; i < sb[sb_arg].nblocks; ++i) {
+                if (sb[sb_arg].bitmap[i] == 0) {
+                    add_stale_block((sb[sb_arg].bid * nodesize) +
+                                            (i * sb[sb_arg].sb_size),
+                                    sb[sb_arg].sb_size);
                 }
             }
-
-            // Allocate new parent block.
-            new_addr = alloc_impl(&_new_bid, sb_arg);
-            nlivenodes--;
-            sb[sb_arg].bid = _new_bid;
-            std::fill(sb[sb_arg].bitmap.begin(), sb[sb_arg].bitmap.end(), 0);
-            new_idx = 0;
-        } else {
-            // just append to the current block
-            new_addr = read_impl(sb[sb_arg].bid, sb_arg);
         }
 
-        sb[sb_arg].bitmap[new_idx] = 1;
-        bid2subbid(sb[sb_arg].bid, sb_arg, new_idx, new_bid);
-        set_dirty(sb[sb_arg].bid);
-
-        // move
-        memcpy((uint8_t*)new_addr + sb[sb_arg].sb_size * new_idx,
-               (uint8_t*)old_addr + sb[sb_arg].sb_size * idx,
-               sb[sb_arg].sb_size);
-
-        // Also mark the target (old) subblock as stale
-        add_stale_block((_bid * nodesize) + (idx * sb[sb_arg].sb_size),
-                        sb[sb_arg].sb_size);
-
-        return (uint8_t*)new_addr + sb[sb_arg].sb_size * new_idx;
+        // Allocate new parent block.
+        new_addr = alloc_impl(&_new_bid, sb_arg);
+        nlivenodes--;
+        sb[sb_arg].bid = _new_bid;
+        std::fill(sb[sb_arg].bitmap.begin(), sb[sb_arg].bitmap.end(), 0);
+        new_idx = 0;
+    } else {
+        // just append to the current block
+        new_addr = read_impl(sb[sb_arg].bid, sb_arg);
     }
+
+    sb[sb_arg].bitmap[new_idx] = 1;
+    bid2subbid(sb[sb_arg].bid, sb_arg, new_idx, new_bid);
+    set_dirty(sb[sb_arg].bid);
+
+    // move
+    memcpy((uint8_t*)new_addr + sb[sb_arg].sb_size * new_idx,
+           (uint8_t*)old_addr + sb[sb_arg].sb_size * idx,
+           sb[sb_arg].sb_size);
+
+    // Also mark the target (old) subblock as stale
+    add_stale_block((_bid * nodesize) + (idx * sb[sb_arg].sb_size),
+                    sb[sb_arg].sb_size);
+
+    return (uint8_t*)new_addr + sb[sb_arg].sb_size * new_idx;
 }
 
 // LCOV_EXCL_START
@@ -499,9 +495,8 @@ size_t BTreeBlkHandle::get_size(bid_t bid) {
     if (is_subblock(bid) && bid != BLK_NOT_FOUND) {
         subbid2bid(bid, &sb_arg, &idx, &_bid);
         return sb[sb_arg].sb_size;
-    } else {
-        return nodesize;
     }
+    return nodesize;
 }
 
 void* BTreeBlkHandle::alloc_sub(bid_t* bid) {
@@ -709,10 +704,9 @@ void* BTreeBlkHandle::enlarge_node(bid_t old_bid,
         // sub block
         bid2subbid(sb[dst_sb].bid, dst_sb, dst_idx, new_bid);
         return (uint8_t*)dst_addr + sb[dst_sb].sb_size * dst_idx;
-    } else {
-        // whole block
-        return dst_addr;
     }
+    // whole block
+    return dst_addr;
 }
 
 void BTreeBlkHandle::free_dirty_block(BTreeBlkBlock* block) {

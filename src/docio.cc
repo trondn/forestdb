@@ -79,10 +79,9 @@ fdb_status DocioHandle::fill_zero(bid_t bid, size_t pos) {
                                   std::span<uint8_t>(zerobuf, len_size),
                                   false,
                                   log_callback);
-    } else {
-        // lack of space .. we don't need to fill zero bytes.
-        return FDB_RESULT_SUCCESS;
     }
+    // lack of space .. we don't need to fill zero bytes.
+    return FDB_RESULT_SUCCESS;
 }
 
 bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
@@ -183,291 +182,285 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
         }
 
         return curblock * real_blocksize + offset;
+    }
+    // insufficient space to fit entire document into current block
+    bid_t begin, end, i, startpos;
+    bid_t *block_list, block_list_size = 0;
+    uint16_t* bmp_revnum_list;
+    uint32_t nblock = size / blocksize;
+    uint32_t remain = size % blocksize;
+    uint64_t remainsize = size;
+    fdb_status fs = FDB_RESULT_SUCCESS;
 
-    } else { // insufficient space to fit entire document into current block
-        bid_t begin, end, i, startpos;
-        bid_t *block_list, block_list_size = 0;
-        uint16_t *bmp_revnum_list;
-        uint32_t nblock = size / blocksize;
-        uint32_t remain = size % blocksize;
-        uint64_t remainsize = size;
-        fdb_status fs = FDB_RESULT_SUCCESS;
+    // as blocks may not be consecutive, we need to maintain
+    // the list of BIDs.
+    block_list = (bid_t*)alca(bid_t, nblock + 1);
+    bmp_revnum_list = (uint16_t*)alca(uint16_t, nblock + 1);
 
-        // as blocks may not be consecutive, we need to maintain
-        // the list of BIDs.
-        block_list = (bid_t *)alca(bid_t, nblock+1);
-        bmp_revnum_list = (uint16_t *)alca(uint16_t, nblock+1);
+    // Simple append mode
+    // The given doc is appended at the byte offset right next the last doc.
+    // Note that block allocation can be non-consecutive.
+    offset = blocksize - curpos;
 
-        // Simple append mode
-        // The given doc is appended at the byte offset right next the last doc.
-        // Note that block allocation can be non-consecutive.
-        offset = blocksize - curpos;
+    if (non_consecutive) {
+        // new version: support non-consecutive allocation
 
-        if (non_consecutive) {
-            // new version: support non-consecutive allocation
+        bool new_block = false;
+        bool start_from_new_block = false;
 
-            bool new_block = false;
-            bool start_from_new_block = false;
+        if (remain > offset) {
+            // if the current block cannot accommodate the remaining length
+            // of the document, allocate an additional block.
+            new_block = true;
+        }
 
-            if (remain > offset) {
-                // if the current block cannot accommodate the remaining length
-                // of the document, allocate an additional block.
-                new_block = true;
-            }
+        block_list_size = nblock + ((new_block) ? 1 : 0);
+        for (i = 0; i < block_list_size; ++i) {
+            bmp_revnum_list[i] = file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
+            block_list[i] = file->alloc(log_callback);
 
-            block_list_size = nblock + ((new_block)?1:0);
-            for (i=0; i<block_list_size; ++i) {
-                bmp_revnum_list[i] =
-                        file->get_sb_bmp_revnum() & BMP_REVNUM_MASK;
-                block_list[i] = file->alloc(log_callback);
-
-                if (i == 0 && curblock != BLK_NOT_FOUND &&
-                    block_list[i] > curblock + 1) {
-                    // if the first new allocated block is not consecutive
-                    // from the current block, start writing document from
-                    // the new block.
-                    start_from_new_block = true;
-                    // since we won't write into the current block,
-                    // allocate one more block if necessary.
-                    if (remain && !new_block) {
-                        new_block = true;
-                        block_list_size++;
-                    }
+            if (i == 0 && curblock != BLK_NOT_FOUND &&
+                block_list[i] > curblock + 1) {
+                // if the first new allocated block is not consecutive
+                // from the current block, start writing document from
+                // the new block.
+                start_from_new_block = true;
+                // since we won't write into the current block,
+                // allocate one more block if necessary.
+                if (remain && !new_block) {
+                    new_block = true;
+                    block_list_size++;
                 }
             }
+        }
 
-            if (offset > 0 && !start_from_new_block) {
-                // start from the current block
+        if (offset > 0 && !start_from_new_block) {
+            // start from the current block
 
-                // set next BID
-                blk_meta.next_bid = _endian_encode(block_list[0]);
-                // write meta
-                fs = file->write_offset(
-                        curblock,
-                        blocksize,
-                        std::span<uint8_t>(
-                                reinterpret_cast<uint8_t*>(&blk_meta),
-                                sizeof(blk_meta)),
-                        false,
-                        log_callback);
-                if (fs != FDB_RESULT_SUCCESS) {
-                    fdb_log(log_callback,
-                            fs,
-                            "Error in appending a doc block metadata for a "
-                            "block id %" _F64 " into a database file '%s'",
-                            curblock,
-                            file->filename.c_str());
-                    return BLK_NOT_FOUND;
-                }
-
-                // write the front part of the doc
-                if (offset > 0) {
-                    fs = file->write_offset(
-                            curblock,
-                            curpos,
-                            std::span<uint8_t>(static_cast<uint8_t*>(buf),
-                                               offset),
-                            true, // mark block as immutable
-                            log_callback);
-                    if (fs != FDB_RESULT_SUCCESS) {
-                        fdb_log(log_callback,
-                                fs,
-                                "Error in writing a doc block with id %" _F64
-                                ", offset %d, "
-                                "size %" _F64 " to a database file '%s'",
-                                curblock,
-                                offset,
-                                size,
-                                file->filename.c_str());
-                        return BLK_NOT_FOUND;
-                    }
-                }
-                remainsize -= offset;
-
-                startpos = curblock * real_blocksize + curpos;
-            } else {
-                // mark remaining space in the current block as stale
-                if (curblock != BLK_NOT_FOUND && curpos < real_blocksize) {
-                    file->mark_stale(real_blocksize * curblock + curpos,
-                                     blocksize - curpos);
-                }
-                offset = 0;
-                startpos = block_list[0] * real_blocksize;
-            }
-
-        } else {
-            // old version: consecutive allocation only
-
-            if (file->alloc_multiple_cond(curblock + 1,
-                                          nblock + ((remain > offset) ? 1 : 0),
-                                          &begin,
-                                          &end,
-                                          log_callback) == curblock + 1) {
-                // start from current block
-                if (begin != (curblock + 1)) {
-                    fdb_log(log_callback,
-                            fs,
-                            "Error in allocating blocks starting from block id "
-                            "%" _F64 " in a database file '%s'",
-                            curblock + 1,
-                            file->filename.c_str());
-                    return BLK_NOT_FOUND;
-                }
-
-                fs = _add_blk_marker(
-                        file, curblock, blocksize, marker, log_callback);
-                if (fs != FDB_RESULT_SUCCESS) {
-                    fdb_log(log_callback,
-                            fs,
-                            "Error in appending a doc block marker for a block "
-                            "id %" _F64 " into a database file '%s'",
-                            curblock,
-                            file->filename.c_str());
-                    return BLK_NOT_FOUND;
-                }
-                if (offset > 0) {
-                    fs = file->write_offset(
-                            curblock,
-                            curpos,
-                            std::span<uint8_t>(static_cast<uint8_t*>(buf),
-                                               offset),
-                            true, // mark block as immutable
-                            log_callback);
-                    if (fs != FDB_RESULT_SUCCESS) {
-                        fdb_log(log_callback,
-                                fs,
-                                "Error in writing a doc block with id %" _F64
-                                ", offset %d, "
-                                "size %" _F64 " to a database file '%s'",
-                                curblock,
-                                offset,
-                                size,
-                                file->filename.c_str());
-                        return BLK_NOT_FOUND;
-                    }
-                }
-                remainsize -= offset;
-
-                startpos = curblock * real_blocksize + curpos;
-            } else {
-                // next block to be allocated is not continuous
-                // mark remaining space in the old block as stale
-                if (curblock != BLK_NOT_FOUND && curpos < real_blocksize) {
-                    file->mark_stale(real_blocksize * curblock + curpos,
-                                     blocksize - curpos);
-                }
-                // allocate new multiple blocks
-                file->alloc_multiple(nblock + ((remain > 0) ? 1 : 0),
-                                     &begin,
-                                     &end,
-                                     log_callback);
-                offset = 0;
-
-                startpos = begin * real_blocksize;
-            }
-
-            block_list_size = end - begin + 1;
-            for (i=0; i<block_list_size; ++i) {
-                block_list[i] = begin+i;
-            }
-
-        } // if (non_consecutive)
-
-        for (i=0; i<block_list_size; ++i) {
-            curblock = block_list[i];
-            cur_bmp_revnum_hash = bmp_revnum_list[i];
-            blk_meta.sb_bmp_revnum_hash = _endian_encode(cur_bmp_revnum_hash);
-
-            if (non_consecutive) {
-                if (i < block_list_size - 1) {
-                    blk_meta.next_bid = _endian_encode(block_list[i+1]);
-                } else {
-                    // the last block .. set next BID '0xffff...'
-                    memset(&blk_meta.next_bid, 0xff, sizeof(blk_meta.next_bid));
-                }
-            }
-
-            // write meta (new) or block marker (old)
-            if (non_consecutive) {
-                fs = file->write_offset(
-                        curblock,
-                        blocksize,
-                        std::span<uint8_t>(
-                                reinterpret_cast<uint8_t*>(&blk_meta),
-                                sizeof(blk_meta)),
-                        false,
-                        log_callback);
-            } else {
-                fs = _add_blk_marker(
-                        file, block_list[i], blocksize, marker, log_callback);
-            }
+            // set next BID
+            blk_meta.next_bid = _endian_encode(block_list[0]);
+            // write meta
+            fs = file->write_offset(
+                    curblock,
+                    blocksize,
+                    std::span<uint8_t>(reinterpret_cast<uint8_t*>(&blk_meta),
+                                       sizeof(blk_meta)),
+                    false,
+                    log_callback);
             if (fs != FDB_RESULT_SUCCESS) {
                 fdb_log(log_callback,
                         fs,
-                        "Error in appending a doc block marker for a block "
-                        "id %" _F64 " into a database file '%s'",
-                        block_list[i],
+                        "Error in appending a doc block metadata for a "
+                        "block id %" _F64 " into a database file '%s'",
+                        curblock,
                         file->filename.c_str());
                 return BLK_NOT_FOUND;
             }
 
-            if (remainsize >= blocksize) {
-                // write entire block
-
+            // write the front part of the doc
+            if (offset > 0) {
                 fs = file->write_offset(
-                        block_list[i],
-                        0,
-                        std::span<uint8_t>(static_cast<uint8_t*>(buf) + offset,
-                                           blocksize),
+                        curblock,
+                        curpos,
+                        std::span<uint8_t>(static_cast<uint8_t*>(buf), offset),
                         true, // mark block as immutable
                         log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,
-                            "Error in writing an entire doc block with id "
-                            "%" _F64 ", size %" _F64 " to a database file '%s'",
-                            block_list[i],
-                            blocksize,
+                            "Error in writing a doc block with id %" _F64
+                            ", offset %d, "
+                            "size %" _F64 " to a database file '%s'",
+                            curblock,
+                            offset,
+                            size,
                             file->filename.c_str());
                     return BLK_NOT_FOUND;
                 }
-                offset += blocksize;
-                remainsize -= blocksize;
-                curpos = blocksize;
+            }
+            remainsize -= offset;
 
-            } else {
-                // write rest of document
-                fdb_assert(i==block_list_size-1, i, block_list_size-1);
+            startpos = curblock * real_blocksize + curpos;
+        } else {
+            // mark remaining space in the current block as stale
+            if (curblock != BLK_NOT_FOUND && curpos < real_blocksize) {
+                file->mark_stale(real_blocksize * curblock + curpos,
+                                 blocksize - curpos);
+            }
+            offset = 0;
+            startpos = block_list[0] * real_blocksize;
+        }
 
+    } else {
+        // old version: consecutive allocation only
+
+        if (file->alloc_multiple_cond(curblock + 1,
+                                      nblock + ((remain > offset) ? 1 : 0),
+                                      &begin,
+                                      &end,
+                                      log_callback) == curblock + 1) {
+            // start from current block
+            if (begin != (curblock + 1)) {
+                fdb_log(log_callback,
+                        fs,
+                        "Error in allocating blocks starting from block id "
+                        "%" _F64 " in a database file '%s'",
+                        curblock + 1,
+                        file->filename.c_str());
+                return BLK_NOT_FOUND;
+            }
+
+            fs = _add_blk_marker(
+                    file, curblock, blocksize, marker, log_callback);
+            if (fs != FDB_RESULT_SUCCESS) {
+                fdb_log(log_callback,
+                        fs,
+                        "Error in appending a doc block marker for a block "
+                        "id %" _F64 " into a database file '%s'",
+                        curblock,
+                        file->filename.c_str());
+                return BLK_NOT_FOUND;
+            }
+            if (offset > 0) {
                 fs = file->write_offset(
-                        block_list[i],
-                        0,
-                        std::span<uint8_t>(static_cast<uint8_t*>(buf) + offset,
-                                           remainsize),
-                        (remainsize == blocksize),
+                        curblock,
+                        curpos,
+                        std::span<uint8_t>(static_cast<uint8_t*>(buf), offset),
+                        true, // mark block as immutable
                         log_callback);
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,
                             "Error in writing a doc block with id %" _F64
-                            ", "
+                            ", offset %d, "
                             "size %" _F64 " to a database file '%s'",
-                            block_list[i],
-                            remainsize,
+                            curblock,
+                            offset,
+                            size,
                             file->filename.c_str());
                     return BLK_NOT_FOUND;
                 }
-                offset += remainsize;
-                curpos = remainsize;
+            }
+            remainsize -= offset;
 
-                if (fill_zero(block_list[i], curpos) != FDB_RESULT_SUCCESS) {
-                    return BLK_NOT_FOUND;
-                }
+            startpos = curblock * real_blocksize + curpos;
+        } else {
+            // next block to be allocated is not continuous
+            // mark remaining space in the old block as stale
+            if (curblock != BLK_NOT_FOUND && curpos < real_blocksize) {
+                file->mark_stale(real_blocksize * curblock + curpos,
+                                 blocksize - curpos);
+            }
+            // allocate new multiple blocks
+            file->alloc_multiple(nblock + ((remain > 0) ? 1 : 0),
+                                 &begin,
+                                 &end,
+                                 log_callback);
+            offset = 0;
+
+            startpos = begin * real_blocksize;
+        }
+
+        block_list_size = end - begin + 1;
+        for (i = 0; i < block_list_size; ++i) {
+            block_list[i] = begin + i;
+        }
+
+    } // if (non_consecutive)
+
+    for (i = 0; i < block_list_size; ++i) {
+        curblock = block_list[i];
+        cur_bmp_revnum_hash = bmp_revnum_list[i];
+        blk_meta.sb_bmp_revnum_hash = _endian_encode(cur_bmp_revnum_hash);
+
+        if (non_consecutive) {
+            if (i < block_list_size - 1) {
+                blk_meta.next_bid = _endian_encode(block_list[i + 1]);
+            } else {
+                // the last block .. set next BID '0xffff...'
+                memset(&blk_meta.next_bid, 0xff, sizeof(blk_meta.next_bid));
             }
         }
 
-        return startpos;
+        // write meta (new) or block marker (old)
+        if (non_consecutive) {
+            fs = file->write_offset(
+                    curblock,
+                    blocksize,
+                    std::span<uint8_t>(reinterpret_cast<uint8_t*>(&blk_meta),
+                                       sizeof(blk_meta)),
+                    false,
+                    log_callback);
+        } else {
+            fs = _add_blk_marker(
+                    file, block_list[i], blocksize, marker, log_callback);
+        }
+        if (fs != FDB_RESULT_SUCCESS) {
+            fdb_log(log_callback,
+                    fs,
+                    "Error in appending a doc block marker for a block "
+                    "id %" _F64 " into a database file '%s'",
+                    block_list[i],
+                    file->filename.c_str());
+            return BLK_NOT_FOUND;
+        }
+
+        if (remainsize >= blocksize) {
+            // write entire block
+
+            fs = file->write_offset(
+                    block_list[i],
+                    0,
+                    std::span<uint8_t>(static_cast<uint8_t*>(buf) + offset,
+                                       blocksize),
+                    true, // mark block as immutable
+                    log_callback);
+            if (fs != FDB_RESULT_SUCCESS) {
+                fdb_log(log_callback,
+                        fs,
+                        "Error in writing an entire doc block with id "
+                        "%" _F64 ", size %" _F64 " to a database file '%s'",
+                        block_list[i],
+                        blocksize,
+                        file->filename.c_str());
+                return BLK_NOT_FOUND;
+            }
+            offset += blocksize;
+            remainsize -= blocksize;
+            curpos = blocksize;
+
+        } else {
+            // write rest of document
+            fdb_assert(i == block_list_size - 1, i, block_list_size - 1);
+
+            fs = file->write_offset(
+                    block_list[i],
+                    0,
+                    std::span<uint8_t>(static_cast<uint8_t*>(buf) + offset,
+                                       remainsize),
+                    (remainsize == blocksize),
+                    log_callback);
+            if (fs != FDB_RESULT_SUCCESS) {
+                fdb_log(log_callback,
+                        fs,
+                        "Error in writing a doc block with id %" _F64
+                        ", "
+                        "size %" _F64 " to a database file '%s'",
+                        block_list[i],
+                        remainsize,
+                        file->filename.c_str());
+                return BLK_NOT_FOUND;
+            }
+            offset += remainsize;
+            curpos = remainsize;
+
+            if (fill_zero(block_list[i], curpos) != FDB_RESULT_SUCCESS) {
+                return BLK_NOT_FOUND;
+            }
+        }
     }
+
+    return startpos;
 
     return 0;
 }
@@ -699,9 +692,8 @@ bool DocioHandle::is_valid_read_buffer(uint64_t bmp_revnum) {
         uint16_t revnum_hash = _endian_decode(blk_meta.sb_bmp_revnum_hash);
         if (revnum_hash == (bmp_revnum & BMP_REVNUM_MASK)) {
             return true;
-        } else {
-            return false;
         }
+        return false;
     }
     return true;
 }

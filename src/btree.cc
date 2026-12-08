@@ -456,9 +456,8 @@ idx_t BTree::add_entry(BNode* node, void* key, void* value) {
                 if (kv_ops->free_kv_var)
                     kv_ops->free_kv_var(this, k, nullptr);
                 return idx;
-            } else {
-                idx_insert = idx+1;
             }
+            idx_insert = idx + 1;
         }
 
         if (idx_insert < node->nentry) {
@@ -510,9 +509,8 @@ idx_t BTree::remove_entry(BNode* node, void* key) {
 
         return idx;
 
-    }else{
-        return BTREE_IDX_NOT_FOUND;
     }
+    return BTREE_IDX_NOT_FOUND;
 }
 
 void BTree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
@@ -1076,9 +1074,8 @@ BTreeResult BTree::insert(void* key, void* value) {
 
     if (_is_update) {
         return BTreeResult::BTREE_RESULT_UPDATE;
-    }else{
-        return BTreeResult::BTREE_RESULT_SUCCESS;
     }
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
 BTreeResult BTree::remove(void* key) {
@@ -1446,38 +1443,36 @@ BTreeResult BTreeIterator::prev_impl(void* key_buf,
                     btree.kv_ops->free_kv_var(&btree, k, v);
                 }
                 return BTreeResult::BTREE_RESULT_FAIL;
-            } else {
-                btree_arg->kv_ops->get_kv(node_arg, idx[depth], k, v);
-                bid[depth - 1] = btree_arg->kv_ops->value2bid(v);
-                bid[depth - 1] = _endian_decode(bid[depth - 1]);
-                // reset child index
-                for (i=depth-1; i>=0; --i) {
-                    idx[i] = BTREE_IDX_NOT_FOUND;
-                    if (node[i] != nullptr)
-                        mempool_free(addr[i]);
-                    node[i] = nullptr;
-                    addr[i] = nullptr;
-                }
-                // retry
-                r = prev_impl(key_buf, value_buf, depth - 1);
             }
+            btree_arg->kv_ops->get_kv(node_arg, idx[depth], k, v);
+            bid[depth - 1] = btree_arg->kv_ops->value2bid(v);
+            bid[depth - 1] = _endian_decode(bid[depth - 1]);
+            // reset child index
+            for (i = depth - 1; i >= 0; --i) {
+                idx[i] = BTREE_IDX_NOT_FOUND;
+                if (node[i] != nullptr)
+                    mempool_free(addr[i]);
+                node[i] = nullptr;
+                addr[i] = nullptr;
+            }
+            // retry
+            r = prev_impl(key_buf, value_buf, depth - 1);
         }
         if (btree.kv_ops->free_kv_var) {
             btree.kv_ops->free_kv_var(&btree, k, v);
         }
         return r;
-    }else{
-        // leaf node
-        btree_arg->kv_ops->get_kv(node_arg, idx[depth], key_buf, value_buf);
-        //memcpy(it->curkey, key_buf, btree->ksize);
-        btree_arg->kv_ops->set_key(btree_arg, curkey, key_buf);
-        idx[depth] = idx[depth] ? idx[depth] - 1
-                                : node_arg->nentry; // condition for ending
-        if (btree.kv_ops->free_kv_var) {
-            btree.kv_ops->free_kv_var(&btree, k, v);
-        }
-        return BTreeResult::BTREE_RESULT_SUCCESS;
     }
+    // leaf node
+    btree_arg->kv_ops->get_kv(node_arg, idx[depth], key_buf, value_buf);
+    // memcpy(it->curkey, key_buf, btree->ksize);
+    btree_arg->kv_ops->set_key(btree_arg, curkey, key_buf);
+    idx[depth] = idx[depth] ? idx[depth] - 1
+                            : node_arg->nentry; // condition for ending
+    if (btree.kv_ops->free_kv_var) {
+        btree.kv_ops->free_kv_var(&btree, k, v);
+    }
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
 BTreeResult BTreeIterator::prev(void* key_buf, void* value_buf) {
@@ -1594,37 +1589,35 @@ BTreeResult BTreeIterator::next_impl(void* key_buf,
                     btree.kv_ops->free_kv_var(&btree, k, v);
                 }
                 return BTreeResult::BTREE_RESULT_FAIL;
-            } else {
-                btree_arg->kv_ops->get_kv(node_arg, idx[depth], k, v);
-                bid[depth - 1] = btree_arg->kv_ops->value2bid(v);
-                bid[depth - 1] = _endian_decode(bid[depth - 1]);
-                // reset child index
-                for (i=depth-1; i>=0; --i) {
-                    idx[i] = 0;
-                    if (node[i] != nullptr)
-                        mempool_free(addr[i]);
-                    node[i] = nullptr;
-                    addr[i] = nullptr;
-                }
-                // retry
-                r = next_impl(key_buf, value_buf, depth - 1);
             }
+            btree_arg->kv_ops->get_kv(node_arg, idx[depth], k, v);
+            bid[depth - 1] = btree_arg->kv_ops->value2bid(v);
+            bid[depth - 1] = _endian_decode(bid[depth - 1]);
+            // reset child index
+            for (i = depth - 1; i >= 0; --i) {
+                idx[i] = 0;
+                if (node[i] != nullptr)
+                    mempool_free(addr[i]);
+                node[i] = nullptr;
+                addr[i] = nullptr;
+            }
+            // retry
+            r = next_impl(key_buf, value_buf, depth - 1);
         }
         if (btree.kv_ops->free_kv_var) {
             btree.kv_ops->free_kv_var(&btree, k, v);
         }
         return r;
-    }else{
-        // leaf node
-        btree_arg->kv_ops->get_kv(node_arg, idx[depth], key_buf, value_buf);
-        //memcpy(it->curkey, key_buf, btree->ksize);
-        btree_arg->kv_ops->set_key(btree_arg, curkey, key_buf);
-        idx[depth]++;
-        if (btree.kv_ops->free_kv_var) {
-            btree.kv_ops->free_kv_var(&btree, k, v);
-        }
-        return BTreeResult::BTREE_RESULT_SUCCESS;
     }
+    // leaf node
+    btree_arg->kv_ops->get_kv(node_arg, idx[depth], key_buf, value_buf);
+    // memcpy(it->curkey, key_buf, btree->ksize);
+    btree_arg->kv_ops->set_key(btree_arg, curkey, key_buf);
+    idx[depth]++;
+    if (btree.kv_ops->free_kv_var) {
+        btree.kv_ops->free_kv_var(&btree, k, v);
+    }
+    return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
 BTreeResult BTreeIterator::next(void* key_buf, void* value_buf) {

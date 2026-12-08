@@ -29,11 +29,11 @@ int kvs_stat_id_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
 
     if (aa->id < bb->id) {
         return -1;
-    } else if (aa->id > bb->id) {
-        return 1;
-    } else {
-        return 0;
     }
+    if (aa->id > bb->id) {
+        return 1;
+    }
+    return 0;
 }
 
 void kvs_stat_set(struct FileMgr* file,

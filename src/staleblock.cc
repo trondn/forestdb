@@ -43,11 +43,11 @@ static int _inmem_stale_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
 
     if (aa->revnum < bb->revnum) {
         return -1;
-    } else if (aa->revnum > bb->revnum) {
-        return 1;
-    } else {
-        return 0;
     }
+    if (aa->revnum > bb->revnum) {
+        return 1;
+    }
+    return 0;
 }
 
 static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
