@@ -586,7 +586,6 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
     if (avl) {
         // if in-memory stale info exists
         std::vector<uint8_t> uncomp_buf;
-        int r;
         StaleInfoCommit* commit;
 
         stale_tree_scan = false;

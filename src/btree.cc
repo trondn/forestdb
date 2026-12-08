@@ -195,10 +195,11 @@ size_t BTree::get_nsplitnode(bid_t bid, BNode* node, size_t size) {
     nodesize -= BLK_MARKER_SIZE;
 
     if (node->flag & BNODE_MASK_METADATA) {
-        metasize_t size;
-        memcpy(&size, (uint8_t*)node + sizeof(BNode), sizeof(metasize_t));
-        size = _endian_decode(size);
-        headersize = sizeof(BNode) + _metasize_align(size) + sizeof(metasize_t);
+        metasize_t metasize;
+        memcpy(&metasize, (uint8_t*)node + sizeof(BNode), sizeof(metasize_t));
+        metasize = _endian_decode(metasize);
+        headersize =
+                sizeof(BNode) + _metasize_align(metasize) + sizeof(metasize_t);
     }else{
         headersize = sizeof(BNode);
     }

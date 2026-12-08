@@ -1701,16 +1701,17 @@ start_seq:
             free(_doc.meta);
             goto start_seq;
         } else { // If present in HB-trie ensure it's seqnum is in range
-            int64_t _offset;
+            int64_t hbdoc_offset;
             _hbdoc.key = _doc.key;
             _hbdoc.meta = nullptr;
             hboffset = _endian_decode(hboffset);
-            _offset = iterator->handle->dhandle->read_doc_key_meta(
+            hbdoc_offset = iterator->handle->dhandle->read_doc_key_meta(
                     hboffset, &_hbdoc, true);
-            if (_offset <= 0) {
+            if (hbdoc_offset <= 0) {
                 free(_doc.key);
                 free(_doc.meta);
-                return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
+                return hbdoc_offset < 0 ? (fdb_status)hbdoc_offset
+                                        : FDB_RESULT_KEY_NOT_FOUND;
             }
 
             if (_doc.seqnum < _hbdoc.seqnum &&
@@ -1893,16 +1894,17 @@ start_seq:
             free(_doc.meta);
             goto start_seq;
         } else { // If present in HB-trie ensure it's seqnum is in range
-            int64_t _offset;
+            int64_t hbdoc_offset;
             _hbdoc.key = _doc.key;
             _hbdoc.meta = nullptr;
             hboffset = _endian_decode(hboffset);
-            _offset = iterator->handle->dhandle->read_doc_key_meta(
+            hbdoc_offset = iterator->handle->dhandle->read_doc_key_meta(
                     hboffset, &_hbdoc, true);
-            if (_offset <= 0) {
+            if (hbdoc_offset <= 0) {
                 free(_doc.key);
                 free(_doc.meta);
-                return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
+                return hbdoc_offset < 0 ? (fdb_status)hbdoc_offset
+                                        : FDB_RESULT_KEY_NOT_FOUND;
             }
             if (_doc.seqnum < _hbdoc.seqnum &&
                 _hbdoc.seqnum <= iterator->end_seqnum) {

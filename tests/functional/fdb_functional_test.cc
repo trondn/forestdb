@@ -1676,7 +1676,7 @@ void operational_stats_test(bool multi_kv)
         }
     }
     // also get latency stats..
-    for (int i = 0; i < FDB_LATENCY_NUM_STATS; ++i) {
+    for (i = 0; i < FDB_LATENCY_NUM_STATS; ++i) {
         fdb_latency_stat stat;
         memset(&stat, 0, sizeof(fdb_latency_stat));
         status = fdb_get_latency_stats(dbfile, &stat, i);

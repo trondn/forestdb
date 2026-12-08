@@ -5588,7 +5588,6 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
                 handle->file->lock_writer();
             }
         } else {
-            bool deleted = doc[i].length.flag & DOCIO_DELETED;
             if (!deleted || (cur_timestamp < doc[i].timestamp +
                              handle->config.purging_interval &&
                              deleted)) {
