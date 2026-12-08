@@ -26,6 +26,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <type_traits>
 #include <vector>
@@ -1215,8 +1216,10 @@ static fdb_status _compactor_search_n_destroy(const char *filename)
     WIN32_FIND_DATA filedata;
     HANDLE hfind;
 
-    // find all files start with 'prefix'
-    const auto query_str = fmt::format("{}*", prefix);
+    // find all files in 'dirname' which start with 'prefix' (the directory
+    // must be part of the pattern, or the current directory is searched)
+    const auto query_str = fmt::format(
+            "{}{}*", std::string_view(filename, dirname_len), prefix);
     hfind = FindFirstFile(query_str.c_str(), &filedata);
     while (hfind != INVALID_HANDLE_VALUE) {
         if (!strncmp(filedata.cFileName, prefix, strlen(prefix))) {
