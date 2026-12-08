@@ -21,16 +21,16 @@
 #include "fdb_errors.h"
 #include "fdb_types.h"
 
-#if defined(_MSC_VER) && !defined(_FDB_TOOLS)
-    #ifdef forestdb_EXPORTS
-        #define LIBFDB_API extern __declspec(dllexport)
-    #else
-        #define LIBFDB_API extern __declspec(dllimport)
-    #endif
-#elif defined __GNUC__
-    #define LIBFDB_API __attribute ((visibility("default")))
+/*
+ * On Windows the functions exported from the DLL are listed in
+ * src/forestdb.def (which must be kept in sync with the functions marked
+ * with LIBFDB_API in this file), so no __declspec annotations are needed.
+ * Callers link through the import library.
+ */
+#if defined __GNUC__
+#define LIBFDB_API __attribute((visibility("default")))
 #else
-    #define LIBFDB_API
+#define LIBFDB_API
 #endif
 
 #ifdef __cplusplus

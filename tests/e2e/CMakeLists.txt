@@ -1,14 +1,7 @@
 cb_add_test_executable(e2etest
                e2etest.cc
-               e2espec.cc
-               ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
-               $<TARGET_OBJECTS:FDB_TOOLS_CORE>
-               $<TARGET_OBJECTS:FDB_TOOLS_UTILS>)
-target_link_libraries(e2etest ${PTHREAD_LIB} ${LIBM}
-                      ${SNAPPY_LIBRARIES}
-                      ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
-set_target_properties(e2etest PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
+               e2espec.cc)
+target_link_libraries(e2etest forestdb_objects)
 
 # add test target
 forestdb_add_test(e2etest)

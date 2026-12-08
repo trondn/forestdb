@@ -1,14 +1,7 @@
 cb_add_test_executable(usecase_test
                usecase_test.cc
-               ${PROJECT_SOURCE_DIR}/${FORESTDB_FILE_OPS}
-               $<TARGET_OBJECTS:FDB_TOOLS_CORE>
-               $<TARGET_OBJECTS:FDB_TOOLS_UTILS>
                $<TARGET_OBJECTS:TEST_STAT_AGG>)
-target_link_libraries(usecase_test ${PTHREAD_LIB} ${LIBM}
-                      ${SNAPPY_LIBRARIES}
-                      ${LIBRT}
-                      ${DL_LIBRARIES} ${BREAKPAD_LIBRARIES})
-set_target_properties(usecase_test PROPERTIES COMPILE_FLAGS "-D_FDB_TOOLS")
+target_link_libraries(usecase_test forestdb_objects)
 
 # add test target
 forestdb_add_test(usecase_test)
