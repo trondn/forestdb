@@ -28,15 +28,6 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_HBTRIE
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 #define HBTRIE_EOK (0xF0)
 
 #define CHUNK_FLAG (0x8000)
@@ -337,11 +328,6 @@ HBTrieResult HBTrieIterator::init(HBTrie* trie_arg,
         }
         if (keylen >= HBTRIE_MAX_KEYLEN) {
             curkey.clear();
-            DBG("Error: HBTrie iterator init fails because the init key length "
-                "%d is "
-                "greater than the max key length %d\n",
-                keylen,
-                HBTRIE_MAX_KEYLEN);
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
         memset(curkey.data() + keylen, 0, trie_arg->chunksize);

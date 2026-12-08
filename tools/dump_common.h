@@ -42,15 +42,6 @@
 #include "internal_types.h"
 #include "compactor.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_FDB
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 inline int is_subblock(bid_t subbid) {
     uint8_t flag;
     flag = (subbid >> (8 * (sizeof(bid_t)-2))) & 0x00ff;

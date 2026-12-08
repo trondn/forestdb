@@ -112,7 +112,6 @@ void basic_test()
 
     BTree btree2;
 
-    DBG("re-read using root bid %" _F64 "\n", btree.root_bid);
     btree2.init_from_bid(&btree_handle,
                          btreeblk_get_ops(),
                          btree_kv_get_ku64_vu64(),
@@ -188,26 +187,21 @@ void iterator_test()
     bi.init(&btree, (void*)&k);
     for (i=0;i<3;++i){
         bi.next((void*)&k, (void*)&v);
-        DBG("%" _F64 " , %" _F64 "\n", k, v);
     }
     bi.reset();
 
-    DBG("\n");
     k = 7;
     bi.init(&btree, (void*)&k);
     for (i=0;i<3;++i){
         bi.next((void*)&k, (void*)&v);
-        DBG("%" _F64 " , %" _F64 "\n", k, v);
     }
     bi.reset();
 
-    DBG("\n");
     bi.init(&btree, nullptr);
     for (i=0;i<30;++i){
         br = bi.next((void*)&k, (void*)&v);
         if (br == BTreeResult::BTREE_RESULT_FAIL)
             break;
-        DBG("%" _F64 " , %" _F64 "\n", k, v);
     }
     bi.reset();
 
@@ -321,7 +315,6 @@ void range_test()
 
     for (i=0;i<den;++i){
         btree.get_key_range(i, den, (void*)&key, (void*)&key_end);
-        DBG("%d %d\n", (int)key, (int)key_end);
     }
 
     bhandle.reset();

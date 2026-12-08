@@ -157,7 +157,6 @@ void * worker(void *voidargs)
         // Disable checking the CRC value at this time as pread and pwrite are
         // not thread-safe.
         // TEST_CHK(crc == crc_file && i==bid);
-        //DBG("%d %d %d %x %x\n", (int)args->n, (int)i, (int)bid, (int)crc, (int)crc_file);
 
         if (args->writer) {
             memcpy(&c, buf+sizeof(i), sizeof(c));
@@ -238,7 +237,6 @@ void multi_thread_test(
         tid[i] = std::thread(worker, &args[i]);
     }
 
-    DBG("wait for %d seconds..\n", time_sec);
     for (i=0;i<(uint64_t)n;++i){
         tid[i].join();
     }

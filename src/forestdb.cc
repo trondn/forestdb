@@ -57,15 +57,6 @@
 #include "version.h"
 #include "wal.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_FDB
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 /**
  * Get the current wall clock time as stored in the timestamp of deleted
  * documents (and compared with it to decide when they can be purged).

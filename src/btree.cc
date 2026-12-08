@@ -15,15 +15,6 @@
 #include "btree.h"
 #include "common.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_BTREE
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 #define METASIZE_ALIGN_UNIT (16)
 #ifdef METASIZE_ALIGN_UNIT
     #define _metasize_align(size) \

@@ -30,16 +30,6 @@
 #include "kvs_stat.h"
 #include "wal.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_WAL
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#else
-# include "debug.h"
-#endif
-#endif
 
 inline int _wal_keycmp(void* key1, size_t keylen1, void* key2, size_t keylen2) {
     if (keylen1 == keylen2) {
@@ -188,7 +178,6 @@ fdb_status Wal::init() {
 
     avl_init(&wal_snapshot_tree, nullptr);
 
-    DBG("wal item size %ld\n", sizeof(WalItem));
     return FDB_RESULT_SUCCESS;
 }
 
@@ -256,19 +245,12 @@ SnapHandle* Wal::fetch_snapshot(fdb_kvs_id_t kv_id) {
         if (!open_snapshot) {
             snap_id = 1; // begin snapshots id at 1
             snap_flush_id = 0; // all past elements can be returned
-            DBG("Fresh KV id %" _F64 " Snapshot %" _F64 "- %" _F64"\n",
-                kv_id, snap_flush_id, snap_id);
         } else { // read/write barrier means a new WAL snapshot gets created
             snap_id = open_snapshot->snap_tag_idx + 1;
             if (!open_snapshot->is_flushed) { // Write barrier only
                 snap_flush_id = open_snapshot->snap_stop_idx;
-                DBG("Write Barrier WAL KV id %" _F64 " Snapshot %" _F64
-                    " - %" _F64 "\n", kv_id, snap_flush_id, snap_id);
             } else { // WAL flushed! Read & Write barrier
                 snap_flush_id = open_snapshot->snap_tag_idx;
-                DBG("Read-Write Barrier WAL KV id %" _F64 " Snapshot %" _F64
-                    "- %" _F64 "\n",
-                    kv_id, snap_flush_id, snap_id);
             }
         }
         open_snapshot = _wal_snapshot_create(kv_id, snap_id, snap_flush_id);
@@ -877,12 +859,6 @@ void Wal::free_item(WalItem* item) {
     SnapHandle* shandle = item->shandle;
     if (--shandle->wal_ndocs == 0) {
         std::scoped_lock wal_guard(mutex);
-        DBG("Last item removed from snapshot %" _F64 "-%" _F64 " %" _F64
-            " kv id %" _F64 ". Destroy snapshot handle..\n",
-            shandle->snap_stop_idx,
-            shandle->snap_tag_idx,
-            shandle->seqnum,
-            shandle->id);
         avl_remove(&wal_snapshot_tree, &shandle->avl_id);
         delete shandle;
     }

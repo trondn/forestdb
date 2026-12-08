@@ -105,14 +105,12 @@ void string_hash_test()
         str[j] = 0;
         b = hash_djb2((uint8_t *)str, strlen(str));
         (void)b;
-        DBG("%s %10u %5u\n",str, b, b&0xfff);
     }
 
     for (i=0;i<16;++i){
         test_format_buf(str, "asdf{}.{}", i, random(100));
         b = hash_djb2((uint8_t *)str, strlen(str));
         (void)b;
-        DBG("%s %10u %5u\n",str, b, b&((unsigned)1023));
     }
 
     test_format_buf(str, "1234aaaaaaaa");
@@ -121,7 +119,6 @@ void string_hash_test()
     test_format_buf(str, "5678aaaaaaaa");
     b = hash_djb2((uint8_t *)str, strlen(str));
     (void)b;
-    DBG("%u %u\n", a, b);
 
     test_format_buf(str, "1234aaaaaaaa");
     a = hash_djb2_last8((uint8_t *)str, strlen(str));
@@ -129,7 +126,6 @@ void string_hash_test()
     test_format_buf(str, "5678aaaaaaaa");
     b = hash_djb2_last8((uint8_t *)str, strlen(str));
     (void)b;
-    DBG("%u %u\n", a, b);
 
     test_format_buf(str, "./dummy0");
     a = hash_djb2_last8((uint8_t *)str, strlen(str));
@@ -137,7 +133,6 @@ void string_hash_test()
     test_format_buf(str, "./dummy01");
     b = hash_djb2_last8((uint8_t *)str, strlen(str));
     (void)b;
-    DBG("%u %u\n", a, b);
 
     TEST_RESULT("string hash test");
 }
@@ -167,7 +162,6 @@ void twohash_test()
         }
     }
     for (i=0;i<n;++i) {
-        DBG("%d %d\n",i,array[i]);
     }
 
     TEST_RESULT("two-integer hash test");
