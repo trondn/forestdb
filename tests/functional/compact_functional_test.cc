@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <thread>
@@ -3469,6 +3470,101 @@ static void rollback_after_compaction_by_other_handle_test(
                            "(default KV store)");
 }
 
+/** Set by cancelled_compaction_cb() when the compaction moves documents. */
+static std::atomic<bool> cancelled_compaction_moving{false};
+
+/**
+ * Compaction callback for rollback_after_cancelled_compaction_test(): holds
+ * the compaction at its first moved document, so it can be cancelled.
+ */
+static fdb_compact_decision cancelled_compaction_cb(
+        fdb_file_handle*,
+        fdb_compaction_status status,
+        const char*,
+        fdb_doc*,
+        uint64_t,
+        uint64_t,
+        void*) {
+    if (status == FDB_CS_MOVE_DOC &&
+        !cancelled_compaction_moving.exchange(true)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    return FDB_CS_KEEP_DOC;
+}
+
+/**
+ * Roll back after a cancelled fdb_compact_upto() to the latest commit:
+ * the newest header with its sequence number is the one the compaction
+ * wrote to the old file to name the new file. The rollback must stay on
+ * the old file (it used to take over the file of the cancelled compaction
+ * as the result of an interrupted compaction, losing the documents which
+ * hadn't been moved yet).
+ */
+static void rollback_after_cancelled_compaction_test() {
+    TEST_INIT();
+    fdb_file_handle* dbfile;
+    fdb_file_handle* compact_file;
+    fdb_kvs_handle* db;
+
+    remove_files_with_prefix("compact_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+    fdb_config compact_config = fconfig;
+    compact_config.compaction_cb = cancelled_compaction_cb;
+    compact_config.compaction_cb_mask = FDB_CS_MOVE_DOC;
+    compact_config.compaction_cb_ctx = nullptr;
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&dbfile, "./compact_test1", &fconfig));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_kvs_open(dbfile, &db, "kv1", &kvs_config));
+    set_compact_upto_rollback_docs(db, 20, "round1");
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    set_compact_upto_rollback_docs(db, 20, "round2");
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&compact_file, "./compact_test1", &compact_config));
+    fdb_snapshot_info_t* markers;
+    uint64_t num_markers;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_get_all_snap_markers(compact_file, &markers, &num_markers));
+    TEST_CHK(num_markers > 1);
+    fdb_snapshot_marker_t marker = markers[num_markers - 1].marker;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_free_snap_markers(markers, num_markers));
+
+    cancelled_compaction_moving = false;
+    std::thread canceller([&]() {
+        while (!cancelled_compaction_moving) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_cancel_compaction(compact_file));
+    });
+    fdb_status status =
+            fdb_compact_upto(compact_file, "./compact_test2", marker);
+    canceller.join();
+    TEST_CHK_EQ(FDB_RESULT_COMPACTION_CANCELLATION, status);
+
+    // roll back to the latest commit
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_rollback(&db, 40));
+    fdb_file_info info;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_get_file_info(dbfile, &info));
+    TEST_CHK_EQ(std::string("./compact_test1"), std::string(info.filename));
+    check_compact_upto_rollback_docs(
+            db, 20, "round2", "rollback after cancelled compaction");
+
+    fdb_kvs_close(db);
+    fdb_close(compact_file);
+    fdb_close(dbfile);
+    fdb_shutdown();
+    TEST_RESULT("rollback after cancelled compaction");
+}
+
 void wal_delete_compact_upto_test()
 {
     TEST_INIT();
@@ -4473,6 +4569,7 @@ int main(){
     compact_upto_rollback_before_marker_test();
     rollback_after_compaction_by_other_handle_test("kv1");
     rollback_after_compaction_by_other_handle_test(nullptr);
+    rollback_after_cancelled_compaction_test();
     compaction_callback_test(true); // multi kv instance mode
     compaction_callback_test(false); // single kv instance mode
     compact_wo_reopen_test();
