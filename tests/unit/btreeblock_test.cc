@@ -41,13 +41,13 @@ void basic_test()
     struct filemgr *file;
     BTreeBlkHandle btree_handle;
     BTree btree;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     int i;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
 
     remove_path("btreeblock_testfile");
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = blocksize;
     config.ncacheblock = 0;
     config.flag = 0x0;
@@ -140,13 +140,13 @@ void iterator_test()
     BTreeBlkHandle btree_handle;
     BTree btree;
     BTreeIterator bi;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     BTreeResult br;
     int i;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = blocksize;
     config.ncacheblock = 0;
     config.flag = 0x0;
@@ -229,12 +229,12 @@ void two_btree_test()
     struct filemgr *file;
     BTreeBlkHandle btreeblk_handle;
     BTree btree_a, btree_b;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
     remove_path("btreeblock_testfile");
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = blocksize;
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;
@@ -289,11 +289,11 @@ void range_test()
     struct filemgr *file;
     BTreeBlkHandle bhandle;
     BTree btree;
-    struct filemgr_config fconfig;
+    struct FileMgrConfig fconfig;
     uint64_t key, value, key_end;
     char *fname = (char *) "./btreeblock_testfile";
 
-    fconfig = filemgr_config{};
+    fconfig = FileMgrConfig{};
     fconfig.blocksize = blocksize;
     fconfig.ncacheblock = 0;
     fconfig.options = FILEMGR_CREATE;
@@ -366,10 +366,10 @@ void subblock_test()
     BTreeBlkHandle bhandle;
     BTreeKVOps* ops;
     BTree btree, btree_arr[64];
-    struct filemgr_config fconfig;
+    struct FileMgrConfig fconfig;
     BTreeMeta meta;
 
-    fconfig = filemgr_config{};
+    fconfig = FileMgrConfig{};
     fconfig.blocksize = blocksize;
     fconfig.ncacheblock = 0;
     fconfig.options = FILEMGR_CREATE;
@@ -677,7 +677,7 @@ void btree_reverse_iterator_test()
     BTreeBlkHandle bhandle;
     BTree btree;
     BTreeIterator bi;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     BTreeKVOps* kv_ops;
     BTreeResult br;
     uint64_t i;
@@ -686,7 +686,7 @@ void btree_reverse_iterator_test()
 
     remove_path("btreeblock_testfile");
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = nodesize;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;

@@ -33,12 +33,12 @@ void basic_test()
     TEST_INIT();
 
     struct filemgr *file;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     int i;
     uint8_t buf[4096];
     char *fname = (char *) "./bcache_testfile";
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = 4096;
     config.ncacheblock = 5;
     config.options = FILEMGR_CREATE;
@@ -78,13 +78,13 @@ void basic_test2()
     TEST_INIT();
 
     struct filemgr *file;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     int i;
     uint8_t buf[4096];
     char *fname = (char *) "./bcache_testfile";
     remove_path("bcache_testfile");
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = 4096;
     config.ncacheblock = 5;
     config.flag = 0x0;
@@ -195,7 +195,7 @@ void multi_thread_test(
     TEST_INIT();
 
     struct filemgr *file;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     int n = nwriters + nreaders;
     uint64_t i, j;
     uint32_t crc;
@@ -209,7 +209,7 @@ void multi_thread_test(
     buf = (uint8_t *)malloc(4096);
     memset(buf, 0, 4096);
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = blocksize;
     config.ncacheblock = cachesize;
     config.flag = 0x0;

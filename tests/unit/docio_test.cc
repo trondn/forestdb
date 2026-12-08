@@ -48,14 +48,14 @@ void basic_test()
     char metabuf[1024];
     char bodybuf[4096];
     DocioObject doc;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     char *fname = (char *) "./docio_testfile";
 
     doc.key = (void*)keybuf;
     doc.meta = (void*)metabuf;
     doc.body = (void*)bodybuf;
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = blocksize;
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;

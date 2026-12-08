@@ -27,12 +27,12 @@ void basic_test() {
     TEST_INIT();
 
     struct filemgr *file;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     const char *dbheader = "dbheader";
     const char *dbheader2 = "dbheader2222222222";
     char buf[256];
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = 4096;
     config.ncacheblock = 1024;
     config.options = FILEMGR_CREATE;
