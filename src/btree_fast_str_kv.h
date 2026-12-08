@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_BTREE_FAST_STR_KV_H
-#define _JSAHN_BTREE_FAST_STR_KV_H
+#pragma once
 
 #include "common.h"
 #include <cstdint>
@@ -29,5 +28,3 @@ void btree_fast_str_kv_free_key(void *key);
 
 struct BTreeKVOps;
 BTreeKVOps* btree_fast_str_kv_get_kb64_vb64(BTreeKVOps* kv_ops);
-
-#endif

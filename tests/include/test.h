@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_TEST_H
-#define _JSAHN_TEST_H
+#pragma once
 
 #include <stdio.h>
 #include <time.h>
@@ -296,7 +295,3 @@ inline void test_format_runtime_ptr(char* buf,
 #endif
 
 #include "test_fs.h"
-
-#endif
-
-

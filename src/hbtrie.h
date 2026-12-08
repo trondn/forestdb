@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_HBTRIE_H
-#define _JSAHN_HBTRIE_H
+#pragma once
 
 #include <list>
 #include <memory>
@@ -294,5 +293,3 @@ private:
     ((iterator)->flags & HBTRIE_ITERATOR_MOVED)
 #define HBTRIE_ITR_SET_MOVED(iterator) \
     ((iterator)->flags |= HBTRIE_ITERATOR_MOVED)
-
-#endif

@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _FDB_STALEBLOCK_H
-#define _FDB_STALEBLOCK_H
+#pragma once
 
 #include <list>
 #include <optional>
@@ -124,6 +123,3 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle);
  */
 void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
                                filemgr_header_revnum_t cur_revnum);
-
-#endif /* _FDB_STALEBLOCK_H */
-

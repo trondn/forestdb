@@ -15,6 +15,8 @@
  *   limitations under the License.
  */
 
+#pragma once
+
 #include "libforestdb/forestdb.h"
 
 //#define __DEBUG_E2E

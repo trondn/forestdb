@@ -1,5 +1,4 @@
-#ifndef _FDB_ENDIAN_H
-#define _FDB_ENDIAN_H
+#pragma once
 
 #if defined(WIN32) || defined(_WIN32)
     #ifndef _LITTLE_ENDIAN
@@ -88,5 +87,3 @@
     ((sizeof(v) == 8)?(_dec64(v)):( \
      (sizeof(v) == 4)?(_dec32(v)):( \
      (sizeof(v) == 2)?(_dec16(v)):(v))))
-
-#endif

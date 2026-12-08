@@ -4,8 +4,7 @@
  * (C) 2013  Jung-Sang Ahn <jungsang.ahn@gmail.com>
  */
 
-#ifndef _JSAHN_BTREE_H
-#define _JSAHN_BTREE_H
+#pragma once
 
 #include <vector>
 
@@ -269,4 +268,3 @@ private:
     }while (0)
 
 BNode* btree_get_bnode(void* addr);
-#endif

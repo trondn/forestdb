@@ -15,6 +15,8 @@
  *   limitations under the License.
  */
 
+#pragma once
+
 #include <stdio.h>
 #include <stdint.h>
 #include <assert.h>

@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_WAL_H
-#define _JSAHN_WAL_H
+#pragma once
 
 #include <cstdint>
 
@@ -511,5 +510,3 @@ union WalFlushItems {
     struct avl_tree tree; // if WAL items are to be sorted by offset
     struct list list; // if WAL items need not be sorted
 };
-
-#endif

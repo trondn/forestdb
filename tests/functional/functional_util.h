@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _FUNCTIONAL_UTIL_H
-#define _FUNCTIONAL_UTIL_H
+#pragma once
 
 #include <stdio.h>
 #include "common.h"
@@ -31,5 +30,3 @@ int _disk_dump(const char *filepath, const size_t pos, const size_t bytes);
 void logCallbackFunc(int err_code,
                      const char *err_msg,
                      void *pCtxData);
-
-#endif

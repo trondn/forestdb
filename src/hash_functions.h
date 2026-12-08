@@ -15,13 +15,10 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_HASH_FUNCTIONS_H
-#define _JSAHN_HASH_FUNCTIONS_H
+#pragma once
 
 #include <cstdint>
 
 uint32_t hash_djb2(uint8_t *value, int len);
 uint32_t hash_djb2_last8(uint8_t *value, int len);
 uint32_t hash_shuffle_2uint(uint64_t a, uint64_t b);
-
-#endif

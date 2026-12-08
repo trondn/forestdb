@@ -15,6 +15,8 @@
  *   limitations under the License.
  */
 
+#pragma once
+
 #include <libforestdb/forestdb.h>
 
 #include <string>

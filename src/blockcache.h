@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_BLOCKCACHE_H
-#define _JSAHN_BLOCKCACHE_H
+#pragma once
 
 #include <span>
 
@@ -46,5 +45,3 @@ uint64_t bcache_get_num_immutable(struct filemgr *file);
 fdb_status bcache_flush_immutable(struct filemgr *file);
 void bcache_shutdown();
 uint64_t bcache_get_num_free_blocks();
-
-#endif

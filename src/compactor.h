@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _FDB_COMPACTOR_H
-#define _FDB_COMPACTOR_H
+#pragma once
 
 #include <ctime>
 
@@ -73,5 +72,3 @@ fdb_status compactor_destroy_file(char *filename,
  */
 fdb_status compactor_set_compaction_interval(struct filemgr *file,
                                              size_t interval);
-
-#endif

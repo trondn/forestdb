@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _FDB_SUPERBLOCK_H
-#define _FDB_SUPERBLOCK_H
+#pragma once
 
 #include "libforestdb/fdb_types.h"
 #include "libforestdb/fdb_errors.h"
@@ -500,6 +499,3 @@ fdb_status sb_free(struct filemgr *file);
  * @return sb_config instance that contains the default configurations.
  */
 struct sb_config sb_get_default_config();
-
-#endif /* _FDB_SUPERBLOCK_H */
-

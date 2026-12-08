@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _FDB_DUMP_COMMON_H
-#define _FDB_DUMP_COMMON_H
+#pragma once
 
 #include <fcntl.h>
 #include <cstdio>
@@ -75,6 +74,3 @@ int _kvs_cmp_name_fdb_dump(struct avl_node *a,
                            struct avl_node *b,
                            void *aux);
 void print_header(fdb_kvs_handle *db);
-
-
-#endif

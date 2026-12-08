@@ -15,8 +15,7 @@
  *   limitations under the License.
  */
 
-#ifndef _JSAHN_BTREE_KV_H
-#define _JSAHN_BTREE_KV_H
+#pragma once
 
 #include <cstdint>
 #include <cstdio>
@@ -44,5 +43,3 @@ BTreeKVOps* btree_kv_get_ku32_vu64();
 BTreeKVOps* btree_kv_get_kb64_vb64(BTreeKVOps* kv_ops);
 BTreeKVOps* btree_kv_get_kb32_vb64(BTreeKVOps* kv_ops);
 BTreeKVOps* btree_kv_get_kbn_vb64(BTreeKVOps* kv_ops);
-
-#endif

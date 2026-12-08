@@ -15,13 +15,10 @@
  *   limitations under the License.
  */
 
-#ifndef _SYSTEM_RESOURCE_STATS_H
-#define _SYSTEM_RESOURCE_STATS_H
+#pragma once
 
 #include <cstdint>
 
 int64_t get_memory_size(void);
 
 size_t get_num_cores(void);
-
-#endif
