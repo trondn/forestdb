@@ -4432,11 +4432,11 @@ fdb_commit_start:
         // sync superblock
         sb_update_header(handle);
         if (sb_check_sync_period(handle) && wal_flushed) {
-            sb_decision_t decision;
+            SbDecision decision;
             bool block_reclaimed = false;
 
             decision = sb_check_block_reusing(handle);
-            if (decision == SBD_RECLAIM) {
+            if (decision == SbDecision::Reclaim) {
                 // gather reusable blocks
                 handle->bhandle->discard_blocks();
                 block_reclaimed = sb_reclaim_reusable_blocks(handle);
@@ -4448,7 +4448,7 @@ fdb_commit_start:
                         return fs;
                     }
                 }
-            } else if (decision == SBD_RESERVE) {
+            } else if (decision == SbDecision::Reserve) {
                 // reserve reusable blocks
                 handle->bhandle->discard_blocks();
                 block_reclaimed = sb_reserve_next_reusable_blocks(handle);
@@ -4460,7 +4460,7 @@ fdb_commit_start:
                         return fs;
                     }
                 }
-            } else if (decision == SBD_SWITCH) {
+            } else if (decision == SbDecision::Switch) {
                 // switch reserved reusable blocks
                 handle->bhandle->discard_blocks();
                 sb_switch_reserved_blocks(handle->file);

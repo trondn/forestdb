@@ -347,32 +347,33 @@ bool sb_check_sync_period(fdb_kvs_handle *handle);
 /**
  * Reusable block reclaim logic decision.
  */
-typedef enum {
+enum class SbDecision {
     /**
      * Do nothing.
      */
-    SBD_NONE = 0,
+    None,
     /**
      * Reclaim reusable blocks and update the bitmap immediately.
      */
-    SBD_RECLAIM = 1,
+    Reclaim,
     /**
      * Reclaim reusable blocks but reserve them for the next round.
      */
-    SBD_RESERVE = 2,
+    Reserve,
     /**
      * Discard the current bitmap and take the reserved bitmap.
      */
-    SBD_SWITCH = 3
-} sb_decision_t;
+    Switch,
+};
 
 /**
  * Check if more blocks need to be reclaimed for being reused.
  *
  * @param handle Pointer to ForestDB KV store handle.
- * @return True if block reusing is necessary.
+ * @return What to do with the reusable blocks (SbDecision::None if block
+ *         reusing is not necessary).
  */
-sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle);
+SbDecision sb_check_block_reusing(fdb_kvs_handle* handle);
 
 /**
  * Reclaim stale blocks and update the in-memory structure of bitmap in superblock.
