@@ -14,14 +14,14 @@ ELSE (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
     SET(FORESTDB_VERSION "unknown")
 ENDIF (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
 
+# The version is only used by fdb_get_lib_version() in forestdb.cc
+set_source_files_properties(src/forestdb.cc PROPERTIES
+    COMPILE_DEFINITIONS "FORESTDB_VERSION=\"${FORESTDB_VERSION}\"")
+
 include_directories(BEFORE ${PROJECT_SOURCE_DIR}/option)
 include_directories(BEFORE ${PROJECT_SOURCE_DIR}/utils)
 include_directories(BEFORE ${PROJECT_SOURCE_DIR}/src)
 include_directories(BEFORE ${PROJECT_SOURCE_DIR}/include)
-include_directories(BEFORE ${CMAKE_CURRENT_BINARY_DIR}/src)
-
-CONFIGURE_FILE (${CMAKE_CURRENT_SOURCE_DIR}/src/config.cmake.h
-                ${CMAKE_CURRENT_BINARY_DIR}/src/config.h)
 
 ADD_DEFINITIONS(-D_DOC_COMP=1)
 include_directories(AFTER SYSTEM ${SNAPPY_INCLUDE_DIR})
