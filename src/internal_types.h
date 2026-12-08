@@ -723,16 +723,16 @@ static_assert(std::is_standard_layout_v<kvs_node>,
 /**
  * Type of filename in use.
  */
-typedef enum {
+enum class FilenameMode {
     /**
      * Filename used is a virtual filename (typically in auto compaction).
      */
-    FDB_VFILENAME = 0,
+    Virtual,
     /**
      * Filename used is the actual filename (typically in manual compaction).
      */
-    FDB_AFILENAME = 1,
-} fdb_filename_mode_t;
+    Actual,
+};
 
 /**
  * Stale data position & length

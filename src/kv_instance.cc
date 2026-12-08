@@ -1452,7 +1452,7 @@ fdb_status _fdb_kvs_open(fdb_kvs_handle *root_handle,
                            "is read-only.", kvs_name ? kvs_name : DEFAULT_KVS_NAME);
         }
     }
-    fs = _fdb_open(handle, filename, FDB_AFILENAME, config);
+    fs = _fdb_open(handle, filename, FilenameMode::Actual, config);
     if (fs != FDB_RESULT_SUCCESS) {
         if (handle->linked_to_fhandle) {
             std::lock_guard<std::mutex> fhandle_guard(
@@ -1560,7 +1560,8 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         handle->handle_busy.store(0);
 
         handle->fhandle = fhandle;
-        fs = _fdb_open(handle, file->filename.c_str(), FDB_AFILENAME, &config);
+        fs = _fdb_open(
+                handle, file->filename.c_str(), FilenameMode::Actual, &config);
         if (fs != FDB_RESULT_SUCCESS) {
             *ptr_handle = nullptr;
         } else {
@@ -2033,7 +2034,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     } else {
         fs = _fdb_open(handle,
                        handle_in->file->filename.c_str(),
-                       FDB_AFILENAME,
+                       FilenameMode::Actual,
                        &config);
     }
     handle_in->file->set_rollback(0); // allow mutations

@@ -593,8 +593,8 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
     config.flags |= FDB_OPEN_FLAG_RDONLY;
     new_db.fhandle = handle->fhandle;
     new_db.kvs_config = handle->kvs_config;
-    fdb_status status = _fdb_open(&new_db, new_filename,
-                                  FDB_AFILENAME, &config);
+    fdb_status status =
+            _fdb_open(&new_db, new_filename, FilenameMode::Actual, &config);
     if (status != FDB_RESULT_SUCCESS) {
         return fdb_log(&handle->log_callback, status,
                        "Error in opening a partially compacted file '%s' for recovery.",
@@ -827,7 +827,7 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
     }
     fdb_file_handle_init(fhandle.get(), handle.get());
 
-    fs = _fdb_open(handle.get(), filename, FDB_VFILENAME, &config);
+    fs = _fdb_open(handle.get(), filename, FilenameMode::Virtual, &config);
     if (fs == FDB_RESULT_SUCCESS) {
         handle->file->fhandle_add(fhandle.get());
         *ptr_fhandle = fhandle.release();
@@ -883,7 +883,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     fdb_file_handle_parse_cmp_func(
             fhandle.get(), num_functions, kvs_names, functions);
 
-    fs = _fdb_open(handle.get(), filename, FDB_VFILENAME, &config);
+    fs = _fdb_open(handle.get(), filename, FilenameMode::Virtual, &config);
     if (fs == FDB_RESULT_SUCCESS) {
         handle->file->fhandle_add(fhandle.get());
         *ptr_fhandle = fhandle.release();
@@ -908,7 +908,8 @@ std::expected<fdb_file_handle*, fdb_status> fdb_open_for_compactor(
     if (cmp_func_list && !cmp_func_list->empty()) {
         fdb_file_handle_clone_cmp_func_list(fhandle.get(), *cmp_func_list);
     }
-    fdb_status fs = _fdb_open(handle.get(), filename, FDB_VFILENAME, fconfig);
+    fdb_status fs =
+            _fdb_open(handle.get(), filename, FilenameMode::Virtual, fconfig);
     if (fs != FDB_RESULT_SUCCESS) {
         return std::unexpected(fs);
     }
@@ -1029,8 +1030,10 @@ fdb_snapshot_open_start:
         if (clone_snapshot) {
             fs = _fdb_clone_snapshot(handle_in, handle);
         } else {
-            fs = _fdb_open(
-                    handle, file->filename.c_str(), FDB_AFILENAME, &config);
+            fs = _fdb_open(handle,
+                           file->filename.c_str(),
+                           FilenameMode::Actual,
+                           &config);
         }
     }
 
@@ -1196,7 +1199,7 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         handle->max_seqnum = seqnum;
         fs = _fdb_open(handle,
                        handle_in->file->filename.c_str(),
-                       FDB_AFILENAME,
+                       FilenameMode::Actual,
                        &config);
     }
 
@@ -1315,7 +1318,8 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     }
     handle->config = config;
 
-    fs = _fdb_open(handle, file->filename.c_str(), FDB_AFILENAME, &config);
+    fs = _fdb_open(
+            handle, file->filename.c_str(), FilenameMode::Actual, &config);
 
     // (if the open failed the handle has no document handle, and the KV
     // header is restored from the super handle below)
@@ -1578,11 +1582,10 @@ static void _fdb_open_abort(fdb_kvs_handle* handle, bool created_kvs) {
     }
 }
 
-fdb_status _fdb_open(fdb_kvs_handle *handle,
-                     const char *filename,
-                     fdb_filename_mode_t filename_mode,
-                     const fdb_config *config)
-{
+fdb_status _fdb_open(fdb_kvs_handle* handle,
+                     const char* filename,
+                     FilenameMode filename_mode,
+                     const fdb_config* config) {
     struct filemgr_config fconfig;
     struct kvs_stat stat, empty_stat;
     bid_t trie_root_bid = BLK_NOT_FOUND;
@@ -1624,8 +1627,8 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
         return FDB_RESULT_TOO_LONG_FILENAME;
     }
 
-    if (filename_mode == FDB_VFILENAME &&
-        !compactor_is_valid_mode(filename, (fdb_config *)config)) {
+    if (filename_mode == FilenameMode::Virtual &&
+        !compactor_is_valid_mode(filename, (fdb_config*)config)) {
         return FDB_RESULT_INVALID_COMPACTION_MODE;
     }
 
@@ -1636,16 +1639,16 @@ fdb_status _fdb_open(fdb_kvs_handle *handle,
 
     _fdb_init_file_config(config, &fconfig);
 
-    if (filename_mode == FDB_VFILENAME) {
+    if (filename_mode == FilenameMode::Virtual) {
         compactor_get_actual_filename(filename, actual_filename,
                                       config->compaction_mode, &handle->log_callback);
     } else {
         strcpy(actual_filename, filename);
     }
 
-    if ( config->compaction_mode == FDB_COMPACTION_MANUAL ||
-         (config->compaction_mode == FDB_COMPACTION_AUTO   &&
-          filename_mode == FDB_VFILENAME) ) {
+    if (config->compaction_mode == FDB_COMPACTION_MANUAL ||
+        (config->compaction_mode == FDB_COMPACTION_AUTO &&
+         filename_mode == FilenameMode::Virtual)) {
         // 1) manual compaction mode, OR
         // 2) auto compaction mode + 'filename' is virtual filename
         // -> copy 'filename'
@@ -2942,7 +2945,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
                 return std::unexpected(fs);
             }
 
-            fs = _fdb_open(handle, filename, FDB_VFILENAME, &config);
+            fs = _fdb_open(handle, filename, FilenameMode::Virtual, &config);
             if (fs != FDB_RESULT_SUCCESS) {
                 return std::unexpected(fs);
             }
@@ -2997,7 +3000,8 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
                 return std::unexpected(fs);
             }
 
-            fs = _fdb_open(handle, target.c_str(), FDB_AFILENAME, &config);
+            fs = _fdb_open(
+                    handle, target.c_str(), FilenameMode::Actual, &config);
             if (target_file) {
                 // _fdb_open() took its own reference (if it succeeded)
                 target_file->close(false, nullptr, &handle->log_callback);
@@ -5440,7 +5444,8 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
                            nullptr,
                            &handle);
     } else {
-        fs = _fdb_open(&handle, file->filename.c_str(), FDB_AFILENAME, &config);
+        fs = _fdb_open(
+                &handle, file->filename.c_str(), FilenameMode::Actual, &config);
     }
     if (fs != FDB_RESULT_SUCCESS) {
         return fs;
@@ -7020,7 +7025,8 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
                 return FDB_RESULT_FILE_RENAME_FAIL;
             }
             config.compaction_mode = FDB_COMPACTION_MANUAL;
-            fs = _fdb_open(handle, vfilename.c_str(), FDB_VFILENAME, &config);
+            fs = _fdb_open(
+                    handle, vfilename.c_str(), FilenameMode::Virtual, &config);
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
@@ -7038,7 +7044,8 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
             }
             config.compaction_mode = FDB_COMPACTION_AUTO;
             config.compaction_threshold = new_threshold;
-            fs = _fdb_open(handle, vfilename.c_str(), FDB_VFILENAME, &config);
+            fs = _fdb_open(
+                    handle, vfilename.c_str(), FilenameMode::Virtual, &config);
             if (fs != FDB_RESULT_SUCCESS) {
                 return fs;
             }
