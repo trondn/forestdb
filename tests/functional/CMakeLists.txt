@@ -49,8 +49,3 @@ forestdb_add_test(iterator_functional_test)
 forestdb_add_test(mvcc_functional_test)
 forestdb_add_test(multi_kv_functional_test)
 forestdb_add_test(staleblock_test)
-
-
-add_custom_target(functional_tests
-    COMMAND ctest
-)

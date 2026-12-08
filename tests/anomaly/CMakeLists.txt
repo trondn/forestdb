@@ -9,7 +9,3 @@ target_link_libraries(disk_sim_test forestdb_objects)
 # add test target
 forestdb_add_test(fdb_anomaly_test)
 forestdb_add_test(disk_sim_test)
-
-add_custom_target(anomaly_tests
-    COMMAND ctest
-)
