@@ -134,7 +134,7 @@ struct filemgr_header{
 };
 
 struct Wal;
-struct fnamedic_item;
+struct FnameDicItem;
 struct kvs_header;
 
 /**
@@ -825,7 +825,7 @@ struct filemgr {
     // New file name after compaction (empty if none)
     std::string new_filename;
 
-    std::atomic<struct fnamedic_item*> bcache{nullptr};
+    std::atomic<struct FnameDicItem*> bcache{nullptr};
     fdb_txn global_txn{};
     bool in_place_compaction = false;
     struct kvs_header* kv_header = nullptr;

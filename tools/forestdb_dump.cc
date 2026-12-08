@@ -40,7 +40,7 @@ typedef enum  {
     SCAN_BY_SEQ = 2,
 } scan_mode_t;
 
-struct dump_option{
+struct DumpOption {
     char *dump_file;
     char *one_key;
     char *one_kvs;
@@ -91,11 +91,10 @@ inline void print_buf(
     }
 }
 
-void print_doc(fdb_kvs_handle *db,
-               char *kvs_name,
+void print_doc(fdb_kvs_handle* db,
+               char* kvs_name,
                uint64_t offset,
-               struct dump_option *opt)
-{
+               struct DumpOption* opt) {
     uint8_t is_wal_entry;
     int64_t _offset;
     void *key;
@@ -178,8 +177,7 @@ void print_doc(fdb_kvs_handle *db,
     free(doc.body);
 }
 
-int scan_docs(fdb_kvs_handle *db, struct dump_option *opt, char *kvs_name)
-{
+int scan_docs(fdb_kvs_handle* db, struct DumpOption* opt, char* kvs_name) {
     uint64_t offset;
     fdb_iterator *fit;
     fdb_status fs;
@@ -241,8 +239,7 @@ int scan_docs(fdb_kvs_handle *db, struct dump_option *opt, char *kvs_name)
     return 0;
 }
 
-int process_file(struct dump_option *opt)
-{
+int process_file(struct DumpOption* opt) {
     int i, ret;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
@@ -326,8 +323,7 @@ int process_file(struct dump_option *opt)
     return 0;
 }
 
-int parse_options(int argc, char **argv, struct dump_option *opt)
-{
+int parse_options(int argc, char** argv, struct DumpOption* opt) {
     // Unfortunately, we cannot use getopt generally
     // because Windows doesn't support it ..
     int i = 1;
@@ -338,7 +334,7 @@ int parse_options(int argc, char **argv, struct dump_option *opt)
     }
 
     // load default options ...
-    memset(opt, 0, sizeof(struct dump_option));
+    memset(opt, 0, sizeof(struct DumpOption));
     opt->hex_align = 16;
     opt->scan_mode = SCAN_BY_KEY;
 
@@ -381,8 +377,7 @@ int parse_options(int argc, char **argv, struct dump_option *opt)
 
 int main(int argc, char **argv)
 {
-
-    struct dump_option opt;
+    struct DumpOption opt;
     int ret = parse_options(argc, argv, &opt);
 
     if (ret) {
