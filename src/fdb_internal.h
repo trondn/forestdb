@@ -46,10 +46,10 @@ fdb_status fdb_log(err_log_callback *callback,
 
 fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
                                fdb_kvs_handle *handle_out);
-fdb_status _fdb_open(fdb_kvs_handle *handle,
-                     const char *filename,
-                     fdb_filename_mode_t filename_mode,
-                     const fdb_config *config);
+fdb_status _fdb_open(fdb_kvs_handle* handle,
+                     const char* filename,
+                     FilenameMode filename_mode,
+                     const fdb_config* config);
 fdb_status _fdb_close_root(fdb_kvs_handle *handle);
 fdb_status _fdb_close(fdb_kvs_handle *handle);
 fdb_status _fdb_commit(fdb_kvs_handle *handle,
