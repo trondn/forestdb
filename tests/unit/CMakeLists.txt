@@ -1,11 +1,3 @@
-cb_add_test_executable(hash_test
-               ${ROOT_SRC}/avltree.cc
-               ${ROOT_SRC}/hash.cc
-               ${ROOT_SRC}/hash_functions.cc
-               ${ROOT_SRC}/list.cc
-               hash_test.cc)
-target_link_libraries(hash_test ${PTHREAD_LIB} ${LIBM})
-
 cb_add_test_executable(bcache_test
                bcache_test.cc
                ${ROOT_SRC}/avltree.cc
@@ -124,7 +116,6 @@ cb_add_test_executable(btree_kv_test
 target_link_libraries(btree_kv_test ${LIBM})
 
 # add test target
-forestdb_add_test(hash_test)
 forestdb_add_test(bcache_test)
 forestdb_add_test(filemgr_test)
 forestdb_add_test(btreeblock_test)
@@ -139,9 +130,15 @@ endif()
 
 cb_add_test_executable(forestdb_unit_tests
                        block_lock_table_gtest.cc
-                       raii_utils_gtest.cc)
+                       hash_gtest.cc
+                       raii_utils_gtest.cc
+                       ${ROOT_SRC}/avltree.cc
+                       ${ROOT_SRC}/hash.cc
+                       ${ROOT_SRC}/hash_functions.cc
+                       ${ROOT_SRC}/list.cc)
 target_link_libraries(forestdb_unit_tests
                       ${PTHREAD_LIB}
+                      ${LIBM}
                       GTest::gtest
                       GTest::gtest_main)
 forestdb_add_test(forestdb_unit_tests)
