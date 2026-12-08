@@ -251,7 +251,8 @@ void compaction_delete_old_test()
     int n = 3;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -372,7 +373,8 @@ void compact_to_new_directory()
     int n = 3;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -468,7 +470,8 @@ void compact_rename_to_original_test()
     int n = 3;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -568,7 +571,8 @@ void compact_wo_reopen_test()
     fdb_file_handle *dbfile, *dbfile_new;
     fdb_kvs_handle *db;
     fdb_kvs_handle *db_new;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -672,7 +676,8 @@ void compact_with_reopen_test()
     int n = 100;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -991,7 +996,8 @@ void compact_reopen_named_kvs()
     int nkvdocs;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
     fdb_kvs_info kvs_info;
 
@@ -1067,7 +1073,8 @@ void compact_reopen_with_iterator()
     int nkvdocs;
     fdb_file_handle *dbfile, *compact_file;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_kvs_info kvs_info;
@@ -1172,8 +1179,10 @@ void estimate_space_upto_test(bool multi_kv)
     int n = 300;
     int num_kvs = 4; // keep this the same as number of fdb_commit() calls
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle *, num_kvs);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kvs);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
     fdb_snapshot_info_t *markers;
     uint64_t num_markers;
@@ -1328,8 +1337,10 @@ void compact_upto_test(bool multi_kv)
     int n = 20;
     int num_kvs = 4; // keep this the same as number of fdb_commit() calls
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle *, num_kvs);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kvs);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
     fdb_snapshot_info_t *markers;
     fdb_kvs_handle *snapshot;
@@ -1504,7 +1515,8 @@ void auto_recover_compact_ok_test()
     fdb_file_handle *dbfile, *dbfile_new;
     fdb_kvs_handle *db;
     fdb_kvs_handle *db_new;
-    fdb_doc **doc = alca(fdb_doc *, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -1643,7 +1655,8 @@ void unlink_after_compaction_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *snap;
-    fdb_doc **doc = alca(fdb_doc *, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status s;
 
@@ -1729,8 +1742,10 @@ void db_compact_overwrite()
     int n = 30;
     fdb_file_handle *dbfile, *dbfile2;
     fdb_kvs_handle *db, *db2;
-    fdb_doc **doc = alca(fdb_doc *, n);
-    fdb_doc **doc2 = alca(fdb_doc *, 2*n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
+    std::vector<fdb_doc*> doc2_storage(2 * n);
+    fdb_doc** doc2 = doc2_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
     fdb_config fconfig;
@@ -1872,7 +1887,8 @@ void *db_compact_during_doc_delete(void *args)
     fdb_kvs_config kvs_config;
     fdb_kvs_info kvs_info;
     std::thread tid;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     char keybuf[256], metabuf[256], bodybuf[256];
 
     // init dbfile
@@ -1969,7 +1985,8 @@ void compaction_daemon_test(size_t time_sec)
     fdb_file_handle *dbfile, *dbfile_less, *dbfile_non, *dbfile_manual, *dbfile_new;
     fdb_kvs_handle *db, *db_less, *db_non, *db_manual;
     fdb_kvs_handle *snapshot;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_file_info info;
     fdb_status status;

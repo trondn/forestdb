@@ -198,8 +198,11 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
     int inmem_snap_freq = 10;
     int num_docs = NUM_FRUITS*1000;
     fdb_status status;
-    writer_thread_args* wargs = alca(writer_thread_args, num_writers);
-    shared_data* test_data = alca(shared_data, num_writers);
+    std::vector<writer_thread_args> wargs_storage(num_writers);
+    writer_thread_args* wargs = wargs_storage.data();
+    std::vector<shared_data> test_data_storage(num_writers);
+    shared_data* test_data = test_data_storage.data();
+    std::vector<std::vector<fdb_kvs_handle*>> inmem_snaps_storage(num_writers);
     std::vector<std::thread> tid(num_writers);
 
     // remove previous test files
@@ -215,7 +218,8 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
         wargs[i].commit_opt = FDB_COMMIT_MANUAL_WAL_FLUSH;
         test_data[i].num_inmem_snaps = num_inmem_snaps;
         test_data[i].inmem_snap_freq = inmem_snap_freq;
-        test_data[i].inmem_snaps = alca(fdb_kvs_handle *, num_inmem_snaps);
+        inmem_snaps_storage[i].resize(num_inmem_snaps);
+        test_data[i].inmem_snaps = inmem_snaps_storage[i].data();
         for(int j = num_inmem_snaps - 1; j >=0; --j) {
             test_data[i].inmem_snaps[j] = nullptr;
         }

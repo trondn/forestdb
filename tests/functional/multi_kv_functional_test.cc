@@ -2162,7 +2162,8 @@ void multi_kv_use_existing_mode_test()
 
 void *_opening_thread(void *args) {
     int nhandles = 100;
-    fdb_file_handle **dbfile = alca(fdb_file_handle *, nhandles);
+    std::vector<fdb_file_handle*> dbfile_storage(nhandles);
+    fdb_file_handle** dbfile = dbfile_storage.data();
     fdb_config fconfig = fdb_get_default_config();
     fdb_status s;
     TEST_INIT();
@@ -2230,7 +2231,8 @@ void multi_kv_close_test()
     int n = 10;
     fdb_file_handle *dbfile1;
     fdb_kvs_handle *db1, *db2, *db3, *db4, *db5;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
     fdb_config fconfig;
