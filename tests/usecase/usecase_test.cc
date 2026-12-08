@@ -165,7 +165,7 @@ public:
     }
 
     void addStatToAgg(int index, const char* name) {
-        std::lock_guard<std::mutex> stat_guard(statlock);
+        std::scoped_lock stat_guard(statlock);
         if (sa) {
             sa->t_stats[index][0].name = name;
         }
@@ -175,7 +175,7 @@ public:
      * Collects stats - invoked by concurrent threads, hence the mutex.
      */
     void collectStat(int index, uint64_t diff) {
-        std::lock_guard<std::mutex> stat_guard(statlock);
+        std::scoped_lock stat_guard(statlock);
         if (sa && index < _num_stats_) {
             sa->t_stats[index][0].latencies.push_back(diff);
             ++samples;
@@ -261,7 +261,7 @@ public:
 
     virtual ~SnapHandlePool() {
         fdb_status status;
-        std::lock_guard<std::mutex> snap_guard(snaplock);
+        std::scoped_lock snap_guard(snaplock);
         for (size_t i = 0; i < snap_pool_vector.size(); ++i) {
             PoolEntry *pe = snap_pool_vector.at(i);
             if (pe) {
@@ -290,7 +290,7 @@ public:
 
         collectStat(IN_MEM_SNAP, ts_diff(beginSnap, endSnap));
 
-        std::lock_guard<std::mutex> snap_guard(snaplock);
+        std::scoped_lock snap_guard(snaplock);
         PoolEntry *pe = snap_pool_vector.at(index);
         if (pe) {
             status = fdb_kvs_close(pe->db);
@@ -307,7 +307,7 @@ public:
      */
     fdb_kvs_handle *getCloneOfASnapHandle() {
         fdb_kvs_handle *snapClone = nullptr;
-        std::lock_guard<std::mutex> snap_guard(snaplock);
+        std::scoped_lock snap_guard(snaplock);
         int index = rand() % snap_pool_vector.size();
         PoolEntry *pe = snap_pool_vector.at(index);
         if (pe) {

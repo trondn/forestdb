@@ -224,7 +224,7 @@ static void *_rollback_reader_thread(void *voidargs)
                        nullptr,
                        0);
         {
-            std::lock_guard<std::mutex> rollback_guard(rollback_mutex);
+            std::scoped_lock rollback_guard(rollback_mutex);
             status = fdb_get(db, rdoc);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
             if (i < 50000) {
@@ -728,7 +728,7 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
 
     // rollback to a seq num 150000
     {
-        std::lock_guard<std::mutex> rollback_guard(rollback_mutex);
+        std::scoped_lock rollback_guard(rollback_mutex);
         status = fdb_rollback(&db, 150000);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
         rollback_done = true;

@@ -780,7 +780,7 @@ fdb_status fdb_init(fdb_config *config)
 
     // global initialization
     // initialized only once at first time
-    std::lock_guard<std::mutex> guard(initial_lock);
+    std::scoped_lock guard(initial_lock);
     return fdb_init_locked(_config);
 }
 
@@ -815,7 +815,7 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
     auto fhandle = std::make_unique<fdb_file_handle>();
     auto handle = std::make_unique<fdb_kvs_handle>();
 
-    std::lock_guard<std::mutex> guard(initial_lock);
+    std::scoped_lock guard(initial_lock);
 
     handle->handle_busy.store(false);
     handle->shandle = nullptr;
@@ -867,7 +867,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     auto fhandle = std::make_unique<fdb_file_handle>();
     auto handle = std::make_unique<fdb_kvs_handle>();
 
-    std::lock_guard<std::mutex> guard(initial_lock);
+    std::scoped_lock guard(initial_lock);
 
     handle->handle_busy.store(false);
     handle->shandle = nullptr;
@@ -7210,7 +7210,7 @@ fdb_status fdb_destroy(const char *fname,
 
     _fdb_init_file_config(&config, &fconfig);
 
-    std::lock_guard<std::mutex> init_guard(initial_lock);
+    std::scoped_lock init_guard(initial_lock);
     auto open_guard = FileMgr::lock_open(&fconfig);
 
     // Destroy file whose name is exactly matched.
@@ -7464,7 +7464,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
     struct KvsHeader* kv_header = handle->file->kv_header;
     size_t num = 1; // default KV store.
     if (kv_header) {
-        std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
+        std::scoped_lock kv_header_guard(kv_header->mutex);
         num += kv_header->num_kv_stores;
     }
     info->num_kv_stores = num;
@@ -7711,7 +7711,7 @@ fdb_status fdb_shutdown()
 {
     fdb_status ret = FDB_RESULT_SUCCESS;
     {
-        std::lock_guard<std::mutex> guard(initial_lock);
+        std::scoped_lock guard(initial_lock);
         if (!fdb_initialized) {
             // ForestDB is already shut down
             return ret;
