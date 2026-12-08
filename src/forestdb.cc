@@ -7186,15 +7186,18 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
 }
 
 LIBFDB_API
-fdb_status fdb_destroy(const char *fname,
-                       fdb_config *fdbconfig)
-{
-
+fdb_status fdb_destroy(const char* filename, fdb_config* fdbconfig) {
     fdb_config config;
     FileMgrConfig fconfig;
     fdb_status status = FDB_RESULT_SUCCESS;
-    std::array<char, FDB_MAX_FILENAME_LEN> filename_storage;
-    char* filename = filename_storage.data();
+
+    if (filename == nullptr) {
+        return FDB_RESULT_INVALID_ARGS;
+    }
+    // Same limit as fdb_open()
+    if (strlen(filename) > (FDB_MAX_FILENAME_LEN - 8)) {
+        return FDB_RESULT_TOO_LONG_FILENAME;
+    }
 
     if (fdbconfig) {
         if (validate_fdb_config(fdbconfig)) {
@@ -7205,8 +7208,6 @@ fdb_status fdb_destroy(const char *fname,
     } else {
         config = get_default_config();
     }
-
-    strncpy(filename, fname, FDB_MAX_FILENAME_LEN);
 
     if (!compactor_is_valid_mode(filename, &config)) {
         status = FDB_RESULT_INVALID_COMPACTION_MODE;

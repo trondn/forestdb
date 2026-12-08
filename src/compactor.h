@@ -61,8 +61,7 @@ fdb_status compactor_get_actual_filename(const char* filename,
 std::string compactor_get_next_filename(const char* file);
 bool compactor_is_valid_mode(const char *filename, fdb_config *config);
 
-fdb_status compactor_destroy_file(char *filename,
-                                  fdb_config *config);
+fdb_status compactor_destroy_file(const char* filename, fdb_config* config);
 
 /**
  * Set the daemon compaction interval for a given file.

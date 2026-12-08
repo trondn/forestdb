@@ -1244,20 +1244,22 @@ static fdb_status _compactor_search_n_destroy(const char *filename)
     return fs;
 }
 
-fdb_status compactor_destroy_file(char *filename,
-                                  fdb_config *config)
-{
+fdb_status compactor_destroy_file(const char* filename, fdb_config* config) {
     AvlNode* a = nullptr;
     OpenFilesElem query, *elem;
-    size_t strcmp_len;
     fdb_status status = FDB_RESULT_SUCCESS;
     CompactorConfig c_config;
 
-    strcmp_len = strlen(filename);
-    filename[strcmp_len] = '.'; // add a . suffix in place
-    strcmp_len++;
-    filename[strcmp_len] = '\0';
-    strcpy(query.filename, filename);
+    // Search for all versions of the file ("<filename>.<revnum>") by doing
+    // a prefix match on "<filename>."
+    const size_t filename_len = strlen(filename);
+    if (filename_len + 2 > sizeof(query.filename)) {
+        return FDB_RESULT_TOO_LONG_FILENAME;
+    }
+    memcpy(query.filename, filename, filename_len);
+    query.filename[filename_len] = '.';
+    query.filename[filename_len + 1] = '\0';
+    const size_t strcmp_len = filename_len + 1;
 
     c_config.sleep_duration = config->compactor_sleep_duration;
     c_config.num_threads = config->num_compactor_threads;
@@ -1281,7 +1283,6 @@ fdb_status compactor_destroy_file(char *filename,
     compactor_args.strcmp_len = MAX_FNAMELEN; // restore for normal compare
     cpt_guard.unlock(); // Releasing the lock here should be OK as file
                         // deletions doesn't require strict synchronization.
-    filename[strcmp_len - 1] = '\0'; // restore the filename
     if (status == FDB_RESULT_SUCCESS) {
         status = _compactor_search_n_destroy(filename);
     }
