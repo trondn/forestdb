@@ -87,7 +87,7 @@ static std::atomic<uint8_t> compactor_terminate_signal(0);
 
 static struct avl_tree openfiles;
 
-struct openfiles_elem {
+struct OpenFilesElem {
     char filename[MAX_FNAMELEN]{};
     struct filemgr* file = nullptr;
     std::unique_ptr<struct filemgr> owned_file;
@@ -101,8 +101,8 @@ struct openfiles_elem {
     std::chrono::steady_clock::time_point last_compaction_timestamp{};
     size_t interval = 0;
 };
-static_assert(std::is_standard_layout_v<openfiles_elem>,
-              "openfiles_elem must remain standard layout for _get_entry");
+static_assert(std::is_standard_layout_v<OpenFilesElem>,
+              "OpenFilesElem must remain standard layout for _get_entry");
 
 namespace {
 class ScopedFileHandle {
@@ -134,13 +134,13 @@ private:
 };
 } // namespace
 
-struct compactor_args_t {
+struct CompactorArgs {
     // void *aux; (reserved for future use)
     size_t strcmp_len; // Used to search for prefix match
 };
-static struct compactor_args_t compactor_args;
+static struct CompactorArgs compactor_args;
 
-struct compactor_meta{
+struct CompactorMeta {
     uint32_t version;
     char filename[MAX_FNAMELEN];
     uint32_t crc;
@@ -161,14 +161,14 @@ static bool does_file_exist(const char *filename) {
 // compares file names
 int _compactor_cmp(struct avl_node *a, struct avl_node *b, void *aux)
 {
-    struct openfiles_elem *aa, *bb;
-    struct compactor_args_t *args = (struct compactor_args_t *)aux;
-    aa = _get_entry(a, struct openfiles_elem, avl);
-    bb = _get_entry(b, struct openfiles_elem, avl);
+    struct OpenFilesElem *aa, *bb;
+    struct CompactorArgs* args = (struct CompactorArgs*)aux;
+    aa = _get_entry(a, struct OpenFilesElem, avl);
+    bb = _get_entry(b, struct OpenFilesElem, avl);
     return strncmp(aa->filename, bb->filename, args->strcmp_len);
 }
 
-inline uint64_t _compactor_estimate_space(struct openfiles_elem* elem) {
+inline uint64_t _compactor_estimate_space(struct OpenFilesElem* elem) {
     uint64_t ret = 0;
     uint64_t datasize;
     uint64_t nlivenodes;
@@ -184,7 +184,7 @@ inline uint64_t _compactor_estimate_space(struct openfiles_elem* elem) {
 }
 
 // check if the compaction threshold is satisfied
-inline bool _compactor_is_threshold_satisfied(struct openfiles_elem* elem) {
+inline bool _compactor_is_threshold_satisfied(struct OpenFilesElem* elem) {
     uint64_t filesize;
     uint64_t active_data;
     int threshold;
@@ -218,7 +218,7 @@ inline bool _compactor_is_threshold_satisfied(struct openfiles_elem* elem) {
 }
 
 // check if the file is waiting for being removed
-inline bool _compactor_check_file_removal(struct openfiles_elem* elem) {
+inline bool _compactor_check_file_removal(struct OpenFilesElem* elem) {
     if (elem->file->fflags & FILEMGR_REMOVAL_IN_PROG &&
         !elem->removal_activated) {
         return true;
@@ -230,7 +230,7 @@ inline bool _compactor_check_file_removal(struct openfiles_elem* elem) {
 bool compactor_is_file_removed(const char *filename)
 {
     struct avl_node *a;
-    struct openfiles_elem query;
+    struct OpenFilesElem query;
 
     strcpy(query.filename, filename);
     {
@@ -354,14 +354,14 @@ std::string compactor_get_next_filename(const char* file) {
 bool compactor_switch_compaction_flag(struct filemgr *file, bool flag)
 {
     struct avl_node* a = nullptr;
-    struct openfiles_elem query, *elem;
+    struct OpenFilesElem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
     std::unique_lock<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         // found
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         if (elem->compaction_flag == flag) {
             // already switched by other thread .. return false
             cpt_guard.unlock();
@@ -387,8 +387,8 @@ static void compactor_thread() {
     fdb_file_handle *fhandle;
     fdb_status fs;
     struct avl_node *a;
-    struct openfiles_elem *elem;
-    struct openfiles_elem query;
+    struct OpenFilesElem* elem;
+    struct OpenFilesElem query;
 
     // Sleep for a configured period by default to allow applications to warm up their data.
     // TODO: Need to implement more flexible way of scheduling the compaction
@@ -404,7 +404,7 @@ static void compactor_thread() {
         std::unique_lock<std::mutex> cpt_guard(cpt_lock);
         a = avl_first(&openfiles);
         while(a) {
-            elem = _get_entry(a, struct openfiles_elem, avl);
+            elem = _get_entry(a, struct OpenFilesElem, avl);
             if (!elem->file) {
                 a = avl_next(a);
                 avl_remove(&openfiles, &elem->avl);
@@ -559,7 +559,7 @@ void compactor_init(struct compactor_config *config)
 void compactor_shutdown()
 {
     struct avl_node* a = nullptr;
-    struct openfiles_elem *elem;
+    struct OpenFilesElem* elem;
 
     if (!compactor_initialized) {
         return;
@@ -581,7 +581,7 @@ void compactor_shutdown()
     // free all elems in the tree
     a = avl_first(&openfiles);
     while (a) {
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         a = avl_next(a);
 
         if (_compactor_check_file_removal(elem)) {
@@ -600,9 +600,9 @@ void compactor_shutdown()
     compactor_initialized = 0;
 }
 
-static fdb_status _compactor_store_metafile(char *metafile,
-                                            struct compactor_meta *metadata,
-                                            err_log_callback *log_callback);
+static fdb_status _compactor_store_metafile(char* metafile,
+                                            struct CompactorMeta* metadata,
+                                            err_log_callback* log_callback);
 
 fdb_status compactor_register_file(struct filemgr *file,
                                    fdb_config *config,
@@ -611,7 +611,7 @@ fdb_status compactor_register_file(struct filemgr *file,
     file_status_t fstatus;
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct avl_node* a = nullptr;
-    struct openfiles_elem query, *elem;
+    struct OpenFilesElem query, *elem;
 
     // Ignore files whose status is COMPACT_OLD or REMOVED_PENDING.
     // Those files do not need to be compacted again.
@@ -629,9 +629,9 @@ fdb_status compactor_register_file(struct filemgr *file,
         // doesn't exist
         // create elem and insert into tree
         char path[MAX_FNAMELEN];
-        struct compactor_meta meta;
+        struct CompactorMeta meta;
 
-        elem = new openfiles_elem{};
+        elem = new OpenFilesElem{};
         strcpy(elem->filename, file->filename.c_str());
         elem->file = file;
         elem->config = *config;
@@ -656,7 +656,7 @@ fdb_status compactor_register_file(struct filemgr *file,
         fs = _compactor_store_metafile(path, &meta, log_callback);
     } else {
         // already exists
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         if (!elem->file) {
             elem->file = file;
         }
@@ -669,13 +669,13 @@ fdb_status compactor_register_file(struct filemgr *file,
 void compactor_deregister_file(struct filemgr *file)
 {
     struct avl_node* a = nullptr;
-    struct openfiles_elem query, *elem;
+    struct OpenFilesElem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
     std::lock_guard<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         if ((--elem->register_count) == 0) {
             // if no handle refers this file
             if (elem->daemon_compact_in_progress) {
@@ -699,7 +699,7 @@ fdb_status compactor_register_file_removing(
         std::unique_ptr<struct filemgr> file, err_log_callback* log_callback) {
     fdb_status fs = FDB_RESULT_SUCCESS;
     struct avl_node* a = nullptr;
-    struct openfiles_elem query, *elem;
+    struct OpenFilesElem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
     // first search the existing file
@@ -708,7 +708,7 @@ fdb_status compactor_register_file_removing(
     if (a == nullptr) {
         // doesn't exist
         // create a fake & temporary element for the file to be removed.
-        elem = new openfiles_elem{};
+        elem = new OpenFilesElem{};
         strcpy(elem->filename, file->filename.c_str());
 
         // set flag
@@ -738,7 +738,7 @@ fdb_status compactor_register_file_removing(
     } else {
         // already exists .. the file will be removed through the existing
         // element.
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         const bool other_instance = elem->file != file.get();
         if (!other_instance && !elem->owned_file) {
             elem->owned_file = std::move(file);
@@ -762,13 +762,13 @@ fdb_status compactor_register_file_removing(
 void compactor_change_threshold(struct filemgr *file, size_t new_threshold)
 {
     struct avl_node* a = nullptr;
-    struct openfiles_elem query, *elem;
+    struct OpenFilesElem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
     std::lock_guard<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         elem->config.compaction_threshold = new_threshold;
     }
 }
@@ -777,14 +777,14 @@ fdb_status compactor_set_compaction_interval(struct filemgr *file,
                                              size_t interval)
 {
     struct avl_node* a = nullptr;
-    struct openfiles_elem query, *elem;
+    struct OpenFilesElem query, *elem;
     fdb_status result = FDB_RESULT_SUCCESS;
 
     strcpy(query.filename, file->filename.c_str());
     std::lock_guard<std::mutex> cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         elem->interval = interval;
     } else {
         result = FDB_RESULT_INVALID_ARGS;
@@ -792,15 +792,14 @@ fdb_status compactor_set_compaction_interval(struct filemgr *file,
     return result;
 }
 
-struct compactor_meta* _compactor_read_metafile(const char* metafile,
-                                                 struct compactor_meta *metadata,
-                                                 err_log_callback *log_callback)
-{
-    std::array<uint8_t, sizeof(struct compactor_meta)> buf{};
+struct CompactorMeta* _compactor_read_metafile(const char* metafile,
+                                               struct CompactorMeta* metadata,
+                                               err_log_callback* log_callback) {
+    std::array<uint8_t, sizeof(struct CompactorMeta)> buf{};
     uint32_t crc;
     char fullpath[MAX_FNAMELEN];
     FileOps* ops;
-    struct compactor_meta meta;
+    struct CompactorMeta meta;
 
     ops = get_filemgr_ops();
     auto fd_meta = ops->open(metafile, O_RDONLY, 0644);
@@ -809,7 +808,7 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
         ScopedFileHandle meta_guard(ops, *fd_meta);
         // metafile exists .. read metadata
         auto nread = ops->pread(meta_guard.get(), buf.data(), buf.size(), 0);
-        if (!nread || *nread < sizeof(struct compactor_meta)) {
+        if (!nread || *nread < sizeof(struct CompactorMeta)) {
             // As a workaround for MB-17009, call fprintf instead of fdb_log
             // until c->cgo->go callback trace issue is resolved.
             fprintf(stderr,
@@ -830,17 +829,16 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
             }
             return nullptr;
         }
-        memcpy(&meta, buf.data(), sizeof(struct compactor_meta));
+        memcpy(&meta, buf.data(), sizeof(struct CompactorMeta));
         meta.version = _endian_decode(meta.version);
         meta.crc = _endian_decode(meta.crc);
         (void)meta_guard.close();
 
         // CRC check, mode UNKNOWN means all modes are checked.
-        if (!perform_integrity_check(
-                    buf.data(),
-                    sizeof(struct compactor_meta) - sizeof(crc),
-                    meta.crc,
-                    crc_mode_e::CRC_UNKNOWN)) {
+        if (!perform_integrity_check(buf.data(),
+                                     sizeof(struct CompactorMeta) - sizeof(crc),
+                                     meta.crc,
+                                     crc_mode_e::CRC_UNKNOWN)) {
             fprintf(stderr,
                     "Error status code: %d, Checksum mismatch in the meta file '%s'\n",
                     FDB_RESULT_CHECKSUM_ERROR, metafile);
@@ -863,13 +861,12 @@ struct compactor_meta* _compactor_read_metafile(const char* metafile,
     return metadata;
 }
 
-static fdb_status _compactor_store_metafile(char *metafile,
-                                            struct compactor_meta *metadata,
-                                            err_log_callback *log_callback)
-{
+static fdb_status _compactor_store_metafile(char* metafile,
+                                            struct CompactorMeta* metadata,
+                                            err_log_callback* log_callback) {
     uint32_t crc;
     FileOps* ops;
-    struct compactor_meta meta;
+    struct CompactorMeta meta;
 
     ops = get_filemgr_ops();
     auto fd_meta = ops->open(metafile, O_RDWR | O_CREAT, 0644);
@@ -879,12 +876,12 @@ static fdb_status _compactor_store_metafile(char *metafile,
         meta.version = _endian_encode(COMPACTOR_META_VERSION);
         strcpy(meta.filename, metadata->filename);
         crc = get_checksum(reinterpret_cast<const uint8_t*>(&meta),
-                           sizeof(struct compactor_meta) - sizeof(crc));
+                           sizeof(struct CompactorMeta) - sizeof(crc));
         meta.crc = _endian_encode(crc);
 
         auto written = ops->pwrite(
-                meta_guard.get(), &meta, sizeof(struct compactor_meta), 0);
-        if (!written || *written < sizeof(struct compactor_meta)) {
+                meta_guard.get(), &meta, sizeof(struct CompactorMeta), 0);
+        if (!written || *written < sizeof(struct CompactorMeta)) {
             const fdb_status status =
                     written ? FDB_RESULT_WRITE_FAIL
                             : to_fdb_status(written.error(),
@@ -925,8 +922,8 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
                            err_log_callback *log_callback)
 {
     struct avl_node* a = nullptr;
-    struct openfiles_elem query, *elem;
-    struct compactor_meta meta;
+    struct OpenFilesElem query, *elem;
+    struct CompactorMeta meta;
 
     strcpy(query.filename, old_file->filename.c_str());
     std::unique_lock<std::mutex> cpt_guard(cpt_lock);
@@ -935,7 +932,7 @@ void compactor_switch_file(struct filemgr *old_file, struct filemgr *new_file,
         char metafile[MAX_FNAMELEN];
         fdb_compaction_mode_t comp_mode;
 
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         avl_remove(&openfiles, a);
         strcpy(elem->filename, new_file->filename.c_str());
         elem->file = new_file;
@@ -987,7 +984,7 @@ fdb_status compactor_get_actual_filename(const char *filename,
     char dirname[MAX_FNAMELEN], prefix[MAX_FNAMELEN];
     char ret_name[MAX_FNAMELEN];
     fdb_status fs = FDB_RESULT_SUCCESS;
-    struct compactor_meta meta, *meta_ptr;
+    struct CompactorMeta meta, *meta_ptr;
 
     // get actual filename from metafile
     const auto path = fmt::format("{}.meta", filename);
@@ -1261,7 +1258,7 @@ fdb_status compactor_destroy_file(char *filename,
                                   fdb_config *config)
 {
     struct avl_node* a = nullptr;
-    struct openfiles_elem query, *elem;
+    struct OpenFilesElem query, *elem;
     size_t strcmp_len;
     fdb_status status = FDB_RESULT_SUCCESS;
     compactor_config c_config;
@@ -1280,7 +1277,7 @@ fdb_status compactor_destroy_file(char *filename,
     compactor_args.strcmp_len = strcmp_len; // Do prefix match for all vers
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
-        elem = _get_entry(a, struct openfiles_elem, avl);
+        elem = _get_entry(a, struct OpenFilesElem, avl);
         // if no handle refers this file
         if (elem->daemon_compact_in_progress) {
             // This file is waiting for compaction by compactor

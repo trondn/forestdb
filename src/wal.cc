@@ -1170,14 +1170,14 @@ inline fdb_status _wal_do_flush(WalItem* item,
     return FDB_RESULT_SUCCESS;
 }
 
-struct fdb_root_info {
+struct WalRootInfo {
     bid_t orig_id_root;
     bid_t orig_seq_root;
     bid_t orig_stale_root;
 };
 
 inline void _wal_backup_root_info(fdb_kvs_handle* handle,
-                                  struct fdb_root_info* root_info) {
+                                  struct WalRootInfo* root_info) {
     root_info->orig_id_root = handle->trie->root_bid;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
@@ -1192,7 +1192,7 @@ inline void _wal_backup_root_info(fdb_kvs_handle* handle,
 }
 
 inline void _wal_restore_root_info(fdb_kvs_handle* handle,
-                                   struct fdb_root_info* root_info) {
+                                   struct WalRootInfo* root_info) {
     handle->trie->root_bid = root_info->orig_id_root;
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
@@ -1219,7 +1219,7 @@ fdb_status Wal::flush_impl(fdb_kvs_handle* handle,
     struct avl_node *a, *a_next;
     WalItem* item;
     WalItemHeader* header;
-    struct fdb_root_info root_info;
+    struct WalRootInfo root_info;
     size_t i = 0;
     size_t num_shards_arg = num_shards;
     bool do_sort = !file->is_fully_resident();

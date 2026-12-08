@@ -105,15 +105,15 @@ static constexpr std::array<std::array<uint8_t, 9>, 8> bmp_2d_mask = [] {
 // rounding down (to the nearest 8)
 #define rd8(x) (((x) >> 3) << 3)
 
-struct bmp_idx_node {
+struct BmpIdxNode {
     uint64_t id;
     struct avl_node avl;
 };
 
 inline int _bmp_idx_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
-    struct bmp_idx_node *aa, *bb;
-    aa = _get_entry(a, struct bmp_idx_node, avl);
-    bb = _get_entry(b, struct bmp_idx_node, avl);
+    struct BmpIdxNode *aa, *bb;
+    aa = _get_entry(a, struct BmpIdxNode, avl);
+    bb = _get_entry(b, struct BmpIdxNode, avl);
 
     return _CMP_U64(aa->id, bb->id);
 }
@@ -122,7 +122,7 @@ static void _add_bmp_idx(struct avl_tree *bmp_idx, bid_t bid, bid_t count)
 {
     bid_t cur, start_id, stop_id;
     struct avl_node *a;
-    struct bmp_idx_node *item, query;
+    struct BmpIdxNode *item, query;
 
     // 256 blocks per node
     start_id = bid >> 8;
@@ -135,7 +135,7 @@ static void _add_bmp_idx(struct avl_tree *bmp_idx, bid_t bid, bid_t count)
             // already exists .. do nothing
         } else {
             // create a node
-            item = (struct bmp_idx_node*)calloc(1, sizeof(struct bmp_idx_node));
+            item = (struct BmpIdxNode*)calloc(1, sizeof(struct BmpIdxNode));
             item->id = query.id;
             avl_insert(bmp_idx, &item->avl, _bmp_idx_cmp);
         }
@@ -146,10 +146,10 @@ static void _free_bmp_idx(struct avl_tree *bmp_idx)
 {
     // free all supplemental bmp idx nodes
     struct avl_node *a;
-    struct bmp_idx_node *item;
+    struct BmpIdxNode* item;
     a = avl_first(bmp_idx);
     while (a) {
-        item = _get_entry(a, struct bmp_idx_node, avl);
+        item = _get_entry(a, struct BmpIdxNode, avl);
         a = avl_next(a);
         avl_remove(bmp_idx, &item->avl);
         free(item);
@@ -163,7 +163,7 @@ static void _construct_bmp_idx(struct avl_tree *bmp_idx,
 {
     uint64_t i, node_idx;
     uint64_t *bmp64 = (uint64_t*)bmp;
-    struct bmp_idx_node *item;
+    struct BmpIdxNode* item;
 
     if (start_bid == BLK_NOT_FOUND) {
         start_bid = 0;
@@ -176,7 +176,7 @@ static void _construct_bmp_idx(struct avl_tree *bmp_idx,
         // in this loop, 'i' denotes bitmap group number.
         node_idx = i/4;
         if (bmp64[i]) {
-            item = (struct bmp_idx_node *)calloc(1, sizeof(struct bmp_idx_node));
+            item = (struct BmpIdxNode*)calloc(1, sizeof(struct BmpIdxNode));
             item->id = node_idx;
             avl_insert(bmp_idx, &item->avl, _bmp_idx_cmp);
             // skip other bitmaps in the same bitmap index node
@@ -201,7 +201,7 @@ static void _construct_bmp_idx(struct avl_tree *bmp_idx,
             off = mod8(i);
             if (bmp[idx] & bmp_basic_mask[off]) {
                 node_idx = i >> 8;
-                item = (struct bmp_idx_node *)calloc(1, sizeof(struct bmp_idx_node));
+                item = (struct BmpIdxNode*)calloc(1, sizeof(struct BmpIdxNode));
                 item->id = node_idx;
                 avl_insert(bmp_idx, &item->avl, _bmp_idx_cmp);
                 i = (node_idx+1)*256;
@@ -730,7 +730,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
     struct superblock *sb = handle->file->sb;
     struct sb_rsv_bmp *rsv;
     struct avl_node *a;
-    struct bmp_idx_node *item, query;
+    struct BmpIdxNode *item, query;
 
     if (!sb) {
         // we don't need to do this.
@@ -751,7 +751,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
             query.id = node_id - 1;
             a = avl_search(&sb->bmp_idx, &query.avl, _bmp_idx_cmp);
             if (a) {
-                item = _get_entry(a, struct bmp_idx_node, avl);
+                item = _get_entry(a, struct BmpIdxNode, avl);
                 avl_remove(&sb->bmp_idx, a);
                 free(item);
             }
@@ -760,7 +760,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
             do {
                 a = avl_first(&sb->bmp_idx);
                 if (a) {
-                    item = _get_entry(a, struct bmp_idx_node, avl);
+                    item = _get_entry(a, struct BmpIdxNode, avl);
                     if (item->id <= node_id) {
                         avl_remove(&sb->bmp_idx, a);
                         free(item);
@@ -796,7 +796,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
                 query.id = node_id - 1;
                 a = avl_search(&rsv->bmp_idx, &query.avl, _bmp_idx_cmp);
                 if (a) {
-                    item = _get_entry(a, struct bmp_idx_node, avl);
+                    item = _get_entry(a, struct BmpIdxNode, avl);
                     avl_remove(&rsv->bmp_idx, a);
                     free(item);
                 }
@@ -805,7 +805,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
                 do {
                     a = avl_first(&rsv->bmp_idx);
                     if (a) {
-                        item = _get_entry(a, struct bmp_idx_node, avl);
+                        item = _get_entry(a, struct BmpIdxNode, avl);
                         if (item->id <= node_id) {
                             avl_remove(&rsv->bmp_idx, a);
                             free(item);
@@ -975,7 +975,7 @@ bid_t sb_alloc_block(struct filemgr *file)
     bid_t ret = BLK_NOT_FOUND;
     struct superblock *sb = file->sb;
     struct avl_node *a;
-    struct bmp_idx_node *item, query;
+    struct BmpIdxNode *item, query;
 
     sb->num_alloc++;
 sb_alloc_start_over:
@@ -1033,7 +1033,7 @@ sb_alloc_start_over:
         query.id = node_idx;
         a = avl_search(&sb->bmp_idx, &query.avl, _bmp_idx_cmp);
         if (a) {
-            item = _get_entry(a, struct bmp_idx_node, avl);
+            item = _get_entry(a, struct BmpIdxNode, avl);
             avl_remove(&sb->bmp_idx, a);
             free(item);
         }
@@ -1052,7 +1052,7 @@ sb_alloc_start_over:
             }
             break;
         }
-        item = _get_entry(a, struct bmp_idx_node, avl);
+        item = _get_entry(a, struct BmpIdxNode, avl);
         node_idx = item->id;
         node_off = 0;
     } while (true);

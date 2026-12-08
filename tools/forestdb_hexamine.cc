@@ -74,7 +74,7 @@ void print_usage(void)
     "\n");
 }
 
-struct input_option{
+struct InputOption {
     char *filename;
     bool print_header;
     bool headers_only;
@@ -90,8 +90,7 @@ enum blk_type {
 #define BLK_SIZE 4096
 #pragma pack(1)
 
-typedef
-struct db_header {
+typedef struct DbHeader {
     uint64_t trie_root_raw;
     uint64_t seqtree_root_raw;
     uint64_t staletree_root_raw;
@@ -129,7 +128,7 @@ struct db_header {
         void   *magic;
     };
     uint8_t marker;
-}dblock;
+} dblock;
 
 void decode_dblock(void *block) {
     dblock *_db = (dblock *)block;
@@ -188,8 +187,7 @@ void gdb_sleep(void) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
-int process_file(struct input_option *opt)
-{
+int process_file(struct InputOption* opt) {
     fdb_file_handle* dbfile = nullptr;
     fdb_config config;
     char *filename = opt->filename;
@@ -326,8 +324,7 @@ int process_file(struct input_option *opt)
     return -1;
 }
 
-int parse_options(int argc, char **argv, struct input_option *opt)
-{
+int parse_options(int argc, char** argv, struct InputOption* opt) {
     // Unfortunately, we cannot use getopt generally
     // because Windows doesn't support it ..
     int i = 1;
@@ -360,8 +357,8 @@ int parse_options(int argc, char **argv, struct input_option *opt)
 
 int main(int argc, char **argv)
 {
-    struct input_option opt;
-    memset(&opt, 0 , sizeof(struct input_option));
+    struct InputOption opt;
+    memset(&opt, 0, sizeof(struct InputOption));
     opt.max_filesize = MAX_FILE_SIZE;
     int ret = parse_options(argc, argv, &opt);
 

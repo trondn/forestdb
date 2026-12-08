@@ -1430,7 +1430,7 @@ HBTrieResult HBTrie::remove_partial(void* rawkey, int rawkeylen) {
     return remove_impl(rawkey, rawkeylen, HBTRIE_PARTIAL_MATCH);
 }
 
-struct _key_item {
+struct KeyItem {
     std::vector<uint8_t> key;
     std::vector<uint8_t> value;
 };
@@ -1439,8 +1439,8 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
                                       BtreeListItem* btreeitem,
                                       void* pre_str,
                                       size_t pre_str_len) {
-    std::list<_key_item> keys;
-    _key_item* smallest = nullptr;
+    std::list<KeyItem> keys;
+    KeyItem* smallest = nullptr;
     BTreeIterator it;
     BTree new_btree;
     BTreeMeta meta;
