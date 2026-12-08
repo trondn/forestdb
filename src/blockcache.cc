@@ -80,9 +80,9 @@ struct BcacheShard {
     // list for clean blocks
     struct List cleanlist;
     // tree for normal dirty blocks
-    struct avl_tree tree;
+    struct AvlTree tree;
     // tree for index nodes
-    struct avl_tree tree_idx;
+    struct AvlTree tree_idx;
     // hash table for block lookup
     struct hash hashtable;
     // list elem for shard LRU
@@ -151,10 +151,10 @@ struct BcacheItem {
 
 struct DirtyItem {
     struct BcacheItem* item;
-    struct avl_node avl;
+    struct AvlNode avl;
 };
 
-inline int _dirty_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
+inline int _dirty_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     struct DirtyItem *aa, *bb;
     aa = _get_entry(a, struct DirtyItem, avl);
     bb = _get_entry(b, struct DirtyItem, avl);
@@ -337,10 +337,10 @@ static void _garbage_collect_zombie_fnames(void) {
 
 struct DirtyBid {
     bid_t bid;
-    struct avl_node avl;
+    struct AvlNode avl;
 };
 
-inline int _dirty_bid_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
+inline int _dirty_bid_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     struct DirtyBid *aa, *bb;
     aa = _get_entry(a, struct DirtyBid, avl);
     bb = _get_entry(b, struct DirtyBid, avl);
@@ -365,8 +365,8 @@ static fdb_status _flush_dirty_blocks(struct FnameDicItem* fname_item,
                                       bool immutables_only) {
     AlignedBufferPtr buf;
     struct ListElem* prevhead = nullptr;
-    struct avl_tree* cur_tree = nullptr;
-    struct avl_node* node = nullptr;
+    struct AvlTree* cur_tree = nullptr;
+    struct AvlNode* node = nullptr;
     struct DirtyBid* dbid = nullptr;
     uint64_t count = 0;
     bid_t start_bid = 0, prev_bid = 0;
@@ -375,7 +375,8 @@ static fdb_status _flush_dirty_blocks(struct FnameDicItem* fname_item,
     fdb_status status = FDB_RESULT_SUCCESS;
     bool o_direct = false;
     bool data_block_completed = false;
-    struct avl_tree dirty_blocks; // Cross-shard dirty block list for sequential writes.
+    struct AvlTree
+            dirty_blocks; // Cross-shard dirty block list for sequential writes.
 
     if (fname_item->curfile->config->flag & _ARCH_O_DIRECT) {
         o_direct = true;

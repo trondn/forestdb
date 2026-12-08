@@ -22,7 +22,7 @@
 
 #include <mutex>
 
-int kvs_stat_id_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
+int kvs_stat_id_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     struct KvsNode *aa, *bb;
     aa = _get_entry(a, struct KvsNode, avl_id);
     bb = _get_entry(b, struct KvsNode, avl_id);
@@ -43,7 +43,7 @@ void kvs_stat_set(struct FileMgr* file,
         std::lock_guard<std::mutex> file_guard(file->file_lock);
         file->header.stat = stat;
     } else {
-        struct avl_node* a;
+        struct AvlNode* a;
         struct KvsNode query, *node;
         struct KvsHeader* kv_header = file->kv_header;
 
@@ -96,7 +96,7 @@ void kvs_stat_update_attr(struct FileMgr* file,
     struct KvsNode query;
     std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
     query.id = kv_id;
-    struct avl_node* a =
+    struct AvlNode* a =
             avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
     // the KV instance corresponding to the kv_id may already be removed
     if (a) {
@@ -109,7 +109,7 @@ int kvs_stat_get_kv_header(struct KvsHeader* kv_header,
                            fdb_kvs_id_t kv_id,
                            struct KvsStat* stat) {
     int ret = 0;
-    struct avl_node* a;
+    struct AvlNode* a;
     struct KvsNode query, *node;
 
     query.id = kv_id;
@@ -142,7 +142,7 @@ int kvs_stat_get(struct FileMgr* file,
 }
 
 uint64_t kvs_stat_get_sum(struct FileMgr* file, KvsStatAttr attr) {
-    struct avl_node* a;
+    struct AvlNode* a;
     struct KvsNode* node;
     struct KvsHeader* kv_header = file->kv_header;
 
@@ -198,7 +198,7 @@ int kvs_ops_stat_get_kv_header(struct KvsHeader* kv_header,
                                fdb_kvs_id_t kv_id,
                                struct KvsOpsStat* stat) {
     int ret = 0;
-    struct avl_node* a;
+    struct AvlNode* a;
     struct KvsNode query, *node;
 
     query.id = kv_id;

@@ -467,8 +467,8 @@ static_assert(offsetof(_fdb_kvs_handle, kvs) == offsetof(KeyCmpInfo, kvs),
 struct HBTrieIterator;
 struct WalItem;
 struct BTreeIterator;
-struct avl_tree;
-struct avl_node;
+struct AvlTree;
+struct AvlNode;
 
 /**
  * ForestDB iterator cursor movement direction
@@ -663,11 +663,11 @@ struct KvsHeader {
     /**
      * A tree linking all KV stores in a file by their KV store name.
      */
-    struct avl_tree* idx_name = nullptr;
+    struct AvlTree* idx_name = nullptr;
     /**
      * A tree linking all KV stores in file by their ID.
      */
-    struct avl_tree* idx_id = nullptr;
+    struct AvlTree* idx_id = nullptr;
     /**
      * Boolean to determine if custom compare function for a KV store is set.
      */
@@ -719,11 +719,11 @@ struct KvsNode {
     /**
      * Link to the global list of KV stores indexed by store name.
      */
-    struct avl_node avl_name{};
+    struct AvlNode avl_name{};
     /**
      * Link to the global list of KV stores indexed by store ID.
      */
-    struct avl_node avl_id{};
+    struct AvlNode avl_id{};
 };
 static_assert(std::is_standard_layout_v<KvsNode>,
               "KvsNode must remain standard layout for _get_entry");
@@ -754,7 +754,7 @@ struct StaleData {
      * Length of the stale data
      */
     uint32_t len;
-    struct avl_node avl;
+    struct AvlNode avl;
 };
 
 #define FDB_FLAG_SEQTREE_USE (0x1)

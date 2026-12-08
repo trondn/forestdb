@@ -18,10 +18,7 @@
 #include "dump_common.h"
 #include "kvs_stat.h"
 
-int _kvs_cmp_name_fdb_dump(struct avl_node *a,
-                                  struct avl_node *b,
-                                  void *aux)
-{
+int _kvs_cmp_name_fdb_dump(struct AvlNode* a, struct AvlNode* b, void* aux) {
     struct KvsNode *aa, *bb;
     aa = _get_entry(a, struct KvsNode, avl_name);
     bb = _get_entry(b, struct KvsNode, avl_name);
@@ -134,7 +131,7 @@ void print_header(fdb_kvs_handle *db)
             uint64_t i;
             fdb_kvs_name_list name_list;
             struct KvsNode *node, query;
-            struct avl_node *a;
+            struct AvlNode* a;
 
             ndocs = kvs_stat_get_sum(db->file, KvsStatAttr::NumDocs);
             ndeletes = kvs_stat_get_sum(db->file, KvsStatAttr::NumDeletes);

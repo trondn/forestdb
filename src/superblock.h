@@ -90,7 +90,7 @@ struct SbRsvBmp {
     /**
      * Bitmap index for fast searching of next reusable block.
      */
-    struct avl_tree bmp_idx{};
+    struct AvlTree bmp_idx{};
     /**
      * Array of bitmap document offsets, where a bitmap document is a
      * system document containing a part of the bitmap.
@@ -199,7 +199,7 @@ struct Superblock {
     /**
      * Bitmap index for fast searching of next reusable block.
      */
-    struct avl_tree bmp_idx;
+    struct AvlTree bmp_idx;
     /**
      * Array of bitmap document offsets, where a bitmap document is a
      * system document containing a part of the bitmap.

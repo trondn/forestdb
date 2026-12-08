@@ -42,7 +42,7 @@ struct BTreeBlkBlock {
     uint8_t age;
     void* addr;
     struct ListElem le;
-    struct avl_node avl;
+    struct AvlNode avl;
 };
 
 void BTreeBlkHandle::get_aligned_block(BTreeBlkBlock* block) {

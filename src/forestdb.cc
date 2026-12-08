@@ -2468,7 +2468,7 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
 struct WalStaleSeqEntry {
     fdb_kvs_id_t kv_id;
     fdb_seqnum_t seqnum;
-    struct avl_node avl_entry;
+    struct AvlNode avl_entry;
 };
 
 // Delta changes in KV store stats during the WAL flush
@@ -2479,12 +2479,10 @@ struct WalKvsDeltaStat {
     int64_t ndeletes;
     int64_t datasize;
     int64_t deltasize;
-    struct avl_node avl_entry;
+    struct AvlNode avl_entry;
 };
 
-inline int _fdb_seq_entry_cmp(struct avl_node* a,
-                              struct avl_node* b,
-                              void* aux) {
+inline int _fdb_seq_entry_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     (void) aux;
     struct WalStaleSeqEntry* entry1 =
             _get_entry(a, struct WalStaleSeqEntry, avl_entry);
@@ -2500,8 +2498,8 @@ inline int _fdb_seq_entry_cmp(struct avl_node* a,
 }
 
 // Compare function to sort KVS delta stat entries in the AVL tree during WAL flush
-inline int _kvs_delta_stat_cmp(struct avl_node* a,
-                               struct avl_node* b,
+inline int _kvs_delta_stat_cmp(struct AvlNode* a,
+                               struct AvlNode* b,
                                void* aux) {
     (void) aux;
     struct WalKvsDeltaStat* stat1 =
@@ -2518,8 +2516,8 @@ inline int _kvs_delta_stat_cmp(struct avl_node* a,
 }
 
 inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
-                                           struct avl_tree* stale_seqnum_list,
-                                           struct avl_tree* kvs_delta_stats) {
+                                           struct AvlTree* stale_seqnum_list,
+                                           struct AvlTree* kvs_delta_stats) {
     fdb_seqnum_t _seqnum;
     int64_t nlivenodes;
     int64_t ndeltanodes;
@@ -2529,7 +2527,7 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
     struct WalKvsDeltaStat* delta_stat;
     struct WalKvsDeltaStat kvs_delta_query;
 
-    struct avl_node *node = avl_first(stale_seqnum_list);
+    struct AvlNode* node = avl_first(stale_seqnum_list);
     while (node) {
         seq_entry = _get_entry(node, struct WalStaleSeqEntry, avl_entry);
         node = avl_next(node);
@@ -2553,9 +2551,9 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
         handle->bhandle->end();
 
         kvs_delta_query.kv_id = seq_entry->kv_id;
-        avl_node *delta_stat_node = avl_search(kvs_delta_stats,
-                                               &kvs_delta_query.avl_entry,
-                                               _kvs_delta_stat_cmp);
+        AvlNode* delta_stat_node = avl_search(kvs_delta_stats,
+                                              &kvs_delta_query.avl_entry,
+                                              _kvs_delta_stat_cmp);
         if (delta_stat_node) {
             delta_stat = _get_entry(
                     delta_stat_node, struct WalKvsDeltaStat, avl_entry);
@@ -2572,8 +2570,8 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
 }
 
 inline void _fdb_wal_flush_kvs_delta_stats(struct FileMgr* file,
-                                           struct avl_tree* kvs_delta_stats) {
-    struct avl_node *node;
+                                           struct AvlTree* kvs_delta_stats) {
+    struct AvlNode* node;
     struct WalKvsDeltaStat* delta_stat;
     node = avl_first(kvs_delta_stats);
     while (node) {
@@ -2606,8 +2604,8 @@ inline void _fdb_wal_flush_kvs_delta_stats(struct FileMgr* file,
 
 inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                                       WalItem* item,
-                                      struct avl_tree* stale_seqnum_list,
-                                      struct avl_tree* kvs_delta_stats) {
+                                      struct AvlTree* stale_seqnum_list,
+                                      struct AvlTree* kvs_delta_stats) {
     HBTrieResult hr;
     fdb_seqnum_t _seqnum;
     fdb_kvs_id_t kv_id = 0;
@@ -2631,9 +2629,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
     struct WalKvsDeltaStat* kvs_delta_stat;
     struct WalKvsDeltaStat kvs_delta_query;
     kvs_delta_query.kv_id = kv_id;
-    avl_node *delta_stat_node = avl_search(kvs_delta_stats,
-                                           &kvs_delta_query.avl_entry,
-                                           _kvs_delta_stat_cmp);
+    AvlNode* delta_stat_node = avl_search(
+            kvs_delta_stats, &kvs_delta_query.avl_entry, _kvs_delta_stat_cmp);
     if (delta_stat_node) {
         kvs_delta_stat =
                 _get_entry(delta_stat_node, struct WalKvsDeltaStat, avl_entry);
