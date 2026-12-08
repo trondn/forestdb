@@ -37,15 +37,6 @@
 #include "raii_utils.h"
 #include <atomic>
 
-#ifdef __DEBUG
-#ifndef __DEBUG_BCACHE
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 // global lock (protects fnamedic and the creation of a file's cache)
 static std::mutex bcache_lock;
 
@@ -804,9 +795,6 @@ static bool _fname_try_free(FnameDicItem* fname) {
             }
         }
         if (!found) {
-            DBG("Error: FnameDicItem instance for a file '%s' can't be "
-                "found in the buffer cache's file list.\n",
-                fname->filename);
             return false;
         }
 
@@ -825,16 +813,10 @@ static bool _fname_try_free(FnameDicItem* fname) {
 static void _fname_free(FnameDicItem* fname) {
     // file must be empty
     if (!_file_empty(fname)) {
-        DBG("Warning: failed to free FnameDicItem instance for a file '%s' "
-            "because the FnameDicItem instance is not empty!\n",
-            fname->filename);
         return;
     }
     uint32_t ref_count = fname->ref_count.load();
     if (ref_count != 0) {
-        DBG("Warning: failed to free FnameDicItem instance for a file '%s' "
-            "because its ref counter is not zero!\n",
-            fname->filename);
         return;
     }
 
@@ -888,10 +870,6 @@ int bcache_read(FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
             // cache hit
             item = _get_entry(h, BcacheItem, hash_elem);
             if (item->flag & BCACHE_FREE) {
-                DBG("Warning: failed to read the buffer cache entry for a file "
-                    "'%s' "
-                    "because the entry belongs to the free list!\n",
-                    file->filename.c_str());
                 return 0;
             }
 
@@ -946,10 +924,6 @@ bool bcache_invalidate_block(FileMgr* file, bid_t bid) {
             item = _get_entry(h, BcacheItem, hash_elem);
             if (item->flag & BCACHE_FREE) {
                 shard_guard.unlock();
-                DBG("Warning: failed to invalidate the buffer cache entry for "
-                    "a file '%s' "
-                    "because the entry belongs to the free list!\n",
-                    file->filename.c_str());
                 return false;
             }
 
@@ -1135,10 +1109,6 @@ int bcache_write_partial(FileMgr* file,
     item = _get_entry(h, BcacheItem, hash_elem);
 
     if (item->flag & BCACHE_FREE) {
-        DBG("Warning: failed to write on the buffer cache entry for a file "
-            "'%s' "
-            "because the entry belongs to the free list!\n",
-            file->filename.c_str());
         return 0;
     }
 
@@ -1262,10 +1232,6 @@ bool bcache_remove_file(FileMgr* file) {
         // file must be empty
         if (!_file_empty(fname_item)) {
             guard.unlock();
-            DBG("Warning: failed to remove FnameDicItem instance for a file "
-                "'%s' "
-                "because the FnameDicItem instance is not empty!\n",
-                file->filename.c_str());
             return rv;
         }
 

@@ -66,7 +66,6 @@ void hbtrie_key_test()
     for (i=0;i<6;++i){
         keylen = trie.reform_key((void*)key[i], strlen(key[i]), (void*)buf);
 
-        DBG("keylen: %2d , ", keylen);
         for (j=0;j<keylen;++j) {
             printf("%02x ", (uint8_t)buf[j]);
         }
@@ -188,7 +187,6 @@ void basic_test()
         }
     }
 
-    DBG("trie root bid %" _F64 "\n", trie.root_bid);
 
     it.init(&trie, nullptr, 0);
     while(1){
@@ -198,7 +196,6 @@ void basic_test()
         offset = _endian_decode(offset);
         dhandle.read_doc(offset, &doc, true);
         keybuf[keylen] = 0;
-        DBG("%s\n", keybuf);
     }
     it.reset();
 
@@ -255,7 +252,6 @@ void large_test()
     config.chunksize = sizeof(uint64_t);
     config.num_wal_shards = 8;
 
-    DBG("filemgr, bcache init .. \n");
     remove_path("hbtrie_testfile");
     file = FileMgr::open((char*)"./hbtrie_testfile",
                          get_filemgr_ops(),
@@ -274,15 +270,12 @@ void large_test()
               btreeblk_get_ops(),
               (void*)&dhandle,
               _readkey_wrap);
-    TEST_TIME();
 
     for (k=0;k<m;++k) {
-        DBG("doc append .. \n");
         for (i=(n/m)*k;i<(n/m)*(k+1);++i){
             key[i] = (char *)malloc(keylen+1);
             _set_random_key(key[i], keylen);
 
-            //DBG("%s\n", key[i]);
             test_format_buf(dockey, "{}", key[i]);
             test_format_buf(meta, "m");
             test_format_buf(body, "body_{:3d}", i);
@@ -290,9 +283,7 @@ void large_test()
             TEST_CHK(docsize != 0);
             offset[i] = dhandle.append_doc(&doc, 0);
         }
-        TEST_TIME();
 
-        DBG("hbtrie update .. \n");
         for (i=(n/m)*k;i<(n/m)*(k+1);++i){
             trie.insert((void*)key[i],
                         strlen(key[i]),
@@ -300,15 +291,11 @@ void large_test()
                         (void*)&_offset);
             bhandle.end();
         }
-        TEST_TIME();
 
-        DBG("filemgr commit .. \n");
         file->commit(true, nullptr);
-        TEST_TIME();
     }
 
     for (k=0;k<m;++k) {
-        DBG("doc append .. \n");
         for (i=(n/m)*k;i<(n/m)*(k+1);++i){
             test_format_buf(dockey, "{}", key[i]);
             test_format_buf(meta, "me");
@@ -317,9 +304,7 @@ void large_test()
             TEST_CHK(docsize != 0);
             offset[i] = dhandle.append_doc(&doc, 0);
         }
-        TEST_TIME();
 
-        DBG("hbtrie update .. \n");
         for (i=(n/m)*k;i<(n/m)*(k+1);++i){
             trie.insert((void*)key[i],
                         strlen(key[i]),
@@ -327,16 +312,11 @@ void large_test()
                         (void*)&_offset);
             bhandle.end();
         }
-        TEST_TIME();
 
-        DBG("filemgr commit .. \n");
         file->commit(true, nullptr);
-        TEST_TIME();
     }
 
-    DBG("hbtrie search .. \n");
     for (i=0;i<n;++i) {
-        //DBG("key %s\n", key[i]);
         r = trie.find((void*)key[i], strlen(key[i]), (void*)valuebuf);
         bhandle.end();
         TEST_CHK(r != HBTrieResult::HBTRIE_RESULT_FAIL);
@@ -352,9 +332,7 @@ void large_test()
             TEST_CHK(!memcmp(doc.body, body, doc.length.bodylen));
         }
     }
-    TEST_TIME();
 
-    DBG("hbtrie iterator ..\n");
     HBTrieIterator it;
     it.init(&trie, nullptr, 0);
     for (i=0;i<n;++i){
@@ -362,15 +340,10 @@ void large_test()
         TEST_CHK(r != HBTrieResult::HBTRIE_RESULT_FAIL);
         bhandle.end();
         dhandle.read_doc(_offset, &doc, true);
-        /*
-        keybuf[keylen] = 0;
-        DBG("%s\n", keybuf);*/
     }
     it.reset();
 
-    TEST_TIME();
 
-    DBG("trie root bid %" _F64 "\n", trie.root_bid);
 
     file->close(true, nullptr, nullptr);
     FileMgr::shutdown();

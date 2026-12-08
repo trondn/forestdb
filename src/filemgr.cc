@@ -45,15 +45,6 @@
 #include "version.h"
 #include "wal.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_FILEMGR
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 // NBUCKET must be power of 2
 #define NBUCKET (1024)
 

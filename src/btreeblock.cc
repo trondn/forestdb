@@ -25,15 +25,6 @@
 #include "btreeblock.h"
 #include "fdb_internal.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_BTREEBLOCK
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 struct BTreeBlkBlock {
     bid_t bid;
     int sb_no;

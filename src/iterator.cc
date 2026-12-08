@@ -36,15 +36,6 @@
 #include "btree_var_kv_ops.h"
 #include "timing.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_FDB
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 // lexicographically compares two variable-length binary streams
 static int _fdb_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
 {

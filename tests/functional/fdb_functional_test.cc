@@ -1867,8 +1867,6 @@ void *_worker_thread(void *voidargs)
             break;
     }
 
-    DBG("Thread #%d (%s) %d ops / %d seconds\n",
-        args->tid, (args->writer)?("writer"):("reader"), c, (int)args->time_sec);
     args->nops = c;
 
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -1914,7 +1912,6 @@ void multi_thread_test(
     fconfig.compaction_threshold = 0;
 
     // initial population ===
-    DBG("Initialize..\n");
 
     // open db
     test_format_buf(temp, FILENAME "{}", filename_count);

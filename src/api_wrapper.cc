@@ -27,15 +27,6 @@
 #include "hbtrie.h"
 #include "fdb_internal.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_FDB
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
-
 LIBFDB_API
 fdb_status fdb_get_kv(fdb_kvs_handle *handle,
                       const void *key, size_t keylen,
