@@ -224,8 +224,7 @@ inline bool _is_bmp_set(uint8_t* bmp, bid_t bid) {
     return (bmp[div8(bid)] & bmp_basic_mask[mod8(bid)]);
 }
 
-static void sb_bmp_barrier_on(struct superblock *sb)
-{
+static void sb_bmp_barrier_on(struct Superblock* sb) {
     sb->bmp_rcount.fetch_add(1);
     if (sb->bmp_wcount.load()) {
         // now bmp pointer & related variables are being changed.
@@ -239,13 +238,11 @@ static void sb_bmp_barrier_on(struct superblock *sb)
     }
 }
 
-static void sb_bmp_barrier_off(struct superblock *sb)
-{
+static void sb_bmp_barrier_off(struct Superblock* sb) {
     sb->bmp_rcount.fetch_sub(1);
 }
 
-static void sb_bmp_change_begin(struct superblock *sb)
-{
+static void sb_bmp_change_begin(struct Superblock* sb) {
     // grab lock and increase writer count
     // now new readers cannot increase the reader count
     // (note that there is always one bitmap writer at a time)
@@ -267,8 +264,7 @@ static void sb_bmp_change_begin(struct superblock *sb)
     //     2) new readers will be blocked
 }
 
-static void sb_bmp_change_end(struct superblock *sb)
-{
+static void sb_bmp_change_end(struct Superblock* sb) {
     sb->bmp_wcount.fetch_sub(1);
     sb->bmp_lock.unlock();
     // now resume all pending readers
@@ -281,7 +277,7 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
     // (1MB bitmap covers 32GB DB file)
     size_t i;
     uint64_t num_docs;
-    struct superblock *sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
 
     // mark stale if previous doc offset exists
     if (!sb->bmp_doc_offset.empty()) {
@@ -333,7 +329,7 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
 {
     size_t i;
     uint64_t num_docs;
-    struct superblock *sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
     struct SbRsvBmp* rsv = nullptr;
 
     if (!sb) {
@@ -388,7 +384,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
     uint64_t num_docs;
     int64_t r_offset;
     char doc_key[64];
-    struct superblock *sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
     struct SbRsvBmp* rsv = nullptr;
 
     // skip if previous bitmap exists OR
@@ -473,7 +469,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
 
 bool sb_check_sync_period(fdb_kvs_handle *handle)
 {
-    struct superblock *sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
 
     if (sb && sb->num_alloc * handle->file->blocksize > SB_SYNC_PERIOD) {
         return true;
@@ -484,7 +480,7 @@ bool sb_check_sync_period(fdb_kvs_handle *handle)
 bool sb_update_header(fdb_kvs_handle *handle)
 {
     bool ret = false;
-    struct superblock *sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
 
     bid_t last_hdr_bid = handle->last_hdr_bid.load();
     if (sb && sb->last_hdr_bid.load() != last_hdr_bid &&
@@ -534,7 +530,7 @@ SbDecision sb_check_block_reusing(fdb_kvs_handle* handle)
     uint64_t live_datasize;
     uint64_t filesize;
     uint64_t ratio;
-    struct superblock *sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
 
     if (!sb) {
         return SbDecision::None;
@@ -608,7 +604,7 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
     uint64_t num_blocks, bmp_size_byte;
     StaleHeaderInfo sheader;
     ReusableBlockList blist;
-    struct superblock *sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
 
     // should flush all dirty blocks in cache
     handle->file->sync(false, &handle->log_callback);
@@ -668,7 +664,7 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
     uint64_t num_blocks, bmp_size_byte;
     StaleHeaderInfo sheader;
     ReusableBlockList blist;
-    struct superblock* sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
 
     if (sb->rsv_bmp) {
         // next bitmap already reclaimed
@@ -727,7 +723,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
 {
     uint64_t node_id;
     bid_t cur;
-    struct superblock *sb = handle->file->sb;
+    struct Superblock* sb = handle->file->sb;
     struct SbRsvBmp* rsv;
     struct avl_node *a;
     struct BmpIdxNode *item, query;
@@ -906,7 +902,7 @@ void sb_bmp_set(uint8_t *bmp, bid_t bid, uint64_t len)
 
 bool sb_switch_reserved_blocks(struct FileMgr* file) {
     size_t i;
-    struct superblock *sb = file->sb;
+    struct Superblock* sb = file->sb;
     struct SbRsvBmp* rsv = sb->rsv_bmp.get();
 
     // reserved block should exist
@@ -971,7 +967,7 @@ bool sb_switch_reserved_blocks(struct FileMgr* file) {
 bid_t sb_alloc_block(struct FileMgr* file) {
     uint64_t i, node_idx, node_off, bmp_idx, bmp_off;
     bid_t ret = BLK_NOT_FOUND;
-    struct superblock *sb = file->sb;
+    struct Superblock* sb = file->sb;
     struct avl_node *a;
     struct BmpIdxNode *item, query;
 
@@ -1067,7 +1063,7 @@ bool sb_bmp_is_writable(struct FileMgr* file, bid_t bid) {
     bool ret = false;
     bid_t last_commit = file->last_commit.load() / file->blocksize;
     uint64_t lw_bmp_revnum = file->last_writable_bmp_revnum.load();
-    struct superblock *sb = file->sb;
+    struct Superblock* sb = file->sb;
 
     sb_bmp_barrier_on(sb);
 
@@ -1333,7 +1329,7 @@ SbRsvBmp::~SbRsvBmp() {
 
 static fdb_status _sb_read_given_no(struct FileMgr* file,
                                     size_t sb_no,
-                                    struct superblock* sb,
+                                    struct Superblock* sb,
                                     ErrLogCallback* log_callback) {
     int real_blocksize = file->blocksize;
     int blocksize = file->blocksize - BLK_MARKER_SIZE;
@@ -1525,8 +1521,7 @@ static fdb_status _sb_read_given_no(struct FileMgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-static void _sb_free(struct superblock *sb)
-{
+static void _sb_free(struct Superblock* sb) {
     sb->rsv_bmp.reset();
     _free_bmp_idx(&sb->bmp_idx);
 
@@ -1541,15 +1536,15 @@ static void _sb_free(struct superblock *sb)
     sb->config.reset();
 }
 
-superblock::superblock() {
+Superblock::Superblock() {
     avl_init(&bmp_idx, nullptr);
 }
 
-superblock::~superblock() {
+Superblock::~Superblock() {
     _sb_free(this);
 }
 
-void _sb_init(struct superblock* sb, struct SbConfig sconfig) {
+void _sb_init(struct Superblock* sb, struct SbConfig sconfig) {
     if (!sb->config) {
         sb->config = std::make_unique<SbConfig>();
     }
@@ -1577,7 +1572,7 @@ void _sb_init(struct superblock* sb, struct SbConfig sconfig) {
     avl_init(&sb->bmp_idx, nullptr);
 }
 
-inline void _sb_move(struct superblock* dst, struct superblock* src) {
+inline void _sb_move(struct Superblock* dst, struct Superblock* src) {
     dst->config = std::move(src->config);
     dst->revnum.store(src->revnum.load());
     dst->bmp_revnum.store(src->bmp_revnum.load());
@@ -1626,7 +1621,7 @@ fdb_status sb_read_latest(struct FileMgr* file,
     }
 
     // the candidates (value-initialized, i.e. zeroed)
-    std::vector<superblock> sb_arr(sconfig.num_sb);
+    std::vector<Superblock> sb_arr(sconfig.num_sb);
 
     // read all superblocks
     for (i = 0; i < sconfig.num_sb; ++i) {
@@ -1648,7 +1643,7 @@ fdb_status sb_read_latest(struct FileMgr* file,
         return FDB_RESULT_SB_READ_FAIL;
     }
 
-    file->sb = new superblock{};
+    file->sb = new Superblock{};
     _sb_move(file->sb, &sb_arr[max_sb_no]);
 
     // set last commit position
@@ -1704,7 +1699,7 @@ fdb_status sb_init(struct FileMgr* file,
         return FDB_RESULT_SB_INIT_FAIL;
     }
 
-    file->sb = new superblock{};
+    file->sb = new Superblock{};
     file->version = ver_get_latest_magic();
     _sb_init(file->sb, sconfig);
 

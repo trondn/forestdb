@@ -835,7 +835,7 @@ struct FileMgr {
     filemgr_magic_t version = 0;
 
     // superblock
-    struct superblock* sb = nullptr;
+    struct Superblock* sb = nullptr;
 
     std::array<LatencyStat, FDB_LATENCY_NUM_STATS> lat_stats;
 
