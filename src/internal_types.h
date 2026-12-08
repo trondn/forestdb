@@ -757,26 +757,6 @@ struct StaleData {
     struct avl_node avl;
 };
 
-/**
- * List of stale data
- */
-struct stale_regions {
-    /**
-     * Number of regions
-     */
-    size_t n_regions;
-    union {
-        /**
-         * Pointer to the array of regions, if n_regions > 1
-         */
-        struct StaleData* regions;
-        /**
-         * Stale region, if n_regions == 1
-         */
-        struct StaleData region;
-    };
-};
-
 #define FDB_FLAG_SEQTREE_USE (0x1)
 #define FDB_FLAG_ROOT_INITIALIZED (0x2)
 #define FDB_FLAG_ROOT_CUSTOM_CMP (0x4)

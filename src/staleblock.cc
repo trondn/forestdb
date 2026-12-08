@@ -673,18 +673,9 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
                 }
 
                 // also insert/merge the system doc region
-                struct stale_regions sr;
-
-                sr = handle->file->actual_stale_regions(entry.offset,
-                                                        entry.doclen);
-
-                if (sr.n_regions > 1) {
-                    for (i=0; i<sr.n_regions; ++i){
-                        _insert_n_merge(mergetree, sr.regions[i].pos, sr.regions[i].len);
-                    }
-                    free(sr.regions);
-                } else {
-                    _insert_n_merge(mergetree, sr.region.pos, sr.region.len);
+                for (const auto& region : handle->file->actual_stale_regions(
+                             entry.offset, entry.doclen)) {
+                    _insert_n_merge(mergetree, region.pos, region.len);
                 }
             }
         }
@@ -727,17 +718,9 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
 
                 // also insert/merge the system doc region
                 size_t length = _fdb_get_docsize(doc.length);
-                struct stale_regions sr;
-
-                sr = handle->file->actual_stale_regions(offset, length);
-
-                if (sr.n_regions > 1) {
-                    for (i=0; i<sr.n_regions; ++i){
-                        _insert_n_merge(mergetree, sr.regions[i].pos, sr.regions[i].len);
-                    }
-                    free(sr.regions);
-                } else {
-                    _insert_n_merge(mergetree, sr.region.pos, sr.region.len);
+                for (const auto& region :
+                     handle->file->actual_stale_regions(offset, length)) {
+                    _insert_n_merge(mergetree, region.pos, region.len);
                 }
 
                 // We don't need to free 'meta' as it will be NULL.

@@ -2753,92 +2753,60 @@ size_t filemgr_actual_stale_length(struct filemgr *file,
 
 // if a document is not physically consecutive,
 // return all fragmented regions.
-struct stale_regions filemgr::actual_stale_regions(bid_t offset,
-                                                   size_t length) {
-    uint8_t* buf = alca(uint8_t, this->blocksize);
-    size_t remaining = length;
-    size_t real_blocksize = this->blocksize;
-    size_t blocksize = real_blocksize;
-    size_t cur_pos, space_in_block, count;
-    bid_t cur_bid;
-    bool non_consecutive = ver_non_consecutive_doc(version);
-    struct DocBlkMeta blk_meta;
-    struct stale_regions ret;
-    struct StaleData *arr = nullptr, *cur_region;
+std::vector<StaleData> filemgr::actual_stale_regions(bid_t offset,
+                                                     size_t length) {
+    std::vector<StaleData> regions;
 
-    if (non_consecutive) {
-        blocksize -= DOCBLK_META_SIZE;
-
-        cur_bid = offset / this->blocksize;
-        // relative position in the block 'cur_bid'
-        cur_pos = offset % this->blocksize;
-
-        count = 0;
-        while (remaining) {
-            if (count == 1) {
-                // more than one stale region .. allocate array
-                size_t arr_size = (length / blocksize) + 2;
-                arr = (struct StaleData*)calloc(arr_size,
-                                                sizeof(struct StaleData));
-                arr[0] = ret.region;
-                ret.regions = arr;
-            }
-
-            if (count == 0) {
-                // Since n_regions will be 1 in most cases,
-                // we do not allocate heap memory when 'n_regions==1'.
-                cur_region = &ret.region;
-            } else {
-                cur_region = &ret.regions[count];
-            }
-            cur_region->pos = (cur_bid * real_blocksize) + cur_pos;
-
-            // subtract data size in the current block
-            space_in_block = blocksize - cur_pos;
-            if (space_in_block <= remaining) {
-                // rest of the current block (including block meta)
-                cur_region->len = real_blocksize - cur_pos;
-                remaining -= space_in_block;
-            } else {
-                cur_region->len = remaining;
-                remaining = 0;
-            }
-            count++;
-
-            if (remaining) {
-                // get next BID
-                read(cur_bid, (void*)buf, nullptr, true);
-                memcpy(&blk_meta, buf + blocksize, sizeof(blk_meta));
-                cur_bid = _endian_decode(blk_meta.next_bid);
-                cur_pos = 0; // beginning of the block
-            }
-        }
-        ret.n_regions = count;
-
-    } else {
+    if (!ver_non_consecutive_doc(version)) {
         // doc blocks are consecutive .. always return a single region.
-        ret.n_regions = 1;
-        ret.region.pos = offset;
-        ret.region.len = filemgr_actual_stale_length(this, offset, length);
+        regions.push_back(StaleData{
+                .pos = offset,
+                .len = static_cast<uint32_t>(
+                        filemgr_actual_stale_length(this, offset, length))});
+        return regions;
     }
 
-    return ret;
+    uint8_t* buf = alca(uint8_t, this->blocksize);
+    size_t remaining = length;
+    const size_t real_blocksize = this->blocksize;
+    const size_t blocksize = real_blocksize - DOCBLK_META_SIZE;
+    struct DocBlkMeta blk_meta;
+
+    bid_t cur_bid = offset / this->blocksize;
+    // relative position in the block 'cur_bid'
+    size_t cur_pos = offset % this->blocksize;
+
+    while (remaining) {
+        StaleData region{.pos = (cur_bid * real_blocksize) + cur_pos};
+
+        // subtract data size in the current block
+        const size_t space_in_block = blocksize - cur_pos;
+        if (space_in_block <= remaining) {
+            // rest of the current block (including block meta)
+            region.len = static_cast<uint32_t>(real_blocksize - cur_pos);
+            remaining -= space_in_block;
+        } else {
+            region.len = static_cast<uint32_t>(remaining);
+            remaining = 0;
+        }
+        regions.push_back(region);
+
+        if (remaining) {
+            // get next BID
+            read(cur_bid, (void*)buf, nullptr, true);
+            memcpy(&blk_meta, buf + blocksize, sizeof(blk_meta));
+            cur_bid = _endian_decode(blk_meta.next_bid);
+            cur_pos = 0; // beginning of the block
+        }
+    }
+
+    return regions;
 }
 
 void filemgr::mark_stale(bid_t offset, size_t length) {
     if (stale_list && length) {
-        size_t i;
-        struct stale_regions sr;
-
-        sr = actual_stale_regions(offset, length);
-
-        if (sr.n_regions > 1) {
-            for (i=0; i<sr.n_regions; ++i){
-                add_stale_block(sr.regions[i].pos, sr.regions[i].len);
-            }
-            free(sr.regions);
-        } else if (sr.n_regions == 1) {
-            add_stale_block(sr.region.pos, sr.region.len);
+        for (const auto& region : actual_stale_regions(offset, length)) {
+            add_stale_block(region.pos, region.len);
         }
     }
 }
