@@ -106,16 +106,11 @@ size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf)
     if (fs == FDB_RESULT_SUCCESS) {
         return keylen;
     }
-    const char* msg =
-            "docio_read_doc_key error: read failure on "
-            "offset %" _F64
-            " in a database file '%s' "
-            ": FDB status %d, lastbid 0x%" _X64
-            ", "
-            "curblock 0x%" _X64 ", curpos 0x%x\n";
     fdb_log(nullptr,
             FDB_RESULT_READ_FAIL,
-            msg,
+            "docio_read_doc_key error: read failure on offset {} in a database "
+            "file '{}' : FDB status {}, lastbid 0x{:x}, curblock 0x{:x}, "
+            "curpos 0x{:x}\n",
             offset,
             dhandle->file->filename.c_str(),
             fs,
@@ -602,8 +597,10 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
     fdb_status status =
             _fdb_open(&new_db, new_filename, FilenameMode::Actual, &config);
     if (status != FDB_RESULT_SUCCESS) {
-        return fdb_log(&handle->log_callback, status,
-                       "Error in opening a partially compacted file '%s' for recovery.",
+        return fdb_log(&handle->log_callback,
+                       status,
+                       "Error in opening a partially compacted file '{}' for "
+                       "recovery.",
                        new_filename);
     }
 
@@ -664,8 +661,8 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
         }
         fdb_log(&handle->log_callback,
                 FDB_RESULT_FAIL_BY_COMPACTION,
-                "Successfully used partially compacted file '%s' for recovery "
-                "replacing old file %s.",
+                "Successfully used partially compacted file '{}' for recovery "
+                "replacing old file {}.",
                 new_filename,
                 new_file->old_filename.c_str());
         // remove self: WARNING must not close this handle if snapshots
@@ -681,8 +678,8 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
     // file to ensure availability of data.
     fdb_log(&handle->log_callback,
             FDB_RESULT_SUCCESS,
-            "Partially compacted file '%s' could not be used for recovery. "
-            "Using old file %s.",
+            "Partially compacted file '{}' could not be used for recovery. "
+            "Using old file {}.",
             new_filename,
             handle->file->filename.c_str());
     new_db.file->remove_pending(handle->file, &handle->log_callback);
@@ -1002,8 +999,8 @@ fdb_snapshot_open_start:
             fs = clone.error();
             fdb_log(&handle_in->log_callback,
                     fs,
-                    "Warning: Snapshot clone at sequence number %" _F64
-                    "does not match its snapshot handle %" _F64 "in file '%s'.",
+                    "Warning: Snapshot clone at sequence number {} does not "
+                    "match its snapshot handle {} in file '{}'.",
                     seqnum,
                     handle_in->seqnum,
                     handle_in->file->filename.c_str());
@@ -1161,7 +1158,7 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         return fdb_log(&handle_in->log_callback,
                        FDB_RESULT_RONLY_VIOLATION,
                        "Warning: Rollback is not allowed on the read-only DB "
-                       "file '%s'.",
+                       "file '{}'.",
                        handle_in->file->filename.c_str());
     }
 
@@ -1287,7 +1284,7 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
         return fdb_log(&super_handle->log_callback,
                        FDB_RESULT_RONLY_VIOLATION,
                        "Warning: Rollback is not allowed on the read-only DB "
-                       "file '%s'.",
+                       "file '{}'.",
                        super_handle->file->filename.c_str());
     }
 
@@ -1523,11 +1520,10 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
     status = handle_out->bhandle->end();
     if (status != FDB_RESULT_SUCCESS) {
-        const char *msg = "Snapshot clone operation fails due to the errors in "
-            "btreeblk_end() in a database file '%s'\n";
         fdb_log(&handle_in->log_callback,
                 status,
-                msg,
+                "Snapshot clone operation fails due to the errors in "
+                "btreeblk_end() in a database file '{}'\n",
                 handle_in->file->filename.c_str());
     }
 
@@ -2096,11 +2092,10 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     // initialize pointer to the global operational stats of this KV store
     handle->op_stats = handle->file->get_ops_stats(handle->kvs);
     if (!handle->op_stats) {
-        const char *msg = "Database open fails due to the error in retrieving "
-            "the global operational stats of KV store in a database file '%s'\n";
         fdb_log(&handle->log_callback,
                 FDB_RESULT_OPEN_FAIL,
-                msg,
+                "Database open fails due to the error in retrieving the global "
+                "operational stats of KV store in a database file '{}'\n",
                 handle->file->filename.c_str());
         free(prev_filename);
         _fdb_open_abort(handle, created_kvs);
@@ -3793,7 +3788,7 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
         return fdb_log(
                 &handle->log_callback,
                 FDB_RESULT_RONLY_VIOLATION,
-                "Warning: SET is not allowed on the read-only DB file '%s'.",
+                "Warning: SET is not allowed on the read-only DB file '{}'.",
                 handle->file->filename.c_str());
     }
 
@@ -4048,7 +4043,7 @@ fdb_status fdb_del(fdb_kvs_handle *handle, fdb_doc *doc)
         return fdb_log(
                 &handle->log_callback,
                 FDB_RESULT_RONLY_VIOLATION,
-                "Warning: DEL is not allowed on the read-only DB file '%s'.",
+                "Warning: DEL is not allowed on the read-only DB file '{}'.",
                 handle->file->filename.c_str());
     }
 
@@ -4314,7 +4309,7 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
         return fdb_log(
                 &handle->log_callback,
                 FDB_RESULT_RONLY_VIOLATION,
-                "Warning: Commit is not allowed on the read-only DB file '%s'.",
+                "Warning: Commit is not allowed on the read-only DB file '{}'.",
                 handle->file->filename.c_str());
     }
 
@@ -5790,9 +5785,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                     // Invalid and corrupted header.
                     fdb_log(log_callback,
                             fs,
-                            "A commit header with block id (%" _F64
-                            ") in the file '%s'"
-                            " seems corrupted!",
+                            "A commit header with block id ({}) in the file "
+                            "'{}' seems corrupted!",
                             offset / blocksize,
                             handle->file->filename.c_str());
                     return fs;
@@ -5876,7 +5870,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                 if (fs != FDB_RESULT_SUCCESS) {
                     fdb_log(log_callback,
                             fs,
-                            "Commit failure on a new file '%s' during the "
+                            "Commit failure on a new file '{}' during the "
                             "compaction!",
                             new_file->filename.c_str());
                     return fs;
@@ -6161,7 +6155,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     if (!strcmp(new_filename, handle->file->filename.c_str())) {
         fdb_log(&handle->log_callback,
                 FDB_RESULT_INVALID_ARGS,
-                "New compacted file name '%s' matches old file '%s'.",
+                "New compacted file name '{}' matches old file '{}'.",
                 new_filename,
                 handle->file->filename.c_str());
         return FDB_RESULT_INVALID_ARGS;

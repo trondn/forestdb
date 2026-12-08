@@ -24,6 +24,7 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 #include "staleblock.h"
+#include <fmt/format.h>
 #include <cstdint>
 #include <expected>
 
@@ -39,10 +40,49 @@ size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf);
 size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf);
 int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux);
 
+/**
+ * Format an fdb_status with fmt as its numeric value (as the log messages
+ * did with printf's %d).
+ */
+inline int format_as(fdb_status status) {
+    return static_cast<int>(status);
+}
+
+/**
+ * Format a log message and pass it to the log callback (or print it to
+ * stderr if there is no callback). Use fdb_log() instead of calling this
+ * directly.
+ *
+ * @param callback The log callback (may be nullptr)
+ * @param status The status the message is about
+ * @param format The fmt format string
+ * @param args The arguments for the format string
+ * @return status
+ */
+fdb_status fdb_log_impl(ErrLogCallback* callback,
+                        fdb_status status,
+                        fmt::string_view format,
+                        fmt::format_args args);
+
+/**
+ * Log a message (formatted with fmt) through the log callback, or to
+ * stderr if there is no callback. The format string is checked against
+ * the arguments at compile time.
+ *
+ * @param callback The log callback (may be nullptr)
+ * @param status The status the message is about
+ * @param format The fmt format string
+ * @param args The arguments for the format string
+ * @return status (so it can be used as "return fdb_log(...);")
+ */
+template <typename... Args>
 fdb_status fdb_log(ErrLogCallback* callback,
                    fdb_status status,
-                   const char* format,
-                   ...);
+                   fmt::format_string<Args...> format,
+                   Args&&... args) {
+    return fdb_log_impl(
+            callback, status, format.get(), fmt::make_format_args(args...));
+}
 
 fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
                                fdb_kvs_handle *handle_out);

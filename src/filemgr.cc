@@ -136,26 +136,36 @@ void printISOTime(char* buffer, size_t buffer_len) {
     // final format: 2017-06-22T10:00:00.123-05:00
 }
 
-fdb_status fdb_log(ErrLogCallback* log_callback,
-                   fdb_status status,
-                   const char* format,
-                   ...) {
-    char msg[4096];
-    va_list args;
-    va_start(args, format);
-    vsnprintf(msg, sizeof(msg), format, args);
-    va_end(args);
+fdb_status fdb_log_impl(ErrLogCallback* log_callback,
+                        fdb_status status,
+                        fmt::string_view format,
+                        fmt::format_args args) {
+    std::string msg;
+    try {
+        msg = fmt::vformat(format, args);
+    } catch (const std::exception& e) {
+        // fmt throws for example for a null C string argument (and on
+        // allocation failure). Exceptions must not propagate out through
+        // the C API, so log the format string instead.
+        try {
+            msg = fmt::format("{} (failed to format the message: {})",
+                              std::string_view(format.data(), format.size()),
+                              e.what());
+        } catch (...) {
+            msg = "failed to format a log message";
+        }
+    }
 
     if (log_callback && log_callback->callback) {
-        log_callback->callback(status, msg, log_callback->ctx_data);
+        log_callback->callback(status, msg.c_str(), log_callback->ctx_data);
     } else {
         char ISO_time_buffer[64];
         printISOTime(ISO_time_buffer, 64);
-        if (status != FDB_RESULT_SUCCESS) {
-            fprintf(stderr, "%s [ERRO][FDB] %s\n", ISO_time_buffer, msg);
-        } else {
-            fprintf(stderr, "%s [INFO][FDB] %s\n", ISO_time_buffer, msg);
-        }
+        fprintf(stderr,
+                "%s [%s][FDB] %s\n",
+                ISO_time_buffer,
+                status != FDB_RESULT_SUCCESS ? "ERRO" : "INFO",
+                msg.c_str());
     }
     return status;
 }
@@ -181,7 +191,7 @@ static void _log_errno_str(ErrLogCallback* log_callback,
     if (error) {
         fdb_log(log_callback,
                 status,
-                "Error in %s on a database file '%s', errno = %d: '%s'",
+                "Error in {} on a database file '{}', errno = {}: '{}'",
                 what,
                 filename,
                 error.value(),
@@ -189,7 +199,7 @@ static void _log_errno_str(ErrLogCallback* log_callback,
     } else {
         fdb_log(log_callback,
                 status,
-                "Error in %s on a database file '%s'",
+                "Error in {} on a database file '{}'",
                 what,
                 filename);
     }
@@ -417,12 +427,10 @@ static fdb_status _filemgr_read_header(FileMgr* file,
         if (remain) {
             file->pos.fetch_sub(remain);
             file->last_commit.store(file->pos.load());
-            const char *msg = "Crash Detected: %" _F64 " non-block aligned bytes discarded "
-                "from a database file '%s'\n";
-            DBG(msg, remain, file->filename.c_str());
             fdb_log(log_callback,
                     FDB_RESULT_READ_FAIL /* Need to add a better error code*/,
-                    msg,
+                    "Crash Detected: {} non-block aligned bytes discarded from "
+                    "a database file '{}'\n",
                     remain,
                     file->filename.c_str());
         }
@@ -432,9 +440,10 @@ static fdb_status _filemgr_read_header(FileMgr* file,
             if (hdr_bid_local * file->blocksize >= file->pos) {
                 // Handling EOF scenario
                 status = FDB_RESULT_NO_DB_HEADERS;
-                const char *msg = "Unable to read block from file '%s' as EOF "
-                                  "reached\n";
-                fdb_log(log_callback, status, msg, file->filename.c_str());
+                fdb_log(log_callback,
+                        status,
+                        "Unable to read block from file '{}' as EOF reached\n",
+                        file->filename.c_str());
                 break;
             }
             auto read = filemgr_read_block(file, buf, hdr_bid_local);
@@ -515,35 +524,29 @@ static fdb_status _filemgr_read_header(FileMgr* file,
                     status = FDB_RESULT_CHECKSUM_ERROR;
                     uint32_t crc32 = get_checksum(
                             buf, len - sizeof(crc), crc_mode_e::CRC32);
-                    const char* msg =
-                            "Crash Detected: CRC on disk %u != %u "
-                            "in a database file '%s'\n";
-                    DBG(msg, crc_file, crc32, file->filename.c_str());
                     fdb_log(log_callback,
                             status,
-                            msg,
+                            "Crash Detected: CRC on disk {} != {} in a "
+                            "database file '{}'\n",
                             crc_file,
                             crc32,
                             file->filename.c_str());
                 } else {
                     status = FDB_RESULT_FILE_CORRUPTION;
-                    const char *msg = "Crash Detected: Wrong Magic %" _F64
-                                      " in a database file '%s'\n";
                     fdb_log(log_callback,
                             status,
-                            msg,
+                            "Crash Detected: Wrong Magic {} in a database file "
+                            "'{}'\n",
                             magic,
                             file->filename.c_str());
                 }
             } else {
                 status = FDB_RESULT_NO_DB_HEADERS;
                 if (block_counter == 1) {
-                    const char *msg = "Crash Detected: Last Block not DBHEADER %0.01x "
-                                      "in a database file '%s'\n";
-                    DBG(msg, marker[0], file->filename.c_str());
                     fdb_log(log_callback,
                             status,
-                            msg,
+                            "Crash Detected: Last Block not DBHEADER {:x} in a "
+                            "database file '{}'\n",
                             marker[0],
                             file->filename.c_str());
                 }
@@ -553,8 +556,9 @@ static fdb_status _filemgr_read_header(FileMgr* file,
                     if (file->config->num_keeping_headers &&
                         bad_header_count >= file->config->num_keeping_headers){
                         status = FDB_NONRECOVERABLE_ERR;
-                        fdb_log(log_callback, status,
-                                "Found too many (%d) bad dbheader blocks",
+                        fdb_log(log_callback,
+                                status,
+                                "Found too many ({}) bad dbheader blocks",
                                 bad_header_count);
                         break;
                     }
@@ -876,7 +880,9 @@ std::expected<FileMgr*, fdb_status> FileMgr::open(
         raw_file->fflags &= ~FILEMGR_SYNC;
     }
 
-    fdb_log(log_callback, FDB_RESULT_SUCCESS, "Forestdb opened database file %s",
+    fdb_log(log_callback,
+            FDB_RESULT_SUCCESS,
+            "Forestdb opened database file {}",
             filename);
 
     return raw_file;
@@ -956,9 +962,8 @@ std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(log_callback,
                 status,
-                "Failed to read a database header with block id %" _F64
-                " in "
-                "a database file '%s'",
+                "Failed to read a database header with block id {} in a "
+                "database file '{}'",
                 bid,
                 filename.c_str());
         return std::unexpected(status);
@@ -971,9 +976,9 @@ std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
         // and reused for incoming writes.
         /*
         fdb_log(log_callback, FDB_RESULT_FILE_CORRUPTION,
-                "A block marker of the database header block id %" _F64 " in "
-                "a database file '%s' does NOT match BLK_MARKER_DBHEADER!",
-                bid, file->filename.c_str());
+                "A block marker of the database header block id {} in a database
+        file '{}' does NOT match BLK_MARKER_DBHEADER!", bid,
+        file->filename.c_str());
         */
         return std::unexpected(FDB_RESULT_READ_FAIL);
     }
@@ -984,11 +989,8 @@ std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
     if (!ver_is_valid_magic(magic)) {
         fdb_log(log_callback,
                 FDB_RESULT_FILE_CORRUPTION,
-                "A block magic value of %" _F64
-                " in the database header block"
-                "id %" _F64
-                " in a database file '%s'"
-                "does NOT match FILEMGR_MAGIC %" _F64 "!",
+                "A block magic value of {} in the database header blockid {} "
+                "in a database file '{}'does NOT match FILEMGR_MAGIC {}!",
                 magic,
                 bid,
                 filename.c_str(),
@@ -1117,9 +1119,7 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
             fdb_log(log_callback,
                     fs,
                     "Failed to read a previous database header with block id "
-                    "%" _F64
-                    " in "
-                    "a database file '%s'",
+                    "{} in a database file '{}'",
                     bid,
                     filename.c_str());
             break;
@@ -1132,9 +1132,7 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
                 fdb_log(log_callback,
                         FDB_RESULT_FILE_CORRUPTION,
                         "A block marker of the previous database header block "
-                        "id %" _F64
-                        " in "
-                        "a database file '%s' does NOT match "
+                        "id {} in a database file '{}' does NOT match "
                         "BLK_MARKER_DBHEADER!",
                         bid,
                         filename.c_str());
@@ -1150,11 +1148,9 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
             // broken linked list
             fdb_log(log_callback,
                     FDB_RESULT_FILE_CORRUPTION,
-                    "A block magic value of %" _F64
-                    " of the previous database header block id %" _F64
-                    " in "
-                    "a database file '%s' does NOT match FILEMGR_MAGIC %" _F64
-                    "!",
+                    "A block magic value of {} of the previous database header "
+                    "block id {} in a database file '{}' does NOT match "
+                    "FILEMGR_MAGIC {}!",
                     magic,
                     bid,
                     filename.c_str(),
@@ -1253,7 +1249,7 @@ fdb_status FileMgr::close(bool cleanup_cache_onclose,
 
     fdb_log(log_callback,
             rv,
-            "Forestdb closed database file %s",
+            "Forestdb closed database file {}",
             filename.c_str());
 
     // remove filemgr structure if no thread refers to the file
@@ -1675,11 +1671,10 @@ fdb_status FileMgr::read(bid_t bid,
     uint64_t curr_pos = this->pos.load();
 
     if (pos >= curr_pos) {
-        const char *msg = "Read error: read offset %" _F64 " exceeds the file's "
-                          "current offset %" _F64 " in a database file '%s'\n";
         fdb_log(log_callback,
                 FDB_RESULT_READ_FAIL,
-                msg,
+                "Read error: read offset {} exceeds the file's current offset "
+                "{} in a database file '{}'\n",
                 pos,
                 curr_pos,
                 filename.c_str());
@@ -1702,11 +1697,11 @@ fdb_status FileMgr::read(bid_t bid,
         if (r == 0) {
             // cache miss
             if (!read_on_cache_miss) {
-                const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
-                    "doesn't exist in the cache and read_on_cache_miss flag is turned on.\n";
                 fdb_log(log_callback,
                         FDB_RESULT_READ_FAIL,
-                        msg,
+                        "Read error: BID {} in a database file '{}' doesn't "
+                        "exist in the cache and read_on_cache_miss flag is "
+                        "turned on.\n",
                         bid,
                         filename.c_str());
                 return FDB_RESULT_READ_FAIL;
@@ -1717,11 +1712,13 @@ fdb_status FileMgr::read(bid_t bid,
             if (!read) {
                 _log_errno_str(
                         log_callback, read.error(), "READ", filename.c_str());
-                const char* msg = "Read error: BID %" _F64
-                                  " in a database file '%s' "
-                                  "is not read correctly.\n";
                 status = read.error().status;
-                fdb_log(log_callback, status, msg, bid, filename.c_str());
+                fdb_log(log_callback,
+                        status,
+                        "Read error: BID {} in a database file '{}' is not "
+                        "read correctly.\n",
+                        bid,
+                        filename.c_str());
                 if (!log_callback || !log_callback->callback) {
                     dbg_print_buf(buf, blocksize, true, 16);
                 }
@@ -1730,11 +1727,10 @@ fdb_status FileMgr::read(bid_t bid,
             status = _filemgr_crc32_check(this, buf);
             if (status != FDB_RESULT_SUCCESS) {
                 _log_errno_str(log_callback, status, "READ", filename.c_str());
-                const char *msg = "Read error: checksum error on BID %" _F64 " in a database file '%s' "
-                    ": marker %x\n";
                 fdb_log(log_callback,
                         status,
-                        msg,
+                        "Read error: checksum error on BID {} in a database "
+                        "file '{}' : marker {:x}\n",
                         bid,
                         filename.c_str(),
                         *((uint8_t*)buf + blocksize - 1));
@@ -1753,10 +1749,14 @@ fdb_status FileMgr::read(bid_t bid,
             if (r != global_config.blocksize) {
                 _log_errno_str(
                         log_callback, (fdb_status)r, "WRITE", filename.c_str());
-                const char *msg = "Read error: BID %" _F64 " in a database file '%s' "
-                    "is not written in cache correctly: only %d bytes written.\n";
                 status = r < 0 ? (fdb_status) r : FDB_RESULT_WRITE_FAIL;
-                fdb_log(log_callback, status, msg, bid, filename.c_str(), r);
+                fdb_log(log_callback,
+                        status,
+                        "Read error: BID {} in a database file '{}' is not "
+                        "written in cache correctly: only {} bytes written.\n",
+                        bid,
+                        filename.c_str(),
+                        r);
                 if (!log_callback || !log_callback->callback) {
                     dbg_print_buf(buf, blocksize, true, 16);
                 }
@@ -1765,11 +1765,10 @@ fdb_status FileMgr::read(bid_t bid,
         }
     } else {
         if (!read_on_cache_miss) {
-            const char *msg = "Read error: BID %" _F64 " in a database file '%s':"
-                "block cache is not enabled.\n";
             fdb_log(log_callback,
                     FDB_RESULT_READ_FAIL,
-                    msg,
+                    "Read error: BID {} in a database file '{}':block cache is "
+                    "not enabled.\n",
                     bid,
                     filename.c_str());
             return FDB_RESULT_READ_FAIL;
@@ -1779,11 +1778,13 @@ fdb_status FileMgr::read(bid_t bid,
         if (!read) {
             _log_errno_str(
                     log_callback, read.error(), "READ", filename.c_str());
-            const char* msg = "Read error: BID %" _F64
-                              " in a database file '%s' "
-                              "is not read correctly (block cache disabled).\n";
             status = read.error().status;
-            fdb_log(log_callback, status, msg, bid, filename.c_str());
+            fdb_log(log_callback,
+                    status,
+                    "Read error: BID {} in a database file '{}' is not read "
+                    "correctly (block cache disabled).\n",
+                    bid,
+                    filename.c_str());
             if (!log_callback || !log_callback->callback) {
                 dbg_print_buf(buf, blocksize, true, 16);
             }
@@ -1793,11 +1794,10 @@ fdb_status FileMgr::read(bid_t bid,
         status = _filemgr_crc32_check(this, buf);
         if (status != FDB_RESULT_SUCCESS) {
             _log_errno_str(log_callback, status, "READ", filename.c_str());
-            const char *msg = "Read error: checksum error on BID %" _F64 " in a database file '%s' "
-                ": marker %x (block cache disabled)\n";
             fdb_log(log_callback,
                     status,
-                    msg,
+                    "Read error: checksum error on BID {} in a database file "
+                    "'{}' : marker {:x} (block cache disabled)\n",
                     bid,
                     filename.c_str(),
                     *((uint8_t*)buf + blocksize - 1));
@@ -1821,12 +1821,11 @@ fdb_status FileMgr::write_offset(bid_t bid,
     uint64_t curr_commit_pos = last_commit.load();
 
     if (offset + len > blocksize) {
-        const char *msg = "Write error: trying to write the buffer data "
-            "(offset: %" _F64 ", len: %" _F64 " that exceeds the block size "
-            "%" _F64 " in a database file '%s'\n";
         fdb_log(log_callback,
                 FDB_RESULT_WRITE_FAIL,
-                msg,
+                "Write error: trying to write the buffer data (offset: {}, "
+                "len: {} that exceeds the block size {} in a database file "
+                "'{}'\n",
                 offset,
                 len,
                 blocksize,
@@ -1837,12 +1836,10 @@ fdb_status FileMgr::write_offset(bid_t bid,
     if (sb_bmp_exists(sb)) {
         // block reusing is enabled
         if (!sb_ops.is_writable(this, bid)) {
-            const char *msg = "Write error: trying to write at the offset %" _F64 " that is "
-                              "not identified as a reusable block in "
-                              "a database file '%s'\n";
             fdb_log(log_callback,
                     FDB_RESULT_WRITE_FAIL,
-                    msg,
+                    "Write error: trying to write at the offset {} that is not "
+                    "identified as a reusable block in a database file '{}'\n",
                     pos,
                     filename.c_str());
             return FDB_RESULT_WRITE_FAIL;
@@ -1851,12 +1848,11 @@ fdb_status FileMgr::write_offset(bid_t bid,
         // stale blocks are not reused yet
         if (sb == nullptr || (sb && pos >= sb->config->num_sb * blocksize)) {
             // (non-sequential update is exceptionally allowed for superblocks)
-            const char *msg = "Write error: trying to write at the offset %" _F64 " that is "
-                              "smaller than the current commit offset %" _F64 " in "
-                              "a database file '%s'\n";
             fdb_log(log_callback,
                     FDB_RESULT_WRITE_FAIL,
-                    msg,
+                    "Write error: trying to write at the offset {} that is "
+                    "smaller than the current commit offset {} in a database "
+                    "file '{}'\n",
                     pos,
                     curr_commit_pos,
                     filename.c_str());
@@ -3331,8 +3327,10 @@ void FileMgr::dump_latency_stat(ErrLogCallback* log_callback) {
     lat_file = fopen(latency_file_path.c_str(), "a");
     if (!lat_file) {
         fdb_status status = FDB_RESULT_OPEN_FAIL;
-        const char *msg = "Warning: Unable to open latency stats file '%s'\n";
-        fdb_log(log_callback, status, msg, latency_file_path.c_str());
+        fdb_log(log_callback,
+                status,
+                "Warning: Unable to open latency stats file '{}'\n",
+                latency_file_path.c_str());
         return;
     }
     fprintf(lat_file, "latency(us)\t\tmin\t\tavg\t\tmax\t\tnum_samples\n");

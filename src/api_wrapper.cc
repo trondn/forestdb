@@ -56,9 +56,11 @@ fdb_status fdb_get_kv(fdb_kvs_handle *handle,
         if (doc) {
             fdb_doc_free(doc);
         }
-        fdb_log(&handle->log_callback, fs,
-                "Warning: Failed to allocate fdb_doc instance for key '%s' in "
-                "fdb_get_kv API.", (const char *)key);
+        fdb_log(&handle->log_callback,
+                fs,
+                "Warning: Failed to allocate fdb_doc instance for key '{}' in "
+                "fdb_get_kv API.",
+                (const char*)key);
         return fs;
     } // LCOV_EXCL_STOP
 
@@ -98,9 +100,11 @@ fdb_status fdb_set_kv(fdb_kvs_handle *handle,
         if (doc) {
             fdb_doc_free(doc);
         }
-        fdb_log(&handle->log_callback, fs,
-                "Warning: Failed to allocate fdb_doc instance for key '%s' in "
-                "fdb_set_kv API.", (const char *)key);
+        fdb_log(&handle->log_callback,
+                fs,
+                "Warning: Failed to allocate fdb_doc instance for key '{}' in "
+                "fdb_set_kv API.",
+                (const char*)key);
         return fs;
     } // LCOV_EXCL_STOP
 
@@ -134,9 +138,11 @@ fdb_status fdb_del_kv(fdb_kvs_handle *handle,
         if (doc) {
             fdb_doc_free(doc);
         }
-        fdb_log(&handle->log_callback, fs,
-                "Warning: Failed to allocate fdb_doc instance for key '%s' in "
-                "fdb_del_kv API.", (const char *)key);
+        fdb_log(&handle->log_callback,
+                fs,
+                "Warning: Failed to allocate fdb_doc instance for key '{}' in "
+                "fdb_del_kv API.",
+                (const char*)key);
         return fs;
     } // LCOV_EXCL_STOP
 

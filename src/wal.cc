@@ -965,10 +965,9 @@ fdb_status Wal::commit(Transaction* txn, ErrLogCallback* log_callback) {
                 } else {
                     fdb_log(log_callback,
                             status,
-                            "Wal commit called when wal_flush in progress."
-                            "item seqnum %" _F64
-                            " keylen %d flags %x action %d"
-                            "%s",
+                            "Wal commit called when wal_flush in progress. "
+                            "item seqnum {} keylen {} flags {:x} action {} in "
+                            "file '{}'",
                             _item->seqnum,
                             item->header->keylen,
                             _item->flag.load(),
@@ -1154,8 +1153,8 @@ inline fdb_status _wal_do_flush(WalItem* item,
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(&handle->log_callback,
                     fs,
-                    "Failed to flush WAL item (key '%s') into a database file "
-                    "'%s'",
+                    "Failed to flush WAL item (key '{}') into a database file "
+                    "'{}'",
                     (const char*)item->header->key,
                     handle->file->filename.c_str());
             return fs;
@@ -2250,8 +2249,8 @@ fdb_status Wal::close_impl(WalDiscardType type,
             if (_wal_snap_is_immutable(shandle)) {
                 fdb_log(log_callback,
                         FDB_RESULT_INVALID_ARGS,
-                        "WAL closed before snapshot close in kv id %" _F64
-                        " in file %s",
+                        "WAL closed before snapshot close in kv id {} in file "
+                        "{}",
                         shandle->id,
                         file->filename.c_str());
             }
@@ -2270,8 +2269,8 @@ fdb_status Wal::close_impl(WalDiscardType type,
             if (_wal_snap_is_immutable(shandle)) {
                 fdb_log(log_callback,
                         FDB_RESULT_INVALID_ARGS,
-                        "WAL closed before snapshot close in kv id %" _F64
-                        " with %" _F64 " docs in file %s",
+                        "WAL closed before snapshot close in kv id {} with {} "
+                        "docs in file {}",
                         shandle->id,
                         shandle->wal_ndocs.load(),
                         file->filename.c_str());
