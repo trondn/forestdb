@@ -405,9 +405,11 @@ int _cmp_str64(void *key1, void *key2, void* aux)
 
     if (key_ptr1 == nullptr && key_ptr2 == nullptr) {
         return 0;
-    } else if (key_ptr1 == nullptr) {
+    }
+    if (key_ptr1 == nullptr) {
         return -1;
-    } else if (key_ptr2 == nullptr) {
+    }
+    if (key_ptr2 == nullptr) {
         return 1;
     }
 
@@ -419,22 +421,22 @@ int _cmp_str64(void *key1, void *key2, void* aux)
     memset(&inflen, 0xff, sizeof(key_len_t));
     if (keylen1 == inflen) {
         return 1;
-    } else if (keylen2 == inflen) {
+    }
+    if (keylen2 == inflen) {
         return -1;
     }
 
     if (keylen1 == keylen2) {
         return memcmp((uint8_t*)key_ptr1 + sizeof(key_len_t),
                       (uint8_t*)key_ptr2 + sizeof(key_len_t), keylen1);
-    }else{
-        key_len_t len = std::min(keylen1, keylen2);
-        int cmp = memcmp((uint8_t*)key_ptr1 + sizeof(key_len_t),
-                         (uint8_t*)key_ptr2 + sizeof(key_len_t), len);
-        if (cmp != 0) return cmp;
-        else {
-            return (int)((int)keylen1 - (int)keylen2);
-        }
     }
+    key_len_t len = std::min(keylen1, keylen2);
+    int cmp = memcmp((uint8_t*)key_ptr1 + sizeof(key_len_t),
+                     (uint8_t*)key_ptr2 + sizeof(key_len_t),
+                     len);
+    if (cmp != 0)
+        return cmp;
+    return (int)((int)keylen1 - (int)keylen2);
 }
 
 BTreeKVOps* btree_str_kv_get_kb64_vb64(BTreeKVOps* kv_ops) {

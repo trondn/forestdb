@@ -105,24 +105,26 @@ size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf)
     fs = dhandle->read_doc_key(offset, &keylen, buf);
     if (fs == FDB_RESULT_SUCCESS) {
         return keylen;
-    } else {
-        const char *msg = "docio_read_doc_key error: read failure on "
-            "offset %" _F64 " in a database file '%s' "
-            ": FDB status %d, lastbid 0x%" _X64 ", "
-            "curblock 0x%" _X64 ", curpos 0x%x\n";
-        fdb_log(nullptr,
-                FDB_RESULT_READ_FAIL,
-                msg,
-                offset,
-                dhandle->file->filename.c_str(),
-                fs,
-                dhandle->lastbid,
-                dhandle->curblock,
-                dhandle->curpos);
-        dbg_print_buf(
-                dhandle->readbuffer.get(), dhandle->file->blocksize, true, 16);
-        return 0;
     }
+    const char* msg =
+            "docio_read_doc_key error: read failure on "
+            "offset %" _F64
+            " in a database file '%s' "
+            ": FDB status %d, lastbid 0x%" _X64
+            ", "
+            "curblock 0x%" _X64 ", curpos 0x%x\n";
+    fdb_log(nullptr,
+            FDB_RESULT_READ_FAIL,
+            msg,
+            offset,
+            dhandle->file->filename.c_str(),
+            fs,
+            dhandle->lastbid,
+            dhandle->curblock,
+            dhandle->curpos);
+    dbg_print_buf(
+            dhandle->readbuffer.get(), dhandle->file->blocksize, true, 16);
+    return 0;
 }
 
 void _fdb_invalidate_dbheader(fdb_kvs_handle *handle ){
@@ -173,9 +175,11 @@ int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux)
     is_key2_inf = _is_inf_key(key2);
     if (is_key1_inf && is_key2_inf) { // both are infinite
         return 0;
-    } else if (!is_key1_inf && is_key2_inf) { // key2 is infinite
+    }
+    if (!is_key1_inf && is_key2_inf) { // key2 is infinite
         return -1;
-    } else if (is_key1_inf && !is_key2_inf) { // key1 is infinite
+    }
+    if (is_key1_inf && !is_key2_inf) { // key1 is infinite
         return 1;
     }
 
@@ -184,9 +188,11 @@ int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux)
 
     if (keylen1 == 0 && keylen2 == 0) {
         return 0;
-    } else if (keylen1 ==0 && keylen2 > 0) {
+    }
+    if (keylen1 == 0 && keylen2 > 0) {
         return -1;
-    } else if (keylen1 > 0 && keylen2 == 0) {
+    }
+    if (keylen1 > 0 && keylen2 == 0) {
         return 1;
     }
 
@@ -389,15 +395,15 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     do {
         if (cur_bmp_revnum > stop_bmp_revnum) {
             break;
-        } else if (cur_bmp_revnum == stop_bmp_revnum) {
-
+        }
+        if (cur_bmp_revnum == stop_bmp_revnum) {
             bid_t sb_last_hdr_bid = BLK_NOT_FOUND;
             if (handle->file->sb) {
                 sb_last_hdr_bid = handle->file->sb->last_hdr_bid.load();
             }
             if (!handle->shandle && handle->file->sb &&
                 sb_last_hdr_bid != BLK_NOT_FOUND) {
-                hdr_off = (sb_last_hdr_bid+1) * blocksize;
+                hdr_off = (sb_last_hdr_bid + 1) * blocksize;
             }
 
             doc_scan_limit = hdr_off;
@@ -422,7 +428,8 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                     // TODO: Need to have this function return fdb_status, so that
                     // WAL restore operation should fail if offset < 0
                     break;
-                } else if ((uint64_t)_offset < offset) {
+                }
+                if ((uint64_t)_offset < offset) {
                     // If more than one writer is appending docs concurrently,
                     // they have their own doc block linked list and doc blocks
                     // may not be consecutive. For example,
@@ -430,13 +437,13 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                     // Writer 1): 100 -> 102 -> 2 -> 4     | commit
                     // Writer 2):    101 - > 103 -> 3 -> 5 |
                     //
-                    // In this case, if we read doc BID 102, then 'offset' will jump
-                    // to doc BID 2, without reading BID 103.
+                    // In this case, if we read doc BID 102, then 'offset' will
+                    // jump to doc BID 2, without reading BID 103.
                     //
                     // To address this issue, in case that 'offset' decreases,
-                    // remember the next doc block, and follow the doc linked list
-                    // first. After the linked list ends, 'offset' cursor will be
-                    // reset to 'next_doc_block'.
+                    // remember the next doc block, and follow the doc linked
+                    // list first. After the linked list ends, 'offset' cursor
+                    // will be reset to 'next_doc_block'.
                     next_doc_block = (offset / blocksize) + 1;
                 }
                 if (doc.key || (doc.length.flag & DOCIO_TXN_COMMITTED)) {
@@ -2268,9 +2275,8 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
             if (handle->file->get_header_revnum() == latest_header_revnum) {
                 _fdb_open_abort(handle, created_kvs);
                 return status;
-            } else {
-                status = FDB_RESULT_SUCCESS;
             }
+            status = FDB_RESULT_SUCCESS;
         } else {
             _fdb_open_abort(handle, created_kvs);
             return status;
@@ -2490,11 +2496,11 @@ inline int _fdb_seq_entry_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
             _get_entry(b, struct WalStaleSeqEntry, avl_entry);
     if (entry1->kv_id < entry2->kv_id) {
         return -1;
-    } else if (entry1->kv_id > entry2->kv_id) {
-        return 1;
-    } else {
-        return _CMP_U64(entry1->seqnum, entry2->seqnum);
     }
+    if (entry1->kv_id > entry2->kv_id) {
+        return 1;
+    }
+    return _CMP_U64(entry1->seqnum, entry2->seqnum);
 }
 
 // Compare function to sort KVS delta stat entries in the AVL tree during WAL flush
@@ -2508,11 +2514,11 @@ inline int _kvs_delta_stat_cmp(struct AvlNode* a,
             _get_entry(b, struct WalKvsDeltaStat, avl_entry);
     if (stat1->kv_id < stat2->kv_id) {
         return -1;
-    } else if (stat1->kv_id > stat2->kv_id) {
-        return 1;
-    } else {
-        return 0;
     }
+    if (stat1->kv_id > stat2->kv_id) {
+        return 1;
+    }
+    return 0;
 }
 
 inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
@@ -2712,7 +2718,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                     handle->dhandle->read_doc_key_meta(old_offset, &_doc, true);
             if (_offset < 0) {
                 return (fdb_status) _offset;
-            } else if (_offset == 0) {
+            }
+            if (_offset == 0) {
                 // Note that this is not an error as old_offset is pointing to
                 // the zero-filled region in a document block.
                 return FDB_RESULT_KEY_NOT_FOUND;
@@ -2775,7 +2782,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                     handle->dhandle->read_doc_key_meta(old_offset, &_doc, true);
             if (_offset < 0) {
                 return (fdb_status) _offset;
-            } else if (_offset == 0) {
+            }
+            if (_offset == 0) {
                 return FDB_RESULT_KEY_NOT_FOUND;
             }
             free(_doc.meta);
@@ -3702,22 +3710,21 @@ fdb_status fdb_get_byoffset(fdb_kvs_handle *handle, fdb_doc *doc)
     if (_offset <= 0 || !_doc.key || (_doc.length.flag & DOCIO_TXN_COMMITTED)) {
         handle->release_busy();
         return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
-    } else {
-        if (handle->kvs) {
-            fdb_kvs_id_t kv_id;
-            buf2kvid(handle->config.chunksize, _doc.key, &kv_id);
-            if (kv_id != handle->kvs->id) {
-                handle->release_busy();
-                free_docio_object(&_doc, 1, 1, 1);
-                return FDB_RESULT_KEY_NOT_FOUND;
-            }
-            _remove_kv_id(handle, &_doc);
-        }
-        if (!equal_docs(doc, &_doc)) {
-            free_docio_object(&_doc, 1, 1, 1);
+    }
+    if (handle->kvs) {
+        fdb_kvs_id_t kv_id;
+        buf2kvid(handle->config.chunksize, _doc.key, &kv_id);
+        if (kv_id != handle->kvs->id) {
             handle->release_busy();
+            free_docio_object(&_doc, 1, 1, 1);
             return FDB_RESULT_KEY_NOT_FOUND;
         }
+        _remove_kv_id(handle, &_doc);
+    }
+    if (!equal_docs(doc, &_doc)) {
+        free_docio_object(&_doc, 1, 1, 1);
+        handle->release_busy();
+        return FDB_RESULT_KEY_NOT_FOUND;
     }
 
     doc->seqnum = _doc.seqnum;
@@ -4677,9 +4684,8 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
 
     if (start_bid == BLK_NOT_FOUND || start_bid == stop_bid) {
         return fs;
-    } else {
-        offset = (start_bid + 1) * blocksize;
     }
+    offset = (start_bid + 1) * blocksize;
 
     // TODO: Need to adapt DocioHandle::read_doc to separate false checksum
     // errors.
@@ -4724,11 +4730,10 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                     if (ver_non_consecutive_doc(handle->file->version)) {
                         // Since MAGIC_002: should terminate the compaction.
                         return (fdb_status) _offset;
-                    } else {
-                        // MAGIC_000, 001: due to garbage (allocated but not written)
-                        // block, false alarm should be tolerable.
-                        break;
                     }
+                    // MAGIC_000, 001: due to garbage (allocated but not
+                    // written) block, false alarm should be tolerable.
+                    break;
                 }
                 if (_offset == 0 ||
                     (!doc.key && !(doc.length.flag & DOCIO_TXN_COMMITTED))) {
@@ -5361,7 +5366,8 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
 
     if (last_hdr_revnum < marker_revnum) {
         return FDB_RESULT_NO_DB_INSTANCE;
-    } else if (last_hdr_bid == marker_bid) {
+    }
+    if (last_hdr_bid == marker_bid) {
         // compact_upto marker is the same as the latest commit header.
         return _fdb_compact_move_docs(rhandle,
                                       new_file,
@@ -5941,12 +5947,12 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                             free(doc[i].body);
                         }
                         return (fdb_status)_offset;
-                    } else {
-                        // MAGIC_000, 001: due to garbage (allocated but not written)
-                        // block, false alarm should be tolerable.
-                        break;
                     }
-                } else if (_offset == 0) { // Reach zero-filled sub-block and skip it
+                    // MAGIC_000, 001: due to garbage (allocated but not
+                    // written) block, false alarm should be tolerable.
+                    break;
+                }
+                if (_offset == 0) { // Reach zero-filled sub-block and skip it
                     break;
                 }
 
@@ -7073,9 +7079,8 @@ fdb_status fdb_set_daemon_compaction_interval(fdb_file_handle *fhandle,
 
     if (handle->config.compaction_mode == FDB_COMPACTION_AUTO) {
         return compactor_set_compaction_interval(handle->file, interval);
-    } else {
-        return FDB_RESULT_INVALID_CONFIG;
     }
+    return FDB_RESULT_INVALID_CONFIG;
 }
 
 LIBFDB_API
@@ -7122,7 +7127,8 @@ fdb_status _fdb_close_root(fdb_kvs_handle *handle)
     if (handle->kvs) {
         if (handle->kvs->type == KvsType::Sub) {
             return fdb_kvs_close(handle);
-        } else if (handle->kvs->type == KvsType::Root) {
+        }
+        if (handle->kvs->type == KvsType::Root) {
             // close all sub-handles
             fs = fdb_kvs_close_all(handle);
             if (fs != FDB_RESULT_SUCCESS) {
@@ -7375,24 +7381,24 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
             ret += datasize;
             ret += nlivenodes * handle->config.blocksize;
             break;
-        } else { // for headers upto oldest header, sum up only deltas..
-            ret += deltasize; // root kv store or single kv instance mode
-            if (kv_info_offset != BLK_NOT_FOUND) { // Multi kv instance mode..
-                int64_t doc_offset;
-                DocioObject doc;
-                memset(&doc, 0, sizeof(DocioObject));
-                doc_offset =
-                        handle->dhandle->read_doc(kv_info_offset, &doc, true);
-                if (doc_offset <= 0) {
-                    fdb_log(&handle->log_callback, (fdb_status) doc_offset,
-                            "Read failure estimate_space_used.");
-                    return 0;
-                }
-                ret += _kvs_stat_get_sum_attr(
-                        doc.body, version, KvsStatAttr::DeltaSize);
-
-                free_docio_object(&doc, 1, 1, 1);
+        }
+        // for headers upto oldest header, sum up only deltas..
+        ret += deltasize; // root kv store or single kv instance mode
+        if (kv_info_offset != BLK_NOT_FOUND) { // Multi kv instance mode..
+            int64_t doc_offset;
+            DocioObject doc;
+            memset(&doc, 0, sizeof(DocioObject));
+            doc_offset = handle->dhandle->read_doc(kv_info_offset, &doc, true);
+            if (doc_offset <= 0) {
+                fdb_log(&handle->log_callback,
+                        (fdb_status)doc_offset,
+                        "Read failure estimate_space_used.");
+                return 0;
             }
+            ret += _kvs_stat_get_sum_attr(
+                    doc.body, version, KvsStatAttr::DeltaSize);
+
+            free_docio_object(&doc, 1, 1, 1);
         }
     }
 

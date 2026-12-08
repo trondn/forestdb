@@ -212,9 +212,8 @@ inline size_t _bmp_size_to_num_docs(uint64_t bmp_size) {
         // 8 bitmaps per byte
         uint64_t num_bits_per_doc = 8 * SB_MAX_BITMAP_DOC_SIZE;
         return (bmp_size + num_bits_per_doc - 1) / num_bits_per_doc;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 inline bool _is_bmp_set(uint8_t* bmp, bid_t bid) {
@@ -572,22 +571,21 @@ SbDecision sb_check_block_reusing(fdb_kvs_handle* handle)
         if (!sb_bmp_exists(sb)) {
             // block reusing has not been started yet
             return SbDecision::Reclaim;
-        } else {
-            // stale blocks are already being reused before
-            if (sb->num_free_blocks == 0) {
-                if (sb->rsv_bmp) {
-                    // reserved bitmap exists
-                    return SbDecision::Switch;
-                } else {
-                    // re-reclaim
-                    return SbDecision::Reclaim;
-                }
-            } else if ( (sb->num_free_blocks * 100 <
-                         sb->num_init_free_blocks * SB_PRE_RECLAIM_RATIO)) {
-                if (sb->num_init_free_blocks * handle->file->config->blocksize >
-                    SB_MIN_BLOCK_REUSING_FILESIZE)  {
-                    return SbDecision::Reserve;
-                }
+        }
+        // stale blocks are already being reused before
+        if (sb->num_free_blocks == 0) {
+            if (sb->rsv_bmp) {
+                // reserved bitmap exists
+                return SbDecision::Switch;
+            }
+            // re-reclaim
+            return SbDecision::Reclaim;
+        }
+        if ((sb->num_free_blocks * 100 <
+             sb->num_init_free_blocks * SB_PRE_RECLAIM_RATIO)) {
+            if (sb->num_init_free_blocks * handle->file->config->blocksize >
+                SB_MIN_BLOCK_REUSING_FILESIZE) {
+                return SbDecision::Reserve;
             }
         }
     }
@@ -982,10 +980,9 @@ sb_alloc_start_over:
         }
         if (switched) {
             goto sb_alloc_start_over;
-        } else {
-            sb->cur_alloc_bid.store(BLK_NOT_FOUND);
-            return BLK_NOT_FOUND;
         }
+        sb->cur_alloc_bid.store(BLK_NOT_FOUND);
+        return BLK_NOT_FOUND;
     }
 
     ret = sb->cur_alloc_bid.load();
@@ -1661,17 +1658,15 @@ fdb_status sb_read_latest(struct FileMgr* file,
 uint64_t sb_get_bmp_revnum(struct FileMgr* file) {
     if (file->sb) {
         return file->sb->bmp_revnum.load();
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 filemgr_header_revnum_t sb_get_min_live_revnum(struct FileMgr* file) {
     if (file->sb) {
         return file->sb->min_live_hdr_revnum;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 struct SbConfig sb_get_default_config() {

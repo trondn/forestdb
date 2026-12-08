@@ -340,9 +340,8 @@ struct AvlNode* avl_search_greater(struct AvlTree* tree,
     cmp = func(pp, node, tree->aux);
     if (cmp > 0) {
         return pp;
-    }else{
-        return avl_next(pp);
     }
+    return avl_next(pp);
 }
 
 struct AvlNode* avl_search_smaller(struct AvlTree* tree,
@@ -377,9 +376,8 @@ struct AvlNode* avl_search_smaller(struct AvlTree* tree,
     cmp = func(pp, node, tree->aux);
     if (cmp < 0) {
         return pp;
-    }else{
-        return avl_prev(pp);
     }
+    return avl_prev(pp);
 }
 
 void avl_init(struct AvlTree* tree, void* aux) {

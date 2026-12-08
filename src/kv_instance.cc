@@ -54,11 +54,11 @@ static int _kvs_cmp_id(struct AvlNode* a, struct AvlNode* b, void* aux) {
 
     if (aa->id < bb->id) {
         return -1;
-    } else if (aa->id > bb->id) {
-        return 1;
-    } else {
-        return 0;
     }
+    if (aa->id > bb->id) {
+        return 1;
+    }
+    return 0;
 }
 
 void _fdb_kvs_createNLinkKVHandle(fdb_file_handle* fhandle,
@@ -1066,15 +1066,13 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
             _fdb_kvs_header_free(kv_header);
             return 0;
 
-        } else {
-            _fdb_kvs_header_import(kv_header, doc.body,
-                                   doc.length.bodylen, version, false);
-            // get local sequence number for the KV instance
-            seqnum = _fdb_kvs_get_seqnum(kv_header,
-                                         handle->kvs->id);
-            _fdb_kvs_header_free(kv_header);
-            free_docio_object(&doc, 1, 1, 1);
         }
+        _fdb_kvs_header_import(
+                kv_header, doc.body, doc.length.bodylen, version, false);
+        // get local sequence number for the KV instance
+        seqnum = _fdb_kvs_get_seqnum(kv_header, handle->kvs->id);
+        _fdb_kvs_header_free(kv_header);
+        free_docio_object(&doc, 1, 1, 1);
     }
     return seqnum;
 }
@@ -1771,12 +1769,14 @@ fdb_kvs_remove_start:
         // file status was changed by other thread .. start over
         file->unlock_writer();
         goto fdb_kvs_remove_start;
-    } else if (fstatus == file_status_t::FILE_COMPACT_OLD) {
+    }
+    if (fstatus == file_status_t::FILE_COMPACT_OLD) {
         // Cannot remove existing KV store during compaction.
         // To remove a KV store, the corresponding first chunk in HB+trie
         // should be unlinked. This can be possible in the old file during
         // compaction, but impossible in the new file, since existing documents
-        // (including docs belonging to the KV store to be removed) are being moved.
+        // (including docs belonging to the KV store to be removed) are being
+        // moved.
         file->unlock_writer();
         return FDB_RESULT_FAIL_BY_COMPACTION;
     }

@@ -114,10 +114,9 @@ int HBTrie::reform_key_reverse(void* key, int keylen) {
 
     if (rsize == chunksize) {
         return keylen - chunksize;
-    } else {
-        // rsize: 1 ~ chunksize-1
-        return keylen - (chunksize * 2) + rsize;
     }
+    // rsize: 1 ~ chunksize-1
+    return keylen - (chunksize * 2) + rsize;
 }
 
 #define _get_leaf_kv_ops btree_fast_str_kv_get_kb64_vb64
@@ -560,9 +559,10 @@ HBTrieResult HBTrieIterator::prev_impl(
                             hr = HBTrieResult::HBTRIE_RESULT_FAIL;
                             HBTRIE_ITR_SET_MOVED(this);
                             break;
-                        } else if (chunkcmp > 0 && trie_arg->chunksize > 0) {
-                            // start_key's prefix is gerater than the skipped prefix
-                            // set largest key for next B+tree
+                        }
+                        if (chunkcmp > 0 && trie_arg->chunksize > 0) {
+                            // start_key's prefix is gerater than the skipped
+                            // prefix set largest key for next B+tree
                             chunk = alca(uint8_t, trie_arg->chunksize);
                             memset(chunk, 0xff, trie_arg->chunksize);
                             break;
@@ -882,9 +882,11 @@ HBTrieResult HBTrieIterator::next_impl(
                             keylen = offset_key;
                             chunk = nullptr;
                             break;
-                        } else if (chunkcmp > 0) {
-                            // start_key's prefix is gerater than the skipped prefix
-                            // we have to go back to parent B+tree and pick next entry
+                        }
+                        if (chunkcmp > 0) {
+                            // start_key's prefix is gerater than the skipped
+                            // prefix we have to go back to parent B+tree and
+                            // pick next entry
                             mempool_free(bmeta.data);
                             keylen = offset_key;
                             hr = HBTrieResult::HBTRIE_RESULT_FAIL;
@@ -1145,25 +1147,24 @@ HBTrieResult HBTrie::find_impl(void* key,
     if (root_bid == BLK_NOT_FOUND) {
         // retrieval fail
         return HBTrieResult::HBTRIE_RESULT_FAIL;
-    } else {
-        // read from root_bid
-        r = btree->init_from_bid(btreeblk_handle,
-                                 btree_blk_ops,
-                                 btree_kv_ops,
-                                 btree_nodesize,
-                                 root_bid);
-        if (r != BTreeResult::BTREE_RESULT_SUCCESS) {
-            return HBTrieResult::HBTRIE_RESULT_FAIL;
+    }
+    // read from root_bid
+    r = btree->init_from_bid(btreeblk_handle,
+                             btree_blk_ops,
+                             btree_kv_ops,
+                             btree_nodesize,
+                             root_bid);
+    if (r != BTreeResult::BTREE_RESULT_SUCCESS) {
+        return HBTrieResult::HBTRIE_RESULT_FAIL;
+    }
+    btree->aux = aux;
+    if (btree->ksize != chunksize || btree->vsize != valuelen) {
+        if (((chunksize << 4) | valuelen) == btree->ksize) {
+            // this is an old meta format
+            return HBTrieResult::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
         }
-        btree->aux = aux;
-        if (btree->ksize != chunksize || btree->vsize != valuelen) {
-            if (((chunksize << 4) | valuelen) == btree->ksize) {
-                // this is an old meta format
-                return HBTrieResult::HBTRIE_RESULT_INDEX_VERSION_NOT_SUPPORTED;
-            }
-            // B+tree root node is corrupted.
-            return HBTrieResult::HBTRIE_RESULT_INDEX_CORRUPTED;
-        }
+        // B+tree root node is corrupted.
+        return HBTrieResult::HBTRIE_RESULT_INDEX_CORRUPTED;
     }
 
     while (curchunkno < nchunk) {
@@ -1210,105 +1211,102 @@ HBTrieResult HBTrie::find_impl(void* key,
                 memcpy(valuebuf, hbmeta.value, valuelen);
             }
             return HBTrieResult::HBTRIE_RESULT_SUCCESS;
-        } else {
-            chunk = (uint8_t*)key + curchunkno * chunksize;
-            if (cpt_node) {
-                // leaf b-tree
-                size_t rawchunklen = reform_key_reverse(
-                        chunk, (nchunk - curchunkno) * chunksize);
-                if ((int)rawchunklen == -1)
-                    return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
+        }
+        chunk = (uint8_t*)key + curchunkno * chunksize;
+        if (cpt_node) {
+            // leaf b-tree
+            size_t rawchunklen = reform_key_reverse(
+                    chunk, (nchunk - curchunkno) * chunksize);
+            if ((int)rawchunklen == -1)
+                return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
 
-                _set_leaf_key(k, chunk, rawchunklen);
-                r = btree->find(k, btree_value);
-                _free_leaf_key(k);
-            } else {
-                r = btree->find(chunk, btree_value);
-            }
+            _set_leaf_key(k, chunk, rawchunklen);
+            r = btree->find(k, btree_value);
+            _free_leaf_key(k);
+        } else {
+            r = btree->find(chunk, btree_value);
         }
 
         if (r == BTreeResult::BTREE_RESULT_FAIL) {
             // retrieval fail
             return HBTrieResult::HBTRIE_RESULT_FAIL;
-        } else {
-            // same chunk exists
-            if (flag_arg & HBTRIE_PARTIAL_MATCH &&
-                curchunkno + 1 == nchunk - 1) {
-                // partial match mode & the last meaningful chunk
-                // return btree value
-                memcpy(valuebuf, btree_value, valuelen);
-                return HBTrieResult::HBTRIE_RESULT_SUCCESS;
+        }
+        // same chunk exists
+        if (flag_arg & HBTRIE_PARTIAL_MATCH && curchunkno + 1 == nchunk - 1) {
+            // partial match mode & the last meaningful chunk
+            // return btree value
+            memcpy(valuebuf, btree_value, valuelen);
+            return HBTrieResult::HBTRIE_RESULT_SUCCESS;
+        }
+
+        // check whether the value points to sub-tree or document
+        // check MSB
+        if (is_msb_set(btree_value)) {
+            // this is BID of b-tree node (by clearing MSB)
+            clear_msb(btree_value);
+            bid_new = btree_kv_ops->value2bid(btree_value);
+            bid_new = _endian_decode(bid_new);
+
+            if (btreelist) {
+                btreeitem->child_rootbid = bid_new;
+                btreeitem = &btreelist->emplace_back();
+                btree = &btreeitem->btree;
             }
 
-            // check whether the value points to sub-tree or document
-            // check MSB
-            if (is_msb_set(btree_value)) {
-                // this is BID of b-tree node (by clearing MSB)
-                clear_msb(btree_value);
-                bid_new = btree_kv_ops->value2bid(btree_value);
-                bid_new = _endian_decode(bid_new);
+            // fetch sub-tree
+            r = btree->init_from_bid(btreeblk_handle,
+                                     btree_blk_ops,
+                                     btree_kv_ops,
+                                     btree_nodesize,
+                                     bid_new);
+            if (r != BTreeResult::BTREE_RESULT_SUCCESS) {
+                return HBTrieResult::HBTRIE_RESULT_FAIL;
+            }
+            btree->aux = aux;
+        } else {
+            // this is offset of document (as it is), read entire key
 
-                if (btreelist) {
-                    btreeitem->child_rootbid = bid_new;
-                    btreeitem = &btreelist->emplace_back();
-                    btree = &btreeitem->btree;
+            std::vector<uint8_t> docrawkey_buf(HBTRIE_MAX_KEYLEN);
+            std::vector<uint8_t> dockey_buf(HBTRIE_MAX_KEYLEN);
+            uint8_t* docrawkey = docrawkey_buf.data();
+            uint8_t* dockey = dockey_buf.data();
+            uint32_t docrawkeylen, dockeylen;
+            uint64_t offset;
+            int docnchunk, diffchunkno;
+
+            HBTrieResult result = HBTrieResult::HBTRIE_RESULT_SUCCESS;
+
+            // get offset value from btree_value
+            offset = btree_kv_ops->value2bid(btree_value);
+            if (!(flag_arg & HBTRIE_PREFIX_MATCH_ONLY)) {
+                // read entire key
+                docrawkeylen = readkey(doc_handle, offset, docrawkey);
+                dockeylen = reform_key(docrawkey, docrawkeylen, dockey);
+                if ((int)dockeylen == -1) {
+                    return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
 
-                // fetch sub-tree
-                r = btree->init_from_bid(btreeblk_handle,
-                                         btree_blk_ops,
-                                         btree_kv_ops,
-                                         btree_nodesize,
-                                         bid_new);
-                if (r != BTreeResult::BTREE_RESULT_SUCCESS) {
-                    return HBTrieResult::HBTRIE_RESULT_FAIL;
-                }
-                btree->aux = aux;
-            } else {
-                // this is offset of document (as it is), read entire key
+                // find first different chunk
+                docnchunk = get_nchunk(dockey, dockeylen);
 
-                std::vector<uint8_t> docrawkey_buf(HBTRIE_MAX_KEYLEN);
-                std::vector<uint8_t> dockey_buf(HBTRIE_MAX_KEYLEN);
-                uint8_t* docrawkey = docrawkey_buf.data();
-                uint8_t* dockey = dockey_buf.data();
-                uint32_t docrawkeylen, dockeylen;
-                uint64_t offset;
-                int docnchunk, diffchunkno;
-
-                HBTrieResult result = HBTrieResult::HBTRIE_RESULT_SUCCESS;
-
-                // get offset value from btree_value
-                offset = btree_kv_ops->value2bid(btree_value);
-                if (!(flag_arg & HBTRIE_PREFIX_MATCH_ONLY)) {
-                    // read entire key
-                    docrawkeylen = readkey(doc_handle, offset, docrawkey);
-                    dockeylen = reform_key(docrawkey, docrawkeylen, dockey);
-                    if ((int)dockeylen == -1){
-                        return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
-                    }
-
-                    // find first different chunk
-                    docnchunk = get_nchunk(dockey, dockeylen);
-
-                    if (docnchunk == nchunk) {
-                        diffchunkno = find_diff_chunk(
-                                key, dockey, curchunkno, nchunk);
-                        if (diffchunkno == nchunk) {
-                            // success
-                            memcpy(valuebuf, btree_value, valuelen);
-                        } else {
-                            result = HBTrieResult::HBTRIE_RESULT_FAIL;
-                        }
+                if (docnchunk == nchunk) {
+                    diffchunkno =
+                            find_diff_chunk(key, dockey, curchunkno, nchunk);
+                    if (diffchunkno == nchunk) {
+                        // success
+                        memcpy(valuebuf, btree_value, valuelen);
                     } else {
                         result = HBTrieResult::HBTRIE_RESULT_FAIL;
                     }
                 } else {
-                    // just return value
-                    memcpy(valuebuf, btree_value, valuelen);
+                    result = HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
-
-                return result;
+            } else {
+                // just return value
+                memcpy(valuebuf, btree_value, valuelen);
             }
+
+            return result;
         }
     }
 
@@ -1808,16 +1806,15 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
                        buf);
             btreeitem->btree.update_meta(&meta);
             break;
+        }
+        chunk = key + curchunkno * chunksize;
+        if (cpt_node) {
+            // leaf b-tree
+            _set_leaf_key(k, chunk, rawkeylen - curchunkno * chunksize);
+            r = btreeitem->btree.find(k, btree_value);
+            _free_leaf_key(k);
         } else {
-            chunk = key + curchunkno * chunksize;
-            if (cpt_node) {
-                // leaf b-tree
-                _set_leaf_key(k, chunk, rawkeylen - curchunkno * chunksize);
-                r = btreeitem->btree.find(k, btree_value);
-                _free_leaf_key(k);
-            } else {
-                r = btreeitem->btree.find(chunk, btree_value);
-            }
+            r = btreeitem->btree.find(chunk, btree_value);
         }
 
         if (r == BTreeResult::BTREE_RESULT_FAIL) {

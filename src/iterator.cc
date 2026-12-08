@@ -49,14 +49,12 @@ static int _fdb_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
 {
     if (keylen1 == keylen2) {
         return memcmp(key1, key2, keylen1);
-    }else {
-        size_t len = std::min(keylen1, keylen2);
-        int cmp = memcmp(key1, key2, len);
-        if (cmp != 0) return cmp;
-        else {
-            return (int)((int)keylen1 - (int)keylen2);
-        }
     }
+    size_t len = std::min(keylen1, keylen2);
+    int cmp = memcmp(key1, key2, len);
+    if (cmp != 0)
+        return cmp;
+    return (int)((int)keylen1 - (int)keylen2);
 }
 
 static int _fdb_key_cmp(fdb_iterator *iterator, void *key1, size_t keylen1,
@@ -79,7 +77,8 @@ static int _fdb_key_cmp(fdb_iterator *iterator, void *key1, size_t keylen1,
             } else {
                 if (keylen1 == size_chunk) { // key1 < key2
                     return -1;
-                } else if (keylen2 == size_chunk) { // key1 > key2
+                }
+                if (keylen2 == size_chunk) { // key1 > key2
                     return 1;
                 }
                 cmp = iterator->handle->kvs_config.custom_cmp(
@@ -515,9 +514,8 @@ start:
         if (!snap_item) {
             if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
                 break;
-            } else {
-                return FDB_RESULT_ITERATOR_FAIL;
             }
+            return FDB_RESULT_ITERATOR_FAIL;
         }
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             cmp = _fdb_key_cmp(iterator, snap_item->header->key,
@@ -682,9 +680,9 @@ start:
         if (!snap_item) {
             if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
                 break;
-            } else { // no more keys in WAL or main index
-                return FDB_RESULT_ITERATOR_FAIL;
             }
+            // no more keys in WAL or main index
+            return FDB_RESULT_ITERATOR_FAIL;
         }
         // Compare key[WAL] with key[hb-trie]
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
@@ -1065,24 +1063,27 @@ fetch_hbtrie:
                             fetch_wal = false;
                             // fetch next key[HB+trie]
                             goto fetch_hbtrie;
-                        } else if (cmp > 0) {
+                        }
+                        if (cmp > 0) {
                             break;
                         }
                     }
                     iterator->tree_cursor = iterator->wal_itr->next();
                     continue;
-                } else if (iterator->end_key &&
-                           iterator->opt & FDB_ITR_SKIP_MAX_KEY) {
+                }
+                if (iterator->end_key && iterator->opt & FDB_ITR_SKIP_MAX_KEY) {
                     cmp = _fdb_key_cmp(iterator,
-                                       iterator->end_key, iterator->end_keylen,
+                                       iterator->end_key,
+                                       iterator->end_keylen,
                                        snap_item->header->key,
                                        snap_item->header->keylen);
                     if (cmp == 0 ||
                         // WAL cursor is positioned exactly at seeked end key
                         // but iterator must skip the end key!
                         // If hb+trie has an item, use that else return FAIL
-                        (cmp < 0 &&// WAL key out of range...
-                        !next_op)) { // Not called from fdb_iterator_seek_to_max
+                        (cmp < 0 && // WAL key out of range...
+                         !next_op)) { // Not called from
+                                      // fdb_iterator_seek_to_max
                         skip_wal = true;
                         iterator->status = IteratorStatus::Wal;
                     }
@@ -1132,24 +1133,28 @@ fetch_hbtrie:
                             fetch_wal = false;
                             // fetch next key[HB+trie]
                             goto fetch_hbtrie;
-                        } else if (cmp < 0) {
+                        }
+                        if (cmp < 0) {
                             break;
                         }
                     }
                     iterator->tree_cursor = iterator->wal_itr->prev();
                     continue;
-                } else if (iterator->start_key &&
-                           iterator->opt & FDB_ITR_SKIP_MIN_KEY) {
+                }
+                if (iterator->start_key &&
+                    iterator->opt & FDB_ITR_SKIP_MIN_KEY) {
                     cmp = _fdb_key_cmp(iterator,
-                                  snap_item->header->key,
-                                  snap_item->header->keylen,
-                                  iterator->start_key, iterator->start_keylen);
+                                       snap_item->header->key,
+                                       snap_item->header->keylen,
+                                       iterator->start_key,
+                                       iterator->start_keylen);
                     if (cmp == 0 ||
                         // WAL cursor is positioned exactly at seeked start key
                         // but iterator must skip the start key!
                         // If hb+trie has an item, use that else return FAIL
                         (cmp < 0 && // WAL key out of range and
-                        !next_op)) { // Not called from fdb_iterator_seek_to_min
+                         !next_op)) { // Not called from
+                                      // fdb_iterator_seek_to_min
                         skip_wal = true;
                         iterator->status = IteratorStatus::Wal;
                     }
@@ -1799,45 +1804,43 @@ start_seq:
     if (br == BTreeResult::BTREE_RESULT_FAIL) {
         if (iterator->tree_cursor == nullptr) {
             return FDB_RESULT_ITERATOR_FAIL;
-        } else {
-            while (iterator->tree_cursor) {
-                if (iterator->status == IteratorStatus::Wal) {
-                    // save the current point for direction change
-                    iterator->tree_cursor_prev = iterator->tree_cursor;
-                    iterator->tree_cursor = iterator->wal_itr->next();
-                    if (!iterator->tree_cursor) {
-                        return FDB_RESULT_ITERATOR_FAIL;
-                    }
-                } // else don't move - seek()/ init() already positioned cursor
-                // get the current item of WAL tree
-                iterator->status = IteratorStatus::Wal;
-                snap_item = iterator->tree_cursor;
-                uint8_t drop_logical_deletes =
-                    (snap_item->action == WAL_ACT_LOGICAL_REMOVE) &&
-                    (iterator->opt & FDB_ITR_NO_DELETES);
-                if (snap_item->action == WAL_ACT_REMOVE ||
-                    drop_logical_deletes) {
-                    if (br == BTreeResult::BTREE_RESULT_FAIL &&
-                        !iterator->tree_cursor) {
-                        return FDB_RESULT_ITERATOR_FAIL;
-                    }
-                    // this key is removed .. get next key[WAL]
-                    continue;
-                }
-                if (snap_item->seqnum < iterator->_seqnum) {
-                    // smaller than the current seqnum .. get next key[WAL]
-                    continue;
-                }
-                if (snap_item->seqnum > iterator->end_seqnum) {
-                    // out-of-range .. iterator terminates
+        }
+        while (iterator->tree_cursor) {
+            if (iterator->status == IteratorStatus::Wal) {
+                // save the current point for direction change
+                iterator->tree_cursor_prev = iterator->tree_cursor;
+                iterator->tree_cursor = iterator->wal_itr->next();
+                if (!iterator->tree_cursor) {
                     return FDB_RESULT_ITERATOR_FAIL;
                 }
-
-                offset = snap_item->offset;
-                iterator->_offset = offset; // stops b-tree lookups. favor wal
-                iterator->_seqnum = snap_item->seqnum;
-                break;
+            } // else don't move - seek()/ init() already positioned cursor
+            // get the current item of WAL tree
+            iterator->status = IteratorStatus::Wal;
+            snap_item = iterator->tree_cursor;
+            uint8_t drop_logical_deletes =
+                    (snap_item->action == WAL_ACT_LOGICAL_REMOVE) &&
+                    (iterator->opt & FDB_ITR_NO_DELETES);
+            if (snap_item->action == WAL_ACT_REMOVE || drop_logical_deletes) {
+                if (br == BTreeResult::BTREE_RESULT_FAIL &&
+                    !iterator->tree_cursor) {
+                    return FDB_RESULT_ITERATOR_FAIL;
+                }
+                // this key is removed .. get next key[WAL]
+                continue;
             }
+            if (snap_item->seqnum < iterator->_seqnum) {
+                // smaller than the current seqnum .. get next key[WAL]
+                continue;
+            }
+            if (snap_item->seqnum > iterator->end_seqnum) {
+                // out-of-range .. iterator terminates
+                return FDB_RESULT_ITERATOR_FAIL;
+            }
+
+            offset = snap_item->offset;
+            iterator->_offset = offset; // stops b-tree lookups. favor wal
+            iterator->_seqnum = snap_item->seqnum;
+            break;
         }
     }
 

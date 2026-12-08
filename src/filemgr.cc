@@ -366,22 +366,20 @@ bool FileMgr::is_writable(bid_t bid) {
     if (sb_bmp_exists(sb) && sb_ops.is_writable) {
         // block reusing is enabled
         return sb_ops.is_writable(this, bid);
-    } else {
-        uint64_t pos = bid * blocksize;
-        // Note that we don't need to grab file->lock here because
-        // 1) both file->pos and file->last_commit are only incremented.
-        // 2) file->last_commit is updated using the value of file->pos,
-        //    and always equal to or smaller than file->pos.
-        return (pos < this->pos.load() && pos >= last_commit.load());
     }
+    uint64_t pos = bid * blocksize;
+    // Note that we don't need to grab file->lock here because
+    // 1) both file->pos and file->last_commit are only incremented.
+    // 2) file->last_commit is updated using the value of file->pos,
+    //    and always equal to or smaller than file->pos.
+    return (pos < this->pos.load() && pos >= last_commit.load());
 }
 
 uint64_t FileMgr::get_sb_bmp_revnum() {
     if (sb && sb_ops.get_bmp_revnum) {
         return sb_ops.get_bmp_revnum(this);
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 static fdb_status _filemgr_read_header(struct FileMgr* file,
@@ -513,23 +511,22 @@ static fdb_status _filemgr_read_header(struct FileMgr* file,
 
                         file->version = magic;
                         return status;
-                    } else {
-                        status = FDB_RESULT_CHECKSUM_ERROR;
-                        uint32_t crc32 = get_checksum(
-                                reinterpret_cast<const uint8_t*>(buf),
-                                len - sizeof(crc),
-                                crc_mode_e::CRC32);
-                        const char* msg =
-                                "Crash Detected: CRC on disk %u != %u "
-                                "in a database file '%s'\n";
-                        DBG(msg, crc_file, crc32, file->filename.c_str());
-                        fdb_log(log_callback,
-                                status,
-                                msg,
-                                crc_file,
-                                crc32,
-                                file->filename.c_str());
                     }
+                    status = FDB_RESULT_CHECKSUM_ERROR;
+                    uint32_t crc32 =
+                            get_checksum(reinterpret_cast<const uint8_t*>(buf),
+                                         len - sizeof(crc),
+                                         crc_mode_e::CRC32);
+                    const char* msg =
+                            "Crash Detected: CRC on disk %u != %u "
+                            "in a database file '%s'\n";
+                    DBG(msg, crc_file, crc32, file->filename.c_str());
+                    fdb_log(log_callback,
+                            status,
+                            msg,
+                            crc_file,
+                            crc32,
+                            file->filename.c_str());
                 } else {
                     status = FDB_RESULT_FILE_CORRUPTION;
                     const char *msg = "Crash Detected: Wrong Magic %" _F64
@@ -1330,53 +1327,52 @@ fdb_status FileMgr::close(bool cleanup_cache_onclose,
                 register_file_removal(std::move(owned), log_callback);
             }
             return (fdb_status) rv;
-        } else {
-            rv = _filemgr_close_fd(this, log_callback);
-            if (cleanup_cache_onclose) {
-                if (in_place_compaction && orig_file_name) {
-                    uint32_t old_file_refcount = 0;
-                    const bool orig_exists =
-                            open_files.find(orig_file_name) != open_files.end();
+        }
+        rv = _filemgr_close_fd(this, log_callback);
+        if (cleanup_cache_onclose) {
+            if (in_place_compaction && orig_file_name) {
+                uint32_t old_file_refcount = 0;
+                const bool orig_exists =
+                        open_files.find(orig_file_name) != open_files.end();
 
-                    // get old file's ref count if exists
-                    struct FileMgr* old_file =
-                            get_instance_UNLOCKED(old_filename.c_str());
-                    if (old_file) {
-                        old_file_refcount = old_file->ref_count.load();
-                    }
+                // get old file's ref count if exists
+                struct FileMgr* old_file =
+                        get_instance_UNLOCKED(old_filename.c_str());
+                if (old_file) {
+                    old_file_refcount = old_file->ref_count.load();
+                }
 
-                    // If old file is opened by other handle, renaming should be
-                    // postponed. It will be renamed later by the handle referring
-                    // to the old file.
-                    if (!orig_exists && old_file_refcount == 0 &&
-                        (!is_file_removed || is_file_removed(orig_file_name))) {
-                        // If background file removal is not done yet, we postpone
-                        // file renaming at this time.
-                        if (rename(filename.c_str(), orig_file_name) < 0) {
-                            // Note that the renaming failure is not a critical
-                            // issue because the last compacted file will be automatically
-                            // identified and opened in the next fdb_open call.
-                            _log_errno_str(log_callback,
-                                           FDB_RESULT_FILE_RENAME_FAIL,
-                                           "CLOSE",
-                                           filename.c_str());
-                        }
+                // If old file is opened by other handle, renaming should be
+                // postponed. It will be renamed later by the handle referring
+                // to the old file.
+                if (!orig_exists && old_file_refcount == 0 &&
+                    (!is_file_removed || is_file_removed(orig_file_name))) {
+                    // If background file removal is not done yet, we postpone
+                    // file renaming at this time.
+                    if (rename(filename.c_str(), orig_file_name) < 0) {
+                        // Note that the renaming failure is not a critical
+                        // issue because the last compacted file will be
+                        // automatically identified and opened in the next
+                        // fdb_open call.
+                        _log_errno_str(log_callback,
+                                       FDB_RESULT_FILE_RENAME_FAIL,
+                                       "CLOSE",
+                                       filename.c_str());
                     }
                 }
-                file_lock.unlock();
-                // Clean up global hash table, WAL index, and buffer cache.
-                auto it = open_files.find(filename);
-                fdb_assert(it != open_files.end(), this, 0);
-
-                // Keep the open lock until the file is freed, as shutdown()
-                // must not tear down the block cache (which the destructor
-                // uses) in between
-                open_files.erase(it);
-                return (fdb_status) rv;
-            } else {
-                status.store(file_status_t::FILE_CLOSED);
             }
+            file_lock.unlock();
+            // Clean up global hash table, WAL index, and buffer cache.
+            auto it = open_files.find(filename);
+            fdb_assert(it != open_files.end(), this, 0);
+
+            // Keep the open lock until the file is freed, as shutdown()
+            // must not tear down the block cache (which the destructor
+            // uses) in between
+            open_files.erase(it);
+            return (fdb_status)rv;
         }
+        status.store(file_status_t::FILE_CLOSED);
     }
 
     file_lock.unlock();
@@ -2527,54 +2523,53 @@ fdb_status FileMgr::destroy_file(
             if (!offset) {
                 (void)file->ops->close(file->fd);
                 return to_fdb_status(offset.error(), FDB_RESULT_SEEK_FAIL);
-            } else { // Need to read DB header which contains old filename
-                file->pos.store(*offset);
-                // initialize CRC mode
-                if (file->config && file->config->options & FILEMGR_CREATE_CRC32) {
-                    file->crc_mode = crc_mode_e::CRC32;
-                } else {
-                    file->crc_mode = crc_mode_e::CRC_DEFAULT;
-                }
+            }
+            // Need to read DB header which contains old filename
+            file->pos.store(*offset);
+            // initialize CRC mode
+            if (file->config && file->config->options & FILEMGR_CREATE_CRC32) {
+                file->crc_mode = crc_mode_e::CRC32;
+            } else {
+                file->crc_mode = crc_mode_e::CRC_DEFAULT;
+            }
 
-                status = _filemgr_load_sb(file, nullptr);
-                if (status != FDB_RESULT_SUCCESS) {
-                    file->ops->close(file->fd);
-                    return status;
-                }
-
-                status = _filemgr_read_header(file, nullptr);
-                if (status != FDB_RESULT_SUCCESS) {
-                    file->ops->close(file->fd);
-                    return status;
-                }
-                if (file->header.data) {
-                    size_t new_fnamelen_off = ver_get_new_filename_off(file->
-                                                                      version);
-                    size_t old_fnamelen_off = new_fnamelen_off + 2;
-                    uint16_t *new_filename_len_ptr = (uint16_t *)((char *)
-                                                     file->header.data
-                                                     + new_fnamelen_off);
-                    uint16_t new_filename_len =
-                                      _endian_decode(*new_filename_len_ptr);
-                    uint16_t *old_filename_len_ptr = (uint16_t *)((char *)
-                                                     file->header.data
-                                                     + old_fnamelen_off);
-                    uint16_t old_filename_len =
-                                      _endian_decode(*old_filename_len_ptr);
-                    old_filename = (char *)file->header.data + old_fnamelen_off
-                                   + 2 + new_filename_len;
-                    if (old_filename_len) {
-                        status = FileMgr::destroy_file(
-                                old_filename, config, destroy_set);
-                    }
-                }
+            status = _filemgr_load_sb(file, nullptr);
+            if (status != FDB_RESULT_SUCCESS) {
                 file->ops->close(file->fd);
-                if (status == FDB_RESULT_SUCCESS) {
-                    if (filemgr_does_file_exist(filename)
-                                               == FDB_RESULT_SUCCESS) {
-                        if (remove(filename)) {
-                            status = FDB_RESULT_FILE_REMOVE_FAIL;
-                        }
+                return status;
+            }
+
+            status = _filemgr_read_header(file, nullptr);
+            if (status != FDB_RESULT_SUCCESS) {
+                file->ops->close(file->fd);
+                return status;
+            }
+            if (file->header.data) {
+                size_t new_fnamelen_off =
+                        ver_get_new_filename_off(file->version);
+                size_t old_fnamelen_off = new_fnamelen_off + 2;
+                uint16_t* new_filename_len_ptr =
+                        (uint16_t*)((char*)file->header.data +
+                                    new_fnamelen_off);
+                uint16_t new_filename_len =
+                        _endian_decode(*new_filename_len_ptr);
+                uint16_t* old_filename_len_ptr =
+                        (uint16_t*)((char*)file->header.data +
+                                    old_fnamelen_off);
+                uint16_t old_filename_len =
+                        _endian_decode(*old_filename_len_ptr);
+                old_filename = (char*)file->header.data + old_fnamelen_off + 2 +
+                               new_filename_len;
+                if (old_filename_len) {
+                    status = FileMgr::destroy_file(
+                            old_filename, config, destroy_set);
+                }
+            }
+            file->ops->close(file->fd);
+            if (status == FDB_RESULT_SUCCESS) {
+                if (filemgr_does_file_exist(filename) == FDB_RESULT_SUCCESS) {
+                    if (remove(filename)) {
+                        status = FDB_RESULT_FILE_REMOVE_FAIL;
                     }
                 }
             }
@@ -3255,17 +3250,16 @@ struct KvsOpsStat* FileMgr::get_ops_stats(struct KvsInfo* kvs) {
     struct KvsOpsStat* stat = nullptr;
     if (!kvs || (kvs && kvs->id == 0)) {
         return &header.op_stat;
-    } else {
-        struct KvsHeader* kv_header = this->kv_header;
-        struct AvlNode* a;
-        struct KvsNode query, *node;
-        std::scoped_lock kv_header_guard(kv_header->mutex);
-        query.id = kvs->id;
-        a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
-        if (a) {
-            node = _get_entry(a, struct KvsNode, avl_id);
-            stat = &node->op_stat;
-        }
+    }
+    struct KvsHeader* kv_header = this->kv_header;
+    struct AvlNode* a;
+    struct KvsNode query, *node;
+    std::scoped_lock kv_header_guard(kv_header->mutex);
+    query.id = kvs->id;
+    a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
+    if (a) {
+        node = _get_entry(a, struct KvsNode, avl_id);
+        stat = &node->op_stat;
     }
     return stat;
 }
