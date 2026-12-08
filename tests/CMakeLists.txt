@@ -1,4 +1,4 @@
-SET(STAT_AGGREGATOR
+set(STAT_AGGREGATOR
     ${PROJECT_SOURCE_DIR}/tests/stats-agg/stat_aggregator.cc)
 add_library(TEST_STAT_AGG OBJECT ${STAT_AGGREGATOR})
 set_target_properties(TEST_STAT_AGG PROPERTIES EXCLUDE_FROM_ALL TRUE)
