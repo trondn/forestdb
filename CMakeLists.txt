@@ -127,6 +127,10 @@ target_link_libraries(forestdb_objects PUBLIC
 
 add_library(forestdb SHARED)
 target_link_libraries(forestdb PRIVATE forestdb_objects)
+# Users of the library get the public API headers (libforestdb/*.h)
+target_include_directories(forestdb PUBLIC
+                           $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+                           $<INSTALL_INTERFACE:include>)
 if (WIN32)
     # The exported functions are listed in the module definition file
     target_sources(forestdb PRIVATE ${PROJECT_SOURCE_DIR}/src/forestdb.def)
