@@ -197,7 +197,7 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
 
     if (mutno && (mutno % SNAPSHOT_FREQ) == 0) {
         // Take a snapshot of main kv store as well as the key_map for reference
-        std::lock_guard<std::mutex> guard(st->mutex);
+        std::scoped_lock guard(st->mutex);
         st->latest_snap_idx = (st->latest_snap_idx + 1) % MAX_NUM_SNAPSHOTS;
         st->keymap[docid] = key_ver;
         if (st->snaps[st->latest_snap_idx].snap) {
@@ -209,7 +209,7 @@ fdb_status indexer_set(storage_t *st, int docid, int mutno, bool isdel)
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         memcpy(st->snaps[st->latest_snap_idx]._key_map, st->keymap, NUM_DOCS);
     } else { // just update the reference map
-        std::lock_guard<std::mutex> guard(st->mutex);
+        std::scoped_lock guard(st->mutex);
         st->keymap[docid] = key_ver;
     }
 
@@ -417,7 +417,7 @@ void indexer_pattern_test()
     }
 
     {
-        std::lock_guard<std::mutex> guard(db.mutex);
+        std::scoped_lock guard(db.mutex);
         db.shutdown = true;
     }
 

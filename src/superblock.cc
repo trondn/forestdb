@@ -227,7 +227,7 @@ static void sb_bmp_barrier_on(struct Superblock* sb) {
         // now bmp pointer & related variables are being changed.
         // decrease count and grab lock until the change is done.
         sb->bmp_rcount.fetch_sub(1);
-        std::lock_guard<std::mutex> guard(sb->bmp_lock);
+        std::scoped_lock guard(sb->bmp_lock);
 
         // got control: means that change is done.
         // re-increase the count
@@ -390,7 +390,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
         return FDB_RESULT_SUCCESS;
     }
 
-    std::lock_guard<std::mutex> guard(sb->bmp_load_lock);
+    std::scoped_lock guard(sb->bmp_load_lock);
 
     // check once again if superblock is already initialized
     // while the thread was blocked by the lock.

@@ -251,7 +251,7 @@ inline bool _wal_snap_is_immutable(SnapHandle* shandle) {
 SnapHandle* Wal::fetch_snapshot(fdb_kvs_id_t kv_id) {
     SnapHandle* open_snapshot;
     wal_snapid_t snap_id, snap_flush_id = 0;
-    std::lock_guard<std::mutex> wal_guard(mutex);
+    std::scoped_lock wal_guard(mutex);
     open_snapshot = get_latest_snapshot(kv_id);
     if (!open_snapshot || // if first WAL item inserted for KV store
         _wal_snap_is_immutable(open_snapshot) ||//Write barrier (snapshot_open)
@@ -878,7 +878,7 @@ fdb_status Wal::find_kv_id(Transaction* txn,
 void Wal::free_item(WalItem* item) {
     SnapHandle* shandle = item->shandle;
     if (--shandle->wal_ndocs == 0) {
-        std::lock_guard<std::mutex> wal_guard(mutex);
+        std::scoped_lock wal_guard(mutex);
         DBG("Last item removed from snapshot %" _F64 "-%" _F64 " %" _F64
             " kv id %" _F64 ". Destroy snapshot handle..\n",
             shandle->snap_stop_idx,
@@ -936,7 +936,7 @@ fdb_status Wal::commit(Transaction* txn, ErrLogCallback* log_callback) {
                     list_remove(&item->header->items, &_item->list_elem);
                     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                         size_t seq_shard_num = _item->seqnum % num_shards;
-                        std::lock_guard<std::mutex> seq_shard_guard(
+                        std::scoped_lock seq_shard_guard(
                                 seq_shards[seq_shard_num].mutex);
                         avl_remove(&seq_shards[seq_shard_num]._map,
                                    &_item->avl_seq);
@@ -1028,8 +1028,7 @@ void Wal::release_item(size_t shard_num, fdb_kvs_id_t kv_id, WalItem* item) {
     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
         size_t seq_shard_num;
         seq_shard_num = item->seqnum % num_shards;
-        std::lock_guard<std::mutex> seq_shard_guard(
-                seq_shards[seq_shard_num].mutex);
+        std::scoped_lock seq_shard_guard(seq_shards[seq_shard_num].mutex);
         avl_remove(&seq_shards[seq_shard_num]._map, &item->avl_seq);
     }
 
@@ -1084,7 +1083,7 @@ ListElem* Wal::release_items(size_t shard_num, WalItem* item) {
 // reflected in the main index and future snapshots must not access these
 void Wal::snap_mark_flushed() {
     struct AvlNode* a;
-    std::lock_guard<std::mutex> wal_guard(mutex);
+    std::scoped_lock wal_guard(mutex);
     for (a = avl_first(&wal_snapshot_tree); a; a = avl_next(a)) {
         SnapHandle* shandle = _get_entry(a, SnapHandle, avl_id);
         shandle->is_flushed = true;
@@ -1118,8 +1117,7 @@ fdb_status Wal::release_flushed_items(WalFlushItems* flush_items) {
             shard_num = get_checksum((uint8_t*)item->header->key,
                                      item->header->keylen) %
                         num_shards;
-            std::lock_guard<std::mutex> shard_guard(
-                    key_shards[shard_num].mutex);
+            std::scoped_lock shard_guard(key_shards[shard_num].mutex);
 
             release_items(shard_num, item);
         }
@@ -1138,8 +1136,7 @@ fdb_status Wal::release_flushed_items(WalFlushItems* flush_items) {
             shard_num = get_checksum((uint8_t*)item->header->key,
                                      item->header->keylen) %
                         num_shards;
-            std::lock_guard<std::mutex> shard_guard(
-                    key_shards[shard_num].mutex);
+            std::scoped_lock shard_guard(key_shards[shard_num].mutex);
             release_items(shard_num, item);
         }
     }
@@ -1404,7 +1401,7 @@ SnapHandle* SnapHandle::open_durable(FileMgr& file,
     fdb_assert(seqnum != FDB_SNAPSHOT_INMEM, seqnum, key_cmp_info.kvs);
     const fdb_kvs_id_t kv_id = key_cmp_info.kvs ? key_cmp_info.kvs->id : 0;
     auto* shandle = _wal_snapshot_create(kv_id, 0, 0);
-    std::lock_guard<std::mutex> wal_guard(file.wal->mutex);
+    std::scoped_lock wal_guard(file.wal->mutex);
     _wal_snapshot_init(shandle, &file, txn, seqnum, &key_cmp_info);
     return shandle;
 }
@@ -2343,7 +2340,7 @@ fdb_status Wal::close_impl(WalDiscardType type,
                     if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                         // remove from seq hash table
                         seq_shard_num = item->seqnum % num_shards_arg;
-                        std::lock_guard<std::mutex> seq_shard_guard(
+                        std::scoped_lock seq_shard_guard(
                                 seq_shards[seq_shard_num].mutex);
                         avl_remove(&seq_shards[seq_shard_num]._map,
                                    &item->avl_seq);
@@ -2443,7 +2440,7 @@ void Wal::set_dirty_status(WalDirtyStatus status, bool set_on_non_pending) {
 
 WalDirtyStatus Wal::get_dirty_status() {
     WalDirtyStatus ret;
-    std::lock_guard<std::mutex> wal_guard(mutex);
+    std::scoped_lock wal_guard(mutex);
     ret = wal_dirty;
     return ret;
 }

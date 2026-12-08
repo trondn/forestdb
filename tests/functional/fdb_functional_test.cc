@@ -1754,13 +1754,13 @@ void *_worker_thread(void *voidargs)
     // wait until all other threads open the DB file.
     // (to avoid performing compaction before opening the file)
     {
-        std::lock_guard<std::mutex> guard(*args->filename_count_lock);
+        std::scoped_lock guard(*args->filename_count_lock);
         *args->n_opened += 1;
     }
     do {
         bool all_opened;
         {
-            std::lock_guard<std::mutex> guard(*args->filename_count_lock);
+            std::scoped_lock guard(*args->filename_count_lock);
             all_opened = (size_t)(*args->n_opened) == args->nthreads;
         }
         if (all_opened) {
@@ -1820,8 +1820,7 @@ void *_worker_thread(void *voidargs)
                         info.new_filename == nullptr && args->tid == 0) {
                         // do compaction for every COMPACT_TERM batch
                         {
-                            std::lock_guard<std::mutex> guard(
-                                    *args->filename_count_lock);
+                            std::scoped_lock guard(*args->filename_count_lock);
                             *args->filename_count += 1;
                             filename_count = *args->filename_count;
                         }
@@ -1830,8 +1829,7 @@ void *_worker_thread(void *voidargs)
 
                         status = fdb_compact(dbfile, temp);
                         if (status != FDB_RESULT_SUCCESS) {
-                            std::lock_guard<std::mutex> guard(
-                                    *args->filename_count_lock);
+                            std::scoped_lock guard(*args->filename_count_lock);
                             *args->filename_count -= 1;
                         }
 

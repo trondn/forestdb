@@ -282,7 +282,7 @@ static struct BcacheItem* _bcache_alloc_freeblock() {
     struct BcacheItem* item;
 
     {
-        std::lock_guard<std::mutex> guard(freelist_lock);
+        std::scoped_lock guard(freelist_lock);
         e = list_pop_front(&freelist);
         if (e) {
             freelist_count--;
@@ -297,7 +297,7 @@ static struct BcacheItem* _bcache_alloc_freeblock() {
 }
 
 static void _bcache_release_freeblock(struct BcacheItem* item) {
-    std::lock_guard<std::mutex> guard(freelist_lock);
+    std::scoped_lock guard(freelist_lock);
     item->flag = BCACHE_FREE;
     item->score = 0;
     list_push_front(&freelist, &item->list_elem);
@@ -309,7 +309,7 @@ static struct FnameDicItem* _next_dead_fname_zombie(void) {
     struct FnameDicItem* fname_item;
     bool found = false;
     {
-        std::lock_guard<std::shared_mutex> guard(filelist_lock);
+        std::scoped_lock guard(filelist_lock);
         e = list_begin(&file_zombies);
         while (e) {
             fname_item = _get_entry(e, struct FnameDicItem, le);
@@ -785,7 +785,7 @@ static struct FnameDicItem* _fname_create(struct FileMgr* file) {
     file->bcache.store(fname_new, std::memory_order_relaxed);
 
     {
-        std::lock_guard<std::shared_mutex> guard(filelist_lock);
+        std::scoped_lock guard(filelist_lock);
         if (num_files == file_array_capacity) {
             file_array_capacity *= 2;
             file_list = (struct FnameDicItem**)realloc(
@@ -802,7 +802,7 @@ static bool _fname_try_free(struct FnameDicItem* fname) {
     bool ret = true;
 
     {
-        std::lock_guard<std::shared_mutex> guard(filelist_lock);
+        std::scoped_lock guard(filelist_lock);
         // Remove from the file list array
         bool found = false;
         for (size_t i = 0; i < num_files; ++i) {
@@ -890,7 +890,7 @@ int bcache_read(struct FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
         fname->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
 
         size_t shard_num = bid % fname->num_shards;
-        std::lock_guard<std::mutex> shard_guard(fname->shards[shard_num].mutex);
+        std::scoped_lock shard_guard(fname->shards[shard_num].mutex);
 
         // search shard hash table
         h = hash_find(&fname->shards[shard_num].hashtable, &query.hash_elem);
@@ -1000,7 +1000,7 @@ int bcache_write(struct FileMgr* file,
 
     fname_new = file->bcache;
     if (fname_new == nullptr) {
-        std::lock_guard<std::mutex> guard(bcache_lock);
+        std::scoped_lock guard(bcache_lock);
         fname_new = file->bcache;
         if (fname_new == nullptr) {
             // filename doesn't exist in filename dictionary .. create
@@ -1117,7 +1117,7 @@ int bcache_write_partial(struct FileMgr* file,
 
     fname_new = file->bcache;
     if (fname_new == nullptr) {
-        std::lock_guard<std::mutex> guard(bcache_lock);
+        std::scoped_lock guard(bcache_lock);
         fname_new = file->bcache;
         if (fname_new == nullptr) {
             // filename doesn't exist in filename dictionary .. create
@@ -1132,7 +1132,7 @@ int bcache_write_partial(struct FileMgr* file,
     // set query
     query.bid = bid;
 
-    std::lock_guard<std::mutex> shard_guard(fname_new->shards[shard_num].mutex);
+    std::scoped_lock shard_guard(fname_new->shards[shard_num].mutex);
 
     // search hash table
     h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
@@ -1241,8 +1241,7 @@ void bcache_remove_clean_blocks(struct FileMgr* file) {
         // remove all clean blocks from each shard in a file.
         size_t i = 0;
         for (; i < fname_item->num_shards; ++i) {
-            std::lock_guard<std::mutex> shard_guard(
-                    fname_item->shards[i].mutex);
+            std::scoped_lock shard_guard(fname_item->shards[i].mutex);
             e = list_begin(&fname_item->shards[i].cleanlist);
             while(e){
                 item = _get_entry(e, struct BcacheItem, list_elem);
@@ -1410,7 +1409,7 @@ void bcache_shutdown()
     struct ListElem* e;
 
     {
-        std::lock_guard<std::mutex> guard(freelist_lock);
+        std::scoped_lock guard(freelist_lock);
         e = list_begin(&freelist);
         while (e) {
             item = _get_entry(e, struct BcacheItem, list_elem);
@@ -1421,7 +1420,7 @@ void bcache_shutdown()
     }
 
     {
-        std::lock_guard<std::shared_mutex> guard(filelist_lock);
+        std::scoped_lock guard(filelist_lock);
         // Force clean zombies if any
         e = list_begin(&file_zombies);
         while (e) {
@@ -1437,7 +1436,7 @@ void bcache_shutdown()
     free(buffercache_addr);
 
     {
-        std::lock_guard<std::mutex> guard(bcache_lock);
+        std::scoped_lock guard(bcache_lock);
         hash_free_active(&fnamedic, _bcache_free_fnamedic);
     }
 }

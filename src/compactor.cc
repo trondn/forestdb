@@ -233,7 +233,7 @@ bool compactor_is_file_removed(const char *filename)
 
     strcpy(query.filename, filename);
     {
-        std::lock_guard<std::mutex> cpt_guard(cpt_lock);
+        std::scoped_lock cpt_guard(cpt_lock);
         a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     }
     if (a) {
@@ -529,7 +529,7 @@ void compactor_init(struct CompactorConfig* config) {
     if (!compactor_initialized) {
         // Note that this function is synchronized by the initial lock in
         // fdb_init().
-        std::lock_guard<std::mutex> cpt_guard(cpt_lock);
+        std::scoped_lock cpt_guard(cpt_lock);
         if (!compactor_initialized) {
             // initialize
             compactor_args.strcmp_len = MAX_FNAMELEN;
@@ -564,7 +564,7 @@ void compactor_shutdown()
 
     // set terminate signal
     {
-        std::lock_guard<std::mutex> sync_guard(sync_mutex);
+        std::scoped_lock sync_guard(sync_mutex);
         compactor_terminate_signal = 1;
         sync_cond.notify_all();
     }
@@ -574,7 +574,7 @@ void compactor_shutdown()
     }
     compactor.threads.clear();
 
-    std::lock_guard<std::mutex> cpt_guard(cpt_lock);
+    std::scoped_lock cpt_guard(cpt_lock);
     // free all elems in the tree
     a = avl_first(&openfiles);
     while (a) {
@@ -667,7 +667,7 @@ void compactor_deregister_file(struct FileMgr* file) {
     struct OpenFilesElem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
-    std::lock_guard<std::mutex> cpt_guard(cpt_lock);
+    std::scoped_lock cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         elem = _get_entry(a, struct OpenFilesElem, avl);
@@ -727,7 +727,7 @@ fdb_status compactor_register_file_removing(
                             // counter below.
 
         // wake up any sleeping thread
-        std::lock_guard<std::mutex> sync_guard(sync_mutex);
+        std::scoped_lock sync_guard(sync_mutex);
         sync_cond.notify_one();
 
     } else {
@@ -759,7 +759,7 @@ void compactor_change_threshold(struct FileMgr* file, size_t new_threshold) {
     struct OpenFilesElem query, *elem;
 
     strcpy(query.filename, file->filename.c_str());
-    std::lock_guard<std::mutex> cpt_guard(cpt_lock);
+    std::scoped_lock cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         elem = _get_entry(a, struct OpenFilesElem, avl);
@@ -774,7 +774,7 @@ fdb_status compactor_set_compaction_interval(struct FileMgr* file,
     fdb_status result = FDB_RESULT_SUCCESS;
 
     strcpy(query.filename, file->filename.c_str());
-    std::lock_guard<std::mutex> cpt_guard(cpt_lock);
+    std::scoped_lock cpt_guard(cpt_lock);
     a = avl_search(&openfiles, &query.avl, _compactor_cmp);
     if (a) {
         elem = _get_entry(a, struct OpenFilesElem, avl);
