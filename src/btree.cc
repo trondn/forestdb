@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <fmt/format.h>
 #include <memory>
 #include <vector>
 
@@ -532,7 +533,12 @@ void BTree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
     addr = blk_ops->blk_read(blk_handle, bid);
     node = _fetch_bnode(addr, depth);
 
-    fprintf(stderr, "[d:%d n:%d f:%x b:%" _F64 " ", node->level, node->nentry, node->flag, bid);
+    fmt::print(stderr,
+               "[d:{} n:{} f:{:x} b:{} ",
+               node->level,
+               node->nentry,
+               node->flag,
+               bid);
 
     for (i=0;i<node->nentry;++i){
         kv_ops->get_kv(node, i, k, v);
@@ -540,7 +546,7 @@ void BTree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
         _bid = _endian_decode(_bid);
         func(this, k, (void*)&_bid);
     }
-    fprintf(stderr, "]\n");
+    fmt::print(stderr, "]\n");
     if (depth > 1) {
         for (i=0;i<node->nentry;++i){
             kv_ops->get_kv(node, i, k, v);
@@ -555,7 +561,7 @@ void BTree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
 }
 
 void BTree::print_node(btree_print_func func) {
-    fprintf(stderr, "tree height: %d\n", height);
+    fmt::print(stderr, "tree height: {}\n", height);
     print_node_impl(height, root_bid, func);
 }
 

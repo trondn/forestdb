@@ -362,12 +362,15 @@ void Compactor::run() {
                     it = openfiles.lower_bound(new_filename);
                 } else {
                     fs = opened.error();
-                    // As a workaround for MB-17009, call fprintf instead of fdb_log
-                    // until c->cgo->go callback trace issue is resolved.
-                    fprintf(stderr,
-                            "Error status code: %d, Failed to open the file "
-                            "'%s' for auto daemon compaction.\n",
-                            fs, vfilename);
+                    // As a workaround for MB-17009, log to stderr instead of
+                    // calling the log callback until c->cgo->go callback trace
+                    // issue is resolved.
+                    fdb_log(nullptr,
+                            fs,
+                            "Error status code: {}, Failed to open the file "
+                            "'{}' for auto daemon compaction.",
+                            fs,
+                            vfilename);
                     // fail to open file
                     guard.lock();
                     ++it;
@@ -402,15 +405,19 @@ void Compactor::run() {
                 guard.lock();
 
                 if (elem->log_callback && error) {
-                    // As a workaround for MB-17009, call fprintf instead of fdb_log
-                    // until c->cgo->go callback trace issue is resolved.
-                    fprintf(stderr,
-                            "Error status code: %d, Error in REMOVE on a "
-                            "database file '%s', errno = %d: '%s'\n",
-                            to_fdb_status(error, FDB_RESULT_FILE_REMOVE_FAIL),
-                            elem->file->filename.c_str(),
+                    // As a workaround for MB-17009, log to stderr instead of
+                    // calling the log callback until c->cgo->go callback trace
+                    // issue is resolved.
+                    const auto status =
+                            to_fdb_status(error, FDB_RESULT_FILE_REMOVE_FAIL);
+                    fdb_log(nullptr,
+                            status,
+                            "Error status code: {}, Error in REMOVE on a "
+                            "database file '{}', errno = {}: '{}'",
+                            status,
+                            elem->file->filename,
                             error.value(),
-                            error.message().c_str());
+                            error.message());
                 }
 
                 // remove & free elem (also deletes elem->owned_file)
@@ -681,23 +688,30 @@ CompactorMeta* _compactor_read_metafile(const char* metafile,
         // metafile exists .. read metadata
         auto nread = ops->pread(meta_guard.get(), buf.data(), buf.size(), 0);
         if (!nread || *nread < sizeof(CompactorMeta)) {
-            // As a workaround for MB-17009, call fprintf instead of fdb_log
-            // until c->cgo->go callback trace issue is resolved.
-            fprintf(stderr,
-                    "Error status code: %d, Failed to read the meta file '%s', "
-                    "errno_message: %s\n",
+            // As a workaround for MB-17009, log to stderr instead of calling
+            // the log callback until c->cgo->go callback trace issue is
+            // resolved.
+            const auto status =
                     nread ? FDB_RESULT_READ_FAIL
-                          : to_fdb_status(nread.error(), FDB_RESULT_READ_FAIL),
+                          : to_fdb_status(nread.error(), FDB_RESULT_READ_FAIL);
+            fdb_log(nullptr,
+                    status,
+                    "Error status code: {}, Failed to read the meta file '{}', "
+                    "errno_message: {}",
+                    status,
                     metafile,
-                    nread ? "short read" : nread.error().message().c_str());
+                    nread ? "short read" : nread.error().message());
             auto closed = meta_guard.close();
             if (!closed) {
-                fprintf(stderr,
-                        "Error status code: %d, Failed to close the meta "
-                        "file '%s', errno_message: %s\n",
-                        to_fdb_status(closed.error(), FDB_RESULT_CLOSE_FAIL),
+                const auto close_status =
+                        to_fdb_status(closed.error(), FDB_RESULT_CLOSE_FAIL);
+                fdb_log(nullptr,
+                        close_status,
+                        "Error status code: {}, Failed to close the meta "
+                        "file '{}', errno_message: {}",
+                        close_status,
                         metafile,
-                        closed.error().message().c_str());
+                        closed.error().message());
             }
             return nullptr;
         }
@@ -711,9 +725,12 @@ CompactorMeta* _compactor_read_metafile(const char* metafile,
                                      sizeof(CompactorMeta) - sizeof(crc),
                                      meta.crc,
                                      crc_mode_e::CRC_UNKNOWN)) {
-            fprintf(stderr,
-                    "Error status code: %d, Checksum mismatch in the meta file '%s'\n",
-                    FDB_RESULT_CHECKSUM_ERROR, metafile);
+            fdb_log(nullptr,
+                    FDB_RESULT_CHECKSUM_ERROR,
+                    "Error status code: {}, Checksum mismatch in the meta "
+                    "file '{}'",
+                    FDB_RESULT_CHECKSUM_ERROR,
+                    metafile);
             return nullptr;
         }
         // check if the file exists
@@ -758,29 +775,29 @@ static fdb_status _compactor_store_metafile(char* metafile,
                     written ? FDB_RESULT_WRITE_FAIL
                             : to_fdb_status(written.error(),
                                             FDB_RESULT_WRITE_FAIL);
-            // As a workaround for MB-17009, call fprintf instead of fdb_log
-            // until c->cgo->go callback trace issue is resolved.
-            fprintf(stderr,
-                    "Error status code: %d, Failed to perform a write in the "
-                    "meta "
-                    "file '%s', errno_message: %s\n",
+            // As a workaround for MB-17009, log to stderr instead of calling
+            // the log callback until c->cgo->go callback trace issue is
+            // resolved.
+            fdb_log(nullptr,
+                    status,
+                    "Error status code: {}, Failed to perform a write in the "
+                    "meta file '{}', errno_message: {}",
                     status,
                     metafile,
-                    written ? "short write"
-                            : written.error().message().c_str());
+                    written ? "short write" : written.error().message());
             return status;
         }
         auto synced = ops->fsync(meta_guard.get());
         if (!synced) {
             const fdb_status status =
                     to_fdb_status(synced.error(), FDB_RESULT_FSYNC_FAIL);
-            fprintf(stderr,
-                    "Error status code: %d, Failed to perform a sync in the "
-                    "meta "
-                    "file '%s', errno_message: %s\n",
+            fdb_log(nullptr,
+                    status,
+                    "Error status code: {}, Failed to perform a sync in the "
+                    "meta file '{}', errno_message: {}",
                     status,
                     metafile,
-                    synced.error().message().c_str());
+                    synced.error().message());
             return status;
         }
     } else {

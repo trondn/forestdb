@@ -161,11 +161,11 @@ fdb_status fdb_log_impl(ErrLogCallback* log_callback,
     } else {
         char ISO_time_buffer[64];
         printISOTime(ISO_time_buffer, 64);
-        fprintf(stderr,
-                "%s [%s][FDB] %s\n",
-                ISO_time_buffer,
-                status != FDB_RESULT_SUCCESS ? "ERRO" : "INFO",
-                msg.c_str());
+        fmt::print(stderr,
+                   "{} [{}][FDB] {}\n",
+                   ISO_time_buffer,
+                   status != FDB_RESULT_SUCCESS ? "ERRO" : "INFO",
+                   msg);
     }
     return status;
 }

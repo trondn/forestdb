@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <fmt/format.h>
 #include <algorithm>
 
 #include "btree.h"
@@ -74,10 +75,10 @@ int HBTrie::reform_key(void* rawkey, int rawkeylen, void* outkey) {
         rsize = rawkeylen;
     }
     if (!rsize || rsize > chunksize) {
-        fprintf(stderr,
-                " _hbtrie_reform_key: rsize %u chunksize %u\n",
-                rsize,
-                chunksize);
+        fmt::print(stderr,
+                   " _hbtrie_reform_key: rsize {} chunksize {}\n",
+                   rsize,
+                   chunksize);
         return -1;
     }
     //fdb_assert(rsize && rsize <= trie->chunksize, rsize, trie);
@@ -104,10 +105,10 @@ int HBTrie::reform_key_reverse(void* key, int keylen) {
     uint8_t rsize;
     rsize = *((uint8_t*)key + keylen - 1);
     if (!rsize){
-        fprintf(stderr,
-                " _hbtrie_reform_key_reverse: rsize %u chunksize %u\n",
-                rsize,
-                chunksize);
+        fmt::print(stderr,
+                   " _hbtrie_reform_key_reverse: rsize {} chunksize {}\n",
+                   rsize,
+                   chunksize);
         return -1;
     }
     //fdb_assert(rsize, rsize, trie);
