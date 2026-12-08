@@ -441,7 +441,7 @@ fdb_seqnum_t last_snap_seqnum(storage_t *st, const char *kvs_name)
     bool kv_found = false;
     uint64_t num_markers;
     fdb_status status;
-    fdb_seqnum_t last_seqnum;
+    fdb_seqnum_t last_seqnum = 0;
     fdb_snapshot_info_t *markers;
 
     // get snapmarkers
