@@ -17,10 +17,10 @@
 
 #pragma once
 
-#include <sys/types.h>
 #include <sys/stat.h>
-#include <stdint.h>
-#include <errno.h>
+#include <sys/types.h>
+#include <cerrno>
+#include <cstdint>
 
 #include <array>
 #include <expected>

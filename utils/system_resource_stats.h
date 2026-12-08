@@ -18,7 +18,7 @@
 #ifndef _SYSTEM_RESOURCE_STATS_H
 #define _SYSTEM_RESOURCE_STATS_H
 
-#include <stdint.h>
+#include <cstdint>
 
 int64_t get_memory_size(void);
 

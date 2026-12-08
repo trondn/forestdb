@@ -25,7 +25,7 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 #include "staleblock.h"
-#include <stdint.h>
+#include <cstdint>
 #include <expected>
 
 /* If non-NULL, callback invoked when handling a fatal error. */

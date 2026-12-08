@@ -18,7 +18,7 @@
 #ifndef _FDB_COMPACTOR_H
 #define _FDB_COMPACTOR_H
 
-#include <time.h>
+#include <ctime>
 
 #include <memory>
 #include <string>

@@ -2,13 +2,13 @@
 #define _JSAHN_DEBUG_H
 
 #include <libforestdb/fdb_errors.h>
-#include <stdint.h>
+#include <cstdint>
 
 #ifdef __DEBUG
-    #include <stdio.h>
+#include <cstdio>
 
-    #define DBG(...) printf(__VA_ARGS__)
-    #define DBGCMD(...) __VA_ARGS__
+#define DBG(...) printf(__VA_ARGS__)
+#define DBGCMD(...) __VA_ARGS__
 #else
     #define DBG(...)
     #define DBGCMD(...)

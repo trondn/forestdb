@@ -18,11 +18,11 @@
 #ifndef _FDB_DUMP_COMMON_H
 #define _FDB_DUMP_COMMON_H
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <fcntl.h>
-#include <time.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif

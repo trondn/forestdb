@@ -25,8 +25,8 @@
 
 #pragma once
 
-#include <stddef.h>
-#include <stdint.h>
+#include <cstddef>
+#include <cstdint>
 
 enum class crc_mode_e : uint8_t { CRC_UNKNOWN, CRC32, CRC_DEFAULT = CRC32 };
 

@@ -22,14 +22,14 @@
 #define __STDC_FORMAT_MACROS
 #endif
 
-#include <stdio.h>
 #include <fcntl.h>
+#include <cstdio>
 
 #include "forestdb_endian.h"
 
-#include <inttypes.h>
-#include <stdint.h>
-#include <stdlib.h>
+#include <cinttypes>
+#include <cstdint>
+#include <cstdlib>
 
 #if !defined(_WIN32) && !defined(__APPLE__) && !defined(__linux__)
 #error "ForestDB only supports Linux, macOS and Windows"

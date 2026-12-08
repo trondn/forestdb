@@ -7,7 +7,7 @@
 #ifndef _JSAHN_HASH_H
 #define _JSAHN_HASH_H
 
-#include <stdint.h>
+#include <cstdint>
 
 #include "avltree.h"
 
