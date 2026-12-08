@@ -1006,6 +1006,7 @@ void fdb_kvs_header_read(KvsHeader* kv_header,
 fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
 {
     uint8_t *buf;
+    std::vector<uint8_t> buf_storage;
     uint64_t dummy64;
     uint64_t version;
     uint64_t kv_info_offset;
@@ -1015,7 +1016,8 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
     char* compacted_filename = nullptr;
     FileMgr* file = handle->file;
 
-    buf = alca(uint8_t, file->config->blocksize);
+    buf_storage.resize(file->config->blocksize);
+    buf = buf_storage.data();
 
     if (handle->kvs && handle->kvs->id > 0) {
         id = handle->kvs->id;
@@ -1722,6 +1724,7 @@ fdb_status _fdb_kvs_remove(fdb_file_handle *fhandle,
 {
     size_t size_chunk, size_id;
     uint8_t *_kv_id;
+    std::vector<uint8_t> _kv_id_storage;
     fdb_status fs = FDB_RESULT_SUCCESS;
     fdb_kvs_id_t kv_id = 0;
     fdb_kvs_handle *root_handle;
@@ -1854,7 +1857,8 @@ fdb_kvs_remove_start:
     size_chunk = root_handle->trie->chunksize;
 
     // remove from super handle's HB+trie
-    _kv_id = alca(uint8_t, size_chunk);
+    _kv_id_storage.resize(size_chunk);
+    _kv_id = _kv_id_storage.data();
     kvid2buf(size_chunk, kv_id, _kv_id);
     hr = root_handle->trie->remove_partial(_kv_id, size_chunk);
     root_handle->bhandle->end();
@@ -1865,7 +1869,8 @@ fdb_kvs_remove_start:
     }
 
     if (root_handle->config.seqtree_opt == FDB_SEQTREE_USE) {
-        _kv_id = alca(uint8_t, size_id);
+        _kv_id_storage.resize(size_id);
+        _kv_id = _kv_id_storage.data();
         kvid2buf(size_id, kv_id, _kv_id);
         hr = root_handle->seqtrie->remove_partial(_kv_id, size_id);
         root_handle->bhandle->end();
@@ -2030,6 +2035,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         size_t size_chunk, size_id;
         bid_t id_root, seq_root, dummy;
         uint8_t *_kv_id;
+        std::vector<uint8_t> _kv_id_storage;
         HBTrieResult hr;
 
         size_chunk = handle->trie->chunksize;
@@ -2039,7 +2045,8 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
 
         // read root BID of the KV instance from the old handle
         // and overwrite into the current handle
-        _kv_id = alca(uint8_t, size_chunk);
+        _kv_id_storage.resize(size_chunk);
+        _kv_id = _kv_id_storage.data();
         kvid2buf(size_chunk, handle->kvs->id, _kv_id);
         hr = handle->trie->find_partial(_kv_id, size_chunk, &id_root);
         handle->bhandle->end();
@@ -2071,7 +2078,8 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
 
         if (config.seqtree_opt == FDB_SEQTREE_USE) {
             // same as above for seq-trie
-            _kv_id = alca(uint8_t, size_id);
+            _kv_id_storage.resize(size_id);
+            _kv_id = _kv_id_storage.data();
             kvid2buf(size_id, handle->kvs->id, _kv_id);
             hr = handle->seqtrie->find_partial(_kv_id, size_id, &seq_root);
             handle->bhandle->end();
@@ -2380,7 +2388,8 @@ fdb_status fdb_free_kvs_name_list(fdb_kvs_name_list *kvs_name_list)
 }
 
 StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
-    uint8_t *hdr_buf = alca(uint8_t, handle->config.blocksize);
+    std::vector<uint8_t> hdr_buf_storage(handle->config.blocksize);
+    uint8_t* hdr_buf = hdr_buf_storage.data();
     size_t i;
     uint64_t n_headers;
     bid_t hdr_bid, last_wal_bid;
