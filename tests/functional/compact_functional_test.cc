@@ -3054,6 +3054,118 @@ void compact_upto_deleted_docs_test() {
     TEST_RESULT("compact upto with deleted docs in the compacted part");
 }
 
+/**
+ * Check that key0..key(num_keys - 1) of the KV store all exist.
+ */
+static void check_compact_upto_empty_marker(fdb_kvs_handle* db,
+                                            int num_keys,
+                                            const char* when) {
+    TEST_INIT();
+    char keybuf[256];
+    void* value;
+    size_t valuelen;
+
+    for (int i = 0; i < num_keys; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        fdb_status status =
+                fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        if (status == FDB_RESULT_SUCCESS) {
+            fdb_free_block(value);
+        }
+    }
+
+    fdb_kvs_info kvs_info;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_get_kvs_info(db, &kvs_info));
+    TEST_CHK_EQ(uint64_t(num_keys), uint64_t(kvs_info.doc_count));
+
+    TEST_RESULT(when);
+}
+
+/**
+ * fdb_compact_upto() to a marker before the first document of the KV
+ * store (the header written when the KV store was created) has no
+ * documents to move up to the marker, and must still be able to move the
+ * documents written after it, and the file must be writable afterwards.
+ */
+void compact_upto_empty_marker_test() {
+    TEST_INIT();
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+    fdb_snapshot_info_t* markers;
+    uint64_t num_markers;
+    fdb_status status;
+    char keybuf[256];
+
+    remove_files_with_prefix("compact_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+
+    status = fdb_open(&dbfile, "./compact_test1", &fconfig);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    // Creating the KV store writes a header where its seqnum is 0
+    status = fdb_kvs_open(dbfile, &db, "kv1", &kvs_config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    // Two commits of 100 documents each
+    for (int i = 0; i < 200; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        status = fdb_set_kv(db, keybuf, strlen(keybuf), (void*)"value", 5);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        if (i % 100 == 99) {
+            status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        }
+    }
+
+    // Compact up to the oldest marker, before the first document
+    status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    TEST_CHK(num_markers >= 3);
+    const auto& oldest = markers[num_markers - 1];
+    bool empty = false;
+    for (int64_t i = 0; i < oldest.num_kvs_markers; ++i) {
+        if (oldest.kvs_markers[i].kv_store_name &&
+            strcmp(oldest.kvs_markers[i].kv_store_name, "kv1") == 0) {
+            empty = oldest.kvs_markers[i].seqnum == 0;
+        }
+    }
+    TEST_CHK(empty);
+    status = fdb_compact_upto(dbfile, nullptr, oldest.marker);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_free_snap_markers(markers, num_markers);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    check_compact_upto_empty_marker(db, 200, "compact upto empty marker");
+
+    // The compacted file can be updated
+    for (int i = 200; i < 300; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        status = fdb_set_kv(db, keybuf, strlen(keybuf), (void*)"value", 5);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    }
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    check_compact_upto_empty_marker(
+            db, 300, "compact upto empty marker (update)");
+
+    // and contains all the documents after reopening it
+    fdb_kvs_close(db);
+    fdb_close(dbfile);
+    status = fdb_open(&dbfile, "./compact_test1", &fconfig);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_kvs_open(dbfile, &db, "kv1", &kvs_config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    check_compact_upto_empty_marker(
+            db, 300, "compact upto empty marker (reopen)");
+
+    fdb_kvs_close(db);
+    fdb_close(dbfile);
+    fdb_shutdown();
+    TEST_RESULT("compact upto a marker before the first document");
+}
+
 void wal_delete_compact_upto_test()
 {
     TEST_INIT();
@@ -4052,6 +4164,7 @@ int main(){
     compact_upto_post_snapshot_test();
     compact_upto_twice_test();
     compact_upto_deleted_docs_test();
+    compact_upto_empty_marker_test();
     compaction_callback_test(true); // multi kv instance mode
     compaction_callback_test(false); // single kv instance mode
     compact_wo_reopen_test();
