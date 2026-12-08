@@ -128,14 +128,14 @@ struct filemgr_header{
     filemgr_header_revnum_t revnum;
     std::atomic<uint64_t> seqnum;
     std::atomic<uint64_t> bid;
-    struct kvs_ops_stat op_stat; // op stats for default KVS
-    struct kvs_stat stat; // stats for the default KVS
+    struct KvsOpsStat op_stat; // op stats for default KVS
+    struct KvsStat stat; // stats for the default KVS
     void *data;
 };
 
 struct Wal;
 struct FnameDicItem;
-struct kvs_header;
+struct KvsHeader;
 
 /**
  * The lock which serializes the writers (and the compaction) of a file (see
@@ -197,7 +197,7 @@ static_assert(std::is_standard_layout_v<filemgr_dirty_update_block>,
               "standard layout");
 
 typedef fdb_status (*register_file_removal_func)(
-        std::unique_ptr<struct filemgr> file, err_log_callback* log_callback);
+        std::unique_ptr<struct filemgr> file, ErrLogCallback* log_callback);
 typedef bool (*check_file_removal_func)(const char* filename);
 
 /**
@@ -242,10 +242,10 @@ struct filemgr {
         ref_count.fetch_add(1);
     }
 
-    bool set_kv_header(struct kvs_header* kv_header,
+    bool set_kv_header(struct KvsHeader* kv_header,
                        void (*free_kv_header)(struct filemgr* file));
 
-    struct kvs_header* get_kv_header();
+    struct KvsHeader* get_kv_header();
 
     file_status_t get_file_status() {
         return status.load();
@@ -270,18 +270,17 @@ struct filemgr {
 
     void set_compaction_state(struct filemgr* new_file, file_status_t status);
 
-    void remove_pending(struct filemgr* new_file,
-                        err_log_callback* log_callback);
+    void remove_pending(struct filemgr* new_file, ErrLogCallback* log_callback);
 
     struct filemgr* search_stale_links();
 
     char* redirect_old_file(struct filemgr* new_file,
                             filemgr_redirect_hdr_func redirect_func);
 
-    struct kvs_ops_stat* migrate_op_stats(struct filemgr* new_file,
-                                          struct kvs_info* kvs);
+    struct KvsOpsStat* migrate_op_stats(struct filemgr* new_file,
+                                        struct KvsInfo* kvs);
 
-    struct kvs_ops_stat* get_ops_stats(struct kvs_info* info);
+    struct KvsOpsStat* get_ops_stats(struct KvsInfo* info);
 
     bool is_rollback_on();
 
@@ -382,7 +381,7 @@ struct filemgr {
      *         read or isn't a valid DB header.
      */
     std::expected<filemgr_header_info, fdb_status> fetch_header(
-            bid_t bid, void* buf, err_log_callback* log_callback);
+            bid_t bid, void* buf, ErrLogCallback* log_callback);
 
     /**
      * Read the DB header which precedes the one in the given block.
@@ -395,44 +394,44 @@ struct filemgr {
      *         can't be read, which is logged).
      */
     std::optional<filemgr_header_info> fetch_prev_header(
-            bid_t bid, void* buf, err_log_callback* log_callback);
+            bid_t bid, void* buf, ErrLogCallback* log_callback);
 
-    fdb_status invalidate_dbheader(bid_t bid, err_log_callback* log_callback);
+    fdb_status invalidate_dbheader(bid_t bid, ErrLogCallback* log_callback);
 
     bid_t get_next_alloc_block() {
         return pos.load() / blocksize;
     }
 
-    bid_t alloc(err_log_callback* log_callback);
+    bid_t alloc(ErrLogCallback* log_callback);
 
     void alloc_multiple(int nblock,
                         bid_t* begin,
                         bid_t* end,
-                        err_log_callback* log_callback);
+                        ErrLogCallback* log_callback);
 
     bid_t alloc_multiple_cond(bid_t nextbid,
                               int nblock,
                               bid_t* begin,
                               bid_t* end,
-                              err_log_callback* log_callback);
+                              ErrLogCallback* log_callback);
 
     bool is_fully_resident();
 
     // returns number of immutable blocks that remain in file
-    uint64_t flush_immutable(err_log_callback* log_callback);
+    uint64_t flush_immutable(ErrLogCallback* log_callback);
 
     fdb_status read(bid_t bid,
                     void* buf,
-                    err_log_callback* log_callback,
+                    ErrLogCallback* log_callback,
                     bool read_on_cache_miss);
 
     fdb_status write_offset(bid_t bid,
                             uint64_t offset,
                             std::span<uint8_t> buf,
                             bool final_write,
-                            err_log_callback* log_callback);
+                            ErrLogCallback* log_callback);
 
-    fdb_status write(bid_t bid, void* buf, err_log_callback* log_callback);
+    fdb_status write(bid_t bid, void* buf, ErrLogCallback* log_callback);
 
     /**
      * Write consecutive blocks to the file.
@@ -447,7 +446,7 @@ struct filemgr {
 
     bool is_writable(bid_t bid);
 
-    fdb_status commit(bool sync, err_log_callback* log_callback);
+    fdb_status commit(bool sync, ErrLogCallback* log_callback);
 
     /**
      * Commit DB file, and write a DB header at the given BID.
@@ -464,9 +463,9 @@ struct filemgr {
     fdb_status commit_bid(bid_t bid,
                           uint64_t bmp_revnum,
                           bool sync,
-                          err_log_callback* log_callback);
+                          ErrLogCallback* log_callback);
 
-    fdb_status sync(bool sync_option, err_log_callback* log_callback);
+    fdb_status sync(bool sync_option, ErrLogCallback* log_callback);
 
     void remove_all_buffer_blocks();
 
@@ -481,7 +480,7 @@ struct filemgr {
      */
     void unlock_writer();
 
-    std::list<stale_data>* get_stale_list() {
+    std::list<StaleData>* get_stale_list() {
         return stale_list.get();
     }
 
@@ -544,7 +543,7 @@ struct filemgr {
      * @return void.
      */
     void dirty_update_commit(struct filemgr_dirty_update_node* commit_node,
-                             err_log_callback* log_callback);
+                             ErrLogCallback* log_callback);
 
     /**
      * Complete the given dirty update entry and make it immutable. This API
@@ -625,7 +624,7 @@ struct filemgr {
     fdb_status write_dirty(bid_t bid,
                            void* buf,
                            struct filemgr_dirty_update_node* node,
-                           err_log_callback* log_callback);
+                           ErrLogCallback* log_callback);
 
     /**
      * Read a block through the given dirty update entries. It first tries to
@@ -647,7 +646,7 @@ struct filemgr {
                           void* buf,
                           struct filemgr_dirty_update_node* node_reader,
                           struct filemgr_dirty_update_node* node_writer,
-                          err_log_callback* log_callback,
+                          ErrLogCallback* log_callback,
                           bool read_on_cache_miss);
 
     /**
@@ -688,7 +687,7 @@ struct filemgr {
      */
     fdb_status close(bool cleanup_cache_onclose,
                      const char* orig_file_name,
-                     err_log_callback* log_callback);
+                     ErrLogCallback* log_callback);
 
     /**
      * Initialize the global state of the file manager (the block cache and
@@ -756,7 +755,7 @@ struct filemgr {
             const char* filename,
             FileOps* ops,
             struct filemgr_config* config,
-            err_log_callback* log_callback);
+            ErrLogCallback* log_callback);
 
     /**
      * Shut down the file manager and free all the files.
@@ -826,9 +825,9 @@ struct filemgr {
     std::string new_filename;
 
     std::atomic<struct FnameDicItem*> bcache{nullptr};
-    fdb_txn global_txn{};
+    Transaction global_txn{};
     bool in_place_compaction = false;
-    struct kvs_header* kv_header = nullptr;
+    struct KvsHeader* kv_header = nullptr;
     void (*free_kv_header)(struct filemgr* file) = nullptr; // callback function
     std::atomic<uint32_t> throttling_delay{0};
 
@@ -855,7 +854,7 @@ struct filemgr {
     crc_mode_e crc_mode = crc_mode_e::CRC_DEFAULT;
 
     // temporary in-memory list of stale blocks
-    std::unique_ptr<std::list<stale_data>> stale_list;
+    std::unique_ptr<std::list<StaleData>> stale_list;
     // in-memory clone of system docs for reusable block info
     // (they are pointed to by stale-block-tree)
     struct avl_tree stale_info_tree{};
@@ -914,7 +913,7 @@ private:
      *
      * @param log_callback Pointer to the log callback function.
      */
-    void remove_file(err_log_callback* log_callback);
+    void remove_file(ErrLogCallback* log_callback);
 
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
     /**
@@ -922,7 +921,7 @@ private:
      *
      * @param log_callback Pointer to the log callback function
      */
-    void dump_latency_stat(err_log_callback* log_callback);
+    void dump_latency_stat(ErrLogCallback* log_callback);
 #endif // _LATENCY_STATS_DUMP_TO_FILE
 };
 

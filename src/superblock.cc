@@ -1181,9 +1181,9 @@ bool sb_bmp_is_writable(struct filemgr *file, bid_t bid)
     return ret;
 }
 
-fdb_status sb_write(struct filemgr *file, size_t sb_no,
-                    err_log_callback * log_callback)
-{
+fdb_status sb_write(struct filemgr* file,
+                    size_t sb_no,
+                    ErrLogCallback* log_callback) {
     int real_blocksize = file->blocksize;
     int blocksize = file->blocksize - BLK_MARKER_SIZE;
     uint8_t *buf = alca(uint8_t, real_blocksize);
@@ -1334,11 +1334,10 @@ sb_rsv_bmp::~sb_rsv_bmp() {
     bmp = nullptr;
 }
 
-static fdb_status _sb_read_given_no(struct filemgr *file,
+static fdb_status _sb_read_given_no(struct filemgr* file,
                                     size_t sb_no,
-                                    struct superblock *sb,
-                                    err_log_callback *log_callback)
-{
+                                    struct superblock* sb,
+                                    ErrLogCallback* log_callback) {
     int real_blocksize = file->blocksize;
     int blocksize = file->blocksize - BLK_MARKER_SIZE;
     size_t i, num_docs;
@@ -1610,10 +1609,9 @@ inline void _sb_move(struct superblock* dst, struct superblock* src) {
     dst->num_alloc.store(src->num_alloc.load());
 }
 
-fdb_status sb_read_latest(struct filemgr *file,
+fdb_status sb_read_latest(struct filemgr* file,
                           struct sb_config sconfig,
-                          err_log_callback *log_callback)
-{
+                          ErrLogCallback* log_callback) {
     size_t i, max_sb_no = sconfig.num_sb;
     uint64_t max_revnum = 0;
     uint64_t revnum_limit = (uint64_t)0xffffffffffffffff;
@@ -1697,9 +1695,9 @@ struct sb_config sb_get_default_config()
     return ret;
 }
 
-fdb_status sb_init(struct filemgr *file, struct sb_config sconfig,
-                   err_log_callback * log_callback)
-{
+fdb_status sb_init(struct filemgr* file,
+                   struct sb_config sconfig,
+                   ErrLogCallback* log_callback) {
     size_t i;
     bid_t sb_bid;
     fdb_status fs;

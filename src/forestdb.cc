@@ -322,8 +322,8 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     uint64_t start_bmp_revnum, stop_bmp_revnum;
     uint64_t cur_bmp_revnum = (uint64_t)-1;
     bid_t next_doc_block = BLK_NOT_FOUND;
-    struct _fdb_key_cmp_info cmp_info;
-    err_log_callback *log_callback;
+    struct KeyCmpInfo cmp_info;
+    ErrLogCallback* log_callback;
 
     if (mode == fdb_restore_mode_t::FDB_RESTORE_NORMAL && !handle->shandle &&
         !handle->file->wal->try_restore()) { // Atomically try to restore WAL
@@ -355,7 +355,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     // positive checksum errors in DocioHandle::read_doc.
     // TODO: Need to adapt DocioHandle::read_doc to separate false checksum
     // errors.
-    err_log_callback dummy_cb;
+    ErrLogCallback dummy_cb;
     log_callback = handle->dhandle->log_callback;
     dummy_cb.callback = fdb_dummy_log_callback;
     dummy_cb.ctx_data = nullptr;
@@ -897,7 +897,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
 std::expected<fdb_file_handle*, fdb_status> fdb_open_for_compactor(
         const char* filename,
         fdb_config* fconfig,
-        const std::vector<cmp_func_node>* cmp_func_list) {
+        const std::vector<CmpFuncNode>* cmp_func_list) {
     auto fhandle = std::make_unique<fdb_file_handle>();
     auto handle = std::make_unique<fdb_kvs_handle>();
 
@@ -930,11 +930,11 @@ fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
     fdb_config config = handle_in->config;
     fdb_kvs_config kvs_config = handle_in->kvs_config;
     fdb_kvs_handle *handle;
-    fdb_txn* txn = nullptr;
+    Transaction* txn = nullptr;
     fdb_status fs = FDB_RESULT_SUCCESS;
     filemgr *file;
     file_status_t fstatus = file_status_t::FILE_NORMAL;
-    struct _fdb_key_cmp_info cmp_info;
+    struct KeyCmpInfo cmp_info;
     LATENCY_STAT_START();
 
 fdb_snapshot_open_start:
@@ -1249,8 +1249,8 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     struct filemgr *file;
     fdb_kvs_config kvs_config;
     fdb_status fs;
-    err_log_callback log_callback;
-    struct kvs_info *kvs;
+    ErrLogCallback log_callback;
+    struct KvsInfo* kvs;
     SnapHandle shandle{}; // dummy snap handle
 
     if (!fhandle) {
@@ -1587,7 +1587,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                      FilenameMode filename_mode,
                      const fdb_config* config) {
     struct filemgr_config fconfig;
-    struct kvs_stat stat, empty_stat;
+    struct KvsStat stat, empty_stat;
     bid_t trie_root_bid = BLK_NOT_FOUND;
     bid_t seq_root_bid = BLK_NOT_FOUND;
     bid_t stale_root_bid = BLK_NOT_FOUND;
@@ -1759,7 +1759,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         if (handle->kvs && handle->kvs->id > 0) {
             if (kv_info_offset != BLK_NOT_FOUND) {
                 if (!handle->file->get_kv_header()) {
-                    struct kvs_header *kv_header;
+                    struct KvsHeader* kv_header;
                     _fdb_kvs_header_create(&kv_header);
                     // KV header already exists but not loaded .. read & import
                     fdb_kvs_header_read(kv_header, handle->dhandle,
@@ -1834,7 +1834,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         }
 
         if (handle->max_seqnum) {
-            struct kvs_stat stat_ori;
+            struct KvsStat stat_ori;
             // backup original stats
             if (handle->kvs) {
                 kvs_stat_get(handle->file, handle->kvs->id, &stat_ori);
@@ -1893,7 +1893,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                     // single KVS mode OR default KVS
                     if (!handle->shandle) {
                         // rollback
-                        struct kvs_stat stat_dst;
+                        struct KvsStat stat_dst;
                         kvs_stat_get(handle->file, 0, &stat_dst);
                         stat_dst.ndocs = ndocs;
                         stat_dst.ndeletes = ndeletes;
@@ -1906,7 +1906,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 }
 
                 int64_t doc_offset;
-                struct kvs_header *kv_header;
+                struct KvsHeader* kv_header;
                 DocioObject doc;
 
                 _fdb_kvs_header_create(&kv_header);
@@ -1926,7 +1926,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                     if (!handle->shandle) {
                         // rollback: replace kv_header stats
                         // read from the current header's kv_header
-                        struct kvs_stat stat_src, stat_dst;
+                        struct KvsStat stat_src, stat_dst;
                         kvs_stat_get_kv_header(
                                 kv_header, handle->kvs->id, &stat_src);
                         kvs_stat_get(handle->file, handle->kvs->id, &stat_dst);
@@ -2238,7 +2238,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 // Open the old file with read-only mode.
                 // (Temporarily disable log callback at this time since
                 //  the old file might be already removed.)
-                err_log_callback dummy_cb;
+                ErrLogCallback dummy_cb;
                 dummy_cb.callback = fdb_dummy_log_callback;
                 dummy_cb.ctx_data = nullptr;
                 fconfig.options = FILEMGR_READONLY;
@@ -3066,10 +3066,10 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     DocioObject _doc;
     struct filemgr* wal_file = nullptr;
     DocioHandle* dhandle;
-    struct _fdb_key_cmp_info cmp_info;
+    struct KeyCmpInfo cmp_info;
     fdb_status wr;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
-    fdb_txn *txn;
+    Transaction* txn;
     fdb_doc doc_kv;
     LATENCY_STAT_START();
 
@@ -3209,8 +3209,8 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     struct filemgr* wal_file = nullptr;
     fdb_status wr;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
-    fdb_txn *txn;
-    struct _fdb_key_cmp_info cmp_info;
+    Transaction* txn;
+    struct KeyCmpInfo cmp_info;
     fdb_doc doc_kv;
     LATENCY_STAT_START();
 
@@ -3343,8 +3343,8 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     fdb_status wr;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
-    fdb_txn *txn;
-    struct _fdb_key_cmp_info cmp_info;
+    Transaction* txn;
+    struct KeyCmpInfo cmp_info;
     LATENCY_STAT_START();
 
     if (!handle) {
@@ -3505,8 +3505,8 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     fdb_status wr;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
-    fdb_txn *txn;
-    struct _fdb_key_cmp_info cmp_info;
+    Transaction* txn;
+    struct KeyCmpInfo cmp_info;
 
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
@@ -3780,7 +3780,7 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
     bool sub_handle = false;
     bool wal_flushed = false;
     bool immediate_remove = false;
-    struct _fdb_key_cmp_info cmp_info;
+    struct KeyCmpInfo cmp_info;
     fdb_status wr = FDB_RESULT_SUCCESS;
     LATENCY_STAT_START();
 
@@ -3918,7 +3918,7 @@ fdb_set_start:
 
     doc->size_ondisk = _fdb_get_docsize(_doc.length);
     doc->offset = offset;
-    fdb_txn* txn = &file->global_txn;
+    Transaction* txn = &file->global_txn;
     if (handle->kvs) {
         // multi KV instance mode
         fdb_doc kv_ins_doc = *doc;
@@ -4128,7 +4128,7 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
     uint64_t _edn_safe_64;
     size_t offset = 0;
     struct filemgr *cur_file;
-    struct kvs_stat stat;
+    struct KvsStat stat;
 
     cur_file = handle->file;
 
@@ -4673,9 +4673,9 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
     uint64_t doc_scan_limit;
     uint64_t start_bmp_revnum, stop_bmp_revnum;
     uint64_t cur_bmp_revnum = (uint64_t)-1;
-    struct _fdb_key_cmp_info cmp_info;
+    struct KeyCmpInfo cmp_info;
     fdb_compact_decision decision;
-    err_log_callback *log_callback;
+    ErrLogCallback* log_callback;
     fdb_status fs = FDB_RESULT_SUCCESS;
 
     cur_timestamp = _fdb_get_timestamp();
@@ -5006,7 +5006,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     size_t offset_array_max;
     HBTrieResult hr;
     HBTrieIterator it;
-    struct _fdb_key_cmp_info cmp_info;
+    struct KeyCmpInfo cmp_info;
     fdb_doc wal_doc;
     fdb_kvs_handle new_handle;
     timestamp_t cur_timestamp;
@@ -5354,7 +5354,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     filemgr_header_revnum_t old_hdr_revnum = 0;
     filemgr_header_revnum_t last_hdr_revnum, marker_revnum;
     filemgr_header_revnum_t last_wal_hdr_revnum;
-    err_log_callback *log_callback = &rhandle->log_callback;
+    ErrLogCallback* log_callback = &rhandle->log_callback;
     uint64_t version = 0;
     fdb_status fs;
 
@@ -5413,7 +5413,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     // First, move all the docs belonging to a given marker to the new file.
     fdb_kvs_handle handle{}, new_handle;
     SnapHandle shandle{};
-    struct kvs_info kvs{};
+    struct KvsInfo kvs{};
     fdb_kvs_config kvs_config = rhandle->kvs_config;
     fdb_config config = rhandle->config;
     struct filemgr *file = rhandle->file;
@@ -5556,7 +5556,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
     uint64_t i;
     uint64_t doc_offset = 0;
     bool locked = false;
-    struct _fdb_key_cmp_info cmp_info;
+    struct KeyCmpInfo cmp_info;
     timestamp_t cur_timestamp;
 
     cmp_info.kvs_config = handle->kvs_config;
@@ -5696,7 +5696,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
     size_t blocksize = handle->file->config->blocksize;
     fdb_kvs_handle new_handle;
     fdb_status fs = FDB_RESULT_SUCCESS;
-    err_log_callback *log_callback;
+    ErrLogCallback* log_callback;
     uint8_t *hdr_buf = alca(uint8_t, blocksize);
 
     bid_t compactor_bid_prev, writer_bid_prev;
@@ -5882,8 +5882,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
         } else {
             bool first_doc_in_block = true;
             uint64_t offset_original = offset;
-            err_log_callback *original_cb;
-            err_log_callback dummy_cb;
+            ErrLogCallback* original_cb;
+            ErrLogCallback dummy_cb;
 
             original_cb = handle->dhandle->log_callback;
             dummy_cb.callback = fdb_dummy_log_callback;
@@ -6207,7 +6207,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     BTree *new_seqtree = nullptr, *old_seqtree;
     BTree *new_staletree = nullptr, *old_staletree;
     HBTrie* new_seqtrie = nullptr;
-    struct kvs_stat kvs_stat;
+    struct KvsStat kvs_stat;
     size_t filename_len;
     // Copy the incoming handle into the handle that is being reset
     handle->shallow_copy_from(*handle_in);
@@ -6366,7 +6366,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 
     // reset in-memory stats and values
     handle->seqnum = 0;
-    memset(&kvs_stat, 0, sizeof(struct kvs_stat));
+    memset(&kvs_stat, 0, sizeof(struct KvsStat));
     kvs_stat_set(handle->file, handle->kvs ? handle->kvs->id : 0, kvs_stat);
 
     return FDB_RESULT_SUCCESS;
@@ -7466,7 +7466,7 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
     info->file_size = handle->file->get_pos();
 
     // Get the number of KV store instances in a given ForestDB file.
-    struct kvs_header *kv_header = handle->file->kv_header;
+    struct KvsHeader* kv_header = handle->file->kv_header;
     size_t num = 1; // default KV store.
     if (kv_header) {
         std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);

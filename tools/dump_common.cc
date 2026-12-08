@@ -22,9 +22,9 @@ int _kvs_cmp_name_fdb_dump(struct avl_node *a,
                                   struct avl_node *b,
                                   void *aux)
 {
-    struct kvs_node *aa, *bb;
-    aa = _get_entry(a, struct kvs_node, avl_name);
-    bb = _get_entry(b, struct kvs_node, avl_name);
+    struct KvsNode *aa, *bb;
+    aa = _get_entry(a, struct KvsNode, avl_name);
+    bb = _get_entry(b, struct KvsNode, avl_name);
     return strcmp(aa->kvs_name, bb->kvs_name);
 }
 
@@ -133,7 +133,7 @@ void print_header(fdb_kvs_handle *db)
             // multi KV instance mode
             uint64_t i;
             fdb_kvs_name_list name_list;
-            struct kvs_node *node, query;
+            struct KvsNode *node, query;
             struct avl_node *a;
 
             ndocs = kvs_stat_get_sum(db->file, KvsStatAttr::NumDocs);
@@ -168,7 +168,7 @@ void print_header(fdb_kvs_handle *db)
                     }
 
                     printf("      KV store name: %s\n", name_list.kvs_names[i]);
-                    node = _get_entry(a, struct kvs_node, avl_name);
+                    node = _get_entry(a, struct KvsNode, avl_name);
                     seqnum = node->seqnum;
                     ndocs = node->stat.ndocs;
                     ndeletes = node->stat.ndeletes;

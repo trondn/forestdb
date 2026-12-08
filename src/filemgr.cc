@@ -136,10 +136,10 @@ void printISOTime(char* buffer, size_t buffer_len) {
     // final format: 2017-06-22T10:00:00.123-05:00
 }
 
-fdb_status fdb_log(err_log_callback *log_callback,
+fdb_status fdb_log(ErrLogCallback* log_callback,
                    fdb_status status,
-                   const char *format, ...)
-{
+                   const char* format,
+                   ...) {
     char msg[4096];
     va_list args;
     va_start(args, format);
@@ -170,7 +170,7 @@ fdb_status fdb_log(err_log_callback *log_callback,
  * @param filename The name of the database file.
  * @param error The error reported by the operating system, if any.
  */
-static void _log_errno_str(err_log_callback* log_callback,
+static void _log_errno_str(ErrLogCallback* log_callback,
                            fdb_status status,
                            const char* what,
                            const char* filename,
@@ -203,7 +203,7 @@ static void _log_errno_str(err_log_callback* log_callback,
  * @param what The operation (e.g. "READ").
  * @param filename The name of the database file.
  */
-static void _log_errno_str(err_log_callback* log_callback,
+static void _log_errno_str(ErrLogCallback* log_callback,
                            const FileError& error,
                            const char* what,
                            const char* filename) {
@@ -384,9 +384,8 @@ uint64_t filemgr::get_sb_bmp_revnum() {
     }
 }
 
-static fdb_status _filemgr_read_header(struct filemgr *file,
-                                       err_log_callback *log_callback)
-{
+static fdb_status _filemgr_read_header(struct filemgr* file,
+                                       ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_magic_t magic = ver_get_latest_magic();
     filemgr_header_len_t len;
@@ -618,9 +617,8 @@ fdb_status filemgr_does_file_exist(const char* filename) {
     return FDB_RESULT_SUCCESS;
 }
 
-static fdb_status _filemgr_load_sb(struct filemgr *file,
-                                   err_log_callback *log_callback)
-{
+static fdb_status _filemgr_load_sb(struct filemgr* file,
+                                   ErrLogCallback* log_callback) {
     fdb_status status = FDB_RESULT_SUCCESS;
     struct sb_config sconfig;
 
@@ -676,7 +674,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
         const char* filename,
         FileOps* ops,
         struct filemgr_config* config,
-        err_log_callback* log_callback) {
+        ErrLogCallback* log_callback) {
     bool create = config->options & FILEMGR_CREATE;
     int file_flag = 0x0;
     int fd = -1;
@@ -813,7 +811,7 @@ std::expected<filemgr*, fdb_status> filemgr::open(
 
     kvs_ops_stat_init(&file->header.op_stat);
 
-    file->stale_list = std::make_unique<std::list<stale_data>>();
+    file->stale_list = std::make_unique<std::list<StaleData>>();
 
     // Note: CRC must be initialized before superblock loading
     // initialize CRC mode
@@ -942,7 +940,7 @@ filemgr_header_info filemgr::get_header(void* buf) {
 }
 
 std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
-        bid_t bid, void* buf, err_log_callback* log_callback) {
+        bid_t bid, void* buf, ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_header_len_t hdr_len;
     uint64_t _deltasize, _bmp_revnum;
@@ -1045,7 +1043,7 @@ std::expected<filemgr_header_info, fdb_status> filemgr::fetch_header(
 }
 
 std::optional<filemgr_header_info> filemgr::fetch_prev_header(
-        bid_t bid, void* buf, err_log_callback* log_callback) {
+        bid_t bid, void* buf, ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
     fdb_seqnum_t _seqnum;
     filemgr_header_revnum_t _revnum, cur_revnum, prev_revnum;
@@ -1228,7 +1226,7 @@ std::optional<filemgr_header_info> filemgr::fetch_prev_header(
  * @return FDB_RESULT_SUCCESS, or the error.
  */
 static fdb_status _filemgr_close_fd(struct filemgr* file,
-                                    err_log_callback* log_callback) {
+                                    ErrLogCallback* log_callback) {
     auto closed = file->ops->close(file->fd);
     if (!closed) {
         const fdb_status status =
@@ -1245,7 +1243,7 @@ static fdb_status _filemgr_close_fd(struct filemgr* file,
 
 fdb_status filemgr::close(bool cleanup_cache_onclose,
                           const char* orig_file_name,
-                          err_log_callback* log_callback) {
+                          ErrLogCallback* log_callback) {
     fdb_status rv = FDB_RESULT_SUCCESS;
 
     // Grab the open lock before dropping our reference, to avoid races with
@@ -1449,7 +1447,7 @@ filemgr::~filemgr() {
 
 // permanently remove file from cache (not just close)
 // LCOV_EXCL_START
-void filemgr::remove_file(err_log_callback* log_callback) {
+void filemgr::remove_file(ErrLogCallback* log_callback) {
     if (ref_count.load() > 0) {
         return;
     }
@@ -1520,7 +1518,7 @@ fdb_status filemgr::shutdown() {
  */
 static void _filemgr_write_zero_byte(struct filemgr* file,
                                      cs_off_t offset,
-                                     err_log_callback* log_callback) {
+                                     ErrLogCallback* log_callback) {
     const uint8_t zero = 0x0;
     auto written = file->ops->pwrite(file->fd, &zero, 1, offset);
     if (!written) {
@@ -1532,7 +1530,7 @@ static void _filemgr_write_zero_byte(struct filemgr* file,
     }
 }
 
-bid_t filemgr::alloc(err_log_callback* log_callback) {
+bid_t filemgr::alloc(ErrLogCallback* log_callback) {
     std::lock_guard<std::mutex> file_guard(file_lock);
     bid_t bid = BLK_NOT_FOUND;
 
@@ -1560,7 +1558,7 @@ bid_t filemgr::alloc(err_log_callback* log_callback) {
 void filemgr::alloc_multiple(int nblock,
                              bid_t* begin,
                              bid_t* end,
-                             err_log_callback* log_callback) {
+                             ErrLogCallback* log_callback) {
     std::lock_guard<std::mutex> file_guard(file_lock);
     *begin = pos.load() / blocksize;
     *end = *begin + nblock - 1;
@@ -1577,7 +1575,7 @@ bid_t filemgr::alloc_multiple_cond(bid_t nextbid,
                                    int nblock,
                                    bid_t* begin,
                                    bid_t* end,
-                                   err_log_callback* log_callback) {
+                                   ErrLogCallback* log_callback) {
     bid_t bid;
     std::lock_guard<std::mutex> file_guard(file_lock);
     bid = pos.load() / blocksize;
@@ -1614,7 +1612,7 @@ inline fdb_status _filemgr_crc32_check(struct filemgr* file, void* buf) {
 }
 
 fdb_status filemgr::invalidate_dbheader(bid_t bid,
-                                        err_log_callback* log_callback) {
+                                        ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
 
     // get temp buffer
@@ -1658,7 +1656,7 @@ bool filemgr::is_fully_resident() {
     return ret;
 }
 
-uint64_t filemgr::flush_immutable(err_log_callback* log_callback) {
+uint64_t filemgr::flush_immutable(ErrLogCallback* log_callback) {
     uint64_t ret = 0;
     if (global_config.ncacheblock > 0) {
         if (io_in_prog.load()) {
@@ -1681,7 +1679,7 @@ uint64_t filemgr::flush_immutable(err_log_callback* log_callback) {
 
 fdb_status filemgr::read(bid_t bid,
                          void* buf,
-                         err_log_callback* log_callback,
+                         ErrLogCallback* log_callback,
                          bool read_on_cache_miss) {
     ssize_t r;
     uint64_t pos = bid * blocksize;
@@ -1828,7 +1826,7 @@ fdb_status filemgr::write_offset(bid_t bid,
                                  uint64_t offset,
                                  std::span<uint8_t> buf,
                                  bool final_write,
-                                 err_log_callback* log_callback) {
+                                 ErrLogCallback* log_callback) {
     ssize_t r = 0;
     const uint64_t len = buf.size();
     uint64_t pos = bid * blocksize + offset;
@@ -1982,9 +1980,7 @@ fdb_status filemgr::write_offset(bid_t bid,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr::write(bid_t bid,
-                          void* buf,
-                          err_log_callback* log_callback) {
+fdb_status filemgr::write(bid_t bid, void* buf, ErrLogCallback* log_callback) {
     return write_offset(
             bid,
             0,
@@ -1999,7 +1995,7 @@ fdb_status filemgr::write(bid_t bid,
  * @return FDB_RESULT_SUCCESS, or the error.
  */
 static fdb_status _filemgr_fsync(struct filemgr* file,
-                                 err_log_callback* log_callback) {
+                                 ErrLogCallback* log_callback) {
     auto synced = file->ops->fsync(file->fd);
     if (!synced) {
         const fdb_status status =
@@ -2014,7 +2010,7 @@ static fdb_status _filemgr_fsync(struct filemgr* file,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status filemgr::commit(bool sync, err_log_callback* log_callback) {
+fdb_status filemgr::commit(bool sync, ErrLogCallback* log_callback) {
     // append header at the end of the file
     uint64_t bmp_revnum = 0;
     if (sb_ops.get_bmp_revnum) {
@@ -2026,9 +2022,9 @@ fdb_status filemgr::commit(bool sync, err_log_callback* log_callback) {
 fdb_status filemgr::commit_bid(bid_t bid,
                                uint64_t bmp_revnum,
                                bool sync,
-                               err_log_callback* log_callback) {
+                               ErrLogCallback* log_callback) {
     struct avl_node *a;
-    struct kvs_node *node;
+    struct KvsNode* node;
     bid_t prev_bid, _prev_bid;
     uint64_t _deltasize, _bmp_revnum;
     fdb_seqnum_t _seqnum;
@@ -2052,7 +2048,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
     file_lock.lock();
 
     uint16_t header_len = header.size;
-    struct kvs_header* kv_header = this->kv_header;
+    struct KvsHeader* kv_header = this->kv_header;
     filemgr_magic_t magic = version;
 
     if (header.size > 0 && header.data) {
@@ -2110,7 +2106,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
         if (kv_header) { // multi kv store stats
             a = avl_first(kv_header->idx_id);
             while (a) {
-                node = _get_entry(a, struct kvs_node, avl_id);
+                node = _get_entry(a, struct KvsNode, avl_id);
                 a = avl_next(&node->avl_id);
                 node->stat.deltasize = 0;
             }
@@ -2208,7 +2204,7 @@ fdb_status filemgr::commit_bid(bid_t bid,
     return (fdb_status) result;
 }
 
-fdb_status filemgr::sync(bool sync_option, err_log_callback* log_callback) {
+fdb_status filemgr::sync(bool sync_option, ErrLogCallback* log_callback) {
     fdb_status result = FDB_RESULT_SUCCESS;
     if (global_config.ncacheblock > 0) {
         result = bcache_flush(this);
@@ -2274,7 +2270,7 @@ void filemgr::set_compaction_state(struct filemgr* new_file,
     }
 }
 
-bool filemgr::set_kv_header(struct kvs_header* kv_header,
+bool filemgr::set_kv_header(struct KvsHeader* kv_header,
                             void (*free_kv_header)(struct filemgr* file)) {
     bool ret;
     std::lock_guard<std::mutex> file_guard(file_lock);
@@ -2290,8 +2286,8 @@ bool filemgr::set_kv_header(struct kvs_header* kv_header,
     return ret;
 }
 
-struct kvs_header* filemgr::get_kv_header() {
-    struct kvs_header* kv_header = nullptr;
+struct KvsHeader* filemgr::get_kv_header() {
+    struct KvsHeader* kv_header = nullptr;
     std::lock_guard<std::mutex> file_guard(file_lock);
     kv_header = this->kv_header;
     return kv_header;
@@ -2397,7 +2393,7 @@ int compare_directory_paths(const char* file1, const char* file2) {
 }
 
 void filemgr::remove_pending(struct filemgr* new_file,
-                             err_log_callback* log_callback) {
+                             ErrLogCallback* log_callback) {
     if (new_file == nullptr) {
         return;
     }
@@ -2450,9 +2446,9 @@ void filemgr::remove_pending(struct filemgr* new_file,
 }
 
 // migrate default kv store stats over to new_file
-struct kvs_ops_stat* filemgr::migrate_op_stats(struct filemgr* new_file,
-                                               struct kvs_info* kvs) {
-    kvs_ops_stat* ret = nullptr;
+struct KvsOpsStat* filemgr::migrate_op_stats(struct filemgr* new_file,
+                                             struct KvsInfo* kvs) {
+    KvsOpsStat* ret = nullptr;
     if (new_file == nullptr) {
         return nullptr;
     }
@@ -2707,11 +2703,11 @@ void filemgr::clear_stale_info_tree() {
 
 void filemgr::clear_mergetree() {
     struct avl_node *a;
-    struct stale_data *entry;
+    struct StaleData* entry;
 
     a = avl_first(&mergetree);
     while (a) {
-        entry = _get_entry(a, struct stale_data, avl);
+        entry = _get_entry(a, struct StaleData, avl);
         a = avl_next(&entry->avl);
         avl_remove(&mergetree, &entry->avl);
         free(entry);
@@ -2729,7 +2725,7 @@ void filemgr::add_stale_block(bid_t pos, size_t len) {
             }
         }
 
-        stale_data item{};
+        StaleData item{};
         item.pos = pos;
         item.len = len;
         stale_list->push_back(item);
@@ -2768,7 +2764,7 @@ struct stale_regions filemgr::actual_stale_regions(bid_t offset,
     bool non_consecutive = ver_non_consecutive_doc(version);
     struct docblk_meta blk_meta;
     struct stale_regions ret;
-    struct stale_data *arr = nullptr, *cur_region;
+    struct StaleData *arr = nullptr, *cur_region;
 
     if (non_consecutive) {
         blocksize -= DOCBLK_META_SIZE;
@@ -2782,7 +2778,8 @@ struct stale_regions filemgr::actual_stale_regions(bid_t offset,
             if (count == 1) {
                 // more than one stale region .. allocate array
                 size_t arr_size = (length / blocksize) + 2;
-                arr = (struct stale_data *)calloc(arr_size, sizeof(struct stale_data));
+                arr = (struct StaleData*)calloc(arr_size,
+                                                sizeof(struct StaleData));
                 arr[0] = ret.region;
                 ret.regions = arr;
             }
@@ -2998,7 +2995,7 @@ void filemgr_dirty_update_inc_ref_count(struct filemgr_dirty_update_node *node)
 
 inline void filemgr_dirty_update_flush(struct filemgr* file,
                                        struct filemgr_dirty_update_node* node,
-                                       err_log_callback* log_callback) {
+                                       ErrLogCallback* log_callback) {
     struct avl_node *a;
     struct filemgr_dirty_update_block *block;
 
@@ -3019,7 +3016,7 @@ inline void filemgr_dirty_update_flush(struct filemgr* file,
 }
 
 void filemgr::dirty_update_commit(struct filemgr_dirty_update_node* commit_node,
-                                  err_log_callback* log_callback) {
+                                  ErrLogCallback* log_callback) {
     struct avl_node *a;
     struct filemgr_dirty_update_node *node;
     std::vector<filemgr_dirty_update_node*> remove_queue;
@@ -3203,7 +3200,7 @@ void filemgr::dirty_update_close_node(struct filemgr_dirty_update_node* node) {
 fdb_status filemgr::write_dirty(bid_t bid,
                                 void* buf,
                                 struct filemgr_dirty_update_node* node,
-                                err_log_callback* log_callback) {
+                                ErrLogCallback* log_callback) {
     struct avl_node *a;
     struct filemgr_dirty_update_block *block, query;
 
@@ -3229,7 +3226,7 @@ fdb_status filemgr::read_dirty(bid_t bid,
                                void* buf,
                                struct filemgr_dirty_update_node* node_reader,
                                struct filemgr_dirty_update_node* node_writer,
-                               err_log_callback* log_callback,
+                               ErrLogCallback* log_callback,
                                bool read_on_cache_miss) {
     struct avl_node *a;
     struct filemgr_dirty_update_block *block, query;
@@ -3262,18 +3259,16 @@ fdb_status filemgr::read_dirty(bid_t bid,
     return read(bid, buf, log_callback, read_on_cache_miss);
 }
 
-fdb_seqnum_t _fdb_kvs_get_seqnum(struct kvs_header *kv_header,
-                                 fdb_kvs_id_t id)
-{
+fdb_seqnum_t _fdb_kvs_get_seqnum(struct KvsHeader* kv_header, fdb_kvs_id_t id) {
     fdb_seqnum_t seqnum;
-    struct kvs_node query, *node;
+    struct KvsNode query, *node;
     struct avl_node *a;
 
     std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
     query.id = id;
     a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
     if (a) {
-        node = _get_entry(a, struct kvs_node, avl_id);
+        node = _get_entry(a, struct KvsNode, avl_id);
         seqnum = node->seqnum;
     } else {
         // not existing KV ID.
@@ -3296,19 +3291,19 @@ fdb_seqnum_t fdb_kvs_get_seqnum(struct filemgr *file,
     return _fdb_kvs_get_seqnum(file->kv_header, id);
 }
 
-struct kvs_ops_stat* filemgr::get_ops_stats(struct kvs_info* kvs) {
-    struct kvs_ops_stat* stat = nullptr;
+struct KvsOpsStat* filemgr::get_ops_stats(struct KvsInfo* kvs) {
+    struct KvsOpsStat* stat = nullptr;
     if (!kvs || (kvs && kvs->id == 0)) {
         return &header.op_stat;
     } else {
-        struct kvs_header* kv_header = this->kv_header;
+        struct KvsHeader* kv_header = this->kv_header;
         struct avl_node *a;
-        struct kvs_node query, *node;
+        struct KvsNode query, *node;
         std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
         query.id = kvs->id;
         a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
         if (a) {
-            node = _get_entry(a, struct kvs_node, avl_id);
+            node = _get_entry(a, struct KvsNode, avl_id);
             stat = &node->op_stat;
         }
     }
@@ -3399,7 +3394,7 @@ void filemgr::get_latency_stat(fdb_latency_stat_type type,
 }
 
 #ifdef _LATENCY_STATS_DUMP_TO_FILE
-void filemgr::dump_latency_stat(err_log_callback* log_callback) {
+void filemgr::dump_latency_stat(ErrLogCallback* log_callback) {
     FILE *lat_file;
     const std::string latency_file_path = filename + ".lat";
     lat_file = fopen(latency_file_path.c_str(), "a");

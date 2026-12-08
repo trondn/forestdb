@@ -55,7 +55,7 @@ inline int _wal_keycmp(void* key1, size_t keylen1, void* key2, size_t keylen2) {
 }
 
 inline int __wal_cmp_bykey(WalItemHeader* aa, WalItemHeader* bb, void* aux) {
-    struct _fdb_key_cmp_info *info = (struct _fdb_key_cmp_info *)aux;
+    struct KeyCmpInfo* info = (struct KeyCmpInfo*)aux;
     if (info->kvs_config.custom_cmp) {
         // custom compare function for variable-length key
         if (info->kvs) {
@@ -285,9 +285,9 @@ SnapHandle* Wal::fetch_snapshot(fdb_kvs_id_t kv_id) {
 
 inline fdb_status _wal_snapshot_init(SnapHandle* shandle,
                                      filemgr* file,
-                                     fdb_txn* txn,
+                                     Transaction* txn,
                                      fdb_seqnum_t seqnum,
-                                     _fdb_key_cmp_info* key_cmp_info) {
+                                     KeyCmpInfo* key_cmp_info) {
     shandle->snap_txn = txn;
     shandle->cmp_info = *key_cmp_info;
     shandle->ref_cnt_kvs.fetch_add(1);
@@ -331,8 +331,8 @@ void Wal::update_stat(fdb_kvs_id_t kv_id, WalUpdateType type) {
     }
 }
 
-fdb_status Wal::insert_impl(fdb_txn* txn,
-                            struct _fdb_key_cmp_info* cmp_info,
+fdb_status Wal::insert_impl(Transaction* txn,
+                            struct KeyCmpInfo* cmp_info,
                             fdb_doc* doc,
                             uint64_t offset,
                             WalInsertBy caller,
@@ -630,16 +630,16 @@ fdb_status Wal::insert_impl(fdb_txn* txn,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status Wal::insert(fdb_txn* txn,
-                       struct _fdb_key_cmp_info* cmp_info,
+fdb_status Wal::insert(Transaction* txn,
+                       struct KeyCmpInfo* cmp_info,
                        fdb_doc* doc,
                        uint64_t offset,
                        WalInsertBy caller) {
     return insert_impl(txn, cmp_info, doc, offset, caller, false);
 }
 
-fdb_status Wal::immediate_remove(fdb_txn* txn,
-                                 struct _fdb_key_cmp_info* cmp_info,
+fdb_status Wal::immediate_remove(Transaction* txn,
+                                 struct KeyCmpInfo* cmp_info,
                                  fdb_doc* doc,
                                  uint64_t offset,
                                  WalInsertBy caller) {
@@ -659,7 +659,7 @@ fdb_status Wal::immediate_remove(fdb_txn* txn,
 inline WalItem* _wal_get_snap_item(WalItemHeader* header, SnapHandle* shandle) {
     WalItem* item;
     WalItem* max_shared_item = nullptr;
-    fdb_txn *txn = shandle->snap_txn;
+    Transaction* txn = shandle->snap_txn;
     wal_snapid_t tag = shandle->snap_tag_idx;
     wal_snapid_t snap_stop_tag = shandle->snap_stop_idx;
     struct list_elem *le = list_begin(&header->items);
@@ -698,9 +698,9 @@ inline WalItem* _wal_get_snap_item(WalItemHeader* header, SnapHandle* shandle) {
     return (WalItem*)max_shared_item;
 }
 
-fdb_status Wal::find_impl(fdb_txn* txn,
+fdb_status Wal::find_impl(Transaction* txn,
                           fdb_kvs_id_t kv_id,
-                          struct _fdb_key_cmp_info* cmp_info,
+                          struct KeyCmpInfo* cmp_info,
                           SnapHandle* shandle,
                           fdb_doc* doc,
                           uint64_t* offset) {
@@ -846,8 +846,8 @@ static fdb_status _wal_snap_find(SnapHandle* shandle,
                                  fdb_doc* doc,
                                  uint64_t* offset);
 
-fdb_status Wal::find(fdb_txn* txn,
-                     struct _fdb_key_cmp_info* cmp_info,
+fdb_status Wal::find(Transaction* txn,
+                     struct KeyCmpInfo* cmp_info,
                      SnapHandle* shandle,
                      fdb_doc* doc,
                      uint64_t* offset) {
@@ -859,9 +859,9 @@ fdb_status Wal::find(fdb_txn* txn,
     return find_impl(txn, 0, cmp_info, shandle, doc, offset);
 }
 
-fdb_status Wal::find_kv_id(fdb_txn* txn,
+fdb_status Wal::find_kv_id(Transaction* txn,
                            fdb_kvs_id_t kv_id,
-                           struct _fdb_key_cmp_info* cmp_info,
+                           struct KeyCmpInfo* cmp_info,
                            SnapHandle* shandle,
                            fdb_doc* doc,
                            uint64_t* offset) {
@@ -891,7 +891,7 @@ void Wal::free_item(WalItem* item) {
     free(item);
 }
 
-fdb_status Wal::commit(fdb_txn* txn, err_log_callback* log_callback) {
+fdb_status Wal::commit(Transaction* txn, ErrLogCallback* log_callback) {
     WalItem *item, *_item;
     struct list_elem *e1, *e2;
     fdb_kvs_id_t kv_id;
@@ -1399,9 +1399,9 @@ std::expected<SnapHandle*, fdb_status> SnapHandle::clone(
 }
 
 SnapHandle* SnapHandle::open_durable(filemgr& file,
-                                     fdb_txn* txn,
+                                     Transaction* txn,
                                      fdb_seqnum_t seqnum,
-                                     _fdb_key_cmp_info& key_cmp_info) {
+                                     KeyCmpInfo& key_cmp_info) {
     fdb_assert(seqnum != FDB_SNAPSHOT_INMEM, seqnum, key_cmp_info.kvs);
     const fdb_kvs_id_t kv_id = key_cmp_info.kvs ? key_cmp_info.kvs->id : 0;
     auto* shandle = _wal_snapshot_create(kv_id, 0, 0);
@@ -2239,7 +2239,7 @@ WalItem* WalIterator::last() {
 // discard all entries
 fdb_status Wal::close_impl(WalDiscardType type,
                            void* aux,
-                           err_log_callback* log_callback) {
+                           ErrLogCallback* log_callback) {
     WalItem* item;
     WalItemHeader* header;
     struct list_elem *e;
@@ -2384,12 +2384,12 @@ fdb_status Wal::close_impl(WalDiscardType type,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status Wal::close(err_log_callback* log_callback) {
+fdb_status Wal::close(ErrLogCallback* log_callback) {
     return close_impl(WalDiscardType::UncommittedOnly, nullptr, log_callback);
 }
 
 // discard all WAL entries
-fdb_status Wal::shutdown(err_log_callback* log_callback) {
+fdb_status Wal::shutdown(ErrLogCallback* log_callback) {
     fdb_status wr = close_impl(WalDiscardType::All, nullptr, log_callback);
     size.store(0);
     num_flushable.store(0);
@@ -2399,8 +2399,7 @@ fdb_status Wal::shutdown(err_log_callback* log_callback) {
 }
 
 // discard all WAL entries belonging to KV_ID
-fdb_status Wal::close_kv_ins(fdb_kvs_id_t kv_id,
-                             err_log_callback* log_callback) {
+fdb_status Wal::close_kv_ins(fdb_kvs_id_t kv_id, ErrLogCallback* log_callback) {
     return close_impl(WalDiscardType::KvIns, &kv_id, log_callback);
 }
 

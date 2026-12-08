@@ -208,7 +208,7 @@ void fdb_gather_stale_blocks(
         bid_t prev_hdr,
         uint64_t kv_info_offset,
         fdb_seqnum_t seqnum,
-        std::optional<std::list<stale_data>::iterator> e_last,
+        std::optional<std::list<StaleData>::iterator> e_last,
         bool from_mergetree) {
     int64_t delta;
     int r;
@@ -222,7 +222,7 @@ void fdb_gather_stale_blocks(
     bool first_loop = true;
     filemgr_header_revnum_t _revnum;
     fdb_seqnum_t _seqnum;
-    struct kvs_stat stat;
+    struct KvsStat stat;
 
     /*
      * << stale block system doc structure >>
@@ -239,7 +239,7 @@ void fdb_gather_stale_blocks(
 
     if (auto* stale_list = handle->file->get_stale_list()) {
         struct avl_node* a;
-        struct stale_data *item;
+        struct StaleData* item;
 
         r = kvs_stat_get(handle->file, 0, &stat);
         handle->bhandle->nlivenodes = stat.nlivenodes;
@@ -284,7 +284,7 @@ void fdb_gather_stale_blocks(
                 // gather from mergetree
                 a = avl_first(&handle->file->mergetree);
                 while (a) {
-                    item = _get_entry(a, struct stale_data, avl);
+                    item = _get_entry(a, struct StaleData, avl);
 
                     if (handle->staletree) {
                         count++;
@@ -426,9 +426,9 @@ void fdb_gather_stale_blocks(
 
 static int _reusable_offset_cmp(struct avl_node *a, struct avl_node *b, void *aux)
 {
-    struct stale_data *aa, *bb;
-    aa = _get_entry(a, struct stale_data, avl);
-    bb = _get_entry(b, struct stale_data, avl);
+    struct StaleData *aa, *bb;
+    aa = _get_entry(a, struct StaleData, avl);
+    bb = _get_entry(b, struct StaleData, avl);
     return _CMP_U64(aa->pos, bb->pos);
 }
 
@@ -436,7 +436,7 @@ static void _insert_n_merge(struct avl_tree *tree,
                             uint64_t item_pos,
                             uint32_t item_len)
 {
-    struct stale_data query, *item;
+    struct StaleData query, *item;
     struct avl_node *avl;
 
     // retrieve the tree first
@@ -444,15 +444,14 @@ static void _insert_n_merge(struct avl_tree *tree,
     avl = avl_search(tree, &query.avl, _reusable_offset_cmp);
     if (avl) {
         // same offset already exists
-        item = _get_entry(avl, struct stale_data, avl);
+        item = _get_entry(avl, struct StaleData, avl);
         // choose longer length
         if (item->len < item_len) {
             item->len = item_len;
         }
     } else {
         // does not exist .. create a new item
-        item = (struct stale_data*)
-               calloc(1, sizeof(struct stale_data));
+        item = (struct StaleData*)calloc(1, sizeof(struct StaleData));
         item->pos = item_pos;
         item->len = item_len;
         avl_insert(tree, &item->avl, _reusable_offset_cmp);
@@ -460,10 +459,10 @@ static void _insert_n_merge(struct avl_tree *tree,
 
     // check prev/next item to see if they can be merged
     struct avl_node *p_avl, *n_avl;
-    struct stale_data*p_item, *n_item;
+    struct StaleData *p_item, *n_item;
     p_avl = avl_prev(&item->avl);
     if (p_avl) {
-        p_item = _get_entry(p_avl, struct stale_data, avl);
+        p_item = _get_entry(p_avl, struct StaleData, avl);
         if (p_item->pos + p_item->len >= item->pos) {
 
             if (p_item->pos + p_item->len >= item->pos + item->len) {
@@ -483,7 +482,7 @@ static void _insert_n_merge(struct avl_tree *tree,
 
     n_avl = avl_next(&item->avl);
     if (n_avl) {
-        n_item = _get_entry(n_avl, struct stale_data, avl);
+        n_item = _get_entry(n_avl, struct StaleData, avl);
         if (item->pos + item->len >= n_item->pos) {
 
             if (item->pos + item->len >= n_item->pos + n_item->len) {
@@ -569,8 +568,8 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
     DocioObject doc;
     struct avl_tree *mergetree = &handle->file->mergetree;
     struct avl_node *avl;
-    struct stale_data* item;
-    struct kvs_stat stat;
+    struct StaleData* item;
+    struct KvsStat stat;
 
     revnum_upto = stale_header.revnum;
 
@@ -583,7 +582,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
 
     // remember the last stale list item to be preserved
     auto* stale_list = handle->file->get_stale_list();
-    std::optional<std::list<stale_data>::iterator> e_last;
+    std::optional<std::list<StaleData>::iterator> e_last;
     if (stale_list && !stale_list->empty()) {
         e_last = std::prev(stale_list->end());
     }
@@ -786,7 +785,7 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
 
     avl = avl_first(mergetree);
     while (avl) {
-        item = _get_entry(avl, struct stale_data, avl);
+        item = _get_entry(avl, struct StaleData, avl);
         avl = avl_next(avl);
 
         // A stale region can be represented as follows:
@@ -858,9 +857,8 @@ reusable_block_list fdb_get_reusable_block(fdb_kvs_handle *handle,
         remaining_len = item_len % blocksize;
         if (remaining_len) {
             // add a new item for the remaining region ('D' in above example)
-            struct stale_data *new_item;
-            new_item = (struct stale_data *)
-                       calloc(1, sizeof(struct stale_data));
+            struct StaleData* new_item;
+            new_item = (struct StaleData*)calloc(1, sizeof(struct StaleData));
             new_item->pos = (blocks_arr[n_blocks-1].bid + blocks_arr[n_blocks-1].count)
                             * blocksize;
             new_item->len = remaining_len;
