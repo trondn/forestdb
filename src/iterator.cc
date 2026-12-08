@@ -21,6 +21,7 @@
 #include <string.h>
 #include <algorithm>
 #include <memory>
+#include <vector>
 
 #include "libforestdb/forestdb.h"
 #include "fdb_internal.h"
@@ -168,18 +169,25 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
     iterator->seqtree_iterator = nullptr;
     iterator->seqtrie_iterator = nullptr;
 
+    // In multi KV instance mode start_key and end_key are replaced by
+    // copies prefixed with the KV ID, which must stay valid until the
+    // HB+trie iterator is initialized below.
+    std::vector<uint8_t> start_key_temp_storage;
+    std::vector<uint8_t> end_key_temp_storage;
     if (iterator->handle->kvs) {
         // multi KV instance mode .. prepend KV ID
         size_t size_chunk = handle->config.chunksize;
         uint8_t *start_key_temp, *end_key_temp;
 
         if (start_key == nullptr) {
-            start_key_temp = alca(uint8_t, size_chunk);
+            start_key_temp_storage.resize(size_chunk);
+            start_key_temp = start_key_temp_storage.data();
             kvid2buf(size_chunk, iterator->handle->kvs->id, start_key_temp);
             start_key = start_key_temp;
             start_keylen = size_chunk;
         } else {
-            start_key_temp = alca(uint8_t, size_chunk + start_keylen);
+            start_key_temp_storage.resize(size_chunk + start_keylen);
+            start_key_temp = start_key_temp_storage.data();
             kvid2buf(size_chunk, iterator->handle->kvs->id, start_key_temp);
             memcpy(start_key_temp + size_chunk, start_key, start_keylen);
             start_key = start_key_temp;
@@ -190,12 +198,14 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
             // set end_key as NULL key of the next KV ID.
             // NULL key doesn't actually exist so that the iterator ends
             // at the last key of the current KV ID.
-            end_key_temp = alca(uint8_t, size_chunk);
+            end_key_temp_storage.resize(size_chunk);
+            end_key_temp = end_key_temp_storage.data();
             kvid2buf(size_chunk, iterator->handle->kvs->id+1, end_key_temp);
             end_key = end_key_temp;
             end_keylen = size_chunk;
         } else {
-            end_key_temp = alca(uint8_t, size_chunk + end_keylen);
+            end_key_temp_storage.resize(size_chunk + end_keylen);
+            end_key_temp = end_key_temp_storage.data();
             kvid2buf(size_chunk, iterator->handle->kvs->id, end_key_temp);
             memcpy(end_key_temp + size_chunk, end_key, end_keylen);
             end_key = end_key_temp;
@@ -296,6 +306,7 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     fdb_kvs_id_t _kv_id;
     size_t size_id, size_seq;
     uint8_t *start_seq_kv;
+    std::vector<uint8_t> start_seq_kv_storage;
     WalItem query;
     WalItemHeader query_key;
     LATENCY_STAT_START();
@@ -372,7 +383,8 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     if (iterator->handle->kvs) {
         int size_chunk = handle->config.chunksize;
         // create an iterator handle for hb-trie
-        start_seq_kv = alca(uint8_t, size_chunk + size_seq);
+        start_seq_kv_storage.resize(size_chunk + size_seq);
+        start_seq_kv = start_seq_kv_storage.data();
         _kv_id = _endian_encode(iterator->handle->kvs->id);
         memcpy(start_seq_kv, &_kv_id, size_id);
         memcpy(start_seq_kv + size_id, &_start_seq, size_seq);
@@ -794,6 +806,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     int next_op = 0; // 0: none, -1: prev(), 1: next();
     int size_chunk = iterator->handle->config.chunksize;
     uint8_t *seek_key_kv;
+    std::vector<uint8_t> seek_key_kv_storage;
     int64_t _offset;
     size_t seek_keylen_kv;
     bool skip_wal = false, fetch_next = true, fetch_wal = true;
@@ -822,7 +835,8 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
 
     if (iterator->handle->kvs) {
         seek_keylen_kv = seek_keylen + size_chunk;
-        seek_key_kv = alca(uint8_t, seek_keylen_kv);
+        seek_key_kv_storage.resize(seek_keylen_kv);
+        seek_key_kv = seek_key_kv_storage.data();
         kvid2buf(size_chunk, iterator->handle->kvs->id, seek_key_kv);
         memcpy(seek_key_kv + size_chunk, seek_key, seek_keylen);
     } else {
@@ -1461,7 +1475,8 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
 
     if (iterator->handle->kvs) {
         // create an iterator handle for hb-trie
-        uint8_t *end_seq_kv = alca(uint8_t, sizeof(size_t)*2);
+        std::vector<uint8_t> end_seq_kv_storage(sizeof(size_t) * 2);
+        uint8_t* end_seq_kv = end_seq_kv_storage.data();
         fdb_kvs_id_t _kv_id = _endian_encode(iterator->handle->kvs->id);
         memcpy(end_seq_kv, &_kv_id, sizeof(size_t));
         memcpy(end_seq_kv + sizeof(size_t), &iterator->end_seqnum,
@@ -1489,7 +1504,8 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
         WalItemHeader query_key;
         size_t size_seq = sizeof(fdb_seqnum_t);
         size_t size_chunk = iterator->handle->config.chunksize;
-        uint8_t *end_seq_kv = alca(uint8_t, size_chunk + size_seq);
+        std::vector<uint8_t> end_seq_kv_storage(size_chunk + size_seq);
+        uint8_t* end_seq_kv = end_seq_kv_storage.data();
         if (iterator->handle->kvs) {
             query_key.key = end_seq_kv;
             kvid2buf(size_chunk, iterator->handle->kvs->id, end_seq_kv);
@@ -1550,6 +1566,7 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
 {
     size_t size_id, size_seq, seq_kv_len;
     uint8_t *seq_kv;
+    std::vector<uint8_t> seq_kv_storage;
     uint64_t offset = BLK_NOT_FOUND;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     HBTrieResult hr;
@@ -1561,7 +1578,8 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
 
     size_id = sizeof(fdb_kvs_id_t);
     size_seq = sizeof(fdb_seqnum_t);
-    seq_kv = alca(uint8_t, size_id + size_seq);
+    seq_kv_storage.resize(size_id + size_seq);
+    seq_kv = seq_kv_storage.data();
 
     if (iterator->direction != IteratorDirection::Reverse) {
         if (iterator->status == IteratorStatus::Index) {
@@ -1737,6 +1755,7 @@ static fdb_status _fdb_iterator_seq_next(fdb_iterator *iterator)
 {
     size_t size_id, size_seq, seq_kv_len;
     uint8_t *seq_kv;
+    std::vector<uint8_t> seq_kv_storage;
     uint64_t offset = BLK_NOT_FOUND;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     HBTrieResult hr;
@@ -1748,7 +1767,8 @@ static fdb_status _fdb_iterator_seq_next(fdb_iterator *iterator)
 
     size_id = sizeof(fdb_kvs_id_t);
     size_seq = sizeof(fdb_seqnum_t);
-    seq_kv = alca(uint8_t, size_id + size_seq);
+    seq_kv_storage.resize(size_id + size_seq);
+    seq_kv = seq_kv_storage.data();
 
     if (iterator->direction != IteratorDirection::Forward) {
         if (iterator->status == IteratorStatus::Index) {
