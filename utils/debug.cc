@@ -3,7 +3,9 @@
 #include <stdlib.h>
 #include <stdint.h>
 
+#include <fmt/format.h>
 #include <chrono>
+#include <string_view>
 #include <thread>
 
 #include "breakpad.h"
@@ -20,8 +22,7 @@ static void _dbg_hang_process(void)
 {
     char *hang_process = getenv("HANG_ON_CRASH");
     if (hang_process) {
-        fprintf(stderr, "Hanging process...");
-        fprintf(stderr, "\n");
+        fmt::print(stderr, "Hanging process...\n");
         while (1) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
@@ -42,8 +43,13 @@ fdb_status _dbg_handle_crashes(const char *pathname)
 
 void fdb_assert_die(const char* expression, const char* file, int line,
                     uint64_t val, uint64_t expected) {
-    fprintf(stderr, "assertion failed [%s] at %s:%u (%p != %p)\n",
-            expression, file, line, (void*)val, (void*)expected);
+    fmt::print(stderr,
+               "assertion failed [{}] at {}:{} ({:#x} != {:#x})\n",
+               expression,
+               file,
+               line,
+               val,
+               expected);
 
     // Invoke the fatal error callback if registered.
     if (fatal_error_callback != nullptr) {
@@ -66,36 +72,43 @@ void dbg_print_buf(void *buf, uint64_t buflen, bool hex, int align)
     if (buf) {
         if (!hex) {
             // plaintext
-            fprintf(stderr, "%.*s\n", (int)buflen, (char*)buf);
+            fmt::print(stderr,
+                       "{}\n",
+                       std::string_view(static_cast<const char*>(buf), buflen));
         } else {
             // hex dump
             size_t i, j;
-            fprintf(stderr, "(hex) 0x%" _X64 ", %" _F64 " (0x%" _X64 ") bytes\n",
-                    (uint64_t)buf, buflen, buflen);
+            fmt::print(stderr,
+                       "(hex) {}, {} ({:#x}) bytes\n",
+                       fmt::ptr(buf),
+                       buflen,
+                       buflen);
             for (i=0;i<buflen;i+=align) {
-                fprintf(stderr, "   %04x   ", (int)i);
+                fmt::print(stderr, "   {:04x}   ", i);
                 for (j=i; j<i+align; ++j){
                     if (j<buflen) {
-                        fprintf(stderr, "%02x ", ((uint8_t*)buf)[j]);
+                        fmt::print(stderr,
+                                   "{:02x} ",
+                                   static_cast<const uint8_t*>(buf)[j]);
                     } else {
-                        fprintf(stderr, "   ");
+                        fmt::print(stderr, "   ");
                     }
                     if ((j+1)%8 == 0) {
-                        fprintf(stderr, " ");
+                        fmt::print(stderr, " ");
                     }
                 }
-                fprintf(stderr, " ");
+                fmt::print(stderr, " ");
                 for (j=i; j<i+align && j<buflen; ++j){
                     // print only readable ascii character
-                    fprintf(stderr, "%c",
-                     (0x20 <= ((char*)buf)[j] && ((char*)buf)[j] <= 0x7d)?
-                               ((char*)buf)[j] : '.'  );
+                    const char c = static_cast<const char*>(buf)[j];
+                    fmt::print(
+                            stderr, "{}", (0x20 <= c && c <= 0x7d) ? c : '.');
                 }
-                fprintf(stderr, "\n");
+                fmt::print(stderr, "\n");
             }
         }
     } else {
-        fprintf(stderr, "(null)\n");
+        fmt::print(stderr, "(null)\n");
     }
 }
 
