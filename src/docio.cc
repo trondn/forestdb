@@ -23,9 +23,7 @@
 #include "wal.h"
 #include "fdb_internal.h"
 #include "version.h"
-#ifdef _DOC_COMP
 #include "snappy-c.h"
-#endif
 
 std::expected<std::unique_ptr<DocioHandle>, fdb_status> DocioHandle::create(
         FileMgr* file,
@@ -506,7 +504,6 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
     length = doc->length;
     length.bodylen_ondisk = length.bodylen;
 
-#ifdef _DOC_COMP
     int ret;
     void* compbuf = nullptr;
     uint32_t compbuf_len = 0;
@@ -539,10 +536,6 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
                   length.bodylen;
         compbuf_len = length.bodylen;
     }
-#else
-    docsize = sizeof(DocioLength) + length.keylen + length.metalen +
-              length.bodylen;
-#endif
     docsize += sizeof(timestamp_t);
 
     docsize += sizeof(fdb_seqnum_t);
@@ -582,7 +575,6 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
 
     // copy body (optional)
     if (length.bodylen > 0) {
-#ifdef _DOC_COMP
         if (length.flag & DOCIO_COMPRESSED) {
             // compressed body
             if (compbuf) {
@@ -594,10 +586,6 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
             memcpy((uint8_t *)buf + offset, doc->body, length.bodylen);
             offset += length.bodylen;
         }
-#else
-        memcpy((uint8_t *)buf + offset, doc->body, length.bodylen);
-        offset += length.bodylen;
-#endif
     }
 
     crc = get_checksum(reinterpret_cast<const uint8_t*>(buf),
@@ -861,7 +849,6 @@ int64_t DocioHandle::read_doc_component(uint64_t offset,
     return bid * real_blocksize + pos;
 }
 
-#ifdef _DOC_COMP
 
 int64_t DocioHandle::read_doc_component_comp(uint64_t offset,
                                              uint32_t len,
@@ -914,7 +901,6 @@ int64_t DocioHandle::read_doc_component_comp(uint64_t offset,
     return _offset;
 }
 
-#endif
 
 fdb_status DocioHandle::read_doc_length(DocioLength* length, uint64_t offset) {
     uint8_t checksum;
@@ -1414,7 +1400,6 @@ int64_t DocioHandle::read_doc(uint64_t offset,
         return _offset;
     }
 
-#ifdef _DOC_COMP
     if (doc->length.flag & DOCIO_COMPRESSED) {
         comp_body = (void*)malloc(doc->length.bodylen_ondisk);
         _offset = read_doc_component_comp(_offset,
@@ -1452,21 +1437,6 @@ int64_t DocioHandle::read_doc(uint64_t offset,
             return _offset;
         }
     }
-#else
-    _offset = read_doc_component(_offset, doc->length.bodylen, doc->body);
-    if (_offset < 0) {
-        fdb_log(log_callback,
-                (fdb_status)_offset,
-                "Error in reading a doc with offset %" _F64
-                ", length %d "
-                "from a database file '%s'",
-                offset,
-                doc->length.bodylen,
-                file->filename.c_str());
-        free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
-        return _offset;
-    }
-#endif
 
     uint32_t crc_file, crc;
     _offset = read_doc_component(_offset, sizeof(crc_file), (void*)&crc_file);
