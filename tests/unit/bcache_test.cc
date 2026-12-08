@@ -32,8 +32,8 @@ void basic_test()
 {
     TEST_INIT();
 
-    struct FileMgr* file;
-    struct FileMgrConfig config;
+    FileMgr* file;
+    FileMgrConfig config;
     int i;
     uint8_t buf[4096];
     char *fname = (char *) "./bcache_testfile";
@@ -77,8 +77,8 @@ void basic_test2()
 {
     TEST_INIT();
 
-    struct FileMgr* file;
-    struct FileMgrConfig config;
+    FileMgr* file;
+    FileMgrConfig config;
     int i;
     uint8_t buf[4096];
     char *fname = (char *) "./bcache_testfile";
@@ -110,7 +110,7 @@ void basic_test2()
 
 struct worker_args{
     size_t n;
-    struct FileMgr* file;
+    FileMgr* file;
     size_t writer;
     size_t nblocks;
     size_t time_sec;
@@ -119,7 +119,7 @@ struct worker_args{
 void * worker(void *voidargs)
 {
     uint8_t *buf = (uint8_t *)malloc(4096);
-    struct worker_args *args = (struct worker_args*)voidargs;
+    worker_args* args = (worker_args*)voidargs;
     std::chrono::steady_clock::time_point ts_begin;
 
     ssize_t ret;
@@ -194,15 +194,15 @@ void multi_thread_test(
 {
     TEST_INIT();
 
-    struct FileMgr* file;
-    struct FileMgrConfig config;
+    FileMgr* file;
+    FileMgrConfig config;
     int n = nwriters + nreaders;
     uint64_t i, j;
     uint32_t crc;
     uint8_t *buf;
     char *fname = (char *) "./bcache_testfile";
     std::vector<std::thread> tid(n);
-    struct worker_args *args = alca(struct worker_args, n);
+    worker_args* args = alca(worker_args, n);
 
     remove_path("bcache_testfile");
 

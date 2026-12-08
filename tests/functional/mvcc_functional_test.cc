@@ -1436,7 +1436,7 @@ static fdb_compact_decision cb_inmem_snap(fdb_file_handle *fhandle,
     fdb_doc *doc;
     fdb_status s;
     fdb_compact_decision ret = FDB_CS_KEEP_DOC;
-    struct cb_inmem_snap_args *args = (struct cb_inmem_snap_args *)ctx;
+    cb_inmem_snap_args* args = (cb_inmem_snap_args*)ctx;
     (void)args;
 
     if (status == FDB_CS_MOVE_DOC) {
@@ -1561,7 +1561,7 @@ void in_memory_snapshot_compaction_test()
     fdb_iterator *fit;
     fdb_doc *doc;
     fdb_status s;
-    struct cb_inmem_snap_args cargs;
+    cb_inmem_snap_args cargs;
 
     remove_files_with_prefix("mvcc_test");
 
@@ -1934,7 +1934,7 @@ struct parallel_clone_t {
 
 void *snap_clone_thread(void *args)
 {
-    struct parallel_clone_t *t = (struct parallel_clone_t *)args;
+    parallel_clone_t* t = (parallel_clone_t*)args;
     fdb_kvs_handle *clone_db;
     fdb_iterator *iterator;
     fdb_doc* rdoc = nullptr;
@@ -1988,7 +1988,7 @@ void snapshot_parallel_clone_test()
     fdb_doc **doc = alca(fdb_doc*, n);
     std::vector<std::thread> tid(num_cloners);
     fdb_status status;
-    struct parallel_clone_t clone_data;
+    parallel_clone_t clone_data;
 
     char keybuf[256], bodybuf[256];
 
@@ -2974,7 +2974,7 @@ void *parallel_iterator_thread(void *args)
 {
     TEST_INIT();
 
-    struct piterator_ctx *ctx = (struct piterator_ctx *)args;
+    piterator_ctx* ctx = (piterator_ctx*)args;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
@@ -3083,7 +3083,7 @@ void concurrent_writer_iterator_test()
                                   (void *) "concurrent_writer_iterator_test");
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
-    struct piterator_ctx ctx;
+    piterator_ctx ctx;
     ctx.config = &fconfig;
     ctx.num_docs = n;
     ctx.filename = test_filename;
@@ -3305,8 +3305,8 @@ static void _snapshot_check(fdb_kvs_handle *handle, int ndocs, int nupdates)
     }
 }
 
-static void _snapshot_update_docs(fdb_file_handle *fhandle, struct cb_snapshot_args *args)
-{
+static void _snapshot_update_docs(fdb_file_handle* fhandle,
+                                  cb_snapshot_args* args) {
     int i;
     char keybuf[256], bodybuf[256];
     fdb_status s;
@@ -3341,7 +3341,7 @@ static fdb_compact_decision cb_snapshot(fdb_file_handle *fhandle,
         fdb_doc *doc, uint64_t old_offset, uint64_t new_offset,
         void *ctx)
 {
-    struct cb_snapshot_args *args = (struct cb_snapshot_args *)ctx;
+    cb_snapshot_args* args = (cb_snapshot_args*)ctx;
     TEST_INIT();
 
     if (--args->niterations >= 0) {
@@ -3378,9 +3378,9 @@ void snapshot_concurrent_compaction_test()
     fdb_status s;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    struct cb_snapshot_args cb_args;
+    cb_snapshot_args cb_args;
 
-    memset(&cb_args, 0x0, sizeof(struct cb_snapshot_args));
+    memset(&cb_args, 0x0, sizeof(cb_snapshot_args));
     fconfig.wal_threshold = 128;
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
     fconfig.compaction_cb = cb_snapshot;

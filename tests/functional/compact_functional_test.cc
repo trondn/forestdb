@@ -59,7 +59,7 @@ static fdb_compact_decision compaction_cb(fdb_file_handle *fhandle,
     fdb_doc *rdoc;
     fdb_status s;
     fdb_compact_decision ret = FDB_CS_KEEP_DOC;
-    struct cb_args *args = (struct cb_args *)ctx;
+    cb_args* args = (cb_args*)ctx;
 
     (void) doc;
     (void) new_offset;
@@ -110,9 +110,9 @@ void compaction_callback_test(bool multi_kv)
     fdb_status s;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    struct cb_args cb_args;
+    cb_args cb_args;
 
-    memset(&cb_args, 0x0, sizeof(struct cb_args));
+    memset(&cb_args, 0x0, sizeof(cb_args));
     fconfig.wal_threshold = 1024;
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
     fconfig.compaction_cb = compaction_cb;
@@ -154,7 +154,7 @@ void compaction_callback_test(bool multi_kv)
     fdb_close(dbfile);
 
     // open db without move doc
-    memset(&cb_args, 0x0, sizeof(struct cb_args));
+    memset(&cb_args, 0x0, sizeof(cb_args));
     fconfig.compaction_cb_mask = FDB_CS_BEGIN |
                                  FDB_CS_FLUSH_WAL |
                                  FDB_CS_END;
@@ -175,7 +175,7 @@ void compaction_callback_test(bool multi_kv)
     fdb_close(dbfile);
 
     // open db without wal_flush
-    memset(&cb_args, 0x0, sizeof(struct cb_args));
+    memset(&cb_args, 0x0, sizeof(cb_args));
     fconfig.compaction_cb_mask = FDB_CS_BEGIN |
                                  FDB_CS_MOVE_DOC |
                                  FDB_CS_END;
@@ -195,7 +195,7 @@ void compaction_callback_test(bool multi_kv)
     fdb_close(dbfile);
 
     // open db without begin/end
-    memset(&cb_args, 0x0, sizeof(struct cb_args));
+    memset(&cb_args, 0x0, sizeof(cb_args));
     fconfig.compaction_cb_mask = FDB_CS_MOVE_DOC |
                                  FDB_CS_FLUSH_WAL;
     fdb_open(&dbfile, "./compact_test4", &fconfig);
@@ -214,7 +214,7 @@ void compaction_callback_test(bool multi_kv)
     fdb_close(dbfile);
 
     // open db with batch move
-    memset(&cb_args, 0x0, sizeof(struct cb_args));
+    memset(&cb_args, 0x0, sizeof(cb_args));
     fconfig.compaction_cb_mask = FDB_CS_BATCH_MOVE;
     fdb_open(&dbfile, "./compact_test5", &fconfig);
     if (multi_kv) {
@@ -2512,7 +2512,7 @@ static fdb_compact_decision cb_upt(fdb_file_handle *fhandle,
                                    void *ctx)
 {
     TEST_INIT();
-    struct cb_upt_args *args = (struct cb_upt_args *)ctx;
+    cb_upt_args* args = (cb_upt_args*)ctx;
     (void) fhandle;
     (void) doc;
     (void) old_offset;
@@ -2604,11 +2604,11 @@ void compaction_with_concurrent_update_test()
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_kvs_info info;
     fdb_seqnum_t seqnum;
-    struct cb_upt_args cb_args;
+    cb_upt_args cb_args;
     void *value;
     size_t valuelen;
 
-    memset(&cb_args, 0x0, sizeof(struct cb_upt_args));
+    memset(&cb_args, 0x0, sizeof(cb_upt_args));
     fconfig.flags = FDB_OPEN_FLAG_CREATE;
     fconfig.compaction_cb = cb_upt;
     fconfig.compaction_cb_ctx = &cb_args;
@@ -3250,7 +3250,7 @@ static int compaction_cb_get(fdb_file_handle *fhandle,
 {
     TEST_INIT();
     fdb_status s;
-    struct cb_args *args = (struct cb_args *)ctx;
+    cb_args* args = (cb_args*)ctx;
     fdb_kvs_handle *snap_db;
     fdb_snapshot_info_t *markers;
     uint64_t num_markers;
@@ -3293,9 +3293,9 @@ void compact_with_snapshot_open_test()
   fdb_status s;
   fdb_config fconfig = fdb_get_default_config();
   fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-  struct cb_args cb_args;
+  cb_args cb_args;
 
-  memset(&cb_args, 0x0, sizeof(struct cb_args));
+  memset(&cb_args, 0x0, sizeof(cb_args));
   fconfig.wal_threshold = 1024;
   fconfig.flags = FDB_OPEN_FLAG_CREATE;
   fconfig.compaction_cb = compaction_cb_get;
@@ -3355,7 +3355,7 @@ static int compaction_cb_markers(fdb_file_handle *fhandle,
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_seqnum_t seqno;
     uint64_t num_markers;
-    struct cb_args *args = (struct cb_args *)ctx;
+    cb_args* args = (cb_args*)ctx;
     uint64_t n = (uint64_t) args->n_moved_docs;
 
     (void) status;
@@ -3403,9 +3403,9 @@ void compact_with_snapshot_open_multi_kvs_test()
     fdb_status s;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    struct cb_args cb_args;
+    cb_args cb_args;
 
-    memset(&cb_args, 0x0, sizeof(struct cb_args));
+    memset(&cb_args, 0x0, sizeof(cb_args));
 
     fconfig.wal_threshold = 1024;
     fconfig.flags = FDB_OPEN_FLAG_CREATE;

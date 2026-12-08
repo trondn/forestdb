@@ -26,8 +26,8 @@
 void basic_test() {
     TEST_INIT();
 
-    struct FileMgr* file;
-    struct FileMgrConfig config;
+    FileMgr* file;
+    FileMgrConfig config;
     const char *dbheader = "dbheader";
     const char *dbheader2 = "dbheader2222222222";
     char buf[256];

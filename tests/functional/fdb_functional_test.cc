@@ -1730,7 +1730,7 @@ void *_worker_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct work_thread_args *args = (struct work_thread_args *)voidargs;
+    work_thread_args* args = (work_thread_args*)voidargs;
     int i, c, commit_count, filename_count;
     std::chrono::steady_clock::time_point ts_begin;
     fdb_file_handle *dbfile;
@@ -1867,7 +1867,7 @@ void multi_thread_test(
     int i;
     int n = nwriters + nreaders;;
     std::vector<std::thread> tid(n);
-    struct work_thread_args *args = alca(struct work_thread_args, n);
+    work_thread_args* args = alca(work_thread_args, n);
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_doc **doc = alca(fdb_doc*, ndocs);

@@ -54,7 +54,7 @@ struct writer_thread_args {
     fdb_kvs_config kvs_config;
     char test_file_name[256];
     fdb_commit_opt_t commit_opt;
-    struct shared_data *test;
+    shared_data* test;
 };
 
 struct reader_thread_args {
@@ -63,7 +63,7 @@ struct reader_thread_args {
     fdb_kvs_config kvs_config;
     char *test_name;
     int check_body;
-    struct shared_data *test;
+    shared_data* test;
 };
 
 void logCallbackFunc(int err_code,
@@ -122,7 +122,7 @@ static void *_writer_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct writer_thread_args *args = (struct writer_thread_args *)voidargs;
+    writer_thread_args* args = (writer_thread_args*)voidargs;
     fdb_doc *doc;
     int snap = 0;
     char bigKeyBuf[KEY_LEN];
@@ -198,9 +198,8 @@ void multi_file_write_with_inmem_snap(const char *test_name) {
     int inmem_snap_freq = 10;
     int num_docs = NUM_FRUITS*1000;
     fdb_status status;
-    struct writer_thread_args *wargs = alca(struct writer_thread_args,
-                                       num_writers);
-    struct shared_data *test_data = alca(struct shared_data, num_writers);
+    writer_thread_args* wargs = alca(writer_thread_args, num_writers);
+    shared_data* test_data = alca(shared_data, num_writers);
     std::vector<std::thread> tid(num_writers);
 
     // remove previous test files

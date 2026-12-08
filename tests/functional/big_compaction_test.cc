@@ -72,8 +72,7 @@ static void *_compactor_thread(void *voidargs)
 {
     TEST_INIT();
     int revnum = 0;
-    struct compactor_thread_args *args = (struct compactor_thread_args *)
-                                         voidargs;
+    compactor_thread_args* args = (compactor_thread_args*)voidargs;
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
     while(args->num_files) {
         int num_files = args->num_files;
@@ -109,7 +108,7 @@ static void *_writer_thread(void *voidargs)
 {
     TEST_INIT();
 
-    struct writer_thread_args *args = (struct writer_thread_args *)voidargs;
+    writer_thread_args* args = (writer_thread_args*)voidargs;
     fdb_doc doc;
     char bigKeyBuf[MAX_KEY_LEN*2];
     char bigBodyBuf[BODY_LEN*2];
@@ -190,11 +189,10 @@ void multi_writers(const char *test_name) {
     fdb_file_handle *dbfile;
     fdb_config fconfig;
     fdb_status status;
-    struct writer_thread_args *wargs = alca(struct writer_thread_args,
-                                       num_writers);
+    writer_thread_args* wargs = alca(writer_thread_args, num_writers);
     std::vector<std::thread> tid(num_writers);
     std::thread compactor_tid;
-    struct compactor_thread_args *cargs = alca(struct compactor_thread_args, 1);
+    compactor_thread_args* cargs = alca(compactor_thread_args, 1);
     std::chrono::steady_clock::time_point ts_begin;
 
     // remove previous test files

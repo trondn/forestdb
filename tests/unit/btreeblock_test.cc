@@ -38,10 +38,10 @@ void basic_test()
     int vsize = 8;
     int nodesize = (ksize + vsize) * 4 + sizeof(BNode);
     int blocksize = nodesize * 2;
-    struct FileMgr* file;
+    FileMgr* file;
     BTreeBlkHandle btree_handle;
     BTree btree;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     int i;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
@@ -136,11 +136,11 @@ void iterator_test()
     int vsize = 8;
     int nodesize = (ksize + vsize) * 4 + sizeof(BNode);
     int blocksize = nodesize * 2;
-    struct FileMgr* file;
+    FileMgr* file;
     BTreeBlkHandle btree_handle;
     BTree btree;
     BTreeIterator bi;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     BTreeResult br;
     int i;
     uint64_t k,v;
@@ -226,10 +226,10 @@ void two_btree_test()
     int i;
     int nodesize = sizeof(BNode) + 16 * 4;
     int blocksize = nodesize * 4;
-    struct FileMgr* file;
+    FileMgr* file;
     BTreeBlkHandle btreeblk_handle;
     BTree btree_a, btree_b;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     uint64_t k,v;
     char *fname = (char *) "./btreeblock_testfile";
     remove_path("btreeblock_testfile");
@@ -286,10 +286,10 @@ void range_test()
 
     int i, n = 16, den = 5;
     int blocksize = 512;
-    struct FileMgr* file;
+    FileMgr* file;
     BTreeBlkHandle bhandle;
     BTree btree;
-    struct FileMgrConfig fconfig;
+    FileMgrConfig fconfig;
     uint64_t key, value, key_end;
     char *fname = (char *) "./btreeblock_testfile";
 
@@ -362,11 +362,11 @@ void subblock_test()
     BTreeResult br;
     bid_t bid;
     size_t subblock_no, idx;
-    struct FileMgr* file;
+    FileMgr* file;
     BTreeBlkHandle bhandle;
     BTreeKVOps* ops;
     BTree btree, btree_arr[64];
-    struct FileMgrConfig fconfig;
+    FileMgrConfig fconfig;
     BTreeMeta meta;
 
     fconfig = FileMgrConfig{};
@@ -673,11 +673,11 @@ void btree_reverse_iterator_test()
 
     int ksize = 8, vsize = 8, c;
     int nodesize = 256;
-    struct FileMgr* file;
+    FileMgr* file;
     BTreeBlkHandle bhandle;
     BTree btree;
     BTreeIterator bi;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     BTreeKVOps* kv_ops;
     BTreeResult br;
     uint64_t i;

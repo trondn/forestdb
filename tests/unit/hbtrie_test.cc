@@ -90,10 +90,10 @@ void basic_test()
 
     int blocksize = 256;
     BTreeBlkHandle bhandle;
-    struct FileMgr* file;
+    FileMgr* file;
     HBTrie trie;
     DocioObject doc;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     uint64_t offset, offset_old, _offset;
     uint32_t docsize;
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -219,10 +219,10 @@ void large_test()
 
     int blocksize = 4096 * 1;
     BTreeBlkHandle bhandle;
-    struct FileMgr* file;
+    FileMgr* file;
     HBTrie trie;
     DocioObject doc;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     uint32_t docsize;
     char keybuf[256], metabuf[256], bodybuf[256];
     char dockey[256], meta[256], body[256];
@@ -389,9 +389,9 @@ void skew_basic_test()
 
     int blocksize = 256;
     BTreeBlkHandle bhandle;
-    struct FileMgr* file;
+    FileMgr* file;
     HBTrie trie;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     uint8_t value_buf[8];
     HBTrieIterator it;
     HBTrieResult hr;
@@ -610,11 +610,11 @@ void hbtrie_reverse_iterator_test()
     uint64_t i, v, v_out;
     char key[256], key_temp[256];
     size_t keylen;
-    struct FileMgr* file;
+    FileMgr* file;
     BTreeBlkHandle bhandle;
     HBTrie trie;
     HBTrieIterator hit;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     HBTrieResult hr;
     char *fname = (char *) "./hbtrie_testfile";
 
@@ -779,10 +779,10 @@ void hbtrie_partial_update_test()
     uint64_t v1[3], v2[9];
     char key[256];
     char keystr[] = "key{:05d}{:08d}{:08d}";
-    struct FileMgr* file;
+    FileMgr* file;
     BTreeBlkHandle bhandle;
     HBTrie trie;
-    struct FileMgrConfig config;
+    FileMgrConfig config;
     HBTrieResult hr;
     char *fname = (char *) "./hbtrie_testfile";
 
