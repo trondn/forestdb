@@ -33,6 +33,7 @@
 #include <string>
 #include <type_traits>
 #include <unordered_set>
+#include <vector>
 
 #include "libforestdb/fdb_errors.h"
 
@@ -502,7 +503,7 @@ struct filemgr {
      * @param length Length of the data.
      * @return List of stale regions.
      */
-    struct stale_regions actual_stale_regions(bid_t offset, size_t length);
+    std::vector<StaleData> actual_stale_regions(bid_t offset, size_t length);
 
     /**
      * Mark the given region (offset, length) as stale.
