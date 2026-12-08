@@ -164,9 +164,6 @@ size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf)
 int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux)
 {
     int is_key1_inf, is_key2_inf;
-    uint8_t *keystr1 = alca(uint8_t, FDB_MAX_KEYLEN_INTERNAL);
-    uint8_t *keystr2 = alca(uint8_t, FDB_MAX_KEYLEN_INTERNAL);
-    size_t keylen1, keylen2;
     BTreeCmpArgs* args = (BTreeCmpArgs*)aux;
     fdb_custom_cmp_variable cmp = args->custom_cmp;
 
@@ -182,20 +179,20 @@ int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux)
         return 1;
     }
 
-    _get_var_key(key1, (void*)keystr1, &keylen1);
-    _get_var_key(key2, (void*)keystr2, &keylen2);
+    const auto keystr1 = _get_var_key(key1);
+    const auto keystr2 = _get_var_key(key2);
 
-    if (keylen1 == 0 && keylen2 == 0) {
+    if (keystr1.empty() && keystr2.empty()) {
         return 0;
     }
-    if (keylen1 == 0 && keylen2 > 0) {
+    if (keystr1.empty()) {
         return -1;
     }
-    if (keylen1 > 0 && keylen2 == 0) {
+    if (keystr2.empty()) {
         return 1;
     }
 
-    return cmp(keystr1, keylen1, keystr2, keylen2);
+    return cmp(keystr1.data(), keystr1.size(), keystr2.data(), keystr2.size());
 }
 
 void fdb_fetch_header(uint64_t version,

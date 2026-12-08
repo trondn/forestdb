@@ -1445,11 +1445,12 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
     HBTrieMeta hbmeta;
     BTreeResult br;
     void *prefix = nullptr, *meta_value = nullptr;
-    uint8_t *key_str = alca(uint8_t, HBTRIE_MAX_KEYLEN);
+    std::vector<uint8_t> key_str_buf(HBTRIE_MAX_KEYLEN);
+    uint8_t* key_str = key_str_buf.data();
     uint8_t* key_buf = alca(uint8_t, chunksize);
     uint8_t* value_buf = alca(uint8_t, valuelen);
     uint8_t* buf = alca(uint8_t, btree_nodesize);
-    size_t keylen, minchunkno = 0, chunksize_arg;
+    size_t minchunkno = 0, chunksize_arg;
 
     chunksize_arg = chunksize;
 
@@ -1470,12 +1471,11 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
             break;
         }
 
-        _get_leaf_key(key_buf, key_str, &keylen);
-        _free_leaf_key(key_buf);
-
         // insert into list
         auto& item = keys.emplace_back();
-        item.key.assign(key_str, key_str + keylen);
+        const auto leaf_key = _get_leaf_key(key_buf);
+        item.key.assign(leaf_key.begin(), leaf_key.end());
+        _free_leaf_key(key_buf);
         item.value.assign(value_buf, value_buf + valuelen);
 
         if (hbmeta.value == nullptr) {
