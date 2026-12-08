@@ -5506,6 +5506,19 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     // fdb_move_wal_docs().
     new_file->wal->set_dirty_status(WalDirtyStatus::Clean);
 
+    // Write the new file's pending B+tree blocks before its header is
+    // written. They are normally written when the WAL is flushed, but if
+    // no documents were moved (e.g. the marker is before the first
+    // document), the blocks allocated for the roots of the new trees are
+    // still pending. After the commit they would no longer be writable,
+    // and every later update of the new file's index would fail.
+    fs = new_bhandle->end();
+    if (fs != FDB_RESULT_SUCCESS) {
+        handle.bhandle->end();
+        _fdb_close(&handle);
+        return fs;
+    }
+
     // Initialize a KVS handle for a new file.
     new_handle.shallow_copy_from(handle);
     new_handle.file = new_file;
