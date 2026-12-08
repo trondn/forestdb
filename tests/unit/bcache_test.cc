@@ -125,7 +125,7 @@ void * worker(void *voidargs)
     ssize_t ret;
     bid_t bid;
     uint32_t crc, crc_file;
-    uint64_t i, c, run_count=0;
+    uint64_t i, c;
     TEST_INIT();
 
     memset(buf, 0, 4096);
@@ -181,8 +181,6 @@ void * worker(void *voidargs)
 
         if (test_elapsed_seconds(ts_begin) >= args->time_sec)
             break;
-
-        run_count++;
     }
 
     free(buf);
