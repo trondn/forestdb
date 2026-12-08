@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.13)
+# ForestDB is only built as part of the Couchbase Server build, so it
+# uses the minimum CMake version (and policy settings) of that build.
 project (ForestDB)
 
 INCLUDE(CTest)
