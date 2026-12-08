@@ -399,10 +399,13 @@ HBTrieResult HBTrieIterator::prev_impl(
     HBTrieMeta hbmeta;
     BTreeMeta bmeta;
     void *chunk;
-    uint8_t* k = alca(uint8_t, trie_arg->chunksize);
-    uint8_t* v = alca(uint8_t, trie_arg->valuelen);
-    memset(k, 0, trie_arg->chunksize);
-    memset(k, 0, trie_arg->valuelen);
+    // Buffer for the largest possible chunk (all 0xff), used as the start
+    // key when moving to the previous B+tree.
+    std::vector<uint8_t> largest_chunk;
+    std::vector<uint8_t> k_storage(trie_arg->chunksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(trie_arg->valuelen);
+    uint8_t* v = v_storage.data();
     bid_t bid;
     uint64_t offset;
 
@@ -563,8 +566,8 @@ HBTrieResult HBTrieIterator::prev_impl(
                         if (chunkcmp > 0 && trie_arg->chunksize > 0) {
                             // start_key's prefix is gerater than the skipped
                             // prefix set largest key for next B+tree
-                            chunk = alca(uint8_t, trie_arg->chunksize);
-                            memset(chunk, 0xff, trie_arg->chunksize);
+                            largest_chunk.assign(trie_arg->chunksize, 0xff);
+                            chunk = largest_chunk.data();
                             break;
                         }
                     }
@@ -589,8 +592,8 @@ HBTrieResult HBTrieIterator::prev_impl(
                     continue;
                 }
                 // set largest key
-                chunk = alca(uint8_t, trie_arg->chunksize);
-                memset(chunk, 0xff, trie_arg->chunksize);
+                largest_chunk.assign(trie_arg->chunksize, 0xff);
+                chunk = largest_chunk.data();
             }
 
             auto item_new_it =
@@ -598,7 +601,8 @@ HBTrieResult HBTrieIterator::prev_impl(
             item_new = &(*item_new_it);
 
             if (item_new->leaf && chunk && trie_arg->chunksize > 0) {
-                uint8_t* k_temp = alca(uint8_t, trie_arg->chunksize);
+                std::vector<uint8_t> k_temp_storage(trie_arg->chunksize);
+                uint8_t* k_temp = k_temp_storage.data();
                 size_t _leaf_keylen, _leaf_keylen_raw = 0;
 
                 _leaf_keylen =
@@ -716,8 +720,10 @@ HBTrieResult HBTrieIterator::next_impl(
     HBTrieMeta hbmeta;
     BTreeMeta bmeta;
     void *chunk;
-    uint8_t* k = alca(uint8_t, trie_arg->chunksize);
-    uint8_t* v = alca(uint8_t, trie_arg->valuelen);
+    std::vector<uint8_t> k_storage(trie_arg->chunksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> v_storage(trie_arg->valuelen);
+    uint8_t* v = v_storage.data();
     bid_t bid;
     uint64_t offset;
 
@@ -910,8 +916,8 @@ HBTrieResult HBTrieIterator::next_impl(
             item_new = &(*item_new_it);
 
             if (item_new->leaf && chunk && trie_arg->chunksize > 0) {
-                uint8_t* k_temp = alca(uint8_t, trie_arg->chunksize);
-                memset(k_temp, 0, trie_arg->chunksize * sizeof(uint8_t));
+                std::vector<uint8_t> k_temp_storage(trie_arg->chunksize);
+                uint8_t* k_temp = k_temp_storage.data();
                 size_t _leaf_keylen, _leaf_keylen_raw = 0;
 
                 _leaf_keylen =
@@ -939,8 +945,8 @@ HBTrieResult HBTrieIterator::next_impl(
                             keylen) {
                     // Next chunk is the last chunk of the current iterator key
                     // (happens only on iterator_init(), it internally calls next()).
-                    uint8_t* k_temp = alca(uint8_t, trie_arg->chunksize);
-                    memset(k_temp, 0x0, trie_arg->chunksize);
+                    std::vector<uint8_t> k_temp_storage(trie_arg->chunksize);
+                    uint8_t* k_temp = k_temp_storage.data();
                     k_temp[trie_arg->chunksize - 1] = trie_arg->chunksize;
                     if (!memcmp(k_temp, chunk, trie_arg->chunksize)) {
                         // Extra chunk is same to the specific pattern
@@ -1109,9 +1115,12 @@ HBTrieResult HBTrie::find_impl(void* key,
     HBTrieMeta hbmeta;
     BTreeMeta meta;
     BtreeListItem* btreeitem = nullptr;
-    uint8_t* k = alca(uint8_t, chunksize);
-    uint8_t* buf = alca(uint8_t, btree_nodesize);
-    uint8_t* btree_value = alca(uint8_t, valuelen);
+    std::vector<uint8_t> k_storage(chunksize);
+    uint8_t* k = k_storage.data();
+    std::vector<uint8_t> buf_storage(btree_nodesize);
+    uint8_t* buf = buf_storage.data();
+    std::vector<uint8_t> btree_value_storage(valuelen);
+    uint8_t* btree_value = btree_value_storage.data();
     void* chunk = nullptr;
     fdb_custom_cmp_variable custom_cmp;
     bid_t bid_new;
@@ -1315,7 +1324,8 @@ HBTrieResult HBTrie::find_impl(void* key,
 
 HBTrieResult HBTrie::find(void* rawkey, int rawkeylen, void* valuebuf) {
     int nchunk = get_nchunk_raw(rawkey, rawkeylen);
-    uint8_t* key = alca(uint8_t, nchunk* chunksize);
+    std::vector<uint8_t> key_storage(nchunk * chunksize);
+    uint8_t* key = key_storage.data();
     int keylen;
 
     keylen = reform_key(rawkey, rawkeylen, key);
@@ -1327,7 +1337,8 @@ HBTrieResult HBTrie::find(void* rawkey, int rawkeylen, void* valuebuf) {
 
 HBTrieResult HBTrie::find_offset(void* rawkey, int rawkeylen, void* valuebuf) {
     int nchunk = get_nchunk_raw(rawkey, rawkeylen);
-    uint8_t* key = alca(uint8_t, nchunk* chunksize);
+    std::vector<uint8_t> key_storage(nchunk * chunksize);
+    uint8_t* key = key_storage.data();
     int keylen;
 
     keylen = reform_key(rawkey, rawkeylen, key);
@@ -1339,7 +1350,8 @@ HBTrieResult HBTrie::find_offset(void* rawkey, int rawkeylen, void* valuebuf) {
 
 HBTrieResult HBTrie::find_partial(void* rawkey, int rawkeylen, void* valuebuf) {
     int nchunk = get_nchunk_raw(rawkey, rawkeylen);
-    uint8_t* key = alca(uint8_t, nchunk* chunksize);
+    std::vector<uint8_t> key_storage(nchunk * chunksize);
+    uint8_t* key = key_storage.data();
     int keylen;
 
     keylen = reform_key(rawkey, rawkeylen, key);
@@ -1354,8 +1366,10 @@ HBTrieResult HBTrie::remove_impl(void* rawkey,
                                  uint8_t flag_arg) {
     int nchunk = get_nchunk_raw(rawkey, rawkeylen);
     int keylen;
-    uint8_t* key = alca(uint8_t, nchunk* chunksize);
-    uint8_t* valuebuf = alca(uint8_t, valuelen);
+    std::vector<uint8_t> key_storage(nchunk * chunksize);
+    uint8_t* key = key_storage.data();
+    std::vector<uint8_t> valuebuf_storage(valuelen);
+    uint8_t* valuebuf = valuebuf_storage.data();
     HBTrieResult r;
     BTreeResult br = BTreeResult::BTREE_RESULT_SUCCESS;
     std::list<BtreeListItem> btreelist;
@@ -1379,7 +1393,8 @@ HBTrieResult HBTrie::remove_impl(void* rawkey,
             HBTrieMeta hbmeta;
             BTreeMeta meta;
             HBMetaOpt opt;
-            uint8_t* buf = alca(uint8_t, btree_nodesize);
+            std::vector<uint8_t> buf_storage(btree_nodesize);
+            uint8_t* buf = buf_storage.data();
 
             meta.data = buf;
             meta.size = btreeitem->btree.read_meta(meta.data);
@@ -1399,7 +1414,8 @@ HBTrieResult HBTrie::remove_impl(void* rawkey,
         } else {
             if (btreeitem && btreeitem->leaf) {
                 // leaf b-tree
-                uint8_t* k = alca(uint8_t, chunksize);
+                std::vector<uint8_t> k_storage(chunksize);
+                uint8_t* k = k_storage.data();
                 _set_leaf_key(k,
                               key + btreeitem->chunkno * chunksize,
                               rawkeylen - btreeitem->chunkno * chunksize);
@@ -1447,9 +1463,12 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
     void *prefix = nullptr, *meta_value = nullptr;
     std::vector<uint8_t> key_str_buf(HBTRIE_MAX_KEYLEN);
     uint8_t* key_str = key_str_buf.data();
-    uint8_t* key_buf = alca(uint8_t, chunksize);
-    uint8_t* value_buf = alca(uint8_t, valuelen);
-    uint8_t* buf = alca(uint8_t, btree_nodesize);
+    std::vector<uint8_t> key_buf_storage(chunksize);
+    uint8_t* key_buf = key_buf_storage.data();
+    std::vector<uint8_t> value_buf_storage(valuelen);
+    uint8_t* value_buf = value_buf_storage.data();
+    std::vector<uint8_t> buf_storage(btree_nodesize);
+    uint8_t* buf = buf_storage.data();
     size_t minchunkno = 0, chunksize_arg;
 
     chunksize_arg = chunksize;
@@ -1587,7 +1606,8 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
     int prevchunkno, curchunkno;
     int cpt_node = 0;
     int leaf_cond = 0;
-    uint8_t* k = alca(uint8_t, chunksize);
+    std::vector<uint8_t> k_storage(chunksize);
+    uint8_t* k = k_storage.data();
 
     std::list<BtreeListItem> btreelist;
     BtreeListItem *btreeitem, *btreeitem_new;
@@ -1602,9 +1622,12 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
 
     nchunk = get_nchunk_raw(rawkey, rawkeylen);
 
-    uint8_t* key = alca(uint8_t, nchunk* chunksize);
-    uint8_t* buf = alca(uint8_t, btree_nodesize);
-    uint8_t* btree_value = alca(uint8_t, valuelen);
+    std::vector<uint8_t> key_storage(nchunk * chunksize);
+    uint8_t* key = key_storage.data();
+    std::vector<uint8_t> buf_storage(btree_nodesize);
+    uint8_t* buf = buf_storage.data();
+    std::vector<uint8_t> btree_value_storage(valuelen);
+    uint8_t* btree_value = btree_value_storage.data();
     void *chunk, *chunk_new;
     bid_t bid_new, _bid;
 
@@ -1717,11 +1740,13 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
                         (curchunkno - (prevchunkno + 1) - (diffchunkno + 1));
                 // backup old prefix
                 int old_prefixlen = hbmeta.prefix_len;
-                uint8_t *old_prefix = alca(uint8_t, old_prefixlen);
+                std::vector<uint8_t> old_prefix_storage(old_prefixlen);
+                uint8_t* old_prefix = old_prefix_storage.data();
                 memcpy(old_prefix, hbmeta.prefix, old_prefixlen);
 
                 if (new_prefixlen > 0) {
-                    uint8_t *new_prefix = alca(uint8_t, new_prefixlen);
+                    std::vector<uint8_t> new_prefix_storage(new_prefixlen);
+                    uint8_t* new_prefix = new_prefix_storage.data();
                     memcpy(new_prefix,
                            (uint8_t*)hbmeta.prefix +
                                    chunksize * (diffchunkno + 1),
@@ -1943,7 +1968,8 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
                 // Hence, we set diffchunkno to minchunkno iff two keys are
                 // identified as the same key by the custom compare function.
                 // Otherwise, diffchunkno is always set to curchunkno.
-                uint8_t* k_doc = alca(uint8_t, chunksize);
+                std::vector<uint8_t> k_doc_storage(chunksize);
+                uint8_t* k_doc = k_doc_storage.data();
                 _set_leaf_key(k, chunk, rawkeylen - curchunkno * chunksize);
                 _set_leaf_key(k_doc,
                               (uint8_t*)docrawkey + curchunkno * chunksize,
