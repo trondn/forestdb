@@ -28,7 +28,7 @@
 #endif
 
 std::expected<std::unique_ptr<DocioHandle>, fdb_status> DocioHandle::create(
-        struct filemgr* file,
+        struct FileMgr* file,
         bool compress_document_body,
         ErrLogCallback* log_callback) {
     auto handle = std::make_unique<DocioHandle>();

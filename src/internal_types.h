@@ -34,7 +34,7 @@
 
 struct HBTrie;
 struct BTree;
-struct filemgr;
+struct FileMgr;
 struct BTreeBlkHandle;
 struct DocioHandle;
 struct BTreeBlkOps;
@@ -372,7 +372,7 @@ struct _fdb_kvs_handle {
     /**
      * File manager instance.
      */
-    struct filemgr* file = nullptr;
+    struct FileMgr* file = nullptr;
     /**
      * Doc IO handle instance.
      */

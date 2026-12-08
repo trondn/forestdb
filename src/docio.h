@@ -77,7 +77,7 @@ struct DocioHandle {
      *         FDB_RESULT_ALLOC_FAIL.
      */
     static std::expected<std::unique_ptr<DocioHandle>, fdb_status> create(
-            filemgr* file,
+            FileMgr* file,
             bool compress_document_body,
             ErrLogCallback* log_callback = nullptr);
 
@@ -176,7 +176,7 @@ struct DocioHandle {
      */
     bool check_buffer(bid_t bid, uint64_t sb_bmp_revnum);
 
-    filemgr* file = nullptr;
+    FileMgr* file = nullptr;
     bid_t curblock = BLK_NOT_FOUND;
     uint32_t curpos = 0;
     uint16_t cur_bmp_revnum_hash = 0;

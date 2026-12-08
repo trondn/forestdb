@@ -860,14 +860,14 @@ BTreeBlkHandle::~BTreeBlkHandle() {
 }
 
 std::unique_ptr<BTreeBlkHandle> BTreeBlkHandle::create(
-        struct filemgr* file, uint32_t nodesize, ErrLogCallback* log_callback) {
+        struct FileMgr* file, uint32_t nodesize, ErrLogCallback* log_callback) {
     auto handle = std::make_unique<BTreeBlkHandle>();
     handle->log_callback = log_callback;
     handle->init(file, nodesize);
     return handle;
 }
 
-void BTreeBlkHandle::init(struct filemgr* file_arg, uint32_t nodesize_arg) {
+void BTreeBlkHandle::init(struct FileMgr* file_arg, uint32_t nodesize_arg) {
     uint32_t i;
     uint32_t _nodesize;
 

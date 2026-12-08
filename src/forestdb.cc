@@ -312,7 +312,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                              fdb_restore_mode_t mode,
                              bid_t hdr_bid,
                              fdb_kvs_id_t kv_id_req) {
-    struct filemgr *file = handle->file;
+    struct FileMgr* file = handle->file;
     uint32_t blocksize = handle->file->blocksize;
     uint64_t last_wal_flush_hdr_bid = handle->last_wal_flush_hdr_bid;
     uint64_t hdr_off = hdr_bid * FDB_BLOCKSIZE;
@@ -584,7 +584,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
                                           const char* new_filename) {
     fdb_kvs_handle new_db{};
     fdb_config config = handle->config;
-    struct filemgr *new_file;
+    struct FileMgr* new_file;
 
     // As partially compacted file may contain various errors,
     // we temporarily disable log callback for compaction recovery.
@@ -607,7 +607,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
         !strncmp(new_file->old_filename.c_str(),
                  handle->file->filename.c_str(),
                  FDB_MAX_FILENAME_LEN)) {
-        struct filemgr *old_file = handle->file;
+        struct FileMgr* old_file = handle->file;
         // If new file has a recorded old_filename then it means that
         // compaction has completed successfully. Mark self for deletion
         new_file->lock_writer();
@@ -745,8 +745,8 @@ static fdb_status fdb_init_locked(const fdb_config& config) {
     f_config.ncacheblock = config.buffercache_size / config.blocksize;
     f_config.seqtree_opt = config.seqtree_opt;
     f_config.sb_ops = _fdb_get_sb_ops();
-    filemgr::init(&f_config);
-    filemgr::set_file_removal_callbacks(compactor_register_file_removing,
+    FileMgr::init(&f_config);
+    FileMgr::set_file_removal_callbacks(compactor_register_file_removing,
                                         compactor_is_file_removed);
     // initialize compaction daemon
     c_config.sleep_duration = config.compactor_sleep_duration;
@@ -932,7 +932,7 @@ fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
     fdb_kvs_handle *handle;
     Transaction* txn = nullptr;
     fdb_status fs = FDB_RESULT_SUCCESS;
-    filemgr *file;
+    FileMgr* file;
     file_status_t fstatus = file_status_t::FILE_NORMAL;
     struct KeyCmpInfo cmp_info;
     LATENCY_STAT_START();
@@ -1246,7 +1246,7 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     fdb_kvs_handle *super_handle;
     fdb_kvs_handle rhandle{};
     fdb_kvs_handle *handle = &rhandle;
-    struct filemgr *file;
+    struct FileMgr* file;
     fdb_kvs_config kvs_config;
     fdb_status fs;
     ErrLogCallback log_callback;
@@ -1666,7 +1666,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     }
 
     handle->fileops = get_filemgr_ops();
-    auto opened = filemgr::open((char*)actual_filename,
+    auto opened = FileMgr::open((char*)actual_filename,
                                 handle->fileops,
                                 &fconfig,
                                 &handle->log_callback);
@@ -2242,7 +2242,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 dummy_cb.callback = fdb_dummy_log_callback;
                 dummy_cb.ctx_data = nullptr;
                 fconfig.options = FILEMGR_READONLY;
-                auto old_file = filemgr::open(
+                auto old_file = FileMgr::open(
                         prev_filename, handle->fileops, &fconfig, &dummy_cb);
                 if (old_file) {
                     (*old_file)->remove_pending(handle->file,
@@ -2571,7 +2571,7 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
     return FDB_RESULT_SUCCESS;
 }
 
-inline void _fdb_wal_flush_kvs_delta_stats(struct filemgr* file,
+inline void _fdb_wal_flush_kvs_delta_stats(struct FileMgr* file,
                                            struct avl_tree* kvs_delta_stats) {
     struct avl_node *node;
     struct WalKvsDeltaStat* delta_stat;
@@ -2619,7 +2619,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
     int64_t _offset;
     int64_t delta;
     DocioObject _doc;
-    struct filemgr *file = handle->dhandle->file;
+    struct FileMgr* file = handle->dhandle->file;
 
     memset(var_key, 0, handle->config.chunksize);
     if (handle->kvs) {
@@ -2964,7 +2964,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
             // to the newer file), so look again. Otherwise nobody has it
             // open (or is compacting it), and it is opened from disk.
             std::string target;
-            struct filemgr* target_file = nullptr;
+            struct FileMgr* target_file = nullptr;
             while (true) {
                 header_len = handle->file->get_header(buf).len;
                 (void)header_len;
@@ -2986,7 +2986,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
                     break;
                 }
                 target = new_filename;
-                target_file = filemgr::acquire_if_open(target.c_str());
+                target_file = FileMgr::acquire_if_open(target.c_str());
                 if (target_file) {
                     break;
                 }
@@ -3064,7 +3064,7 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     uint64_t offset;
     int64_t _offset;
     DocioObject _doc;
-    struct filemgr* wal_file = nullptr;
+    struct FileMgr* wal_file = nullptr;
     DocioHandle* dhandle;
     struct KeyCmpInfo cmp_info;
     fdb_status wr;
@@ -3206,7 +3206,7 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     uint64_t offset;
     DocioObject _doc;
     DocioHandle* dhandle;
-    struct filemgr* wal_file = nullptr;
+    struct FileMgr* wal_file = nullptr;
     fdb_status wr;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
     Transaction* txn;
@@ -3339,7 +3339,7 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     int64_t _offset;
     DocioObject _doc;
     DocioHandle* dhandle;
-    struct filemgr* wal_file = nullptr;
+    struct FileMgr* wal_file = nullptr;
     fdb_status wr;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
@@ -3501,7 +3501,7 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     uint64_t offset;
     DocioObject _doc;
     DocioHandle* dhandle;
-    struct filemgr* wal_file = nullptr;
+    struct FileMgr* wal_file = nullptr;
     fdb_status wr;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     fdb_seqnum_t _seqnum;
@@ -3775,7 +3775,7 @@ fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
 
     uint64_t offset;
     DocioObject _doc;
-    struct filemgr *file;
+    struct FileMgr* file;
     DocioHandle* dhandle;
     bool sub_handle = false;
     bool wal_flushed = false;
@@ -4114,7 +4114,7 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
         fdb_fetch_header() and associated callers in forestdb.cc
         ver_get_new_filename_off() in version.cc
         _fdb_redirect_header() in forestdb.cc
-        filemgr::destroy_file() in filemgr.cc
+        FileMgr::destroy_file() in filemgr.cc
         print_header() in dump_common.cc
         decode_dblock() and dblock in forestdb_hexamine.cc
         fdb_get_reusable_block() in staleblock.cc
@@ -4127,7 +4127,7 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
     uint32_t crc;
     uint64_t _edn_safe_64;
     size_t offset = 0;
-    struct filemgr *cur_file;
+    struct FileMgr* cur_file;
     struct KvsStat stat;
 
     cur_file = handle->file;
@@ -4225,9 +4225,9 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
                                        inc_revnum);
 }
 
-static
-char *_fdb_redirect_header(struct filemgr *old_file, uint8_t *buf,
-                           filemgr* new_file) {
+static char* _fdb_redirect_header(struct FileMgr* old_file,
+                                  uint8_t* buf,
+                                  FileMgr* new_file) {
     uint16_t old_compact_filename_len; // size of existing old_filename in buf
     uint16_t new_compact_filename_len; // size of existing new_filename in buf
     uint16_t new_filename_len = strlen(new_file->filename.c_str()) + 1;
@@ -4498,10 +4498,9 @@ fdb_commit_start:
     return fs;
 }
 
-static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
-                                           struct filemgr *old_file,
-                                           struct filemgr *new_file)
-{
+static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
+                                                 struct FileMgr* old_file,
+                                                 struct FileMgr* new_file) {
     // Note: new_file == handle->file
 
     bool wal_flushed = false;
@@ -4509,7 +4508,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
     WalFlushItems flush_items;
     fdb_status status = FDB_RESULT_SUCCESS;
-    struct filemgr *very_old_file;
+    struct FileMgr* very_old_file;
 
     handle->bhandle->end();
 
@@ -4654,7 +4653,7 @@ inline int _fdb_cmp_uint64_t(const void* key1, const void* key2) {
 static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                      bid_t start_bid,
                                      bid_t stop_bid,
-                                     struct filemgr* new_file,
+                                     struct FileMgr* new_file,
                                      HBTrie* new_trie,
                                      BTree* new_idtree,
                                      BTree* new_seqtree,
@@ -4988,7 +4987,7 @@ inline void _fdb_update_block_distance(bid_t writer_curr_bid,
 }
 
 static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
-                                         struct filemgr* new_file,
+                                         struct FileMgr* new_file,
                                          HBTrie* new_trie,
                                          BTree* new_idtree,
                                          BTree* new_seqtree,
@@ -5337,7 +5336,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 
 static fdb_status _fdb_compact_move_docs_upto_marker(
         fdb_kvs_handle* rhandle,
-        struct filemgr* new_file,
+        struct FileMgr* new_file,
         HBTrie* new_trie,
         BTree* new_idtree,
         BTree* new_seqtree,
@@ -5415,7 +5414,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     struct KvsInfo kvs{};
     fdb_kvs_config kvs_config = rhandle->kvs_config;
     fdb_config config = rhandle->config;
-    struct filemgr *file = rhandle->file;
+    struct FileMgr* file = rhandle->file;
     bid_t last_wal_hdr_bid;
 
     // Setup a temporary handle to look like a snapshot of the old_file
@@ -5671,7 +5670,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
 }
 
 static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
-                                          struct filemgr* new_file,
+                                          struct FileMgr* new_file,
                                           HBTrie* new_trie,
                                           BTree* new_idtree,
                                           BTree* new_seqtree,
@@ -5773,7 +5772,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
         if (!handle->dhandle->check_buffer(offset / blocksize,
                                            cur_bmp_revnum)) {
             if (compact_upto &&
-                filemgr::is_commit_header(std::span<const uint8_t>(
+                FileMgr::is_commit_header(std::span<const uint8_t>(
                         handle->dhandle->readbuffer.get(), blocksize))) {
                 // Read the KV sequence numbers from the old file's commit header
                 // and copy them into the new_file.
@@ -6168,7 +6167,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
 }
 
 static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
-                                     struct filemgr* new_file,
+                                     struct FileMgr* new_file,
                                      bool cleanup_cache,
                                      bool got_lock,
                                      BTreeBlkHandle* new_bhandle,
@@ -6346,7 +6345,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     fconfig.options |= FILEMGR_CREATE;
 
     // open same file again, so the root kv handle can be redirected to this
-    auto reopened = filemgr::open((char*)handle->filename,
+    auto reopened = FileMgr::open((char*)handle->filename,
                                   handle->fileops,
                                   &fconfig,
                                   &handle->log_callback);
@@ -6372,7 +6371,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 }
 
 fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
-                             struct filemgr* new_file,
+                             struct FileMgr* new_file,
                              BTreeBlkHandle* new_bhandle,
                              DocioHandle* new_dhandle,
                              HBTrie* new_trie,
@@ -6385,7 +6384,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             const char* new_filename,
                             bool in_place_compaction,
                             bid_t marker_bid) {
-    struct filemgr *new_file;
+    struct FileMgr* new_file;
     struct FileMgrConfig fconfig;
     HBTrie* new_trie = nullptr;
     BTree *new_seqtree = nullptr, *old_seqtree;
@@ -6412,7 +6411,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     fconfig.options |= FILEMGR_CREATE;
 
     // open new file
-    auto opened = filemgr::open((char*)new_filename,
+    auto opened = FileMgr::open((char*)new_filename,
                                 handle->fileops,
                                 &fconfig,
                                 &handle->log_callback);
@@ -6527,7 +6526,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 }
 
 fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
-                             struct filemgr* new_file,
+                             struct FileMgr* new_file,
                              BTreeBlkHandle* new_bhandle,
                              DocioHandle* new_dhandle,
                              HBTrie* new_trie,
@@ -6536,7 +6535,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              BTree* new_staletree,
                              bid_t marker_bid) {
     WalFlushItems flush_items;
-    struct filemgr *old_file;
+    struct FileMgr* old_file;
     BTree* new_idtree = nullptr;
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
@@ -7215,12 +7214,12 @@ fdb_status fdb_destroy(const char *fname,
     _fdb_init_file_config(&config, &fconfig);
 
     std::lock_guard<std::mutex> init_guard(initial_lock);
-    auto open_guard = filemgr::lock_open(&fconfig);
+    auto open_guard = FileMgr::lock_open(&fconfig);
 
     // Destroy file whose name is exactly matched.
     // In auto compaction mode, exact matching file name will not exist in
     // file system, so we allow failure returned by this function.
-    status = filemgr::destroy_file(filename, &fconfig, nullptr);
+    status = FileMgr::destroy_file(filename, &fconfig, nullptr);
     if (status != FDB_RESULT_SUCCESS &&
         config.compaction_mode != FDB_COMPACTION_AUTO) {
         return status;
@@ -7273,7 +7272,7 @@ size_t fdb_estimate_space_used(fdb_file_handle *fhandle)
     size_t datasize;
     size_t nlivenodes;
     fdb_kvs_handle* handle = nullptr;
-    struct filemgr *file;
+    struct FileMgr* file;
 
     if (!fhandle) {
         return 0;
@@ -7302,7 +7301,7 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
 {
     size_t ret = 0;
     fdb_kvs_handle *handle;
-    struct filemgr *file;
+    struct FileMgr* file;
     bid_t hdr_bid = BLK_NOT_FOUND;
     uint8_t header_buf[FDB_BLOCKSIZE];
     bid_t trie_root_bid = BLK_NOT_FOUND;
@@ -7665,7 +7664,7 @@ size_t fdb_get_buffer_cache_used() {
         return 0;
     }
 
-    return (size_t)filemgr::get_bcache_used_space();
+    return (size_t)FileMgr::get_bcache_used_space();
 }
 
 LIBFDB_API
@@ -7702,7 +7701,7 @@ fdb_status fdb_set_block_reusing_params(fdb_file_handle *fhandle,
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
-    filemgr *file = fhandle->root->file;
+    FileMgr* file = fhandle->root->file;
     file->config->block_reusing_threshold.store(block_reusing_threshold,
                                                 std::memory_order_relaxed);
     file->config->num_keeping_headers.store(num_keeping_headers,
@@ -7721,7 +7720,7 @@ fdb_status fdb_shutdown()
             return ret;
         }
         compactor_shutdown();
-        ret = filemgr::shutdown();
+        ret = FileMgr::shutdown();
         if (ret == FDB_RESULT_SUCCESS) {
             fdb_initialized = false;
         }

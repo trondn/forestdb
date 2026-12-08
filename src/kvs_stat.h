@@ -20,7 +20,7 @@
 #include "internal_types.h"
 
 struct avl_node;
-struct filemgr;
+struct FileMgr;
 
 /**
  * @file
@@ -45,7 +45,7 @@ int kvs_stat_id_cmp(struct avl_node* a, struct avl_node* b, void* aux);
  * @param kv_id The ID of the KV store.
  * @param stat The statistics to set.
  */
-void kvs_stat_set(struct filemgr* file,
+void kvs_stat_set(struct FileMgr* file,
                   fdb_kvs_id_t kv_id,
                   struct KvsStat stat);
 
@@ -58,7 +58,7 @@ void kvs_stat_set(struct filemgr* file,
  * @param attr The statistic to update.
  * @param delta The value to add to the statistic.
  */
-void kvs_stat_update_attr(struct filemgr* file,
+void kvs_stat_update_attr(struct FileMgr* file,
                           fdb_kvs_id_t kv_id,
                           KvsStatAttr attr,
                           int delta);
@@ -84,7 +84,7 @@ int kvs_stat_get_kv_header(struct KvsHeader* kv_header,
  * @param stat Where to store the statistics.
  * @return 0 on success, -1 if the KV store doesn't exist.
  */
-int kvs_stat_get(struct filemgr* file,
+int kvs_stat_get(struct FileMgr* file,
                  fdb_kvs_id_t kv_id,
                  struct KvsStat* stat);
 
@@ -95,7 +95,7 @@ int kvs_stat_get(struct filemgr* file,
  * @param attr The statistic to sum.
  * @return The sum.
  */
-uint64_t kvs_stat_get_sum(struct filemgr* file, KvsStatAttr attr);
+uint64_t kvs_stat_get_sum(struct FileMgr* file, KvsStatAttr attr);
 
 /**
  * Get the operation statistics of a (non-default) KV store from a KV
@@ -118,7 +118,7 @@ int kvs_ops_stat_get_kv_header(struct KvsHeader* kv_header,
  * @param stat Where to store the statistics.
  * @return 0 on success, -1 if the KV store doesn't exist.
  */
-int kvs_ops_stat_get(struct filemgr* file,
+int kvs_ops_stat_get(struct FileMgr* file,
                      fdb_kvs_id_t kv_id,
                      struct KvsOpsStat* stat);
 

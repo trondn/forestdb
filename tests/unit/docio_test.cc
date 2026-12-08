@@ -46,7 +46,7 @@ void basic_test()
     uint64_t offset;
     uint32_t docsize;
     int blocksize = 128;
-    struct filemgr *file;
+    struct FileMgr* file;
     char keybuf[1024];
     char metabuf[1024];
     char bodybuf[4096];
@@ -64,7 +64,7 @@ void basic_test()
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
     remove_path("docio_testfile");
-    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
+    file = FileMgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
     auto handle_owner = DocioHandle::create(file, false).value();
     auto& handle = *handle_owner;
 
@@ -142,7 +142,7 @@ void actual_stale_regions_test() {
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
     remove_path("docio_stale_regions_testfile");
-    auto* file = filemgr::open((char*)"./docio_stale_regions_testfile",
+    auto* file = FileMgr::open((char*)"./docio_stale_regions_testfile",
                                get_filemgr_ops(),
                                &config,
                                nullptr)

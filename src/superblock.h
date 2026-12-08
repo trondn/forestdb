@@ -261,18 +261,18 @@ struct superblock {
 };
 
 struct SbOps {
-    fdb_status (*init)(struct filemgr* file,
+    fdb_status (*init)(struct FileMgr* file,
                        struct SbConfig sconfig,
                        ErrLogCallback* log_callback);
     struct SbConfig (*get_default_config)();
-    fdb_status (*read_latest)(struct filemgr* file,
+    fdb_status (*read_latest)(struct FileMgr* file,
                               struct SbConfig sconfig,
                               ErrLogCallback* log_callback);
-    bid_t (*alloc_block)(struct filemgr *file);
-    bool (*is_writable)(struct filemgr *file, bid_t bid);
-    uint64_t (*get_bmp_revnum)(struct filemgr *file);
-    uint64_t (*get_min_live_revnum)(struct filemgr *file);
-    fdb_status (*release)(struct filemgr *file);
+    bid_t (*alloc_block)(struct FileMgr* file);
+    bool (*is_writable)(struct FileMgr* file, bid_t bid);
+    uint64_t (*get_bmp_revnum)(struct FileMgr* file);
+    uint64_t (*get_min_live_revnum)(struct FileMgr* file);
+    fdb_status (*release)(struct FileMgr* file);
 };
 
 /**
@@ -388,7 +388,7 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle);
  * @param file Pointer to file manager handle.
  * @return True if switching succeeded.
  */
-bool sb_switch_reserved_blocks(struct filemgr *file);
+bool sb_switch_reserved_blocks(struct FileMgr* file);
 
 /**
  * Reclaim stale blocks for the next round block reuse and create an in-memory
@@ -424,7 +424,7 @@ void sb_bmp_set(uint8_t *bmp, bid_t bid, uint64_t len);
  * @param bid ID of block.
  * @return True if the block is writable.
  */
-bool sb_bmp_is_writable(struct filemgr *file, bid_t bid);
+bool sb_bmp_is_writable(struct FileMgr* file, bid_t bid);
 
 /**
  * Initialize superblock structure.
@@ -434,7 +434,7 @@ bool sb_bmp_is_writable(struct filemgr *file, bid_t bid);
  * @param log_callback Pointer to log callback function.
  * @return FDB_RESULT_SUCCESS on success.
  */
-fdb_status sb_init(struct filemgr* file,
+fdb_status sb_init(struct FileMgr* file,
                    struct SbConfig sconfig,
                    ErrLogCallback* log_callback);
 
@@ -446,7 +446,7 @@ fdb_status sb_init(struct filemgr* file,
  * @param log_callback Pointer to log callback function.
  * @return FDB_RESULT_SUCCESS on success.
  */
-fdb_status sb_write(struct filemgr* file,
+fdb_status sb_write(struct FileMgr* file,
                     size_t sb_no,
                     ErrLogCallback* log_callback);
 
@@ -458,7 +458,7 @@ fdb_status sb_write(struct filemgr* file,
  * @param log_callback Pointer to log callback function.
  * @return FDB_RESULT_SUCCESS on success.
  */
-fdb_status sb_read_latest(struct filemgr* file,
+fdb_status sb_read_latest(struct FileMgr* file,
                           struct SbConfig sconfig,
                           ErrLogCallback* log_callback);
 
@@ -469,7 +469,7 @@ fdb_status sb_read_latest(struct filemgr* file,
  * @return ID of the allocated block. BLK_NOT_FOUND if there is no free block in the
  *         bitmap.
  */
-bid_t sb_alloc_block(struct filemgr *file);
+bid_t sb_alloc_block(struct FileMgr* file);
 
 /**
  * Get the current revision number of bitmap in superblock.
@@ -477,7 +477,7 @@ bid_t sb_alloc_block(struct filemgr *file);
  * @param file Pointer to filemgr handle.
  * @return Bitmap revision number.
  */
-uint64_t sb_get_bmp_revnum(struct filemgr *file);
+uint64_t sb_get_bmp_revnum(struct FileMgr* file);
 
 /**
  * Get the oldest active header revision number.
@@ -485,7 +485,7 @@ uint64_t sb_get_bmp_revnum(struct filemgr *file);
  * @param file Pointer to filemgr handle.
  * @return Header revision number.
  */
-uint64_t sb_get_min_live_revnum(struct filemgr *file);
+uint64_t sb_get_min_live_revnum(struct FileMgr* file);
 
 /**
  * Free all in-memory superblock structures.
@@ -493,7 +493,7 @@ uint64_t sb_get_min_live_revnum(struct filemgr *file);
  * @param file Pointer to filemgr handle.
  * @return FDB_RESULT_SUCCESS on success.
  */
-fdb_status sb_free(struct filemgr *file);
+fdb_status sb_free(struct FileMgr* file);
 
 /**
  * Get the default superblock configurations.

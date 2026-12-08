@@ -32,7 +32,7 @@ void basic_test()
 {
     TEST_INIT();
 
-    struct filemgr *file;
+    struct FileMgr* file;
     struct FileMgrConfig config;
     int i;
     uint8_t buf[4096];
@@ -43,7 +43,7 @@ void basic_test()
     config.ncacheblock = 5;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
+    file = FileMgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     for (i=0;i<5;++i) {
         file->alloc(nullptr);
@@ -77,7 +77,7 @@ void basic_test2()
 {
     TEST_INIT();
 
-    struct filemgr *file;
+    struct FileMgr* file;
     struct FileMgrConfig config;
     int i;
     uint8_t buf[4096];
@@ -90,7 +90,7 @@ void basic_test2()
     config.flag = 0x0;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
+    file = FileMgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     for (i=0;i<5;++i) {
         file->alloc(nullptr);
@@ -102,7 +102,7 @@ void basic_test2()
     }
     file->commit(true, nullptr);
     file->close(true, nullptr, nullptr);
-    filemgr::shutdown();
+    FileMgr::shutdown();
 
     TEST_RESULT("basic test");
 
@@ -110,7 +110,7 @@ void basic_test2()
 
 struct worker_args{
     size_t n;
-    struct filemgr *file;
+    struct FileMgr* file;
     size_t writer;
     size_t nblocks;
     size_t time_sec;
@@ -194,7 +194,7 @@ void multi_thread_test(
 {
     TEST_INIT();
 
-    struct filemgr *file;
+    struct FileMgr* file;
     struct FileMgrConfig config;
     int n = nwriters + nreaders;
     uint64_t i, j;
@@ -215,7 +215,7 @@ void multi_thread_test(
     config.flag = 0x0;
     config.options = FILEMGR_CREATE;
     config.num_wal_shards = 8;
-    file = filemgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
+    file = FileMgr::open(fname, get_filemgr_ops(), &config, nullptr).value();
 
     for (i=0;i<(uint64_t)nblocks;++i) {
         memcpy(buf, &i, sizeof(i));
@@ -246,7 +246,7 @@ void multi_thread_test(
 
     file->commit(true, nullptr);
     file->close(true, nullptr, nullptr);
-    filemgr::shutdown();
+    FileMgr::shutdown();
     free(buf);
 
     TEST_RESULT("multi thread test");
