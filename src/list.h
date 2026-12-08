@@ -11,14 +11,14 @@
 
 #include "arch.h"
 
-struct list_elem {
-    struct list_elem *prev;
-    struct list_elem *next;
+struct ListElem {
+    struct ListElem* prev;
+    struct ListElem* next;
 };
 
-struct list {
-    struct list_elem *head;
-    struct list_elem *tail;
+struct List {
+    struct ListElem* head;
+    struct ListElem* tail;
 };
 
 #ifndef _get_entry
@@ -26,33 +26,35 @@ struct list {
     ((STRUCT *) ((uint8_t *) (ELEM) - offsetof (STRUCT, MEMBER)))
 #endif
 
-inline void list_init(struct list* list) {
+inline void list_init(struct List* list) {
     list->head = nullptr;
     list->tail = nullptr;
 }
 
-void list_push_front(struct list *list, struct list_elem *e);
-void list_push_back(struct list *list, struct list_elem *e);
-void list_insert_before(struct list *list, struct list_elem *before, struct list_elem *e);
+void list_push_front(struct List* list, struct ListElem* e);
+void list_push_back(struct List* list, struct ListElem* e);
+void list_insert_before(struct List* list,
+                        struct ListElem* before,
+                        struct ListElem* e);
 
-struct list_elem *list_remove(struct list *list, struct list_elem *e);
-struct list_elem *list_remove_reverse(struct list *list, struct list_elem *e);
+struct ListElem* list_remove(struct List* list, struct ListElem* e);
+struct ListElem* list_remove_reverse(struct List* list, struct ListElem* e);
 
-struct list_elem *list_pop_front(struct list *list);
-struct list_elem *list_pop_back(struct list *list);
+struct ListElem* list_pop_front(struct List* list);
+struct ListElem* list_pop_back(struct List* list);
 
-inline struct list_elem* list_begin(struct list* list) {
+inline struct ListElem* list_begin(struct List* list) {
     return list->head;
 }
 
-inline struct list_elem* list_end(struct list* list) {
+inline struct ListElem* list_end(struct List* list) {
     return list->tail;
 }
 
-inline struct list_elem* list_next(struct list_elem* e) {
+inline struct ListElem* list_next(struct ListElem* e) {
     return e->next;
 }
 
-inline struct list_elem* list_prev(struct list_elem* e) {
+inline struct ListElem* list_prev(struct ListElem* e) {
     return e->prev;
 }

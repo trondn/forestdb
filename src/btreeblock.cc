@@ -41,7 +41,7 @@ struct BTreeBlkBlock {
     uint8_t dirty;
     uint8_t age;
     void* addr;
-    struct list_elem le;
+    struct ListElem le;
     struct avl_node avl;
 };
 
@@ -96,7 +96,7 @@ inline void subbid2bid(bid_t subbid,
 }
 
 void* BTreeBlkHandle::alloc_impl(bid_t* bid, int sb_no) {
-    struct list_elem* e = list_end(&alc_list);
+    struct ListElem* e = list_end(&alc_list);
     BTreeBlkBlock* block;
     uint32_t curpos;
 
@@ -205,7 +205,7 @@ void BTreeBlkHandle::decode(BTreeBlkBlock* block) {
 }
 
 void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
-    struct list_elem* elm = nullptr;
+    struct ListElem* elm = nullptr;
     BTreeBlkBlock* block = nullptr;
     bid_t _bid, filebid;
     int subblock;
@@ -437,7 +437,7 @@ int BTreeBlkHandle::is_writable(bid_t bid) {
 }
 
 void BTreeBlkHandle::set_dirty(bid_t bid) {
-    struct list_elem *e;
+    struct ListElem* e;
     BTreeBlkBlock* block;
     bid_t _bid;
     bid_t filebid;
@@ -460,7 +460,7 @@ void BTreeBlkHandle::set_dirty(bid_t bid) {
 }
 
 void BTreeBlkHandle::set_sb_no(bid_t bid, int sb_no) {
-    struct list_elem *e;
+    struct ListElem* e;
     BTreeBlkBlock* block;
     bid_t _bid;
     bid_t filebid;
@@ -747,7 +747,7 @@ fdb_status BTreeBlkHandle::write_dirty_block(BTreeBlkBlock* block) {
 
 fdb_status BTreeBlkHandle::operation_end() {
     // flush and write all items in allocation list
-    struct list_elem *e;
+    struct ListElem* e;
     BTreeBlkBlock* block;
     int writable;
     fdb_status status = FDB_RESULT_SUCCESS;
@@ -806,7 +806,7 @@ fdb_status BTreeBlkHandle::operation_end() {
 
 void BTreeBlkHandle::discard_blocks() {
     // discard all writable blocks in the read list
-    struct list_elem *e;
+    struct ListElem* e;
     BTreeBlkBlock* block;
 
     // free items in read list
@@ -927,7 +927,7 @@ void BTreeBlkHandle::reset_subblock_info() {
 
 // shutdown
 void BTreeBlkHandle::reset() {
-    struct list_elem *e;
+    struct ListElem* e;
     BTreeBlkBlock* block;
 
     // free all blocks in alc list
@@ -955,7 +955,7 @@ void BTreeBlkHandle::reset() {
 }
 
 fdb_status BTreeBlkHandle::end() {
-    struct list_elem *e;
+    struct ListElem* e;
     BTreeBlkBlock* block;
     fdb_status status = FDB_RESULT_SUCCESS;
 
