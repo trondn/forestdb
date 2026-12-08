@@ -84,7 +84,7 @@ struct StaleInfoEntry {
 // in-memory structure for stale info
 // (corresponding to a commit, an entry of stale-block-tree)
 struct StaleInfoCommit {
-    struct avl_node avl{};
+    struct AvlNode avl{};
     // commit revision number
     filemgr_header_revnum_t revnum = 0;
     // list of system docs (there will be more than one doc)

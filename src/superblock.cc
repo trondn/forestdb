@@ -107,10 +107,10 @@ static constexpr std::array<std::array<uint8_t, 9>, 8> bmp_2d_mask = [] {
 
 struct BmpIdxNode {
     uint64_t id;
-    struct avl_node avl;
+    struct AvlNode avl;
 };
 
-inline int _bmp_idx_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
+inline int _bmp_idx_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     struct BmpIdxNode *aa, *bb;
     aa = _get_entry(a, struct BmpIdxNode, avl);
     bb = _get_entry(b, struct BmpIdxNode, avl);
@@ -118,10 +118,9 @@ inline int _bmp_idx_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     return _CMP_U64(aa->id, bb->id);
 }
 
-static void _add_bmp_idx(struct avl_tree *bmp_idx, bid_t bid, bid_t count)
-{
+static void _add_bmp_idx(struct AvlTree* bmp_idx, bid_t bid, bid_t count) {
     bid_t cur, start_id, stop_id;
-    struct avl_node *a;
+    struct AvlNode* a;
     struct BmpIdxNode *item, query;
 
     // 256 blocks per node
@@ -142,10 +141,9 @@ static void _add_bmp_idx(struct avl_tree *bmp_idx, bid_t bid, bid_t count)
     }
 }
 
-static void _free_bmp_idx(struct avl_tree *bmp_idx)
-{
+static void _free_bmp_idx(struct AvlTree* bmp_idx) {
     // free all supplemental bmp idx nodes
-    struct avl_node *a;
+    struct AvlNode* a;
     struct BmpIdxNode* item;
     a = avl_first(bmp_idx);
     while (a) {
@@ -156,11 +154,10 @@ static void _free_bmp_idx(struct avl_tree *bmp_idx)
     }
 }
 
-static void _construct_bmp_idx(struct avl_tree *bmp_idx,
-                               uint8_t *bmp,
+static void _construct_bmp_idx(struct AvlTree* bmp_idx,
+                               uint8_t* bmp,
                                uint64_t bmp_size,
-                               bid_t start_bid)
-{
+                               bid_t start_bid) {
     uint64_t i, node_idx;
     uint64_t *bmp64 = (uint64_t*)bmp;
     struct BmpIdxNode* item;
@@ -725,7 +722,7 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
     bid_t cur;
     struct Superblock* sb = handle->file->sb;
     struct SbRsvBmp* rsv;
-    struct avl_node *a;
+    struct AvlNode* a;
     struct BmpIdxNode *item, query;
 
     if (!sb) {
@@ -968,7 +965,7 @@ bid_t sb_alloc_block(struct FileMgr* file) {
     uint64_t i, node_idx, node_off, bmp_idx, bmp_off;
     bid_t ret = BLK_NOT_FOUND;
     struct Superblock* sb = file->sb;
-    struct avl_node *a;
+    struct AvlNode* a;
     struct BmpIdxNode *item, query;
 
     sb->num_alloc++;

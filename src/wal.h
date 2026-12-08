@@ -47,7 +47,7 @@ enum class WalInsertBy : uint8_t {
 };
 
 struct WalItemHeader {
-    struct avl_node avl_key;
+    struct AvlNode avl_key;
     void *key;
     uint16_t keylen;
     uint8_t chunksize;
@@ -125,7 +125,7 @@ struct SnapHandle {
     /**
      * Link to the tree of snapshots indexed by (kvs_id, snap_id) pair.
      */
-    struct avl_node avl_id{};
+    struct AvlNode avl_id{};
     /**
      * Unique KV Store ID (keep as second member).
      */
@@ -176,11 +176,11 @@ struct SnapHandle {
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by key range
      */
-    struct avl_tree key_tree{};
+    struct AvlTree key_tree{};
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by sequence number
      */
-    struct avl_tree seq_tree{};
+    struct AvlTree seq_tree{};
 };
 
 static_assert(std::is_standard_layout_v<SnapHandle>,
@@ -192,7 +192,7 @@ static_assert(std::is_standard_layout_v<SnapHandle>,
 #define WAL_ITEM_FLUSHED_OUT (0x08)
 struct WalItem {
     struct ListElem list_elem; // for wal_item_header's 'items'
-    struct avl_node avl_seq; // used for indexing by sequence number
+    struct AvlNode avl_seq; // used for indexing by sequence number
     WalItemHeader* header;
     Transaction* txn;
     uint64_t txn_id; // used to track closed transactions
@@ -205,30 +205,30 @@ struct WalItem {
     uint64_t old_offset;
     union { // for offset-based sorting for WAL flush
         struct ListElem list_elem_txn; // for transaction
-        struct avl_node avl_flush;
+        struct AvlNode avl_flush;
         struct ListElem list_elem_flush;
-        struct avl_node avl_keysnap; // for durable snapshot unique key lookup
+        struct AvlNode avl_keysnap; // for durable snapshot unique key lookup
     };
 };
 
 typedef fdb_status wal_flush_func(fdb_kvs_handle* handle,
                                   WalItem* item,
-                                  struct avl_tree* stale_seqnum_list,
-                                  struct avl_tree* kvs_delta_stats);
+                                  struct AvlTree* stale_seqnum_list,
+                                  struct AvlTree* kvs_delta_stats);
 
 /**
  * Pointer of function that purges stale entries from the sequence tree
  * as part of WAL flush.
  */
 typedef fdb_status wal_flush_seq_purge_func(fdb_kvs_handle* handle,
-                                            struct avl_tree* stale_seqnum_list,
-                                            struct avl_tree* kvs_delta_stats);
+                                            struct AvlTree* stale_seqnum_list,
+                                            struct AvlTree* kvs_delta_stats);
 
 /**
  * Pointer of function that updates a KV store stats for each WAL flush
  */
 typedef void wal_flush_kvs_delta_stats_func(struct FileMgr* file,
-                                            avl_tree* kvs_delta_stats);
+                                            AvlTree* kvs_delta_stats);
 
 typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
                                            WalItem* item,
@@ -250,7 +250,7 @@ enum class WalDirtyStatus : uint8_t {
 };
 
 struct WalShard {
-    struct avl_tree _map{};
+    struct AvlTree _map{};
     // protects _map
     std::mutex mutex;
 };
@@ -359,7 +359,7 @@ struct Wal {
     std::vector<WalShard> seq_shards;
     size_t num_shards;
     // Global shared WAL Snapshot Data
-    struct avl_tree wal_snapshot_tree;
+    struct AvlTree wal_snapshot_tree;
     // protects the transaction list and the snapshot tree
     std::mutex mutex;
 
@@ -396,7 +396,7 @@ private:
 };
 
 struct WalCursor {
-    struct avl_node avl_merge; // avl node for merge sort across all shards
+    struct AvlNode avl_merge; // avl node for merge sort across all shards
     WalItem* item; // pointer to the shared WAL snapshot item
     WalItem* first_item; // first key/seqnum item in snapshot of shard
     WalItem* last_item; // last key/seqnum item in snapshot of shard
@@ -499,14 +499,14 @@ private:
     IteratorDirection direction =
             IteratorDirection::None; // forward/backward/none to
                                      // avoid grabbing all locks
-    struct avl_tree merge_tree{}; // AVL tree to perform merge-sort over cursors
-    struct avl_node* cursor_pos =
+    struct AvlTree merge_tree{}; // AVL tree to perform merge-sort over cursors
+    struct AvlNode* cursor_pos =
             nullptr; // points to shard that returns current item
     WalItem* item_prev = nullptr; // points to previous iterator item returned
     std::vector<WalCursor> cursors; // cursor to item from each shard's tree
 };
 
 union WalFlushItems {
-    struct avl_tree tree; // if WAL items are to be sorted by offset
+    struct AvlTree tree; // if WAL items are to be sorted by offset
     struct List list; // if WAL items need not be sorted
 };

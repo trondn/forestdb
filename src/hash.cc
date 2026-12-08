@@ -8,8 +8,7 @@
 #include <stdlib.h>
 #include "hash.h"
 
-static int _hash_cmp_wrap(struct avl_node *a, struct avl_node *b, void *aux)
-{
+static int _hash_cmp_wrap(struct AvlNode* a, struct AvlNode* b, void* aux) {
     return ((struct hash *)aux)->cmp(
         _get_entry(a, struct hash_elem, avl),
         _get_entry(b, struct hash_elem, avl));
@@ -19,7 +18,8 @@ void hash_init(struct hash *hash, int nbuckets, hash_hash_func *hash_func, hash_
 {
     size_t i;
     hash->nbuckets = nbuckets;
-    hash->buckets = (struct avl_tree *)malloc(sizeof(struct avl_tree) * hash->nbuckets);
+    hash->buckets =
+            (struct AvlTree*)malloc(sizeof(struct AvlTree) * hash->nbuckets);
 
     for (i=0;i<hash->nbuckets;++i){
         avl_init(hash->buckets + i, (void *)hash);
@@ -47,7 +47,7 @@ static struct hash_elem * _hash_find(struct hash *ht, struct hash_elem *e,
 {
     struct hash_elem* elem = nullptr;
 
-    struct avl_node *node;
+    struct AvlNode* node;
     node = avl_search(ht->buckets + bucket, &e->avl, _hash_cmp_wrap);
     if (node) {
         elem = _get_entry(node, struct hash_elem, avl);
@@ -67,7 +67,7 @@ void *hash_scan(struct hash *hash, hash_check_func *check_func, void *ctx)
     size_t i;
     void* ret = nullptr;
 
-    struct avl_node *node;
+    struct AvlNode* node;
 
     struct hash_elem *h;
 
@@ -91,7 +91,7 @@ struct hash_elem * hash_remove(struct hash *hash, struct hash_elem *e)
     int bucket = hash->hash_func(hash, e);
     struct hash_elem *h_elem;
 
-    struct avl_node *node;
+    struct AvlNode* node;
     node = avl_search(hash->buckets + bucket, &e->avl, _hash_cmp_wrap);
     if (node) {
         avl_remove(hash->buckets + bucket, node);
@@ -111,7 +111,7 @@ void hash_free_active(struct hash *hash, hash_free_func *free_func)
 {
     size_t i;
 
-    struct avl_node *node;
+    struct AvlNode* node;
 
     struct hash_elem *h;
 

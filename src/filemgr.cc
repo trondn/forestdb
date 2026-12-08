@@ -1394,7 +1394,7 @@ void FileMgr::remove_all_buffer_blocks() {
     }
 }
 
-void _free_fhandle_idx(struct avl_tree *idx);
+void _free_fhandle_idx(struct AvlTree* idx);
 
 FileMgr::FileMgr() {
     dirty_update_init();
@@ -2022,7 +2022,7 @@ fdb_status FileMgr::commit_bid(bid_t bid,
                                uint64_t bmp_revnum,
                                bool sync,
                                ErrLogCallback* log_callback) {
-    struct avl_node *a;
+    struct AvlNode* a;
     struct KvsNode* node;
     bid_t prev_bid, _prev_bid;
     uint64_t _deltasize, _bmp_revnum;
@@ -2688,7 +2688,7 @@ void FileMgr::clear_stale_list() {
 }
 
 void FileMgr::clear_stale_info_tree() {
-    struct avl_node* a;
+    struct AvlNode* a;
     struct StaleInfoCommit* commit;
 
     a = avl_first(&stale_info_tree);
@@ -2701,7 +2701,7 @@ void FileMgr::clear_stale_info_tree() {
 }
 
 void FileMgr::clear_mergetree() {
-    struct avl_node *a;
+    struct AvlNode* a;
     struct StaleData* entry;
 
     a = avl_first(&mergetree);
@@ -2809,7 +2809,7 @@ void FileMgr::mark_stale(bid_t offset, size_t length) {
     }
 }
 
-inline int _fhandle_idx_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
+inline int _fhandle_idx_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     uint64_t aaa, bbb;
     struct FileMgrFhandleIdxNode *aa, *bb;
     aa = _get_entry(a, struct FileMgrFhandleIdxNode, avl);
@@ -2820,9 +2820,8 @@ inline int _fhandle_idx_cmp(struct avl_node* a, struct avl_node* b, void* aux) {
     return _CMP_U64(aaa, bbb);
 }
 
-void _free_fhandle_idx(struct avl_tree *idx)
-{
-    struct avl_node *a;
+void _free_fhandle_idx(struct AvlTree* idx) {
+    struct AvlNode* a;
     struct FileMgrFhandleIdxNode* item;
 
     a = avl_first(idx);
@@ -2837,7 +2836,7 @@ void _free_fhandle_idx(struct avl_tree *idx)
 bool FileMgr::fhandle_add(void* fhandle) {
     bool ret;
     struct FileMgrFhandleIdxNode *item, query;
-    struct avl_node *a;
+    struct AvlNode* a;
 
     std::lock_guard<std::mutex> fhandle_idx_guard(fhandle_idx_lock);
 
@@ -2860,7 +2859,7 @@ bool FileMgr::fhandle_add(void* fhandle) {
 bool FileMgr::fhandle_remove(void* fhandle) {
     bool ret;
     struct FileMgrFhandleIdxNode *item, query;
-    struct avl_node *a;
+    struct AvlNode* a;
 
     std::lock_guard<std::mutex> fhandle_idx_guard(fhandle_idx_lock);
 
@@ -2889,7 +2888,7 @@ void FileMgr::dirty_update_init() {
 }
 
 void FileMgr::dirty_update_free() {
-    struct avl_node* a = avl_first(&dirty_update_idx);
+    struct AvlNode* a = avl_first(&dirty_update_idx);
     struct FileMgrDirtyUpdateNode* node;
 
     while (a) {
@@ -2900,8 +2899,8 @@ void FileMgr::dirty_update_free() {
     }
 }
 
-inline int _dirty_update_idx_cmp(struct avl_node* a,
-                                 struct avl_node* b,
+inline int _dirty_update_idx_cmp(struct AvlNode* a,
+                                 struct AvlNode* b,
                                  void* aux) {
     struct FileMgrDirtyUpdateNode *aa, *bb;
     aa = _get_entry(a, struct FileMgrDirtyUpdateNode, avl);
@@ -2910,9 +2909,7 @@ inline int _dirty_update_idx_cmp(struct avl_node* a,
     return _CMP_U64(aa->id, bb->id);
 }
 
-inline int _dirty_blocks_cmp(struct avl_node* a,
-                             struct avl_node* b,
-                             void* aux) {
+inline int _dirty_blocks_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     struct FileMgrDirtyUpdateBlock *aa, *bb;
     aa = _get_entry(a, struct FileMgrDirtyUpdateBlock, avl);
     bb = _get_entry(b, struct FileMgrDirtyUpdateBlock, avl);
@@ -2962,7 +2959,7 @@ void filemgr_dirty_update_inc_ref_count(struct FileMgrDirtyUpdateNode* node) {
 inline void filemgr_dirty_update_flush(struct FileMgr* file,
                                        struct FileMgrDirtyUpdateNode* node,
                                        ErrLogCallback* log_callback) {
-    struct avl_node *a;
+    struct AvlNode* a;
     struct FileMgrDirtyUpdateBlock* block;
 
     if (!node) {
@@ -2983,7 +2980,7 @@ inline void filemgr_dirty_update_flush(struct FileMgr* file,
 
 void FileMgr::dirty_update_commit(struct FileMgrDirtyUpdateNode* commit_node,
                                   ErrLogCallback* log_callback) {
-    struct avl_node *a;
+    struct AvlNode* a;
     struct FileMgrDirtyUpdateNode* node;
     std::vector<FileMgrDirtyUpdateNode*> remove_queue;
 
@@ -3018,7 +3015,7 @@ void FileMgr::dirty_update_commit(struct FileMgrDirtyUpdateNode* commit_node,
 void FileMgr::dirty_update_set_immutable(
         struct FileMgrDirtyUpdateNode* prev_node,
         struct FileMgrDirtyUpdateNode* node) {
-    struct avl_node *a;
+    struct AvlNode* a;
     struct FileMgrDirtyUpdateNode* cur_node;
     std::vector<FileMgrDirtyUpdateNode*> remove_queue;
 
@@ -3033,7 +3030,7 @@ void FileMgr::dirty_update_set_immutable(
     // but not exist in the current dirty update
     if (prev_node) {
         bool migration = false;
-        struct avl_node *aa, *bb;
+        struct AvlNode *aa, *bb;
         struct FileMgrDirtyUpdateBlock *block, *block_copy, query;
 
         if (prev_node->immutable && prev_node->ref_count.load() == 1) {
@@ -3121,7 +3118,7 @@ void FileMgr::dirty_update_set_immutable(
 
 static void _filemgr_dirty_update_remove_node(
         struct FileMgr* file, struct FileMgrDirtyUpdateNode* node) {
-    struct avl_node *a;
+    struct AvlNode* a;
     struct FileMgrDirtyUpdateBlock* block;
 
     if (!node) {
@@ -3166,7 +3163,7 @@ fdb_status FileMgr::write_dirty(bid_t bid,
                                 void* buf,
                                 struct FileMgrDirtyUpdateNode* node,
                                 ErrLogCallback* log_callback) {
-    struct avl_node *a;
+    struct AvlNode* a;
     struct FileMgrDirtyUpdateBlock *block, query;
 
     query.bid = bid;
@@ -3193,7 +3190,7 @@ fdb_status FileMgr::read_dirty(bid_t bid,
                                struct FileMgrDirtyUpdateNode* node_writer,
                                ErrLogCallback* log_callback,
                                bool read_on_cache_miss) {
-    struct avl_node *a;
+    struct AvlNode* a;
     struct FileMgrDirtyUpdateBlock *block, query;
 
     if (node_writer) {
@@ -3227,7 +3224,7 @@ fdb_status FileMgr::read_dirty(bid_t bid,
 fdb_seqnum_t _fdb_kvs_get_seqnum(struct KvsHeader* kv_header, fdb_kvs_id_t id) {
     fdb_seqnum_t seqnum;
     struct KvsNode query, *node;
-    struct avl_node *a;
+    struct AvlNode* a;
 
     std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
     query.id = id;
@@ -3260,7 +3257,7 @@ struct KvsOpsStat* FileMgr::get_ops_stats(struct KvsInfo* kvs) {
         return &header.op_stat;
     } else {
         struct KvsHeader* kv_header = this->kv_header;
-        struct avl_node *a;
+        struct AvlNode* a;
         struct KvsNode query, *node;
         std::lock_guard<std::mutex> kv_header_guard(kv_header->mutex);
         query.id = kvs->id;

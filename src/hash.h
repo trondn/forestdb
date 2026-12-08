@@ -11,7 +11,7 @@
 #include "avltree.h"
 
 struct hash_elem {
-    struct avl_node avl;
+    struct AvlNode avl;
 };
 
 struct hash;
@@ -24,7 +24,7 @@ typedef void *hash_check_func(struct hash_elem *e, void *ctx);
 
 struct hash {
     size_t nbuckets;
-    struct avl_tree *buckets;
+    struct AvlTree* buckets;
 
     hash_hash_func *hash_func;
     hash_cmp_func *cmp;

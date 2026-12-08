@@ -36,8 +36,7 @@
 
 static bool compress_inmem_stale_info = true;
 
-static int _inmem_stale_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+static int _inmem_stale_cmp(struct AvlNode* a, struct AvlNode* b, void* aux) {
     struct StaleInfoCommit *aa, *bb;
     aa = _get_entry(a, struct StaleInfoCommit, avl);
     bb = _get_entry(b, struct StaleInfoCommit, avl);
@@ -59,7 +58,7 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
     int ret;
     size_t buflen = 0;
     struct FileMgr* file = handle->file;
-    struct avl_node *a;
+    struct AvlNode* a;
     struct StaleInfoCommit *item, query;
 
     // search using revnum first
@@ -238,7 +237,7 @@ void fdb_gather_stale_blocks(
      */
 
     if (auto* stale_list = handle->file->get_stale_list()) {
-        struct avl_node* a;
+        struct AvlNode* a;
         struct StaleData* item;
 
         r = kvs_stat_get(handle->file, 0, &stat);
@@ -424,20 +423,20 @@ void fdb_gather_stale_blocks(
     }
 }
 
-static int _reusable_offset_cmp(struct avl_node *a, struct avl_node *b, void *aux)
-{
+static int _reusable_offset_cmp(struct AvlNode* a,
+                                struct AvlNode* b,
+                                void* aux) {
     struct StaleData *aa, *bb;
     aa = _get_entry(a, struct StaleData, avl);
     bb = _get_entry(b, struct StaleData, avl);
     return _CMP_U64(aa->pos, bb->pos);
 }
 
-static void _insert_n_merge(struct avl_tree *tree,
+static void _insert_n_merge(struct AvlTree* tree,
                             uint64_t item_pos,
-                            uint32_t item_len)
-{
+                            uint32_t item_len) {
     struct StaleData query, *item;
-    struct avl_node *avl;
+    struct AvlNode* avl;
 
     // retrieve the tree first
     query.pos = item_pos;
@@ -458,7 +457,7 @@ static void _insert_n_merge(struct avl_tree *tree,
     }
 
     // check prev/next item to see if they can be merged
-    struct avl_node *p_avl, *n_avl;
+    struct AvlNode *p_avl, *n_avl;
     struct StaleData *p_item, *n_item;
     p_avl = avl_prev(&item->avl);
     if (p_avl) {
@@ -504,11 +503,10 @@ static void _insert_n_merge(struct avl_tree *tree,
 // a stale info system document (from either in-memory stale-block-tree or
 // on-disk stale-block-tree). After fetching, insert those regions
 // into 'mergetree'.
-static void _fetch_stale_info_doc(void *ctx,
-                                  struct avl_tree *mergetree,
-                                  uint64_t &prev_offset_out,
-                                  uint64_t &prev_hdr_out)
-{
+static void _fetch_stale_info_doc(void* ctx,
+                                  struct AvlTree* mergetree,
+                                  uint64_t& prev_offset_out,
+                                  uint64_t& prev_hdr_out) {
     uint32_t i, count, _count, item_len;
     uint64_t pos;
     uint64_t item_pos;
@@ -565,8 +563,8 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
     bid_t prev_hdr = BLK_NOT_FOUND;
     bool stale_tree_scan = true;
     DocioObject doc;
-    struct avl_tree *mergetree = &handle->file->mergetree;
-    struct avl_node *avl;
+    struct AvlTree* mergetree = &handle->file->mergetree;
+    struct AvlNode* avl;
     struct StaleData* item;
     struct KvsStat stat;
 
@@ -869,7 +867,7 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
 {
     BTreeResult br;
     filemgr_header_revnum_t i, _revnum;
-    struct avl_node* avl;
+    struct AvlNode* avl;
     struct StaleInfoCommit *commit, query;
 
     if (handle->rollback_revnum == 0) {

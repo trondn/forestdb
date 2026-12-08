@@ -14,9 +14,9 @@ inline int _abs(int n) {
     return (mask + n)^mask;
 }
 
-inline void avl_set_parent(struct avl_node* node, struct avl_node* parent) {
-    node->parent = (struct avl_node *)(
-        (uint64_t)parent | ((uint64_t)node->parent & 0x3));
+inline void avl_set_parent(struct AvlNode* node, struct AvlNode* parent) {
+    node->parent = (struct AvlNode*)((uint64_t)parent |
+                                     ((uint64_t)node->parent & 0x3));
 }
 
 #ifdef __AVL_DEBUG
@@ -34,21 +34,21 @@ inline void avl_set_parent(struct avl_node* node, struct avl_node* parent) {
 #define __AVL_DEBUG_DISPLAY(tree)
 #endif
 
-inline void avl_set_bf(struct avl_node* node, int bf) {
+inline void avl_set_bf(struct AvlNode* node, int bf) {
     __AVL_DEBUG_BF_CHECK(bf);
 
-    node->parent = (struct avl_node *)(
-        (uint64_t)avl_parent(node) | (uint64_t)(bf+1));
+    node->parent =
+            (struct AvlNode*)((uint64_t)avl_parent(node) | (uint64_t)(bf + 1));
 }
 
-inline struct avl_node* _rotate_LL(struct avl_node* parent,
-                                   int parent_bf,
-                                   int* child_bf,
-                                   int* height_delta)
+inline struct AvlNode* _rotate_LL(struct AvlNode* parent,
+                                  int parent_bf,
+                                  int* child_bf,
+                                  int* height_delta)
 // MUST ensure that parent_bf <= 0
 {
     int p_right, c_left, c_right;
-    struct avl_node *child = parent->left;
+    struct AvlNode* child = parent->left;
 
     __AVL_DEBUG_LL(parent, child, parent_bf, *child_bf);
 
@@ -83,14 +83,14 @@ inline struct avl_node* _rotate_LL(struct avl_node* parent,
     return child;
 }
 
-inline struct avl_node* _rotate_RR(struct avl_node* parent,
-                                   int parent_bf,
-                                   int* child_bf,
-                                   int* height_delta)
+inline struct AvlNode* _rotate_RR(struct AvlNode* parent,
+                                  int parent_bf,
+                                  int* child_bf,
+                                  int* height_delta)
 // MUST ensure that parent_bf >= 0
 {
     int p_left, c_left, c_right;
-    struct avl_node *child = parent->right;
+    struct AvlNode* child = parent->right;
 
     __AVL_DEBUG_RR(parent, child, parent_bf, *child_bf);
 
@@ -125,10 +125,10 @@ inline struct avl_node* _rotate_RR(struct avl_node* parent,
     return child;
 }
 
-inline struct avl_node* _rotate_LR(struct avl_node* parent, int parent_bf) {
+inline struct AvlNode* _rotate_LR(struct AvlNode* parent, int parent_bf) {
     int child_bf, height_delta = 0;
-    struct avl_node *child = parent->left;
-    struct avl_node *ret;
+    struct AvlNode* child = parent->left;
+    struct AvlNode* ret;
 
     if (child->right) {
         child_bf = avl_bf(child->right);
@@ -142,10 +142,10 @@ inline struct avl_node* _rotate_LR(struct avl_node* parent, int parent_bf) {
     return ret;
 }
 
-inline struct avl_node* _rotate_RL(struct avl_node* parent, int parent_bf) {
+inline struct AvlNode* _rotate_RL(struct AvlNode* parent, int parent_bf) {
     int child_bf, height_delta = 0;
-    struct avl_node *child = parent->right;
-    struct avl_node *ret;
+    struct AvlNode* child = parent->right;
+    struct AvlNode* ret;
 
     if (child->left) {
         child_bf = avl_bf(child->left);
@@ -161,8 +161,7 @@ inline struct avl_node* _rotate_RL(struct avl_node* parent, int parent_bf) {
 
 #define _get_balance(node) ((node)?(avl_bf(node)):(0))
 
-static struct avl_node* _balance_tree(struct avl_node *node, int bf)
-{
+static struct AvlNode* _balance_tree(struct AvlNode* node, int bf) {
     int child_bf;
     int height_diff= _get_balance(node) + bf;
 
@@ -197,10 +196,9 @@ static struct avl_node* _balance_tree(struct avl_node *node, int bf)
     return node;
 }
 
-struct avl_node* avl_first(struct avl_tree *tree)
-{
-    struct avl_node* p = nullptr;
-    struct avl_node *node = tree->root;
+struct AvlNode* avl_first(struct AvlTree* tree) {
+    struct AvlNode* p = nullptr;
+    struct AvlNode* node = tree->root;
 
     while(node) {
         p = node;
@@ -209,10 +207,9 @@ struct avl_node* avl_first(struct avl_tree *tree)
     return p;
 }
 
-struct avl_node* avl_last(struct avl_tree *tree)
-{
-    struct avl_node* p = nullptr;
-    struct avl_node *node = tree->root;
+struct AvlNode* avl_last(struct AvlTree* tree) {
+    struct AvlNode* p = nullptr;
+    struct AvlNode* node = tree->root;
 
     while(node) {
         p = node;
@@ -221,12 +218,11 @@ struct avl_node* avl_last(struct avl_tree *tree)
     return p;
 }
 
-struct avl_node* avl_next(struct avl_node *node)
-{
+struct AvlNode* avl_next(struct AvlNode* node) {
     if (node == nullptr)
         return nullptr;
 
-    struct avl_node *p;
+    struct AvlNode* p;
 
     // smallest value of right subtree
     if (node->right) {
@@ -255,12 +251,11 @@ struct avl_node* avl_next(struct avl_node *node)
     return nullptr;
 }
 
-struct avl_node* avl_prev(struct avl_node *node)
-{
+struct AvlNode* avl_prev(struct AvlNode* node) {
     if (node == nullptr)
         return nullptr;
 
-    struct avl_node *p;
+    struct AvlNode* p;
 
     // largest value of left subtree
     if (node->left) {
@@ -289,12 +284,12 @@ struct avl_node* avl_prev(struct avl_node *node)
     return nullptr;
 }
 
-struct avl_node* avl_search(struct avl_tree *tree,
-                            struct avl_node *node,
-                            avl_cmp_func *func)
+struct AvlNode* avl_search(struct AvlTree* tree,
+                           struct AvlNode* node,
+                           avl_cmp_func* func)
 // exact match
 {
-    struct avl_node *p = tree->root;
+    struct AvlNode* p = tree->root;
     int cmp;
 
     while(p)
@@ -313,14 +308,14 @@ struct avl_node* avl_search(struct avl_tree *tree,
     return nullptr;
 }
 
-struct avl_node* avl_search_greater(struct avl_tree *tree,
-                                    struct avl_node *node,
-                                    avl_cmp_func *func)
+struct AvlNode* avl_search_greater(struct AvlTree* tree,
+                                   struct AvlNode* node,
+                                   avl_cmp_func* func)
 // if an exact match does not exist,
 // return smallest node greater than NODE
 {
-    struct avl_node *p = tree->root;
-    struct avl_node* pp = nullptr;
+    struct AvlNode* p = tree->root;
+    struct AvlNode* pp = nullptr;
     int cmp;
 
     while(p)
@@ -350,14 +345,14 @@ struct avl_node* avl_search_greater(struct avl_tree *tree,
     }
 }
 
-struct avl_node* avl_search_smaller(struct avl_tree *tree,
-                                    struct avl_node *node,
-                                    avl_cmp_func *func)
+struct AvlNode* avl_search_smaller(struct AvlTree* tree,
+                                   struct AvlNode* node,
+                                   avl_cmp_func* func)
 // if an exact match does not exist,
 // return greatest node smaller than NODE
 {
-    struct avl_node *p = tree->root;
-    struct avl_node* pp = nullptr;
+    struct AvlNode* p = tree->root;
+    struct AvlNode* pp = nullptr;
     int cmp;
 
     while(p)
@@ -387,24 +382,21 @@ struct avl_node* avl_search_smaller(struct avl_tree *tree,
     }
 }
 
-void avl_init(struct avl_tree *tree, void *aux)
-{
+void avl_init(struct AvlTree* tree, void* aux) {
     tree->root = nullptr;
     tree->aux = aux;
 }
 
-void avl_set_aux(struct avl_tree *tree, void *aux)
-{
+void avl_set_aux(struct AvlTree* tree, void* aux) {
     tree->aux = aux;
 }
 
-struct avl_node* avl_insert(struct avl_tree *tree,
-                            struct avl_node *node,
-                            avl_cmp_func *func)
-{
+struct AvlNode* avl_insert(struct AvlTree* tree,
+                           struct AvlNode* node,
+                           avl_cmp_func* func) {
     __AVL_DEBUG_INSERT(node);
 
-    struct avl_node *p = nullptr, *cur;
+    struct AvlNode *p = nullptr, *cur;
     int cmp, bf, bf_old;
 
     cur = tree->root;
@@ -488,17 +480,15 @@ struct avl_node* avl_insert(struct avl_tree *tree,
     return node;
 }
 
-void avl_remove(struct avl_tree *tree,
-                struct avl_node *node)
-{
+void avl_remove(struct AvlTree* tree, struct AvlNode* node) {
     __AVL_DEBUG_REMOVE(node);
 
     // not found
     if (node == nullptr)
         return;
 
-    struct avl_tree right_subtree;
-    struct avl_node *p = nullptr, *cur, *next = nullptr;
+    struct AvlTree right_subtree;
+    struct AvlNode *p = nullptr, *cur, *next = nullptr;
     int bf = 0, bf_old;
 
 
@@ -613,4 +603,3 @@ void avl_remove(struct avl_tree *tree,
 
     __AVL_DEBUG_DISPLAY(tree);
 }
-

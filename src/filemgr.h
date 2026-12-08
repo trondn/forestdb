@@ -163,7 +163,7 @@ struct FileError {
 
 struct FileMgrDirtyUpdateNode {
     // AVL-tree element
-    struct avl_node avl;
+    struct AvlNode avl;
     // ID from the counter number
     uint64_t id;
     // flag indicating if this set of dirty blocks can be accessible.
@@ -178,12 +178,12 @@ struct FileMgrDirtyUpdateNode {
     // dirty root node BID for sequence tree
     bid_t seqtree_root;
     // index for dirty blocks
-    struct avl_tree dirty_blocks;
+    struct AvlTree dirty_blocks;
 };
 
 struct FileMgrDirtyUpdateBlock {
     // AVL-tree element
-    struct avl_node avl{};
+    struct AvlNode avl{};
     // contents of the block
     AlignedBufferPtr addr;
     // Block ID
@@ -857,13 +857,13 @@ struct FileMgr {
     std::unique_ptr<std::list<StaleData>> stale_list;
     // in-memory clone of system docs for reusable block info
     // (they are pointed to by stale-block-tree)
-    struct avl_tree stale_info_tree{};
+    struct AvlTree stale_info_tree{};
     // temporary tree for merging stale regions
-    struct avl_tree mergetree{};
+    struct AvlTree mergetree{};
     std::atomic<bool> stale_info_tree_loaded{false};
 
     // in-memory index for a set of dirty index block updates
-    struct avl_tree dirty_update_idx{};
+    struct AvlTree dirty_update_idx{};
     // counter for the set of dirty index updates
     std::atomic<uint64_t> dirty_update_counter{0};
     // latest dirty (immutable but not committed yet) update
@@ -874,7 +874,7 @@ struct FileMgr {
     /**
      * Index for fdb_file_handle belonging to the same filemgr handle.
      */
-    struct avl_tree fhandle_idx{};
+    struct AvlTree fhandle_idx{};
     /**
      * Protects the file handle index.
      */
@@ -951,7 +951,7 @@ struct FileMgrFhandleIdxNode {
     /**
      * AVL tree element.
      */
-    struct avl_node avl;
+    struct AvlNode avl;
 };
 
 /**

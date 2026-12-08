@@ -10,13 +10,12 @@
 #include "stddef.h"
 #include "stdint.h"
 
-struct avl_node {
-    struct avl_node *parent, *left, *right;
-
+struct AvlNode {
+    struct AvlNode *parent, *left, *right;
 };
 
-struct avl_tree{
-    struct avl_node *root;
+struct AvlTree {
+    struct AvlNode* root;
     void *aux;
 };
 
@@ -25,33 +24,31 @@ struct avl_tree{
         ((STRUCT *) ((uint8_t *) (ELEM) - offsetof (STRUCT, MEMBER)))
 #endif
 
-#define avl_parent(node) \
-        ((struct avl_node *)((uint64_t)(node)->parent & ~0x3))
+#define avl_parent(node) ((struct AvlNode*)((uint64_t)(node)->parent & ~0x3))
 
-    #define avl_bf(node) (((int)((uint64_t)(node)->parent & 0x3)) - 1)
+#define avl_bf(node) (((int)((uint64_t)(node)->parent & 0x3)) - 1)
 
 // *a < *b : return neg
 // *a == *b : return 0
 // *a > *b : return pos
-typedef int avl_cmp_func (struct avl_node *a, struct avl_node *b, void *aux);
+typedef int avl_cmp_func(struct AvlNode* a, struct AvlNode* b, void* aux);
 
-void avl_init(struct avl_tree *tree, void *aux);
-void avl_set_aux(struct avl_tree *tree, void *aux);
-struct avl_node* avl_insert(struct avl_tree *tree,
-                            struct avl_node *node,
-                            avl_cmp_func *func);
-struct avl_node* avl_search(struct avl_tree *tree,
-                            struct avl_node *node,
-                            avl_cmp_func *func);
-struct avl_node* avl_search_greater(struct avl_tree *tree,
-                                    struct avl_node *node,
-                                    avl_cmp_func *func);
-struct avl_node* avl_search_smaller(struct avl_tree *tree,
-                                    struct avl_node *node,
-                                    avl_cmp_func *func);
-void avl_remove(struct avl_tree *tree,
-                struct avl_node *node);
-struct avl_node* avl_first(struct avl_tree *tree);
-struct avl_node* avl_last(struct avl_tree *tree);
-struct avl_node* avl_next(struct avl_node *node);
-struct avl_node* avl_prev(struct avl_node *node);
+void avl_init(struct AvlTree* tree, void* aux);
+void avl_set_aux(struct AvlTree* tree, void* aux);
+struct AvlNode* avl_insert(struct AvlTree* tree,
+                           struct AvlNode* node,
+                           avl_cmp_func* func);
+struct AvlNode* avl_search(struct AvlTree* tree,
+                           struct AvlNode* node,
+                           avl_cmp_func* func);
+struct AvlNode* avl_search_greater(struct AvlTree* tree,
+                                   struct AvlNode* node,
+                                   avl_cmp_func* func);
+struct AvlNode* avl_search_smaller(struct AvlTree* tree,
+                                   struct AvlNode* node,
+                                   avl_cmp_func* func);
+void avl_remove(struct AvlTree* tree, struct AvlNode* node);
+struct AvlNode* avl_first(struct AvlTree* tree);
+struct AvlNode* avl_last(struct AvlTree* tree);
+struct AvlNode* avl_next(struct AvlNode* node);
+struct AvlNode* avl_prev(struct AvlNode* node);
