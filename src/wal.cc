@@ -309,22 +309,25 @@ inline fdb_status _wal_snapshot_init(SnapHandle* shandle,
 
 void Wal::update_stat(fdb_kvs_id_t kv_id, WalUpdateType type) {
     switch (type) {
-        case _WAL_NEW_DEL: // inserted deleted doc: ++wal_ndocs, ++wal_ndeletes
-            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, 1);
-        case _WAL_NEW_SET: // inserted new doc: ++wal_ndocs
-            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDocs, 1);
-            break;
-        case _WAL_SET_TO_DEL: // update prev doc to deleted: ++wal_ndeletes
-            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, 1);
-            break;
-        case _WAL_DEL_TO_SET: // update prev deleted doc to set: --wal_ndeletes
-            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, -1);
-            break;
-        case _WAL_DROP_DELETE: // drop deleted item: --wal_ndocs,--wal_ndeletes
-            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, -1);
-        case _WAL_DROP_SET: // drop item: --wal_ndocs
-            kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDocs, -1);
-            break;
+    case WalUpdateType::NewDel: // inserted deleted doc: ++wal_ndocs,
+                                // ++wal_ndeletes
+        kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, 1);
+    case WalUpdateType::NewSet: // inserted new doc: ++wal_ndocs
+        kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDocs, 1);
+        break;
+    case WalUpdateType::SetToDel: // update prev doc to deleted: ++wal_ndeletes
+        kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, 1);
+        break;
+    case WalUpdateType::DelToSet: // update prev deleted doc to set:
+                                  // --wal_ndeletes
+        kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, -1);
+        break;
+    case WalUpdateType::DropDelete: // drop deleted item:
+                                    // --wal_ndocs,--wal_ndeletes
+        kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDeletes, -1);
+    case WalUpdateType::DropSet: // drop item: --wal_ndocs
+        kvs_stat_update_attr(file, kv_id, KvsStatAttr::WalNumDocs, -1);
+        break;
     }
 }
 
@@ -428,7 +431,7 @@ fdb_status Wal::insert_impl(fdb_txn* txn,
                 if (doc->deleted) {
                     if (item->txn_id == file->global_txn.txn_id &&
                         item->action == WAL_ACT_INSERT) {
-                        update_stat(kv_id, _WAL_SET_TO_DEL);
+                        update_stat(kv_id, WalUpdateType::SetToDel);
                     }
                     if (offset != BLK_NOT_FOUND && !immediate_remove) {
                         // purge interval not met yet
@@ -447,7 +450,7 @@ fdb_status Wal::insert_impl(fdb_txn* txn,
                 } else {
                     if (item->txn_id == file->global_txn.txn_id &&
                         item->action != WAL_ACT_INSERT) {
-                        update_stat(kv_id, _WAL_DEL_TO_SET);
+                        update_stat(kv_id, WalUpdateType::DelToSet);
                     }
                     item->action = WAL_ACT_INSERT;
                 }
@@ -484,7 +487,7 @@ fdb_status Wal::insert_impl(fdb_txn* txn,
 
             if (doc->deleted) {
                 if (item->txn_id == file->global_txn.txn_id) {
-                    update_stat(kv_id, _WAL_NEW_DEL);
+                    update_stat(kv_id, WalUpdateType::NewDel);
                 }
                 if (offset != BLK_NOT_FOUND && !immediate_remove) {
                     // purge interval not met yet
@@ -501,7 +504,7 @@ fdb_status Wal::insert_impl(fdb_txn* txn,
                 }
             } else {
                 if (item->txn_id == file->global_txn.txn_id) {
-                    update_stat(kv_id, _WAL_NEW_SET);
+                    update_stat(kv_id, WalUpdateType::NewSet);
                 }
                 item->action = WAL_ACT_INSERT;
             }
@@ -567,7 +570,7 @@ fdb_status Wal::insert_impl(fdb_txn* txn,
 
         if (doc->deleted) {
             if (item->txn_id == file->global_txn.txn_id) {
-                update_stat(kv_id, _WAL_NEW_DEL);
+                update_stat(kv_id, WalUpdateType::NewDel);
             }
             if (offset != BLK_NOT_FOUND && !immediate_remove) {// purge interval not met yet
                 item->action = WAL_ACT_LOGICAL_REMOVE;// insert deleted
@@ -583,7 +586,7 @@ fdb_status Wal::insert_impl(fdb_txn* txn,
             }
         } else {
             if (item->txn_id == file->global_txn.txn_id) {
-                update_stat(kv_id, _WAL_NEW_SET);
+                update_stat(kv_id, WalUpdateType::NewSet);
             }
             item->action = WAL_ACT_INSERT;
         }
@@ -956,9 +959,9 @@ fdb_status Wal::commit(fdb_txn* txn, err_log_callback* log_callback) {
                     }
                     // simply reduce the stat count...
                     if (_item->action == WAL_ACT_INSERT) {
-                        update_stat(kv_id, _WAL_DROP_SET);
+                        update_stat(kv_id, WalUpdateType::DropSet);
                     } else {
-                        update_stat(kv_id, _WAL_DROP_DELETE);
+                        update_stat(kv_id, WalUpdateType::DropDelete);
                     }
                     free_item(_item);
                 } else {
@@ -2242,14 +2245,14 @@ fdb_status Wal::close_impl(WalDiscardType type,
     struct list_elem *e;
     struct avl_node *a, *next_a;
     SnapHandle* shandle;
-    // kv_id_req is only used (and set) when type is WAL_DISCARD_KV_INS
+    // kv_id_req is only used (and set) when type is WalDiscardType::KvIns
     fdb_kvs_id_t kv_id, kv_id_req = 0;
     bool committed;
     size_t i = 0, seq_shard_num;
     size_t num_shards_arg = get_num_shards();
     SnapHandle query;
 
-    if (type == WAL_DISCARD_KV_INS) { // multi KV ins mode
+    if (type == WalDiscardType::KvIns) { // multi KV ins mode
         if (aux == nullptr) { // aux must contain pointer to KV ID
             return FDB_RESULT_INVALID_ARGS;
         }
@@ -2307,7 +2310,7 @@ fdb_status Wal::close_impl(WalDiscardType type,
         a = avl_first(&key_shards[i]._map);
         while (a) {
             header = _get_entry(a, WalItemHeader, avl_key);
-            if (type == WAL_DISCARD_KV_INS) { // multi KV ins mode
+            if (type == WalDiscardType::KvIns) { // multi KV ins mode
                 buf2kvid(header->chunksize, header->key, &kv_id);
                 // begin while loop only on matching KV ID
                 e = (kv_id == kv_id_req) ? (list_begin(&header->items))
@@ -2320,10 +2323,10 @@ fdb_status Wal::close_impl(WalDiscardType type,
             committed = false;
             while (e) {
                 item = _get_entry(e, WalItem, list_elem);
-                if ( type == WAL_DISCARD_ALL ||
-                     (type == WAL_DISCARD_UNCOMMITTED_ONLY &&
-                      !(item->flag & WAL_ITEM_COMMITTED)) ||
-                     type == WAL_DISCARD_KV_INS) {
+                if (type == WalDiscardType::All ||
+                    (type == WalDiscardType::UncommittedOnly &&
+                     !(item->flag & WAL_ITEM_COMMITTED)) ||
+                    type == WalDiscardType::KvIns) {
                     // remove from header's list
                     e = list_remove(&header->items, e);
                     if (!(item->flag & WAL_ITEM_COMMITTED)) {
@@ -2353,9 +2356,9 @@ fdb_status Wal::close_impl(WalDiscardType type,
                     }
                     if (item->txn_id == file->global_txn.txn_id || committed) {
                         if (item->action != WAL_ACT_INSERT) {
-                            update_stat(kv_id, _WAL_DROP_DELETE);
+                            update_stat(kv_id, WalUpdateType::DropDelete);
                         } else {
-                            update_stat(kv_id, _WAL_DROP_SET);
+                            update_stat(kv_id, WalUpdateType::DropSet);
                         }
                         num_flushable.fetch_sub(1);
                     }
@@ -2382,12 +2385,12 @@ fdb_status Wal::close_impl(WalDiscardType type,
 }
 
 fdb_status Wal::close(err_log_callback* log_callback) {
-    return close_impl(WAL_DISCARD_UNCOMMITTED_ONLY, nullptr, log_callback);
+    return close_impl(WalDiscardType::UncommittedOnly, nullptr, log_callback);
 }
 
 // discard all WAL entries
 fdb_status Wal::shutdown(err_log_callback* log_callback) {
-    fdb_status wr = close_impl(WAL_DISCARD_ALL, nullptr, log_callback);
+    fdb_status wr = close_impl(WalDiscardType::All, nullptr, log_callback);
     size.store(0);
     num_flushable.store(0);
     datasize.store(0);
@@ -2398,7 +2401,7 @@ fdb_status Wal::shutdown(err_log_callback* log_callback) {
 // discard all WAL entries belonging to KV_ID
 fdb_status Wal::close_kv_ins(fdb_kvs_id_t kv_id,
                              err_log_callback* log_callback) {
-    return close_impl(WAL_DISCARD_KV_INS, &kv_id, log_callback);
+    return close_impl(WalDiscardType::KvIns, &kv_id, log_callback);
 }
 
 bool Wal::try_restore() {

@@ -259,21 +259,30 @@ struct WalShard {
 union WalFlushItems;
 
 /** How an item update changes the WAL statistics of a KV store. */
-typedef enum WalUpdateType {
-    _WAL_NEW_DEL, // A new deleted item inserted into WAL
-    _WAL_NEW_SET, // A new non-deleted item inserted into WAL
-    _WAL_SET_TO_DEL, // A set item updated to be deleted
-    _WAL_DEL_TO_SET, // A deleted item updated to a set
-    _WAL_DROP_DELETE, // A deleted item is de-duplicated or dropped
-    _WAL_DROP_SET // A set item is de-duplicated or dropped
-} WalUpdateType;
+enum class WalUpdateType {
+    /** A new deleted item inserted into WAL. */
+    NewDel,
+    /** A new non-deleted item inserted into WAL. */
+    NewSet,
+    /** A set item updated to be deleted. */
+    SetToDel,
+    /** A deleted item updated to a set. */
+    DelToSet,
+    /** A deleted item is de-duplicated or dropped. */
+    DropDelete,
+    /** A set item is de-duplicated or dropped. */
+    DropSet,
+};
 
 /** Which WAL items to discard when closing the WAL. */
-typedef enum WalDiscardType {
-    WAL_DISCARD_UNCOMMITTED_ONLY,
-    WAL_DISCARD_ALL,
-    WAL_DISCARD_KV_INS,
-} WalDiscardType;
+enum class WalDiscardType {
+    /** Discard only the items of uncommitted transactions. */
+    UncommittedOnly,
+    /** Discard all items. */
+    All,
+    /** Discard all items belonging to a single KV store. */
+    KvIns,
+};
 
 struct Wal {
     /** Set up the shards and the snapshot tree of an empty WAL. */
