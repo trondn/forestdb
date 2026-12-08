@@ -690,15 +690,15 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
  * Get the superblock operations for the file manager (nullptr if the file
  * format doesn't support superblocks).
  */
-static const struct sb_ops* _fdb_get_sb_ops() {
-    static const struct sb_ops ops = {sb_init,
-                                      sb_get_default_config,
-                                      sb_read_latest,
-                                      sb_alloc_block,
-                                      sb_bmp_is_writable,
-                                      sb_get_bmp_revnum,
-                                      sb_get_min_live_revnum,
-                                      sb_free};
+static const struct SbOps* _fdb_get_sb_ops() {
+    static const struct SbOps ops = {sb_init,
+                                     sb_get_default_config,
+                                     sb_read_latest,
+                                     sb_alloc_block,
+                                     sb_bmp_is_writable,
+                                     sb_get_bmp_revnum,
+                                     sb_get_min_live_revnum,
+                                     sb_free};
     if (ver_superblock_support(ver_get_latest_magic())) {
         return &ops;
     }
@@ -717,7 +717,7 @@ static fdb_status fdb_init_locked(const fdb_config& config) {
         return FDB_RESULT_SUCCESS;
     }
 
-    compactor_config c_config;
+    CompactorConfig c_config;
     struct FileMgrConfig f_config{};
     double ram_size = (double)get_memory_size();
 

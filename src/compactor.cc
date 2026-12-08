@@ -527,8 +527,7 @@ static void compactor_thread() {
     }
 }
 
-void compactor_init(struct compactor_config *config)
-{
+void compactor_init(struct CompactorConfig* config) {
     if (!compactor_initialized) {
         // Note that this function is synchronized by the initial lock in
         // fdb_init().
@@ -1259,7 +1258,7 @@ fdb_status compactor_destroy_file(char *filename,
     struct OpenFilesElem query, *elem;
     size_t strcmp_len;
     fdb_status status = FDB_RESULT_SUCCESS;
-    compactor_config c_config;
+    CompactorConfig c_config;
 
     strcmp_len = strlen(filename);
     filename[strcmp_len] = '.'; // add a . suffix in place

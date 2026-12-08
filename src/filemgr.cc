@@ -86,7 +86,7 @@ static bool background_file_removal() {
     return register_file_removal != nullptr;
 }
 
-static struct sb_ops sb_ops;
+static struct SbOps sb_ops;
 
 void printISOTime(char* buffer, size_t buffer_len) {
     // Use a single clock reading for both the seconds and the
@@ -620,7 +620,7 @@ fdb_status filemgr_does_file_exist(const char* filename) {
 static fdb_status _filemgr_load_sb(struct filemgr* file,
                                    ErrLogCallback* log_callback) {
     fdb_status status = FDB_RESULT_SUCCESS;
-    struct sb_config sconfig;
+    struct SbConfig sconfig;
 
     if (sb_ops.init && sb_ops.get_default_config && sb_ops.read_latest) {
         sconfig = sb_ops.get_default_config();
@@ -2762,7 +2762,7 @@ struct stale_regions filemgr::actual_stale_regions(bid_t offset,
     size_t cur_pos, space_in_block, count;
     bid_t cur_bid;
     bool non_consecutive = ver_non_consecutive_doc(version);
-    struct docblk_meta blk_meta;
+    struct DocBlkMeta blk_meta;
     struct stale_regions ret;
     struct StaleData *arr = nullptr, *cur_region;
 

@@ -65,7 +65,7 @@ enum class file_status_t : uint8_t {
 #define DOCBLK_META_SIZE (16)
 #define BMP_REVNUM_MASK 0xffff
 
-struct docblk_meta {
+struct DocBlkMeta {
     bid_t next_bid;
     uint16_t sb_bmp_revnum_hash;
     uint8_t reserved[5];
