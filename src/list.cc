@@ -7,8 +7,7 @@
 #include <stdio.h>
 #include "list.h"
 
-void list_push_front(struct list *list, struct list_elem *e)
-{
+void list_push_front(struct List* list, struct ListElem* e) {
     if (list->head == nullptr) {
         list->head = e;
         list->tail = e;
@@ -21,8 +20,7 @@ void list_push_front(struct list *list, struct list_elem *e)
     }
 }
 
-void list_push_back(struct list *list, struct list_elem *e)
-{
+void list_push_back(struct List* list, struct ListElem* e) {
     if (list->tail == nullptr) {
         list->head = e;
         list->tail = e;
@@ -36,8 +34,9 @@ void list_push_back(struct list *list, struct list_elem *e)
 }
 
 // insert E just before BEFORE
-void list_insert_before(struct list *list, struct list_elem *before, struct list_elem *e)
-{
+void list_insert_before(struct List* list,
+                        struct ListElem* before,
+                        struct ListElem* e) {
     e->prev = before->prev;
     e->next = before;
     if (before->prev) before->prev->next = e;
@@ -45,8 +44,7 @@ void list_insert_before(struct list *list, struct list_elem *before, struct list
     before->prev = e;
 }
 
-struct list_elem *list_remove(struct list *list, struct list_elem *e)
-{
+struct ListElem* list_remove(struct List* list, struct ListElem* e) {
     if (e) {
         // if not NULL
         if (e->next) e->next->prev = e->prev;
@@ -55,7 +53,7 @@ struct list_elem *list_remove(struct list *list, struct list_elem *e)
         if (list->head == e) list->head = e->next;
         if (list->tail == e) list->tail = e->prev;
 
-        struct list_elem *next = e->next;
+        struct ListElem* next = e->next;
 
         return next;
     }
@@ -63,8 +61,7 @@ struct list_elem *list_remove(struct list *list, struct list_elem *e)
     return nullptr;
 }
 
-struct list_elem *list_remove_reverse(struct list *list, struct list_elem *e)
-{
+struct ListElem* list_remove_reverse(struct List* list, struct ListElem* e) {
     if (e) {
         // if not NULL
         if (e->next) e->next->prev = e->prev;
@@ -79,9 +76,8 @@ struct list_elem *list_remove_reverse(struct list *list, struct list_elem *e)
     return nullptr;
 }
 
-struct list_elem *list_pop_front(struct list *list)
-{
-    struct list_elem *e = list->head;
+struct ListElem* list_pop_front(struct List* list) {
+    struct ListElem* e = list->head;
     if (e) {
         // if not NULL
         if (e->next) e->next->prev = e->prev;
@@ -96,9 +92,8 @@ struct list_elem *list_pop_front(struct list *list)
     return nullptr;
 }
 
-struct list_elem *list_pop_back(struct list *list)
-{
-    struct list_elem *e = list->tail;
+struct ListElem* list_pop_back(struct List* list) {
+    struct ListElem* e = list->tail;
     if (e) {
         // if not NULL
         if (e->next) e->next->prev = e->prev;
@@ -112,4 +107,3 @@ struct list_elem *list_pop_back(struct list *list)
     // NULL .. do nothing
     return nullptr;
 }
-

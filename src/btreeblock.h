@@ -101,8 +101,8 @@ struct BTreeBlkHandle {
     uint16_t nnodeperblock = 0;
     int64_t nlivenodes = 0;
     int64_t ndeltanodes = 0;
-    struct list alc_list{};
-    struct list read_list{};
+    struct List alc_list{};
+    struct List read_list{};
     struct FileMgr* file = nullptr;
     ErrLogCallback* log_callback = nullptr;
 

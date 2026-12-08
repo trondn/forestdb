@@ -340,7 +340,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
     WalItem* item;
     WalItemHeader query, *header;
     SnapHandle* shandle;
-    struct list_elem *le;
+    struct ListElem* le;
     struct avl_node *node;
     void *key = doc->key;
     size_t keylen = doc->keylen;
@@ -662,7 +662,7 @@ inline WalItem* _wal_get_snap_item(WalItemHeader* header, SnapHandle* shandle) {
     Transaction* txn = shandle->snap_txn;
     wal_snapid_t tag = shandle->snap_tag_idx;
     wal_snapid_t snap_stop_tag = shandle->snap_stop_idx;
-    struct list_elem *le = list_begin(&header->items);
+    struct ListElem* le = list_begin(&header->items);
 
     // discard wal keys that have no items in them
     if (!le) {
@@ -706,7 +706,7 @@ fdb_status Wal::find_impl(Transaction* txn,
                           uint64_t* offset) {
     WalItem item_query, *item = nullptr;
     WalItemHeader query, *header = nullptr;
-    struct list_elem *le = nullptr, *_le;
+    struct ListElem *le = nullptr, *_le;
     struct avl_node* node = nullptr;
     void *key = doc->key;
     size_t keylen = doc->keylen;
@@ -893,7 +893,7 @@ void Wal::free_item(WalItem* item) {
 
 fdb_status Wal::commit(Transaction* txn, ErrLogCallback* log_callback) {
     WalItem *item, *_item;
-    struct list_elem *e1, *e2;
+    struct ListElem *e1, *e2;
     fdb_kvs_id_t kv_id;
     fdb_status status = FDB_RESULT_SUCCESS;
     size_t shard_num;
@@ -1047,9 +1047,9 @@ void Wal::release_item(size_t shard_num, fdb_kvs_id_t kv_id, WalItem* item) {
     free_item(item);
 }
 
-list_elem* Wal::release_items(size_t shard_num, WalItem* item) {
+ListElem* Wal::release_items(size_t shard_num, WalItem* item) {
     fdb_kvs_id_t kv_id;
-    struct list_elem *le = &item->list_elem;
+    struct ListElem* le = &item->list_elem;
     WalItemHeader* header = item->header;
 
     // get KVS ID
@@ -1125,10 +1125,10 @@ fdb_status Wal::release_flushed_items(WalFlushItems* flush_items) {
             release_items(shard_num, item);
         }
     } else {
-        struct list *list_head = &flush_items->list;
+        struct List* list_head = &flush_items->list;
         // scan and remove entries in the avl-tree
         while (1) {
-            struct list_elem *a;
+            struct ListElem* a;
             if ((a = list_begin(list_head)) == nullptr) {
                 break;
             }
@@ -1214,8 +1214,8 @@ fdb_status Wal::flush_impl(fdb_kvs_handle* handle,
                            WalFlushItems* flush_items,
                            bool by_compactor) {
     struct avl_tree *tree = &flush_items->tree;
-    struct list *list_head = &flush_items->list;
-    struct list_elem *ee, *ee_prev;
+    struct List* list_head = &flush_items->list;
+    struct ListElem *ee, *ee_prev;
     struct avl_node *a, *a_next;
     WalItem* item;
     WalItemHeader* header;
@@ -1328,7 +1328,7 @@ fdb_status Wal::flush_impl(fdb_kvs_handle* handle,
             }
         }
     } else {
-        struct list_elem *a = list_begin(list_head);
+        struct ListElem* a = list_begin(list_head);
         while (a) {
             item = _get_entry(a, WalItem, list_elem_flush);
             a = list_next(a);
@@ -1470,7 +1470,7 @@ void SnapHandle::insert(const fdb_doc& doc, uint64_t offset) {
 }
 
 void SnapHandle::copy_from_wal(FileMgr& file, bool is_multi_kv) {
-    struct list_elem *ee;
+    struct ListElem* ee;
     struct avl_node *a;
     WalItem* item;
     WalItemHeader* header;
@@ -2242,7 +2242,7 @@ fdb_status Wal::close_impl(WalDiscardType type,
                            ErrLogCallback* log_callback) {
     WalItem* item;
     WalItemHeader* header;
-    struct list_elem *e;
+    struct ListElem* e;
     struct avl_node *a, *next_a;
     SnapHandle* shandle;
     // kv_id_req is only used (and set) when type is WalDiscardType::KvIns

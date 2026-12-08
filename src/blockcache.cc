@@ -54,7 +54,7 @@ static struct hash fnamedic;
 
 // free block list
 static std::atomic<uint64_t> freelist_count(0);
-static struct list freelist;
+static struct List freelist;
 static std::mutex freelist_lock; // protects freelist
 
 static const size_t MAX_VICTIM_SELECTIONS = 5;
@@ -63,7 +63,7 @@ static const size_t MAX_VICTIM_SELECTIONS = 5;
 static size_t num_files;
 static size_t file_array_capacity;
 static FnameDicItem** file_list;
-static struct list file_zombies;
+static struct List file_zombies;
 // Reader-Writer lock for the file list.
 static std::shared_mutex filelist_lock;
 
@@ -78,7 +78,7 @@ struct BcacheShard {
     // protects the shard's lists, trees and hash table
     std::mutex mutex;
     // list for clean blocks
-    struct list cleanlist;
+    struct List cleanlist;
     // tree for normal dirty blocks
     struct avl_tree tree;
     // tree for index nodes
@@ -86,7 +86,7 @@ struct BcacheShard {
     // hash table for block lookup
     struct hash hashtable;
     // list elem for shard LRU
-    struct list_elem le;
+    struct ListElem le;
 };
 
 struct FnameDicItem {
@@ -102,7 +102,7 @@ struct FnameDicItem {
     std::vector<BcacheShard> shards;
 
     // list elem for FILE_ZOMBIE
-    struct list_elem le;
+    struct ListElem le;
     // hash elem for FNAMEDIC
     struct hash_elem hash_elem;
 
@@ -142,7 +142,7 @@ struct BcacheItem {
     // hash elem for lookup hash table
     struct hash_elem hash_elem;
     // list elem for {free, clean, dirty} lists
-    struct list_elem list_elem;
+    struct ListElem list_elem;
     // flag
     std::atomic<uint8_t> flag;
     // score
@@ -278,7 +278,7 @@ struct FnameDicItem* _bcache_get_victim() {
 }
 
 static struct BcacheItem* _bcache_alloc_freeblock() {
-    struct list_elem* e = nullptr;
+    struct ListElem* e = nullptr;
     struct BcacheItem* item;
 
     {
@@ -305,7 +305,7 @@ static void _bcache_release_freeblock(struct BcacheItem* item) {
 }
 
 static struct FnameDicItem* _next_dead_fname_zombie(void) {
-    struct list_elem *e;
+    struct ListElem* e;
     struct FnameDicItem* fname_item;
     bool found = false;
     {
@@ -364,7 +364,7 @@ static fdb_status _flush_dirty_blocks(struct FnameDicItem* fname_item,
                                       bool flush_all,
                                       bool immutables_only) {
     AlignedBufferPtr buf;
-    struct list_elem* prevhead = nullptr;
+    struct ListElem* prevhead = nullptr;
     struct avl_tree* cur_tree = nullptr;
     struct avl_node* node = nullptr;
     struct DirtyBid* dbid = nullptr;
@@ -635,9 +635,9 @@ static fdb_status _flush_dirty_blocks(struct FnameDicItem* fname_item,
 }
 
 // perform eviction
-static struct list_elem* _bcache_evict(struct FnameDicItem* curfile) {
+static struct ListElem* _bcache_evict(struct FnameDicItem* curfile) {
     size_t n_evict;
-    struct list_elem* e = nullptr;
+    struct ListElem* e = nullptr;
     struct BcacheItem* item;
     struct FnameDicItem* victim = nullptr;
 
@@ -1226,7 +1226,7 @@ void bcache_remove_dirty_blocks(struct FileMgr* file) {
 
 // remove all clean blocks of the FILE
 void bcache_remove_clean_blocks(struct FileMgr* file) {
-    struct list_elem *e;
+    struct ListElem* e;
     struct BcacheItem* item;
     struct FnameDicItem* fname_item;
 
@@ -1406,7 +1406,7 @@ inline void _bcache_free_fnamedic(struct hash_elem* h) {
 void bcache_shutdown()
 {
     struct BcacheItem* item;
-    struct list_elem *e;
+    struct ListElem* e;
 
     {
         std::lock_guard<std::mutex> guard(freelist_lock);

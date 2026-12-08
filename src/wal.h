@@ -51,7 +51,7 @@ struct WalItemHeader {
     void *key;
     uint16_t keylen;
     uint8_t chunksize;
-    struct list items;
+    struct List items;
 };
 
 typedef uint64_t wal_snapid_t;
@@ -191,7 +191,7 @@ static_assert(std::is_standard_layout_v<SnapHandle>,
 #define WAL_ITEM_MULTI_KV_INS_MODE (0x04)
 #define WAL_ITEM_FLUSHED_OUT (0x08)
 struct WalItem {
-    struct list_elem list_elem; // for wal_item_header's 'items'
+    struct ListElem list_elem; // for wal_item_header's 'items'
     struct avl_node avl_seq; // used for indexing by sequence number
     WalItemHeader* header;
     Transaction* txn;
@@ -204,9 +204,9 @@ struct WalItem {
     fdb_seqnum_t seqnum;
     uint64_t old_offset;
     union { // for offset-based sorting for WAL flush
-        struct list_elem list_elem_txn; // for transaction
+        struct ListElem list_elem_txn; // for transaction
         struct avl_node avl_flush;
-        struct list_elem list_elem_flush;
+        struct ListElem list_elem_flush;
         struct avl_node avl_keysnap; // for durable snapshot unique key lookup
     };
 };
@@ -381,7 +381,7 @@ private:
                          uint64_t* offset);
     void free_item(WalItem* item);
     void release_item(size_t shard_num, fdb_kvs_id_t kv_id, WalItem* item);
-    list_elem* release_items(size_t shard_num, WalItem* item);
+    ListElem* release_items(size_t shard_num, WalItem* item);
     void snap_mark_flushed();
     fdb_status flush_impl(fdb_kvs_handle* handle,
                           wal_flush_func* flush_func,
@@ -508,5 +508,5 @@ private:
 
 union WalFlushItems {
     struct avl_tree tree; // if WAL items are to be sorted by offset
-    struct list list; // if WAL items need not be sorted
+    struct List list; // if WAL items need not be sorted
 };

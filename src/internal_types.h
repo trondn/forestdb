@@ -641,7 +641,7 @@ struct Transaction {
     /**
      * List of dirty WAL items.
      */
-    struct list* items = nullptr;
+    struct List* items = nullptr;
 };
 
 /* Global KV store header for each file
