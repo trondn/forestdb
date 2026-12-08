@@ -2770,10 +2770,14 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             free(_doc.meta);
             file->mark_stale(old_offset, _fdb_get_docsize(_doc.length));
 
-            // Reduce the total number of docs by one
-            --kvs_delta_stat->ndocs;
-            if (_doc.length.flag & DOCIO_DELETED) {//prev deleted doc is dropped
+            if (_doc.length.flag & DOCIO_DELETED) {
+                // prev deleted doc (a tombstone, e.g. kept by
+                // fdb_compact_upto()) is dropped: it wasn't counted as a
+                // document
                 --kvs_delta_stat->ndeletes;
+            } else {
+                // Reduce the total number of docs by one
+                --kvs_delta_stat->ndocs;
             }
 
             // Reduce the total datasize by size of previously present doc
@@ -5536,6 +5540,18 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     return fs;
 }
 
+/**
+ * Append a batch of documents moved during the delta phase of the
+ * compaction to the new file, and flush them into its indexes.
+ *
+ * @param compact_upto true for fdb_compact_upto(), where the delta phase
+ *        also recreates the commit headers (snapshot markers) of the old
+ *        file in the new file. Deleted documents (tombstones) must then be
+ *        kept even if their purging interval has passed: a later
+ *        fdb_compact_upto() to one of those markers rebuilds the documents
+ *        after the marker from this part of the new file, and without the
+ *        tombstones the documents deleted there would come back.
+ */
 inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
                                       fdb_kvs_handle* new_handle,
                                       DocioObject* doc,
@@ -5543,7 +5559,8 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
                                       uint64_t n_buf,
                                       bool got_lock,
                                       size_t* prob,
-                                      uint64_t delay_us) {
+                                      uint64_t delay_us,
+                                      bool compact_upto) {
     uint64_t i;
     uint64_t doc_offset = 0;
     bool locked = false;
@@ -5595,6 +5612,10 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
             } else {
                 decision = FDB_CS_DROP_DOC;
             }
+        }
+        if (compact_upto && deleted) {
+            // keep the tombstone (see the function description)
+            decision = FDB_CS_KEEP_DOC;
         }
         if (decision == FDB_CS_KEEP_DOC) {
             // append into the new file
@@ -5830,7 +5851,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                               c,
                                               got_lock,
                                               prob,
-                                              delay_us);
+                                              delay_us,
+                                              compact_upto);
                     c = sum_docsize = 0;
                 }
                 handle->bhandle->end();
@@ -5998,7 +6020,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                                       c,
                                                       got_lock,
                                                       prob,
-                                                      delay_us);
+                                                      delay_us,
+                                                      compact_upto);
                             c = sum_docsize = 0;
                             writer_curr_bid =
                                     handle->file->get_pos() / blocksize;
@@ -6080,7 +6103,8 @@ move_delta_next_loop:
                                   c,
                                   got_lock,
                                   prob,
-                                  delay_us);
+                                  delay_us,
+                                  compact_upto);
         if (!distance_updated) {
             // Probability was not updated since the amount of delta was not big
             // enough. We need to update it at least once for each iteration.

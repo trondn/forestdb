@@ -2896,6 +2896,164 @@ void compact_upto_twice_test()
     TEST_RESULT("compact upto twice");
 }
 
+/**
+ * Check the content of the KV store after compact_upto_deleted_docs_test()
+ * compacted it: key0..key9 were deleted, key10..key29 exist.
+ */
+static void check_compact_upto_deleted_docs(fdb_kvs_handle* db,
+                                            const char* when) {
+    TEST_INIT();
+    char keybuf[256];
+    void* value;
+    size_t valuelen;
+    fdb_status status;
+
+    for (int i = 0; i < 30; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        status = fdb_get_kv(db, keybuf, strlen(keybuf), &value, &valuelen);
+        if (i < 10) {
+            TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
+        } else {
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+            fdb_free_block(value);
+        }
+    }
+
+    fdb_iterator* iterator;
+    status = fdb_iterator_init(
+            db, &iterator, nullptr, 0, nullptr, 0, FDB_ITR_NO_DELETES);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    int count = 0;
+    do {
+        fdb_doc* doc = nullptr;
+        if (fdb_iterator_get(iterator, &doc) != FDB_RESULT_SUCCESS) {
+            break;
+        }
+        ++count;
+        fdb_doc_free(doc);
+    } while (fdb_iterator_next(iterator) == FDB_RESULT_SUCCESS);
+    fdb_iterator_close(iterator);
+    TEST_CHK_EQ(20, count);
+
+    fdb_kvs_info kvs_info;
+    status = fdb_get_kvs_info(db, &kvs_info);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    TEST_CHK_EQ(uint64_t(20), uint64_t(kvs_info.doc_count));
+
+    TEST_RESULT(when);
+}
+
+/**
+ * fdb_compact_upto() recreates the commit headers after the marker in the
+ * new file, so a later fdb_compact_upto() may use one of those as its
+ * marker, and then rebuilds the documents after it from the part of the
+ * file written by the first compaction. Documents deleted there (with the
+ * default purging interval of 0) must stay deleted.
+ */
+void compact_upto_deleted_docs_test() {
+    TEST_INIT();
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+    fdb_snapshot_info_t* markers;
+    uint64_t num_markers;
+    fdb_status status;
+    char keybuf[256];
+
+    remove_files_with_prefix("compact_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+    fconfig.purging_interval = 0;
+
+    status = fdb_open(&dbfile, "./compact_test1", &fconfig);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    // Commit 1 (seqnum 20): key0..key19
+    for (int i = 0; i < 20; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        status = fdb_set_kv(db, keybuf, strlen(keybuf), (void*)"value", 5);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    }
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    // Commit 2: delete key0..key9
+    for (int i = 0; i < 10; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        status = fdb_del_kv(db, keybuf, strlen(keybuf));
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    }
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    // Commit 3: key20..key29
+    for (int i = 20; i < 30; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        status = fdb_set_kv(db, keybuf, strlen(keybuf), (void*)"value", 5);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    }
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    // Compact up to the marker of the given seqnum (the oldest one if
+    // there are several)
+    auto compact_upto_seqnum = [&](fdb_seqnum_t seqnum) {
+        status = fdb_get_all_snap_markers(dbfile, &markers, &num_markers);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        fdb_snapshot_marker_t marker = 0;
+        bool found = false;
+        for (uint64_t i = 0; i < num_markers; ++i) {
+            if (markers[i].num_kvs_markers > 0 &&
+                markers[i].kvs_markers[0].seqnum == seqnum) {
+                marker = markers[i].marker;
+                found = true;
+            }
+        }
+        TEST_CHK(found);
+        status = fdb_compact_upto(dbfile, nullptr, marker);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        status = fdb_free_snap_markers(markers, num_markers);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    };
+
+    // The first compaction moves the deletes of commit 2 (and recreates
+    // the headers of commits 2 and 3) in the new file
+    compact_upto_seqnum(20);
+    check_compact_upto_deleted_docs(db, "compact upto deleted docs (first)");
+    // The second compaction uses the header of commit 1 in the compacted
+    // file as its marker
+    compact_upto_seqnum(20);
+    check_compact_upto_deleted_docs(db, "compact upto deleted docs (second)");
+
+    // and the documents stay deleted after reopening the file
+    fdb_kvs_close(db);
+    fdb_close(dbfile);
+    status = fdb_open(&dbfile, "./compact_test1", &fconfig);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_kvs_open_default(dbfile, &db, &kvs_config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    check_compact_upto_deleted_docs(db, "compact upto deleted docs (reopen)");
+
+    // Deleting the documents again (with the purging interval of 0 the
+    // delete removes their tombstones from the index) doesn't change the
+    // document count
+    for (int i = 0; i < 10; ++i) {
+        test_format_buf(keybuf, "key{}", i);
+        status = fdb_del_kv(db, keybuf, strlen(keybuf));
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    }
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    check_compact_upto_deleted_docs(
+            db, "compact upto deleted docs (deleted again)");
+
+    fdb_kvs_close(db);
+    fdb_close(dbfile);
+    fdb_shutdown();
+    TEST_RESULT("compact upto with deleted docs in the compacted part");
+}
+
 void wal_delete_compact_upto_test()
 {
     TEST_INIT();
@@ -3893,6 +4051,7 @@ int main(){
     compact_with_snapshot_open_test();
     compact_upto_post_snapshot_test();
     compact_upto_twice_test();
+    compact_upto_deleted_docs_test();
     compaction_callback_test(true); // multi kv instance mode
     compaction_callback_test(false); // single kv instance mode
     compact_wo_reopen_test();
