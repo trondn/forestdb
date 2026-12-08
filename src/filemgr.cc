@@ -469,7 +469,7 @@ static fdb_status _filemgr_read_header(FileMgr* file,
                     crc_file = _endian_decode(crc_file);
 
                     // crc check and detect the crc_mode
-                    if (detect_and_check_crc(reinterpret_cast<const uint8_t*>(buf),
+                    if (detect_and_check_crc(buf,
                                              len - sizeof(crc),
                                              crc_file,
                                              &file->crc_mode)) {
@@ -487,9 +487,10 @@ static fdb_status _filemgr_read_header(FileMgr* file,
                         memcpy(&file->header.revnum,
                                buf + len,
                                sizeof(filemgr_header_revnum_t));
-                        memcpy((void*)&file->header.seqnum,
+                        fdb_seqnum_t seqnum;
+                        memcpy(&seqnum,
                                buf + len + sizeof(filemgr_header_revnum_t),
-                               sizeof(fdb_seqnum_t));
+                               sizeof(seqnum));
 
                         if (ver_superblock_support(magic)) {
                             // last_writable_bmp_revnum should be same with
@@ -501,8 +502,7 @@ static fdb_status _filemgr_read_header(FileMgr* file,
 
                         file->header.revnum =
                                 _endian_decode(file->header.revnum);
-                        file->header.seqnum =
-                                _endian_decode(file->header.seqnum.load());
+                        file->header.seqnum.store(_endian_decode(seqnum));
                         file->header.size = len;
                         file->header.bid.store(hdr_bid_local);
                         memset(&file->header.stat,
@@ -513,10 +513,8 @@ static fdb_status _filemgr_read_header(FileMgr* file,
                         return status;
                     }
                     status = FDB_RESULT_CHECKSUM_ERROR;
-                    uint32_t crc32 =
-                            get_checksum(reinterpret_cast<const uint8_t*>(buf),
-                                         len - sizeof(crc),
-                                         crc_mode_e::CRC32);
+                    uint32_t crc32 = get_checksum(
+                            buf, len - sizeof(crc), crc_mode_e::CRC32);
                     const char* msg =
                             "Crash Detected: CRC on disk %u != %u "
                             "in a database file '%s'\n";
@@ -890,7 +888,7 @@ uint64_t FileMgr::update_header(std::span<const uint8_t> buf, bool inc_revnum) {
     std::scoped_lock file_guard(file_lock);
 
     if (header.data == nullptr) {
-        header.data = (void*)malloc(blocksize);
+        header.data = malloc(blocksize);
     }
     memcpy(header.data, buf.data(), buf.size());
     header.size = buf.size();
@@ -953,7 +951,7 @@ std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
     TempBuffer temp_buffer;
     uint8_t* _buf = temp_buffer.data();
 
-    status = read((bid_t)bid, _buf, log_callback, true);
+    status = read(bid, _buf, log_callback, true);
 
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(log_callback,
@@ -1061,7 +1059,7 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
         // Get prev_bid from the current header.
         // Since the current header is already cached during the previous
         // operation, no disk I/O will be triggered.
-        if (read((bid_t)bid, _buf, log_callback, true) != FDB_RESULT_SUCCESS) {
+        if (read(bid, _buf, log_callback, true) != FDB_RESULT_SUCCESS) {
             break;
         }
 
@@ -1114,7 +1112,7 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
         }
 
         // Read the prev header
-        fdb_status fs = read((bid_t)bid, _buf, log_callback, true);
+        fdb_status fs = read(bid, _buf, log_callback, true);
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
@@ -1254,7 +1252,7 @@ fdb_status FileMgr::close(bool cleanup_cache_onclose,
     }
 
     fdb_log(log_callback,
-            (fdb_status)rv,
+            rv,
             "Forestdb closed database file %s",
             filename.c_str());
 
@@ -1325,7 +1323,7 @@ fdb_status FileMgr::close(bool cleanup_cache_onclose,
                 open_guard.unlock();
                 register_file_removal(std::move(owned), log_callback);
             }
-            return (fdb_status) rv;
+            return rv;
         }
         rv = _filemgr_close_fd(this, log_callback);
         if (cleanup_cache_onclose) {
@@ -1368,7 +1366,7 @@ fdb_status FileMgr::close(bool cleanup_cache_onclose,
             // must not tear down the block cache (which the destructor
             // uses) in between
             open_files.erase(it);
-            return (fdb_status)rv;
+            return rv;
         }
         status.store(file_status_t::FILE_CLOSED);
     }
@@ -1620,9 +1618,7 @@ fdb_status FileMgr::invalidate_dbheader(bid_t bid,
     }
     // set the marker to an invalid value
     memset(marker, BLK_MARKER_BAD, BLK_MARKER_SIZE);
-    memcpy((uint8_t*)buf + blocksize - BLK_MARKER_SIZE,
-           marker,
-           BLK_MARKER_SIZE);
+    memcpy(buf + blocksize - BLK_MARKER_SIZE, marker, BLK_MARKER_SIZE);
 
     // write it back
     auto written = write_blocks(buf, 1, bid);
@@ -1661,8 +1657,7 @@ uint64_t FileMgr::flush_immutable(ErrLogCallback* log_callback) {
         }
         fdb_status rv = bcache_flush_immutable(this);
         if (rv != FDB_RESULT_SUCCESS) {
-            _log_errno_str(
-                    log_callback, (fdb_status)rv, "WRITE", filename.c_str());
+            _log_errno_str(log_callback, rv, "WRITE", filename.c_str());
         }
         return bcache_get_num_immutable(this);
     }
@@ -2201,10 +2196,7 @@ fdb_status FileMgr::sync(bool sync_option, ErrLogCallback* log_callback) {
     if (global_config.ncacheblock > 0) {
         result = bcache_flush(this);
         if (result != FDB_RESULT_SUCCESS) {
-            _log_errno_str(log_callback,
-                           (fdb_status)result,
-                           "FLUSH",
-                           filename.c_str());
+            _log_errno_str(log_callback, result, "FLUSH", filename.c_str());
             return result;
         }
     }
@@ -2777,7 +2769,7 @@ std::vector<StaleData> FileMgr::actual_stale_regions(bid_t offset,
 
         if (remaining) {
             // get next BID
-            read(cur_bid, (void*)buf, nullptr, true);
+            read(cur_bid, buf, nullptr, true);
             memcpy(&blk_meta, buf + blocksize, sizeof(blk_meta));
             cur_bid = _endian_decode(blk_meta.next_bid);
             cur_pos = 0; // beginning of the block
