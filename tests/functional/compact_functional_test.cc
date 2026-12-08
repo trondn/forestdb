@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <filesystem>
 #include <thread>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
@@ -1634,18 +1635,6 @@ void auto_recover_compact_ok_test()
     TEST_RESULT("auto recovery after compaction test");
 }
 
-#if !defined(WIN32) && !defined(_WIN32)
-static bool does_file_exist(const char *filename) {
-    struct stat st;
-    int result = stat(filename, &st);
-    return result == 0;
-}
-#else
-static bool does_file_exist(const char *filename) {
-    return GetFileAttributes(filename) != INVALID_FILE_ATTRIBUTES;
-}
-#endif
-
 void unlink_after_compaction_test()
 {
     TEST_INIT();
@@ -1707,11 +1696,10 @@ void unlink_after_compaction_test()
         fdb_doc_free(rdoc);
     }
 
-    // the old file should not be seen by user level application
-#if !defined(WIN32) && !defined(_WIN32)
-#ifndef _MSC_VER
-    TEST_CHK(!does_file_exist("./compact_test1"));
-#endif
+    // the old file should not be seen by user level application (Windows
+    // can't remove a file while it is open, so it is still there)
+#ifndef _WIN32
+    TEST_CHK(!std::filesystem::exists("./compact_test1"));
 #endif
 
     // retrieve check on the old file (snapshot)
