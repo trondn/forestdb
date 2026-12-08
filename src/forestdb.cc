@@ -2219,7 +2219,10 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 handle, fdb_restore_mode_t::FDB_RESTORE_NORMAL, hdr_bid, 0);
     }
 
-    if (compacted_filename &&
+    // Recover an interrupted compaction only when opening the latest state
+    // of the file: a rollback (or snapshot) may open an older header which
+    // still names the file of a compaction which was aborted since.
+    if (compacted_filename && !handle->max_seqnum &&
         handle->file->get_file_status() == file_status_t::FILE_NORMAL &&
         !(config->flags & FDB_OPEN_FLAG_RDONLY)) { // do not recover read-only
         status = _fdb_recover_compaction(handle, compacted_filename);
@@ -6503,6 +6506,10 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
                                      HBTrie* new_seqtrie,
                                      BTree* new_seqtree,
                                      BTree* new_staletree) {
+    // The new file links to the old one from the start of the compaction.
+    // Drop the link, so it isn't taken as the result of a completed
+    // compaction (by _fdb_recover_compaction()) while it is still open.
+    new_file->clear_file_linkage();
     new_file->set_compaction_state(nullptr,
                                    file_status_t::FILE_REMOVED_PENDING);
     if (got_lock) {
