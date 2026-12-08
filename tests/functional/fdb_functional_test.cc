@@ -43,7 +43,8 @@ void basic_test()
     fdb_file_handle *dbfile, *dbfile_rdonly;
     fdb_kvs_handle *db;
     fdb_kvs_handle *db_rdonly;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
 
@@ -989,7 +990,8 @@ void seq_tree_exception_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *it;
@@ -1127,7 +1129,8 @@ void wal_commit_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
 
@@ -1228,7 +1231,8 @@ void db_close_and_remove()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc *, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
@@ -1280,7 +1284,8 @@ void db_drop_test()
     int n = 3;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc *, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
 
@@ -1371,7 +1376,8 @@ void db_destroy_test()
     int n = 30;
     fdb_file_handle *dbfile, *dbfile2;
     fdb_kvs_handle *db, *db2;
-    fdb_doc **doc = alca(fdb_doc *, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_config fconfig;
@@ -1546,8 +1552,10 @@ void operational_stats_test(bool multi_kv)
     int n = 10;
     int num_kv = 4;
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle*, num_kv);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kv);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc real_doc;
     fdb_doc *rdoc = &real_doc;
     fdb_status status;
@@ -1867,10 +1875,12 @@ void multi_thread_test(
     int i;
     int n = nwriters + nreaders;;
     std::vector<std::thread> tid(n);
-    work_thread_args* args = alca(work_thread_args, n);
+    std::vector<work_thread_args> args_storage(n);
+    work_thread_args* args = args_storage.data();
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, ndocs);
+    std::vector<fdb_doc*> doc_storage(ndocs);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
     fdb_kvs_info kvs_info;
 
@@ -2093,13 +2103,16 @@ void *multi_thread_kvs_client(void *args)
     int i, j;
     int n = 50;
     int nclients = 20;
-    int *tid_args = alca(int, nclients);
+    std::vector<int> tid_args_storage(nclients);
+    int* tid_args = tid_args_storage.data();
     char dbstr[256];
     char keybuf[256], metabuf[256], bodybuf[256];
     fdb_file_handle *dbfile;
     fdb_kvs_handle *tdb;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle*, nclients);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(nclients);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_config fconfig;
@@ -2337,7 +2350,8 @@ void incomplete_block_test()
     int n = 2;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
 
@@ -2436,7 +2450,8 @@ void custom_compare_primitive_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2558,7 +2573,8 @@ void custom_compare_variable_test()
     int count;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *db2;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2841,8 +2857,10 @@ void custom_seqnum_test(bool multi_kv)
     int n = 10;
     int num_kv = 4;
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle*, num_kv);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kv);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc real_doc;
     fdb_doc *rdoc = &real_doc;
     fdb_status status;
@@ -2979,7 +2997,8 @@ void doc_compression_test()
     int dummy_len = 32;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
 
@@ -3134,7 +3153,8 @@ void read_doc_by_offset_test()
     int n = 100;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc, *rdoc1;
     fdb_status status;
 
@@ -3260,7 +3280,8 @@ void purge_logically_deleted_doc_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
 
@@ -3501,7 +3522,8 @@ void flush_before_commit_multi_writers_test()
     int n = 10;
     fdb_file_handle *dbfile1, *dbfile2;
     fdb_kvs_handle *db1, *db2;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_config fconfig;
@@ -3767,12 +3789,14 @@ void long_key_test()
     int keylen_limit;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, l*n*m);
+    std::vector<fdb_doc*> doc_storage(l * n * m);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_file_info info;
 
     char *keybuf;
+    std::vector<char> keybuf_storage;
     char metabuf[256], bodybuf[256], temp[256];
 
     // remove previous dummy files
@@ -3785,7 +3809,8 @@ void long_key_test()
     fconfig.compaction_threshold = 0;
     fconfig.durability_opt = FDB_DRB_ASYNC;
 
-    keybuf = alca(char, FDB_MAX_KEYLEN);
+    keybuf_storage.resize(FDB_MAX_KEYLEN);
+    keybuf = keybuf_storage.data();
 
     // open db
     fdb_open(&dbfile, "dummy1", &fconfig);
@@ -3877,9 +3902,12 @@ void open_multi_files_kvs_test()
     char keybuf[256], bodybuf[256];
     char fname[256];
 
-    fdb_file_handle **dbfiles = alca(fdb_file_handle*, n_files);
-    fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, n_files*n_kvs);
-    fdb_kvs_handle **snap_kvs = alca(fdb_kvs_handle*, n_files*n_kvs);
+    std::vector<fdb_file_handle*> dbfiles_storage(n_files);
+    fdb_file_handle** dbfiles = dbfiles_storage.data();
+    std::vector<fdb_kvs_handle*> kvs_storage(n_files * n_kvs);
+    fdb_kvs_handle** kvs = kvs_storage.data();
+    std::vector<fdb_kvs_handle*> snap_kvs_storage(n_files * n_kvs);
+    fdb_kvs_handle** snap_kvs = snap_kvs_storage.data();
     fdb_iterator *iterator;
     fdb_doc *rdoc;
     fdb_kvs_info kvs_info;
@@ -4262,7 +4290,8 @@ void invalid_get_byoffset_test()
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
         // Write 10 additional documents
-        fdb_doc **doc = alca(fdb_doc*, 10);
+        std::vector<fdb_doc*> doc_storage(10);
+        fdb_doc** doc = doc_storage.data();
         int i;
         for (i = 0; i < 10; ++i) {
             test_format_buf(keybuf, "key{}", i + 1);
@@ -4662,8 +4691,10 @@ void corrupt_databuffer_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc **doc2 = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
+    std::vector<fdb_doc*> doc2_storage(n);
+    fdb_doc** doc2 = doc2_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
 
@@ -4953,8 +4984,10 @@ void corrupt_index_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc **doc2 = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
+    std::vector<fdb_doc*> doc2_storage(n);
+    fdb_doc** doc2 = doc2_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
 

@@ -189,10 +189,12 @@ void multi_writers(const char *test_name) {
     fdb_file_handle *dbfile;
     fdb_config fconfig;
     fdb_status status;
-    writer_thread_args* wargs = alca(writer_thread_args, num_writers);
+    std::vector<writer_thread_args> wargs_storage(num_writers);
+    writer_thread_args* wargs = wargs_storage.data();
     std::vector<std::thread> tid(num_writers);
     std::thread compactor_tid;
-    compactor_thread_args* cargs = alca(compactor_thread_args, 1);
+    std::vector<compactor_thread_args> cargs_storage(1);
+    compactor_thread_args* cargs = cargs_storage.data();
     std::chrono::steady_clock::time_point ts_begin;
 
     // remove previous test files

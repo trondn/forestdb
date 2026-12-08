@@ -94,7 +94,8 @@ void multi_version_test()
     fdb_file_handle *dbfile, *dbfile_new;
     fdb_kvs_handle *db;
     fdb_kvs_handle *db_new;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -227,7 +228,8 @@ void crash_recovery_test(bool walflush)
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_file_info file_info;
     uint64_t bid;
@@ -356,7 +358,8 @@ void snapshot_test()
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
     fdb_seqnum_t snap_seq;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_kvs_info kvs_info;
     fdb_status status;
@@ -636,7 +639,8 @@ void snapshot_stats_test()
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
     fdb_seqnum_t snap_seq;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_kvs_info kvs_info;
     fdb_status status;
 
@@ -875,7 +879,8 @@ void in_memory_snapshot_test()
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
     fdb_seqnum_t snap_seq;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_kvs_info kvs_info;
     fdb_status status;
@@ -1681,7 +1686,8 @@ void snapshot_clone_test()
     fdb_kvs_handle *snap_db, *snap_inmem;
     fdb_kvs_handle *snap_db2, *snap_inmem2; // clones from stable & inmemory
     fdb_seqnum_t snap_seq;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_kvs_info kvs_info;
     fdb_status status;
@@ -1985,7 +1991,8 @@ void snapshot_parallel_clone_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_inmem;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     std::vector<std::thread> tid(num_cloners);
     fdb_status status;
     parallel_clone_t clone_data;
@@ -2085,8 +2092,10 @@ void snapshot_markers_in_file_test(bool multi_kv)
     int n = 20;
     int num_kvs = 4; // keep this the same as number of fdb_commit() calls
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle *, num_kvs);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kvs);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
     fdb_snapshot_info_t *markers;
     uint64_t num_markers;
@@ -2235,8 +2244,10 @@ void snapshot_without_seqtree(bool multi_kv)
     int n = 10;
     int num_commits = 3, num_kvs = 3;
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle *, num_kvs);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kvs);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
     fdb_snapshot_info_t *markers;
     uint64_t num_markers;
@@ -2372,7 +2383,8 @@ void snapshot_with_deletes_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_kvs_info kvs_info;
     fdb_status status;
@@ -2514,7 +2526,8 @@ void rollback_forward_seqnum()
     fdb_kvs_info info;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    fdb_doc **doc = alca(fdb_doc*, n+1);
+    std::vector<fdb_doc*> doc_storage(n + 1);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     remove_files_with_prefix("mvcc_test");
@@ -2616,7 +2629,8 @@ void rollback_test(bool multi_kv)
     fdb_file_handle* dbfile;
     fdb_kvs_handle* db;
     fdb_seqnum_t rollback_seq;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_kvs_info kvs_info;
     fdb_status status;
@@ -3135,7 +3149,8 @@ void rollback_prior_to_ops(bool walflush)
     fdb_kvs_info info;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc = nullptr, *vdoc;
     fdb_status status;
 
@@ -3432,8 +3447,10 @@ void rollback_to_zero_test(bool multi_kv)
     int n = 20;
     int num_kvs = 4; // keep this the same as number of fdb_commit() calls
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle *, num_kvs);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kvs);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_kvs_info info;
     fdb_status status;
 
@@ -3737,9 +3754,11 @@ void rollback_to_wal_test(bool multi_kv)
     int n = 300;
     int num_kvs = 1;
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle *, num_kvs);
+    std::vector<fdb_kvs_handle*> db_storage(num_kvs);
+    fdb_kvs_handle** db = db_storage.data();
     fdb_kvs_handle *snap_db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
@@ -3845,8 +3864,10 @@ void rollback_all_test(bool multi_kv)
     int n = 20;
     int num_kvs = 4; // keep this the same as number of fdb_commit() calls
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle *, num_kvs);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kvs);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_kvs_info info;
     fdb_snapshot_info_t *markers;
     fdb_seqnum_t rollback_seq;
@@ -4362,8 +4383,10 @@ void rollback_drop_multi_files_kvs_test()
     char keybuf[256], bodybuf[256];
     char fname[256];
 
-    fdb_file_handle **dbfiles = alca(fdb_file_handle*, n_files);
-    fdb_kvs_handle **kvs = alca(fdb_kvs_handle*, n_files*n_kvs);
+    std::vector<fdb_file_handle*> dbfiles_storage(n_files);
+    fdb_file_handle** dbfiles = dbfiles_storage.data();
+    std::vector<fdb_kvs_handle*> kvs_storage(n_files * n_kvs);
+    fdb_kvs_handle** kvs = kvs_storage.data();
     fdb_iterator *iterator;
     fdb_doc *rdoc;
     fdb_status status;
@@ -4512,8 +4535,10 @@ void rollback_without_seqtree(bool multi_kv)
     int n = 10;
     int num_commits = 5, num_kvs = 3;
     fdb_file_handle *dbfile;
-    fdb_kvs_handle **db = alca(fdb_kvs_handle *, num_kvs);
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_kvs_handle*> db_storage(num_kvs);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
     fdb_snapshot_info_t *markers;
     uint64_t num_markers;

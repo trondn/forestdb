@@ -534,7 +534,8 @@ static void test_multi_readers(multi_reader_type reader_type,
 
     // create reader threads.
     std::vector<std::thread> tid(n_readers);
-    reader_thread_args* args = alca(reader_thread_args, n_readers);
+    std::vector<reader_thread_args> args_storage(n_readers);
+    reader_thread_args* args = args_storage.data();
     for (size_t i = 0; i < n_readers; ++i){
         args[i].tid = i;
         args[i].ndocs = num_docs;
@@ -612,7 +613,8 @@ static void test_writer_multi_readers(writer_type wtype,
 
     // create one writer thread and multiple reader threads.
     std::vector<std::thread> tid(num_readers + 1);
-    reader_thread_args* args = alca(reader_thread_args, num_readers);
+    std::vector<reader_thread_args> args_storage(num_readers);
+    reader_thread_args* args = args_storage.data();
     size_t i = 0;
     for (; i < num_readers; ++i){
         args[i].tid = i;
@@ -703,7 +705,8 @@ static void test_rollback_multi_readers(multi_reader_type reader_type,
 
     // create reader threads.
     std::vector<std::thread> tid(n_readers);
-    reader_thread_args* args = alca(reader_thread_args, n_readers);
+    std::vector<reader_thread_args> args_storage(n_readers);
+    reader_thread_args* args = args_storage.data();
     for (size_t i = 0; i < n_readers; ++i){
         args[i].tid = i;
         args[i].ndocs = num_docs;

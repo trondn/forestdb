@@ -20,6 +20,8 @@
 #include <string.h>
 #include <stdint.h>
 #include <time.h>
+
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -39,7 +41,8 @@ void iterator_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -339,7 +342,8 @@ void iterator_with_concurrent_updates_test()
     fdb_iterator *itr;
     fdb_config fconfig;
     fdb_kvs_config kvs_config;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     char keybuf[256], bodybuf[256];
@@ -502,7 +506,8 @@ void iterator_seek_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -741,7 +746,8 @@ void iterator_seek_test()
 
     // seek to max using a non-existent FFFF key
     if (status == FDB_RESULT_SUCCESS) {
-        uint8_t *big_seek_key = alca(uint8_t, FDB_MAX_KEYLEN);
+        std::vector<uint8_t> big_seek_key_storage(FDB_MAX_KEYLEN);
+        uint8_t* big_seek_key = big_seek_key_storage.data();
         memset(big_seek_key, 0xff, FDB_MAX_KEYLEN);
         status = fdb_iterator_seek(iterator, big_seek_key, FDB_MAX_KEYLEN,
                                    FDB_ITR_SEEK_LOWER);
@@ -811,7 +817,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     int n = 30;
     int i, c;
-    int *doc_status = alca(int, n); // 0:HB+trie, 1:WAL, 2:deleted
+    std::vector<int> doc_status(n); // 0:HB+trie, 1:WAL, 2:deleted
     char cmd[256];
     char key[256], value[256];
     char keystr[] = "key{:06d}";
@@ -1571,7 +1577,8 @@ void iterator_inmem_snapshot_seek_test(bool flush_wal)
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -1723,7 +1730,8 @@ void iterator_no_deletes_test()
     fdb_file_handle *dbfile;
     fdb_kvs_handle  *kv;
     char keybuf[256], bodybuf[256];
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_iterator *it;
     fdb_status status;
@@ -1812,7 +1820,8 @@ void iterator_set_del_docs_test()
     fdb_kvs_info info;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *vdoc;
     remove_files_with_prefix("iterator_test");
 
@@ -1884,7 +1893,8 @@ void iterator_del_next_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc pre_alloc_doc;
     fdb_doc *rdoc = &pre_alloc_doc;
     fdb_status status;
@@ -2000,7 +2010,8 @@ void sequence_iterator_test()
     int count;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2245,7 +2256,8 @@ void sequence_iterator_duplicate_test()
     int count;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2358,7 +2370,8 @@ void sequence_iterator_range_test()
     int count;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2487,7 +2500,8 @@ void reverse_sequence_iterator_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2641,8 +2655,10 @@ void reverse_sequence_iterator_kvs_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *kv1, *kv2;
-    fdb_doc **doc = alca(fdb_doc*, n);
-    fdb_doc **doc2 = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
+    std::vector<fdb_doc*> doc2_storage(n);
+    fdb_doc** doc2 = doc2_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -2842,7 +2858,8 @@ void reverse_iterator_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -3011,7 +3028,8 @@ void reverse_seek_to_max_nokey(void)
     int n = 100;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
     fdb_iterator *iterator;
@@ -3106,7 +3124,8 @@ void iterator_seek_wal_only_test()
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *kv1;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -3539,7 +3558,8 @@ void sequence_iterator_seek_test(bool multi_kv)
     int n = 10;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status status;
     fdb_iterator *iterator;
@@ -3762,7 +3782,8 @@ void iterator_offset_access_test()
     char keybuf[256], bodybuf[256];
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *o_db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc* rdoc = nullptr;
     fdb_status s;
     fdb_iterator *it;
