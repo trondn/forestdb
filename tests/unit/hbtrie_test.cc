@@ -19,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <vector>
+
 #include "hbtrie.h"
 #include "test.h"
 #include "btreeblock.h"
@@ -104,10 +106,13 @@ void basic_test()
     size_t keylen;
 
     int i, n = 7;
-    char **key = alca(char*, n);
+    std::vector<char*> key_storage(n);
+    char** key = key_storage.data();
+    std::vector<std::vector<char>> key_bufs;
     const char *key_ori[] = {"aaaa", "aaab", "aaac", "aba", "aaba", "bbbb", "aaac"};
     for (i=0;i<n;++i) {
-        key[i] = alca(char, 256);
+        key_bufs.emplace_back(256);
+        key[i] = key_bufs.back().data();
     }
 
     remove_path("hbtrie_testfile");
@@ -424,11 +429,14 @@ void skew_basic_test()
         "dddddd_ddddddd_djddddj_",
         "dddddd_ddddddd_dkddddk_",
         };
-    char **key_cpy = alca(char *, n);
+    std::vector<char*> key_cpy_storage(n);
+    char** key_cpy = key_cpy_storage.data();
+    std::vector<std::vector<char>> key_cpy_bufs;
     char key_buf[256];
 
     for (i=0;i<n;++i){
-        key_cpy[i] = alca(char, strlen(key_const[i])+1);
+        key_cpy_bufs.emplace_back(strlen(key_const[i]) + 1);
+        key_cpy[i] = key_cpy_bufs.back().data();
         strcpy(key_cpy[i], key_const[i]);
     }
     _skew_key_ptr = key_cpy;

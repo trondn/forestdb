@@ -3,6 +3,8 @@
 #include <string.h>
 #include <stdint.h>
 
+#include <vector>
+
 #include "btree.h"
 #include "btree_kv.h"
 #include "btreeblock.h"
@@ -57,7 +59,10 @@ void kv_init_ops_test(int i)
 void kv_init_var_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
     void *key, *value;
-    BTree* tree = alca(BTree, 1);
+    std::vector<uint8_t> key_storage;
+    std::vector<uint8_t> value_storage;
+    std::vector<BTree> tree_storage(1);
+    BTree* tree = tree_storage.data();
     uint8_t ksize = 8;
     uint8_t vsize = 8;
 
@@ -69,8 +74,10 @@ void kv_init_var_test(BTreeKVOps* kv_ops) {
     TEST_CHK(value == nullptr);
 
     // initialized
-    key = (void *)alca(uint8_t, ksize);
-    value = (void *)alca(uint8_t, vsize);
+    key_storage.resize(ksize);
+    key = key_storage.data();
+    value_storage.resize(vsize);
+    value = value_storage.data();
     tree->ksize = ksize;
     tree->vsize = vsize;
     kv_ops->init_kv_var(tree, key, value);
@@ -124,8 +131,8 @@ void kv_set_var_nentry_test(BTreeKVOps* kv_ops) {
     uint8_t ksize = 8;
     uint8_t vsize = sizeof(v);
     size_t offset = 0;
-    char *key = alca(char, ksize);
-
+    std::vector<char> key_storage(ksize);
+    char* key = key_storage.data();
 
     node = dummy_node(ksize, vsize, 1);
     node->nentry = n;
@@ -168,7 +175,9 @@ void kv_set_var_nentry_update_test(BTreeKVOps* kv_ops) {
     uint8_t ksize = 8;
     uint8_t vsize = sizeof(v);
     size_t offset = 0;
-    char **key = alca(char*, n);
+    std::vector<char*> key_storage(n);
+    char** key = key_storage.data();
+    std::vector<std::vector<char>> key_bufs;
 
     node = dummy_node(ksize, vsize, 1);
     node->nentry = n;
@@ -177,7 +186,8 @@ void kv_set_var_nentry_update_test(BTreeKVOps* kv_ops) {
 
     // first pass
     for (i = 0; i < n; i++) {
-        key[i] = alca(char, ksize);
+        key_bufs.emplace_back(ksize);
+        key[i] = key_bufs.back().data();
         test_format_ptr(key[i], "key{}", i);
         kv_ops->set_kv(node, i, key[i], (void *)&v);
 
@@ -235,9 +245,12 @@ void kv_get_var_test(BTreeKVOps* kv_ops) {
     vsize = sizeof(v_in);
     node = dummy_node(ksize, vsize, 1);
 
-    char *str = alca(char, ksize);
-    char *k1 = alca(char, ksize);
-    char *k2 = alca(char, ksize);
+    std::vector<char> str_storage(ksize);
+    char* str = str_storage.data();
+    std::vector<char> k1_storage(ksize);
+    char* k1 = k1_storage.data();
+    std::vector<char> k2_storage(ksize);
+    char* k2 = k2_storage.data();
     memset(str, 0x0, ksize);
     strcpy(str, "keystr");
 
@@ -267,9 +280,11 @@ void kv_get_var_nentry_test(BTreeKVOps* kv_ops) {
     int n = 10;
     uint8_t ksize = 8;
     uint8_t vsize = sizeof(v);
-    char **key = alca(char*, n);
-    char *k_out = alca(char, ksize);
-
+    std::vector<char*> key_storage(n);
+    char** key = key_storage.data();
+    std::vector<std::vector<char>> key_bufs;
+    std::vector<char> k_out_storage(ksize);
+    char* k_out = k_out_storage.data();
 
     node = dummy_node(ksize, vsize, 1);
     node->nentry = n;
@@ -278,7 +293,8 @@ void kv_get_var_nentry_test(BTreeKVOps* kv_ops) {
 
     // set n keys
     for (idx = 0; idx < n; idx ++){
-        key[idx] = alca(char, ksize);
+        key_bufs.emplace_back(ksize);
+        key[idx] = key_bufs.back().data();
         test_format_ptr(key[idx], "key{}", idx);
         kv_ops->set_kv(node, idx, key[idx], (void *)&v);
         v++;
@@ -316,8 +332,10 @@ void kv_ins_var(BTreeKVOps* kv_ops) {
     vsize = sizeof(value);
     node = dummy_node(ksize, vsize, 1);
 
-    char *key = alca(char, ksize);
-    char *k_out = alca(char, ksize);
+    std::vector<char> key_storage(ksize);
+    char* key = key_storage.data();
+    std::vector<char> k_out_storage(ksize);
+    char* k_out = k_out_storage.data();
     memset(key, 0x0, ksize);
     strcpy(key, "key");
 
@@ -348,15 +366,19 @@ void kv_ins_var_nentry_test(BTreeKVOps* kv_ops) {
     uint64_t v = 100;
     int n = 10;
     char *k1;
+    std::vector<char> k1_storage;
     char *k2;
+    std::vector<char> k2_storage;
 
     ksize = 8;
     vsize = sizeof(v);
     node = dummy_node(ksize, vsize, 1);
     node->nentry = n;
 
-    k1 = alca(char, ksize);
-    k2 = alca(char, ksize);
+    k1_storage.resize(ksize);
+    k1 = k1_storage.data();
+    k2_storage.resize(ksize);
+    k2 = k2_storage.data();
     memset(k1, 0x0, ksize);
     memset(k2, 0x0, ksize);
     strcpy(k1, "key1");
@@ -385,9 +407,11 @@ void kv_ins_var_nentry_test(BTreeKVOps* kv_ops) {
 void kv_set_str_key_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
-    BTree* tree = alca(BTree, 1);
+    std::vector<BTree> tree_storage(1);
+    BTree* tree = tree_storage.data();
     char src[] = "srckey";
-    char *dst = alca(char, strlen(src));
+    std::vector<char> dst_storage(strlen(src));
+    char* dst = dst_storage.data();
     tree->ksize = strlen(src);
     kv_ops->set_key(tree, dst, src);
     TEST_CHK(!memcmp(dst, src, tree->ksize));
@@ -405,7 +429,8 @@ void kv_set_str_value_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     uint64_t v_dst, v_src = 100;
-    BTree* tree = alca(BTree, 1);
+    std::vector<BTree> tree_storage(1);
+    BTree* tree = tree_storage.data();
     tree->vsize = sizeof(v_dst);
 
     // set dst value
@@ -438,8 +463,11 @@ void kv_get_str_data_size_test(BTreeKVOps* kv_ops) {
     uint8_t i, n = 10;
     uint8_t ksize = 8;
     uint8_t vsize = sizeof(v);
-    char **key = alca(char*, n);
-    int *value = alca(int, n);
+    std::vector<char*> key_storage(n);
+    char** key = key_storage.data();
+    std::vector<std::vector<char>> key_bufs;
+    std::vector<int> value_storage(n);
+    int* value = value_storage.data();
     void *new_minkey;
     size_t size;
 
@@ -450,7 +478,8 @@ void kv_get_str_data_size_test(BTreeKVOps* kv_ops) {
     new_minkey = nullptr;
 
     for (i = 0; i < n; i++){
-        key[i] = alca(char, ksize);
+        key_bufs.emplace_back(ksize);
+        key[i] = key_bufs.back().data();
         test_format_ptr(key[i], "key{}", i);
         value[i] = i;
     }
@@ -484,11 +513,12 @@ void kv_get_str_kv_size_test(BTreeKVOps* kv_ops) {
     TEST_INIT();
 
     BTree* tree;
+    BTree tree_storage{};
     int v;
     size_t size;
     char str[] = "teststring";
 
-    tree = alca(BTree, 1);
+    tree = &tree_storage;
     tree->ksize = strlen(str);
     tree->vsize = sizeof(v);
     v = 1;
@@ -567,8 +597,11 @@ void kv_copy_var_nentry_test(BTreeKVOps* kv_ops) {
     int n=10;
     uint8_t ksize = 8;
     uint8_t vsize = sizeof(v);
-    char **key = alca(char*, n);
-    char *k_out = alca(char, ksize);
+    std::vector<char*> key_storage(n);
+    char** key = key_storage.data();
+    std::vector<std::vector<char>> key_bufs;
+    std::vector<char> k_out_storage(ksize);
+    char* k_out = k_out_storage.data();
 
     node = dummy_node(ksize, vsize, 1);
     node->nentry = n;
@@ -576,7 +609,8 @@ void kv_copy_var_nentry_test(BTreeKVOps* kv_ops) {
     v = 100;
     // set n items into source node
     for (idx = 0; idx < n; idx++){
-        key[idx] = alca(char, ksize);
+        key_bufs.emplace_back(ksize);
+        key[idx] = key_bufs.back().data();
         test_format_ptr(key[idx], "key{}", idx);
         kv_ops->set_kv(node, idx, key[idx], (void *)&v);
         v++;
@@ -687,9 +721,10 @@ void kv_get_nth_splitter_test(BTreeKVOps* kv_ops) {
     int n = 10;
     uint8_t ksize = 8;
     uint8_t vsize = sizeof(v);
-    char *key = alca(char, ksize);
-    char *split = alca(char, ksize);
-
+    std::vector<char> key_storage(ksize);
+    char* key = key_storage.data();
+    std::vector<char> split_storage(ksize);
+    char* split = split_storage.data();
 
     node = dummy_node(ksize, vsize, 1);
     node->nentry = n;
@@ -727,7 +762,9 @@ void kv_cmp_key_str_test(BTreeKVOps* kv_ops, int i) {
     idx_t idx;
     int cmp;
     int n = 4;
-    char **keys = alca(char*, n);
+    std::vector<char*> keys_storage(n);
+    char** keys = keys_storage.data();
+    std::vector<std::vector<char>> keys_bufs;
     void *tmp;
     BTreeKVOps* kv_ops2 = nullptr;
 
@@ -741,7 +778,8 @@ void kv_cmp_key_str_test(BTreeKVOps* kv_ops, int i) {
     tmp = nullptr;
 
     for (idx = 0; idx < n; idx ++){
-        keys[idx] = alca(char, 8);
+        keys_bufs.emplace_back(8);
+        keys[idx] = keys_bufs.back().data();
         test_format_ptr(keys[idx], "key{}", idx);
     }
 
@@ -808,7 +846,8 @@ int main()
     enter_test_directory("btree_kv_test");
     int i;
 
-    BTreeKVOps** ops = alca(BTreeKVOps*, 2);
+    std::vector<BTreeKVOps*> ops_storage(2);
+    BTreeKVOps** ops = ops_storage.data();
     ops[0] = btree_kv_get_ku64_vu64();
     ops[1] = btree_kv_get_ku32_vu64();
 

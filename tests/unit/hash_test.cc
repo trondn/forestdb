@@ -19,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <vector>
+
 #include "hash.h"
 #include "test.h"
 #include "common.h"
@@ -149,7 +151,8 @@ void twohash_test()
     int n = 64;
     int i,j;
     uint32_t h;
-    int *array = alca(int, n);
+    std::vector<int> array_storage(n);
+    int* array = array_storage.data();
 
     for (i=100;i<108;++i) {
         for (j=333;j<341;++j){
