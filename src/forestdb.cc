@@ -817,7 +817,7 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
 
     std::lock_guard<std::mutex> guard(initial_lock);
 
-    handle->handle_busy.store(0);
+    handle->handle_busy.store(false);
     handle->shandle = nullptr;
     handle->kvs_config = get_default_kvs_config();
 
@@ -869,7 +869,7 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
 
     std::lock_guard<std::mutex> guard(initial_lock);
 
-    handle->handle_busy.store(0);
+    handle->handle_busy.store(false);
     handle->shandle = nullptr;
     handle->kvs_config = get_default_kvs_config();
 
@@ -901,7 +901,7 @@ std::expected<fdb_file_handle*, fdb_status> fdb_open_for_compactor(
     auto fhandle = std::make_unique<fdb_file_handle>();
     auto handle = std::make_unique<fdb_kvs_handle>();
 
-    handle->handle_busy.store(0);
+    handle->handle_busy.store(false);
     handle->shandle = nullptr;
 
     fdb_file_handle_init(fhandle.get(), handle.get());
@@ -966,7 +966,7 @@ fdb_snapshot_open_start:
     auto handle_owner = std::make_unique<fdb_kvs_handle>();
     handle = handle_owner.get();
 
-    handle->handle_busy.store(0);
+    handle->handle_busy.store(false);
     handle->log_callback = handle_in->log_callback;
     handle->max_seqnum = seqnum;
     handle->fhandle = handle_in->fhandle;
@@ -1190,7 +1190,7 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     auto handle_owner = std::make_unique<fdb_kvs_handle>();
     handle = handle_owner.get();
 
-    handle->handle_busy.store(0);
+    handle->handle_busy.store(false);
     handle->log_callback = handle_in->log_callback;
     handle->fhandle = handle_in->fhandle;
     if (seqnum == 0) {
@@ -1991,7 +1991,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     } // end of durable snapshot locating
 
     handle->btreeblkops = btreeblk_get_ops();
-    handle->dirty_updates = 0;
+    handle->dirty_updates = false;
 
     if (handle->config.compaction_buf_maxsize == 0) {
         handle->config.compaction_buf_maxsize = FDB_COMP_BUF_MINSIZE;
@@ -2890,7 +2890,7 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
                 free(prev_filename);
             }
 
-            handle->dirty_updates = 0;
+            handle->dirty_updates = false;
             if (handle->kvs) {
                 // multiple KV instance mode AND sub handle
                 handle->seqnum = fdb_kvs_get_seqnum(handle->file,
@@ -3959,7 +3959,7 @@ fdb_set_start:
         bid_t dirty_idtree_root = BLK_NOT_FOUND;
         bid_t dirty_seqtree_root = BLK_NOT_FOUND;
 
-        handle->dirty_updates = 1;
+        handle->dirty_updates = true;
 
         if (file->wal->get_num_flushable() > _fdb_get_wal_threshold(handle)) {
             WalFlushItems flush_items;
@@ -4488,7 +4488,7 @@ fdb_commit_start:
 
     handle->bhandle->reset_subblock_info();
 
-    handle->dirty_updates = 0;
+    handle->dirty_updates = false;
     handle->file->unlock_writer();
 
     LATENCY_STAT_END(handle->file, FDB_LATENCY_COMMITS);
@@ -5423,7 +5423,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     handle.max_seqnum = FDB_SNAPSHOT_INMEM; // Prevent WAL restore on open
     handle.shandle = &shandle;
     handle.fhandle = rhandle->fhandle;
-    handle.handle_busy.store(0);
+    handle.handle_busy.store(false);
     if (rhandle->kvs) {
         handle.kvs = &kvs;
         _fdb_kvs_init_root(&handle, file);
@@ -6210,7 +6210,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     // Copy the incoming handle into the handle that is being reset
     handle->shallow_copy_from(*handle_in);
 
-    handle->handle_busy.store(0);
+    handle->handle_busy.store(false);
 
     filename_len = strlen(handle_in->filename)+1;
     handle->filename = (char *) malloc(filename_len);

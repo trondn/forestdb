@@ -199,7 +199,7 @@ void fdb_file_handle_free(fdb_file_handle* fhandle) {
 
 fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
 {
-    int ori_flag;
+    bool ori_flag;
     fdb_file_handle *fhandle = handle->fhandle;
     fdb_custom_cmp_variable ori_custom_cmp;
     struct filemgr* file = handle->file;
@@ -218,7 +218,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
                 *cmp_node.kvs_name == default_kvs_name) { // default KVS
                 handle->kvs_config.custom_cmp = cmp_node.func;
                 file->kv_header->default_kvs_cmp = cmp_node.func;
-                file->kv_header->custom_cmp_enabled = 1;
+                file->kv_header->custom_cmp_enabled = true;
             } else {
                 // search by name
                 query.kvs_name = const_cast<char*>(cmp_node.kvs_name->c_str());
@@ -230,7 +230,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
                     if (!kvs->custom_cmp) {
                         kvs->custom_cmp = cmp_node.func;
                     }
-                    file->kv_header->custom_cmp_enabled = 1;
+                    file->kv_header->custom_cmp_enabled = true;
                 }
             }
         }
@@ -1239,7 +1239,7 @@ fdb_kvs_create_start:
     }
     if (node->custom_cmp) { // custom cmp function is used
         node->flags |= KVS_FLAG_CUSTOM_CMP;
-        kv_header->custom_cmp_enabled = 1;
+        kv_header->custom_cmp_enabled = true;
     }
     kv_ins_name_len = strlen(kvs_name)+1;
     node->kvs_name = (char *)malloc(kv_ins_name_len);
@@ -1270,7 +1270,7 @@ fdb_kvs_create_start:
             std::lock_guard<std::mutex> kv_header_new_guard(
                     kv_header_new->mutex);
             if (node->custom_cmp) {
-                kv_header_new->custom_cmp_enabled = 1;
+                kv_header_new->custom_cmp_enabled = true;
             }
             avl_insert(kv_header_new->idx_name, &node_new->avl_name, _kvs_cmp_name);
             avl_insert(kv_header_new->idx_id, &node_new->avl_id, _kvs_cmp_id);
@@ -1543,7 +1543,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
                 }
 
                 if (root_handle->file->kv_header->default_kvs_cmp) {
-                    root_handle->file->kv_header->custom_cmp_enabled = 1;
+                    root_handle->file->kv_header->custom_cmp_enabled = true;
                     fhandle->flags |= FHANDLE_ROOT_CUSTOM_CMP;
                 }
             }
@@ -1557,7 +1557,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
         auto handle_owner = std::make_unique<fdb_kvs_handle>();
         handle = handle_owner.get();
         handle->kvs_config = config_local;
-        handle->handle_busy.store(0);
+        handle->handle_busy.store(false);
 
         handle->fhandle = fhandle;
         fs = _fdb_open(
@@ -1597,7 +1597,7 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
     auto handle_owner = std::make_unique<fdb_kvs_handle>();
     handle = handle_owner.get();
 
-    handle->handle_busy.store(0);
+    handle->handle_busy.store(false);
     handle->fhandle = fhandle;
     fs = _fdb_kvs_open(root_handle,
                        &config,
@@ -2021,7 +2021,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
     handle->max_seqnum = seqnum;
     handle->log_callback = handle_in->log_callback;
     handle->fhandle = fhandle;
-    handle->handle_busy.store(0);
+    handle->handle_busy.store(false);
 
     if (handle_in->kvs->type == KvsType::Sub) {
         fs = _fdb_kvs_open(handle_in->kvs->root,

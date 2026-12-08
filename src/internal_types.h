@@ -326,19 +326,19 @@ struct _fdb_kvs_handle {
     /**
      * Atomically claim this handle as busy if it is currently idle.
      *
-     * @return true if the handle transitioned from idle (0) to busy (1).
+     * @return true if the handle transitioned from idle to busy.
      */
     bool try_acquire_busy() {
-        uint8_t expected = 0;
-        return handle_busy.compare_exchange_strong(expected, 1);
+        bool expected = false;
+        return handle_busy.compare_exchange_strong(expected, true);
     }
 
     /**
      * Release the busy flag on this handle if it is currently busy.
      */
     void release_busy() {
-        uint8_t expected = 1;
-        handle_busy.compare_exchange_strong(expected, 0);
+        bool expected = true;
+        handle_busy.compare_exchange_strong(expected, false);
     }
 
     // TODO: Move these variables to private members as we refactor the code in C++.
@@ -446,11 +446,11 @@ struct _fdb_kvs_handle {
     /**
      * Atomic flag to detect if handles are being shared among threads.
      */
-    std::atomic<uint8_t> handle_busy{0};
+    std::atomic<bool> handle_busy{false};
     /**
      * Flag that indicates whether this handle made dirty updates or not.
      */
-    uint8_t dirty_updates = 0;
+    bool dirty_updates = false;
     /**
      * True if this handle is currently linked in its file handle's
      * 'handles' vector.
@@ -678,7 +678,7 @@ struct kvs_header {
     /**
      * Boolean to determine if custom compare function for a KV store is set.
      */
-    uint8_t custom_cmp_enabled = 0;
+    bool custom_cmp_enabled = false;
     /**
      * Number of KV store instances
      */
