@@ -15,30 +15,8 @@
  *   limitations under the License.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <fcntl.h>
-
-#include <fmt/format.h>
-#include <array>
-#include <chrono>
-#include <condition_variable>
-#include <map>
-#include <memory>
-#include <mutex>
-#include <string>
-#include <string_view>
-#include <thread>
-#include <vector>
-#if !defined(WIN32) && !defined(_WIN32)
-#include <dirent.h>
-#include <unistd.h>
-#endif
-
-#include "common.h"
 #include "compactor.h"
-#include "configuration.h"
+#include "common.h"
 #include "fdb_internal.h"
 #include "filemgr.h"
 #include "filemgr_ops.h"
@@ -47,58 +25,42 @@
 #include "libforestdb/forestdb.h"
 #include "wal.h"
 
-#ifdef __DEBUG
-#ifndef __DEBUG_CPT
-    #undef DBG
-    #undef DBGCMD
-    #define DBG(...)
-    #define DBGCMD(...)
-#endif
-#endif
+#include <fcntl.h>
+#include <fmt/format.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <condition_variable>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
 
 #define COMPACTOR_META_VERSION (1)
 #define MAX_FNAMELEN (FDB_MAX_FILENAME_LEN)
 
-// variables for initialization
-static std::atomic<uint8_t> compactor_initialized(0);
 /**
- * The compactor threads and the locks they use. It is never destroyed: an
- * application may exit without (successfully) shutting ForestDB down, and
- * then the compactor threads still run (and use these) while static objects
- * are destroyed. Destroying a running std::thread terminates the process,
- * and destroying a condition variable which threads wait on may hang.
+ * A file known to the compactor. While the compactor thread works on a file
+ * it drops the lock, and the element is then kept alive by its flags:
+ * daemon_compact_in_progress (set while the file is compacted, the element
+ * is renamed by switch_file() when the compaction completes) and
+ * removal_activated (set while the file is removed).
  */
-struct OpenFilesElem;
-/**
- * The files known to the compactor, keyed (and sorted) by filename: the
- * files opened with ForestDB, and the old files pending removal.
- * std::less<> allows lookups with a std::string_view.
- */
-using OpenFilesMap =
-        std::map<std::string, std::unique_ptr<OpenFilesElem>, std::less<>>;
+struct Compactor::OpenFile {
+    /** Estimate the size of the live data in the file. */
+    uint64_t estimate_space() const;
+    /** Check if the file should be compacted now. */
+    bool is_threshold_satisfied() const;
+    /** Check if the file is waiting to be removed. */
+    bool is_pending_removal() const;
 
-struct CompactorThreads {
-    /** Protects the map of open files (and the elements in it). */
-    std::mutex cpt_lock;
-    /** The open files. Part of this object so it is never destroyed. */
-    OpenFilesMap openfiles;
-    /** The compactor threads (empty unless the compactor is running). */
-    std::vector<std::thread> threads;
-    /** Wakes the threads up (to terminate, or to remove a file). */
-    std::mutex sync_mutex;
-    std::condition_variable sync_cond;
-};
-static CompactorThreads& compactor = *new CompactorThreads;
-static std::mutex& cpt_lock = compactor.cpt_lock;
-static std::mutex& sync_mutex = compactor.sync_mutex;
-static std::condition_variable& sync_cond = compactor.sync_cond;
-static OpenFilesMap& openfiles = compactor.openfiles;
-
-static size_t sleep_duration = FDB_COMPACTOR_SLEEP_DURATION;
-
-static std::atomic<uint8_t> compactor_terminate_signal(0);
-
-struct OpenFilesElem {
     FileMgr* file = nullptr;
     std::unique_ptr<FileMgr> owned_file;
     fdb_config config{};
@@ -147,59 +109,50 @@ struct CompactorMeta {
     uint32_t crc;
 };
 
-#if !defined(WIN32) && !defined(_WIN32)
-static bool does_file_exist(const char *filename) {
-    struct stat st;
-    int result = stat(filename, &st);
-    return result == 0;
+static bool does_file_exist(const char* filename) {
+    // Use the error_code overload, as exceptions must not propagate out
+    // through the C API (an error means the file doesn't exist).
+    std::error_code ec;
+    return std::filesystem::exists(filename, ec);
 }
-#else
-static bool does_file_exist(const char *filename) {
-    return GetFileAttributes(filename) != INVALID_FILE_ATTRIBUTES;
-}
-#endif
 
-
-inline uint64_t _compactor_estimate_space(OpenFilesElem* elem) {
+uint64_t Compactor::OpenFile::estimate_space() const {
     uint64_t ret = 0;
     uint64_t datasize;
     uint64_t nlivenodes;
 
-    datasize = kvs_stat_get_sum(elem->file, KvsStatAttr::DataSize);
-    nlivenodes = kvs_stat_get_sum(elem->file, KvsStatAttr::NumLiveNodes);
+    datasize = kvs_stat_get_sum(file, KvsStatAttr::DataSize);
+    nlivenodes = kvs_stat_get_sum(file, KvsStatAttr::NumLiveNodes);
 
     ret = datasize;
-    ret += nlivenodes * elem->config.blocksize;
-    ret += elem->file->wal->get_datasize();
+    ret += nlivenodes * config.blocksize;
+    ret += file->wal->get_datasize();
 
     return ret;
 }
 
-// check if the compaction threshold is satisfied
-inline bool _compactor_is_threshold_satisfied(OpenFilesElem* elem) {
+bool Compactor::OpenFile::is_threshold_satisfied() const {
     uint64_t filesize;
     uint64_t active_data;
     int threshold;
 
-    if (elem->compaction_flag || elem->file->is_rollback_on()) {
+    if (compaction_flag || file->is_rollback_on()) {
         // do not perform compaction if the file is already being compacted or
         // in rollback.
         return false;
     }
 
-    if (std::chrono::steady_clock::now() - elem->last_compaction_timestamp <
-        std::chrono::seconds(elem->interval)) {
+    if (std::chrono::steady_clock::now() - last_compaction_timestamp <
+        std::chrono::seconds(interval)) {
         return false;
     }
 
-    threshold = elem->config.compaction_threshold;
-    if (elem->config.compaction_mode == FDB_COMPACTION_AUTO &&
-        threshold > 0)
-        {
-        filesize = elem->file->get_pos();
-        active_data = _compactor_estimate_space(elem);
+    threshold = config.compaction_threshold;
+    if (config.compaction_mode == FDB_COMPACTION_AUTO && threshold > 0) {
+        filesize = file->get_pos();
+        active_data = estimate_space();
         if (active_data == 0 || active_data >= filesize ||
-            filesize < elem->config.compaction_minimum_filesize) {
+            filesize < config.compaction_minimum_filesize) {
             return false;
         }
 
@@ -208,21 +161,25 @@ inline bool _compactor_is_threshold_satisfied(OpenFilesElem* elem) {
     return false;
 }
 
-// check if the file is waiting for being removed
-inline bool _compactor_check_file_removal(OpenFilesElem* elem) {
-    if (elem->file->fflags & FILEMGR_REMOVAL_IN_PROG &&
-        !elem->removal_activated) {
-        return true;
-    }
-    return false;
+bool Compactor::OpenFile::is_pending_removal() const {
+    return (file->fflags & FILEMGR_REMOVAL_IN_PROG) && !removal_activated;
 }
 
-// check if background file deletion is done
-bool compactor_is_file_removed(const char *filename)
-{
-    std::scoped_lock cpt_guard(cpt_lock);
+Compactor& Compactor::instance() {
+    // Intentionally leaked (see the class comment)
+    static Compactor* const compactor = new Compactor;
+    return *compactor;
+}
+
+Compactor::Compactor() : sleep_duration(FDB_COMPACTOR_SLEEP_DURATION) {
+}
+
+Compactor::~Compactor() = default;
+
+bool Compactor::is_file_removed(std::string_view filename) {
+    std::scoped_lock guard(mutex);
     // if it still exists the old file is not removed yet
-    return !openfiles.contains(std::string_view(filename));
+    return !openfiles.contains(filename);
 }
 
 // return the location of '.'
@@ -331,8 +288,8 @@ std::string compactor_get_next_filename(const char* file) {
     return nextfile;
 }
 
-bool compactor_switch_compaction_flag(FileMgr* file, bool flag) {
-    std::scoped_lock cpt_guard(cpt_lock);
+bool Compactor::switch_compaction_flag(FileMgr* file, bool flag) {
+    std::scoped_lock guard(mutex);
     auto it = openfiles.find(file->filename);
     if (it == openfiles.end()) {
         // file doesn't exist .. already compacted or deregistered
@@ -348,12 +305,7 @@ bool compactor_switch_compaction_flag(FileMgr* file, bool flag) {
     return true;
 }
 
-/**
- * The body of a compactor thread: compact the open files whose compaction
- * threshold is reached, and remove the files pending removal, until the
- * compactor is shut down.
- */
-static void compactor_thread() {
+void Compactor::run() {
     char vfilename[MAX_FNAMELEN];
     fdb_file_handle *fhandle;
     fdb_status fs;
@@ -362,34 +314,32 @@ static void compactor_thread() {
     // TODO: Need to implement more flexible way of scheduling the compaction
     // daemon (e.g., public APIs to start / stop the compaction daemon).
     std::unique_lock<std::mutex> sync_guard(sync_mutex);
-    if (compactor_terminate_signal) {
+    if (terminate) {
         return;
     }
     sync_cond.wait_for(sync_guard, std::chrono::seconds(sleep_duration));
     sync_guard.unlock();
 
-    while (1) {
-        std::unique_lock<std::mutex> cpt_guard(cpt_lock);
+    while (true) {
+        std::unique_lock<std::mutex> guard(mutex);
         auto it = openfiles.begin();
         while (it != openfiles.end()) {
-            OpenFilesElem* elem = it->second.get();
+            OpenFile* elem = it->second.get();
             if (!elem->file) {
                 it = openfiles.erase(it);
                 continue;
             }
 
-            if (_compactor_is_threshold_satisfied(elem)) {
-
+            if (elem->is_threshold_satisfied()) {
                 elem->daemon_compact_in_progress = true;
                 // set compaction flag
                 elem->compaction_flag = true;
                 const std::string filename = it->first;
-                cpt_guard.unlock();
+                guard.unlock();
                 // Once 'daemon_compact_in_progress' is set to true, then it is
                 // safe to read the variables of 'elem' until the compaction is
-                // completed. (The element isn't removed, but
-                // compactor_switch_file() renames it when the compaction
-                // completes.)
+                // completed. (The element isn't removed, but switch_file()
+                // renames it when the compaction completes.)
                 _compactor_get_vfilename(filename.c_str(), vfilename);
 
                 // Get the list of custom compare functions.
@@ -405,7 +355,7 @@ static void compactor_thread() {
                             fhandle, new_filename.c_str(), false, (bid_t)-1);
                     fdb_close(fhandle);
 
-                    cpt_guard.lock();
+                    guard.lock();
                     // Search the next file for compaction. The element was
                     // renamed to new_filename (which invalidates 'it'), so
                     // continue from there.
@@ -419,24 +369,23 @@ static void compactor_thread() {
                             "'%s' for auto daemon compaction.\n",
                             fs, vfilename);
                     // fail to open file
-                    cpt_guard.lock();
+                    guard.lock();
                     ++it;
                     elem->daemon_compact_in_progress = false;
                     // clear compaction flag
                     elem->compaction_flag = false;
                 }
 
-            } else if (_compactor_check_file_removal(elem)) {
-
+            } else if (elem->is_pending_removal()) {
                 // remove file
                 std::error_code error;
 
-                // set activation flag to prevent other compactor threads attempt
-                // to remove the same file and double free the 'elem' structure,
-                // during 'cpt_lock' is released.
+                // set activation flag to prevent other compactor threads
+                // attempt to remove the same file and double free the 'elem'
+                // structure, during the lock is released.
                 elem->removal_activated = true;
 
-                cpt_guard.unlock();
+                guard.unlock();
                 // As the file is already unlinked, just close it.
                 auto closed = elem->file->ops->close(elem->file->fd);
                 if (!closed) {
@@ -450,7 +399,7 @@ static void compactor_thread() {
                 }
 #endif
                 elem->file->remove_all_buffer_blocks();
-                cpt_guard.lock();
+                guard.lock();
 
                 if (elem->log_callback && error) {
                     // As a workaround for MB-17009, call fprintf instead of fdb_log
@@ -468,18 +417,17 @@ static void compactor_thread() {
                 it = openfiles.erase(it);
 
             } else {
-
                 // next
                 ++it;
             }
-            if (compactor_terminate_signal) {
+            if (terminate) {
                 return;
             }
         }
-        cpt_guard.unlock();
+        guard.unlock();
 
         sync_guard.lock();
-        if (compactor_terminate_signal) {
+        if (terminate) {
             break;
         }
         // As each database file can be opened at different times, we need to
@@ -488,59 +436,56 @@ static void compactor_thread() {
         // by a configured compaction interval and consequently the file should
         // be compacted or not.
         sync_cond.wait_for(sync_guard, std::chrono::seconds(15));
-        if (compactor_terminate_signal) {
+        if (terminate) {
             break;
         }
         sync_guard.unlock();
     }
 }
 
-void compactor_init(CompactorConfig* config) {
-    if (!compactor_initialized) {
+void Compactor::init(const CompactorConfig& config) {
+    if (!initialized) {
         // Note that this function is synchronized by the initial lock in
         // fdb_init().
-        std::scoped_lock cpt_guard(cpt_lock);
-        if (!compactor_initialized) {
+        std::scoped_lock guard(mutex);
+        if (!initialized) {
             // initialize
-            if (config) {
-                if (config->sleep_duration > 0) {
-                    sleep_duration = config->sleep_duration;
-                }
+            if (config.sleep_duration > 0) {
+                sleep_duration = config.sleep_duration;
             }
 
-            compactor_terminate_signal = 0;
+            terminate = false;
 
             // create worker threads
-            for (size_t i = 0; i < config->num_threads; ++i) {
-                compactor.threads.emplace_back(compactor_thread);
+            for (size_t i = 0; i < config.num_threads; ++i) {
+                threads.emplace_back([this]() { run(); });
             }
 
-            compactor_initialized = 1;
+            initialized = true;
         }
     }
 }
 
-void compactor_shutdown()
-{
-    if (!compactor_initialized) {
+void Compactor::shutdown() {
+    if (!initialized) {
         return;
     }
 
     // set terminate signal
     {
         std::scoped_lock sync_guard(sync_mutex);
-        compactor_terminate_signal = 1;
+        terminate = true;
         sync_cond.notify_all();
     }
 
-    for (auto& thread : compactor.threads) {
+    for (auto& thread : threads) {
         thread.join();
     }
-    compactor.threads.clear();
+    threads.clear();
 
-    std::scoped_lock cpt_guard(cpt_lock);
+    std::scoped_lock guard(mutex);
     for (auto& [filename, elem] : openfiles) {
-        if (elem->file && _compactor_check_file_removal(elem.get())) {
+        if (elem->file && elem->is_pending_removal()) {
             // remove file if removal is pended. The file must be closed
             // first, as deleting the filemgr doesn't close it (and Windows
             // can't remove a file which is open).
@@ -552,16 +497,16 @@ void compactor_shutdown()
     openfiles.clear();
 
     sleep_duration = FDB_COMPACTOR_SLEEP_DURATION;
-    compactor_initialized = 0;
+    initialized = false;
 }
 
 static fdb_status _compactor_store_metafile(char* metafile,
                                             CompactorMeta* metadata,
                                             ErrLogCallback* log_callback);
 
-fdb_status compactor_register_file(FileMgr* file,
-                                   fdb_config* config,
-                                   ErrLogCallback* log_callback) {
+fdb_status Compactor::register_file(FileMgr* file,
+                                    fdb_config* config,
+                                    ErrLogCallback* log_callback) {
     file_status_t fstatus;
     fdb_status fs = FDB_RESULT_SUCCESS;
 
@@ -574,7 +519,7 @@ fdb_status compactor_register_file(FileMgr* file,
     }
 
     // first search the existing file
-    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
+    std::unique_lock<std::mutex> guard(mutex);
     auto it = openfiles.find(file->filename);
     if (it == openfiles.end()) {
         // doesn't exist
@@ -582,10 +527,9 @@ fdb_status compactor_register_file(FileMgr* file,
         char path[MAX_FNAMELEN];
         CompactorMeta meta;
 
-        auto* elem = openfiles
-                             .emplace(file->filename,
-                                      std::make_unique<OpenFilesElem>())
-                             .first->second.get();
+        auto* elem =
+                openfiles.emplace(file->filename, std::make_unique<OpenFile>())
+                        .first->second.get();
         elem->file = file;
         elem->config = *config;
         elem->config.cleanup_cache_onclose = false; // prevent MB-16422
@@ -597,10 +541,10 @@ fdb_status compactor_register_file(FileMgr* file,
         elem->last_compaction_timestamp = std::chrono::steady_clock::now();
         // Init the compaction interval using the global param
         elem->interval = sleep_duration;
-        cpt_guard.unlock(); // Releasing the lock here should be OK as
-                            // subsequent registration attempts for the same
-                            // file will be simply processed by incrementing its
-                            // counter below.
+        guard.unlock(); // Releasing the lock here should be OK as
+                        // subsequent registration attempts for the same
+                        // file will be simply processed by incrementing its
+                        // counter below.
 
         // store in metafile
         _compactor_convert_dbfile_to_metafile(file->filename.c_str(), path);
@@ -613,13 +557,13 @@ fdb_status compactor_register_file(FileMgr* file,
             elem->file = file;
         }
         elem->register_count++;
-        cpt_guard.unlock();
+        guard.unlock();
     }
     return fs;
 }
 
-void compactor_deregister_file(FileMgr* file) {
-    std::scoped_lock cpt_guard(cpt_lock);
+void Compactor::deregister_file(FileMgr* file) {
+    std::scoped_lock guard(mutex);
     auto it = openfiles.find(file->filename);
     if (it != openfiles.end()) {
         auto* elem = it->second.get();
@@ -629,9 +573,9 @@ void compactor_deregister_file(FileMgr* file) {
                 // This file is waiting for compaction by compactor (but not
                 // opened yet). Do not remove 'elem' for now. The 'elem' will be
                 // automatically replaced after the compaction is done by
-                // calling 'compactor_switch_file()'. However, elem->file should
-                // be set to NULL in order to be removed from the map in case of
-                // the compaction failure.
+                // calling 'switch_file()'. However, elem->file should be set
+                // to NULL in order to be removed from the map in case of the
+                // compaction failure.
                 elem->file = nullptr;
             } else {
                 // remove from the map
@@ -641,20 +585,19 @@ void compactor_deregister_file(FileMgr* file) {
     }
 }
 
-fdb_status compactor_register_file_removing(std::unique_ptr<FileMgr> file,
-                                            ErrLogCallback* log_callback) {
+fdb_status Compactor::register_file_removing(std::unique_ptr<FileMgr> file,
+                                             ErrLogCallback* log_callback) {
     fdb_status fs = FDB_RESULT_SUCCESS;
 
     // first search the existing file
-    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
+    std::unique_lock<std::mutex> guard(mutex);
     auto it = openfiles.find(file->filename);
     if (it == openfiles.end()) {
         // doesn't exist
         // create a fake & temporary element for the file to be removed.
-        auto* elem = openfiles
-                             .emplace(file->filename,
-                                      std::make_unique<OpenFilesElem>())
-                             .first->second.get();
+        auto* elem =
+                openfiles.emplace(file->filename, std::make_unique<OpenFile>())
+                        .first->second.get();
 
         // set flag
         file->fflags |= FILEMGR_REMOVAL_IN_PROG;
@@ -670,10 +613,10 @@ fdb_status compactor_register_file_removing(std::unique_ptr<FileMgr> file,
         elem->last_compaction_timestamp = std::chrono::steady_clock::now();
         // Init the compaction interval using the global param
         elem->interval = sleep_duration;
-        cpt_guard.unlock(); // Releasing the lock here should be OK as
-                            // subsequent registration attempts for the same
-                            // file will be simply processed by incrementing its
-                            // counter below.
+        guard.unlock(); // Releasing the lock here should be OK as
+                        // subsequent registration attempts for the same
+                        // file will be simply processed by incrementing its
+                        // counter below.
 
         // wake up any sleeping thread
         std::scoped_lock sync_guard(sync_mutex);
@@ -687,7 +630,7 @@ fdb_status compactor_register_file_removing(std::unique_ptr<FileMgr> file,
         if (!other_instance && !elem->owned_file) {
             elem->owned_file = std::move(file);
         }
-        cpt_guard.unlock();
+        guard.unlock();
 
         if (other_instance) {
             // This is another instance of the same file (on Windows the
@@ -703,16 +646,16 @@ fdb_status compactor_register_file_removing(std::unique_ptr<FileMgr> file,
     return fs;
 }
 
-void compactor_change_threshold(FileMgr* file, size_t new_threshold) {
-    std::scoped_lock cpt_guard(cpt_lock);
+void Compactor::change_threshold(FileMgr* file, size_t new_threshold) {
+    std::scoped_lock guard(mutex);
     auto it = openfiles.find(file->filename);
     if (it != openfiles.end()) {
         it->second->config.compaction_threshold = new_threshold;
     }
 }
 
-fdb_status compactor_set_compaction_interval(FileMgr* file, size_t interval) {
-    std::scoped_lock cpt_guard(cpt_lock);
+fdb_status Compactor::set_compaction_interval(FileMgr* file, size_t interval) {
+    std::scoped_lock guard(mutex);
     auto it = openfiles.find(file->filename);
     if (it == openfiles.end()) {
         return FDB_RESULT_INVALID_ARGS;
@@ -847,12 +790,12 @@ static fdb_status _compactor_store_metafile(char* metafile,
     return FDB_RESULT_SUCCESS;
 }
 
-void compactor_switch_file(FileMgr* old_file,
-                           FileMgr* new_file,
-                           ErrLogCallback* log_callback) {
+void Compactor::switch_file(FileMgr* old_file,
+                            FileMgr* new_file,
+                            ErrLogCallback* log_callback) {
     CompactorMeta meta;
 
-    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
+    std::unique_lock<std::mutex> guard(mutex);
     auto it = openfiles.find(old_file->filename);
     if (it != openfiles.end()) {
         char metafile[MAX_FNAMELEN];
@@ -879,9 +822,9 @@ void compactor_switch_file(FileMgr* old_file,
             (void)inserted.node.mapped().release();
         }
         comp_mode = elem->config.compaction_mode;
-        cpt_guard.unlock(); // Releasing the lock here should be OK as we don't
-                            // expect more than one compaction task completion
-                            // for the same file.
+        guard.unlock(); // Releasing the lock here should be OK as we don't
+                        // expect more than one compaction task completion
+                        // for the same file.
 
         if (comp_mode == FDB_COMPACTION_AUTO) {
             _compactor_convert_dbfile_to_metafile(new_file->filename.c_str(),
@@ -890,7 +833,7 @@ void compactor_switch_file(FileMgr* old_file,
             _compactor_store_metafile(metafile, &meta, log_callback);
         }
     } else {
-        cpt_guard.unlock();
+        guard.unlock();
     }
 }
 
@@ -906,15 +849,66 @@ void compactor_get_virtual_filename(const char *filename,
     }
 }
 
+/**
+ * Call a function for each file in the directory of the given file whose
+ * name starts with "<name of the file>." (i.e. all versions of the file in
+ * auto compaction mode, and its metafile).
+ *
+ * @param filename The (virtual) name of the file, possibly with a path
+ * @param callback Called with the path and the part of the name after the
+ *                 prefix of each matching file. Returning false stops the
+ *                 iteration.
+ */
+template <typename Callback>
+static void _compactor_for_each_version(const char* filename,
+                                        Callback&& callback) {
+    const std::filesystem::path path(filename);
+    std::filesystem::path dir = path.parent_path();
+    if (dir.empty()) {
+        dir = ".";
+    }
+    const std::string prefix = path.filename().string() + ".";
+
+    // Use the std::error_code overloads, as exceptions must not propagate
+    // out through the C API (a directory which can't be read is treated as
+    // an empty directory).
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end;
+         it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (name.starts_with(prefix)) {
+            if (!callback(it->path(),
+                          std::string_view(name).substr(prefix.size()))) {
+                return;
+            }
+        }
+    }
+}
+
+/**
+ * Find the highest compaction number of the files named "<filename>.<n>".
+ *
+ * @param filename The (virtual) name of the file, possibly with a path
+ * @return The highest compaction number, or -1 if there is no such file
+ */
+static int _compactor_find_max_compaction_no(const char* filename) {
+    int max_compaction_no = -1;
+    _compactor_for_each_version(
+            filename,
+            [&max_compaction_no](const std::filesystem::path&,
+                                 std::string_view suffix) {
+                int compaction_no = -1;
+                sscanf(std::string(suffix).c_str(), "%d", &compaction_no);
+                max_compaction_no = std::max(max_compaction_no, compaction_no);
+                return true;
+            });
+    return max_compaction_no;
+}
+
 fdb_status compactor_get_actual_filename(const char* filename,
                                          char* actual_filename,
                                          fdb_compaction_mode_t comp_mode,
                                          ErrLogCallback* log_callback) {
-    int i;
-    int filename_len;
-    int dirname_len;
-    int compaction_no, max_compaction_no = -1;
-    char dirname[MAX_FNAMELEN], prefix[MAX_FNAMELEN];
     char ret_name[MAX_FNAMELEN];
     fdb_status fs = FDB_RESULT_SUCCESS;
     CompactorMeta meta, *meta_ptr;
@@ -933,93 +927,14 @@ fdb_status compactor_get_actual_filename(const char* filename,
         // platforms.
         if (comp_mode == FDB_COMPACTION_MANUAL && does_file_exist(filename) &&
             !FileMgr::is_removal_pending(filename) &&
-            compactor_is_file_removed(filename)) {
+            Compactor::instance().is_file_removed(filename)) {
             strcpy(actual_filename, filename);
             return FDB_RESULT_SUCCESS;
         }
 
-        // error handling .. scan directory
-        // backward search until find the first '/' or '\' (Windows)
-        filename_len = strlen(filename);
-        dirname_len = 0;
-
-#if !defined(WIN32) && !defined(_WIN32)
-        DIR *dir_info;
-        struct dirent *dir_entry;
-
-        for (i=filename_len-1; i>=0; --i){
-            if (filename[i] == '/') {
-                dirname_len = i+1;
-                break;
-            }
-        }
-
-        if (dirname_len > 0) {
-            strncpy(dirname, filename, dirname_len);
-            dirname[dirname_len] = 0;
-        } else {
-            strcpy(dirname, ".");
-        }
-        strcpy(prefix, filename + dirname_len);
-        strcat(prefix, ".");
-
-        dir_info = opendir(dirname);
-        if (dir_info != nullptr) {
-            while ((dir_entry = readdir(dir_info))) {
-                if (!strncmp(dir_entry->d_name, prefix, strlen(prefix))) {
-                    compaction_no = -1;
-                    sscanf(dir_entry->d_name + strlen(prefix), "%d", &compaction_no);
-                    if (compaction_no >= 0) {
-                        if (compaction_no > max_compaction_no) {
-                            max_compaction_no = compaction_no;
-                        }
-                    }
-                }
-            }
-            closedir(dir_info);
-        }
-#else
-        // Windows
-        for (i=filename_len-1; i>=0; --i){
-            if (filename[i] == '/' || filename[i] == '\\') {
-                dirname_len = i+1;
-                break;
-            }
-        }
-
-        if (dirname_len > 0) {
-            strncpy(dirname, filename, dirname_len);
-            dirname[dirname_len] = 0;
-        } else {
-            strcpy(dirname, ".");
-        }
-        strcpy(prefix, filename + dirname_len);
-        strcat(prefix, ".");
-
-        WIN32_FIND_DATA filedata;
-        HANDLE hfind;
-
-        // find all files start with 'prefix'
-        const auto query_str = fmt::format("{}*", filename);
-        hfind = FindFirstFile(query_str.c_str(), &filedata);
-        while (hfind != INVALID_HANDLE_VALUE) {
-            if (!strncmp(filedata.cFileName, prefix, strlen(prefix))) {
-                compaction_no = -1;
-                sscanf(filedata.cFileName + strlen(prefix), "%d", &compaction_no);
-                if (compaction_no >= 0) {
-                    if (compaction_no > max_compaction_no) {
-                        max_compaction_no = compaction_no;
-                    }
-                }
-            }
-
-            if (!FindNextFile(hfind, &filedata)) {
-                FindClose(hfind);
-                hfind = INVALID_HANDLE_VALUE;
-            }
-        }
-
-#endif
+        // error handling .. scan the directory for "<filename>.<n>"
+        const int max_compaction_no =
+                _compactor_find_max_compaction_no(filename);
 
         if (max_compaction_no < 0) {
             if (comp_mode == FDB_COMPACTION_AUTO) {
@@ -1087,106 +1002,30 @@ bool compactor_is_valid_mode(const char *filename, fdb_config *config)
     return true;
 }
 
-static fdb_status _compactor_search_n_destroy(const char *filename)
-{
-    int i;
-    int filename_len;
-    int dirname_len;
-    char dirname[MAX_FNAMELEN], prefix[MAX_FNAMELEN];
-    char full_fname[MAX_FNAMELEN];
+/**
+ * Remove all versions of a file in auto compaction mode ("<filename>.<n>")
+ * and its metafile.
+ *
+ * @param filename The (virtual) name of the file, possibly with a path
+ * @return FDB_RESULT_SUCCESS, or FDB_RESULT_FILE_REMOVE_FAIL if a file
+ *         couldn't be removed (the remaining files are then left as is)
+ */
+static fdb_status _compactor_search_n_destroy(const char* filename) {
     fdb_status fs = FDB_RESULT_SUCCESS;
-
-    // error handling .. scan directory
-    // backward search until find the first '/' or '\' (Windows)
-    filename_len = strlen(filename);
-    dirname_len = 0;
-
-#if !defined(WIN32) && !defined(_WIN32)
-    DIR *dir_info;
-    struct dirent *dir_entry;
-
-    for (i=filename_len-1; i>=0; --i){
-        if (filename[i] == '/') {
-            dirname_len = i+1;
-            break;
-        }
-    }
-
-    if (dirname_len > 0) {
-        strncpy(dirname, filename, dirname_len);
-        dirname[dirname_len] = 0;
-    } else {
-        strcpy(dirname, ".");
-    }
-    strcpy(prefix, filename + dirname_len);
-    strcat(prefix, ".");
-
-    dir_info = opendir(dirname);
-    if (dir_info != nullptr) {
-        while ((dir_entry = readdir(dir_info))) {
-            if (!strncmp(dir_entry->d_name, prefix, strlen(prefix))) {
-                // Need to check filemgr for possible open entry?
-                // Reconstruct full path
-                _reconstruct_path(full_fname, dirname, dir_entry->d_name);
-                if (remove(full_fname)) {
+    _compactor_for_each_version(
+            filename,
+            [&fs](const std::filesystem::path& path, std::string_view) {
+                std::error_code ec;
+                if (!std::filesystem::remove(path, ec)) {
                     fs = FDB_RESULT_FILE_REMOVE_FAIL;
-                    closedir(dir_info);
-                    return fs;
+                    return false;
                 }
-            }
-        }
-        closedir(dir_info);
-    }
-#else
-    // Windows
-    for (i=filename_len-1; i>=0; --i){
-        if (filename[i] == '/' || filename[i] == '\\') {
-            dirname_len = i+1;
-            break;
-        }
-    }
-
-    if (dirname_len > 0) {
-        strncpy(dirname, filename, dirname_len);
-        dirname[dirname_len] = 0;
-    } else {
-        strcpy(dirname, ".");
-    }
-    strcpy(prefix, filename + dirname_len);
-    strcat(prefix, ".");
-
-    WIN32_FIND_DATA filedata;
-    HANDLE hfind;
-
-    // find all files in 'dirname' which start with 'prefix' (the directory
-    // must be part of the pattern, or the current directory is searched)
-    const auto query_str = fmt::format(
-            "{}{}*", std::string_view(filename, dirname_len), prefix);
-    hfind = FindFirstFile(query_str.c_str(), &filedata);
-    while (hfind != INVALID_HANDLE_VALUE) {
-        if (!strncmp(filedata.cFileName, prefix, strlen(prefix))) {
-            // Need to check filemgr for possible open entry?
-            // Reconstruct full path
-            _reconstruct_path(full_fname, dirname, filedata.cFileName);
-            if (remove(full_fname)) {
-                fs = FDB_RESULT_FILE_REMOVE_FAIL;
-                FindClose(hfind);
-                hfind = INVALID_HANDLE_VALUE;
-                return fs;
-            }
-        }
-
-        if (!FindNextFile(hfind, &filedata)) {
-            FindClose(hfind);
-            hfind = INVALID_HANDLE_VALUE;
-        }
-    }
-
-#endif
+                return true;
+            });
     return fs;
 }
 
-fdb_status compactor_destroy_file(const char* filename, fdb_config* config) {
+fdb_status Compactor::destroy_file(const char* filename, fdb_config* config) {
     fdb_status status = FDB_RESULT_SUCCESS;
     CompactorConfig c_config;
 
@@ -1195,9 +1034,9 @@ fdb_status compactor_destroy_file(const char* filename, fdb_config* config) {
 
     c_config.sleep_duration = config->compactor_sleep_duration;
     c_config.num_threads = config->num_compactor_threads;
-    compactor_init(&c_config);
+    init(c_config);
 
-    std::unique_lock<std::mutex> cpt_guard(cpt_lock);
+    std::unique_lock<std::mutex> guard(mutex);
     // Look for any version of the file
     auto it = openfiles.lower_bound(prefix);
     if (it != openfiles.end() && it->first.starts_with(prefix)) {
@@ -1211,8 +1050,8 @@ fdb_status compactor_destroy_file(const char* filename, fdb_config* config) {
         }
     }
 
-    cpt_guard.unlock(); // Releasing the lock here should be OK as file
-                        // deletions doesn't require strict synchronization.
+    guard.unlock(); // Releasing the lock here should be OK as file
+                    // deletions doesn't require strict synchronization.
     if (status == FDB_RESULT_SUCCESS) {
         status = _compactor_search_n_destroy(filename);
     }

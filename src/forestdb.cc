@@ -752,12 +752,18 @@ static fdb_status fdb_init_locked(const fdb_config& config) {
     f_config.seqtree_opt = config.seqtree_opt;
     f_config.sb_ops = _fdb_get_sb_ops();
     FileMgr::init(&f_config);
-    FileMgr::set_file_removal_callbacks(compactor_register_file_removing,
-                                        compactor_is_file_removed);
+    FileMgr::set_file_removal_callbacks(
+            [](std::unique_ptr<FileMgr> file, ErrLogCallback* log_callback) {
+                return Compactor::instance().register_file_removing(
+                        std::move(file), log_callback);
+            },
+            [](const char* filename) {
+                return Compactor::instance().is_file_removed(filename);
+            });
     // initialize compaction daemon
     c_config.sleep_duration = config.compactor_sleep_duration;
     c_config.num_threads = config.num_compactor_threads;
-    compactor_init(&c_config);
+    Compactor::instance().init(c_config);
     // initialize background flusher daemon
     // Temporarily disable background flushers until blockcache contention
     // issue is resolved.
@@ -2285,9 +2291,8 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     // do not register read-only handles
     if (!(config->flags & FDB_OPEN_FLAG_RDONLY)) {
         if (config->compaction_mode == FDB_COMPACTION_AUTO) {
-            status = compactor_register_file(handle->file,
-                                             (fdb_config *)config,
-                                             &handle->log_callback);
+            status = Compactor::instance().register_file(
+                    handle->file, (fdb_config*)config, &handle->log_callback);
         }
     }
 
@@ -4584,7 +4589,8 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
         new_file->wal->release_flushed_items(&flush_items);
     }
 
-    compactor_switch_file(old_file, new_file, &handle->log_callback);
+    Compactor::instance().switch_file(
+            old_file, new_file, &handle->log_callback);
     do { // Find all files pointing to old_file and redirect them to new file..
         very_old_file = old_file->search_stale_links();
         if (very_old_file) {
@@ -6904,7 +6910,7 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
     } else { // auto compaction mode.
         bool ret;
         // set compaction flag
-        ret = compactor_switch_compaction_flag(handle->file, true);
+        ret = Compactor::instance().switch_compaction_flag(handle->file, true);
         if (!ret) {
             handle->release_busy();
             // the file is already being compacted by other thread
@@ -6915,7 +6921,7 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
         fs = fdb_compact_file(
                 fhandle, nextfile.c_str(), in_place_compaction, (bid_t)marker);
         // clear compaction flag
-        ret = compactor_switch_compaction_flag(handle->file, false);
+        ret = Compactor::instance().switch_compaction_flag(handle->file, false);
         (void)ret;
     }
     handle->release_busy();
@@ -7010,7 +7016,8 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
             // set compaction flag to avoid auto compaction.
             // we will not clear this flag again becuase this file will be
             // deregistered by calling _fdb_close().
-            if (compactor_switch_compaction_flag(handle->file, true) == false) {
+            if (Compactor::instance().switch_compaction_flag(handle->file,
+                                                             true) == false) {
                 return FDB_RESULT_FILE_IS_BUSY;
             }
 
@@ -7059,7 +7066,7 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
     } else {
         if (handle->config.compaction_mode == FDB_COMPACTION_AUTO) {
             // change compaction threshold of the existing file
-            compactor_change_threshold(handle->file, new_threshold);
+            Compactor::instance().change_threshold(handle->file, new_threshold);
         }
     }
     return FDB_RESULT_SUCCESS;
@@ -7076,7 +7083,8 @@ fdb_status fdb_set_daemon_compaction_interval(fdb_file_handle *fhandle,
     fdb_kvs_handle *handle = fhandle->root;
 
     if (handle->config.compaction_mode == FDB_COMPACTION_AUTO) {
-        return compactor_set_compaction_interval(handle->file, interval);
+        return Compactor::instance().set_compaction_interval(handle->file,
+                                                             interval);
     }
     return FDB_RESULT_INVALID_CONFIG;
 }
@@ -7158,7 +7166,7 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
     if (!(handle->config.flags & FDB_OPEN_FLAG_RDONLY)) {
         if (handle->config.compaction_mode == FDB_COMPACTION_AUTO) {
             // read-only file is not registered in compactor
-            compactor_deregister_file(handle->file);
+            Compactor::instance().deregister_file(handle->file);
         }
     }
 
@@ -7230,7 +7238,7 @@ fdb_status fdb_destroy(const char* filename, fdb_config* fdbconfig) {
 
     if (config.compaction_mode == FDB_COMPACTION_AUTO) {
         // Destroy all files whose prefix is matched.
-        status = compactor_destroy_file(filename, &config);
+        status = Compactor::instance().destroy_file(filename, &config);
         if (status != FDB_RESULT_SUCCESS) {
             return status;
         }
@@ -7722,7 +7730,7 @@ fdb_status fdb_shutdown()
             // ForestDB is already shut down
             return ret;
         }
-        compactor_shutdown();
+        Compactor::instance().shutdown();
         ret = FileMgr::shutdown();
         if (ret == FDB_RESULT_SUCCESS) {
             fdb_initialized = false;
