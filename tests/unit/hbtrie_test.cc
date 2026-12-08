@@ -93,7 +93,7 @@ void basic_test()
     struct filemgr *file;
     HBTrie trie;
     DocioObject doc;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     uint64_t offset, offset_old, _offset;
     uint32_t docsize;
     char keybuf[256], metabuf[256], bodybuf[256];
@@ -117,7 +117,7 @@ void basic_test()
     doc.meta = (void*)metabuf;
     doc.body = (void*)bodybuf;
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = blocksize;
     config.ncacheblock = 0;
     config.flag = 0x0;
@@ -222,7 +222,7 @@ void large_test()
     struct filemgr *file;
     HBTrie trie;
     DocioObject doc;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     uint32_t docsize;
     char keybuf[256], metabuf[256], bodybuf[256];
     char dockey[256], meta[256], body[256];
@@ -242,7 +242,7 @@ void large_test()
     doc.meta = (void*)metabuf;
     doc.body = (void*)bodybuf;
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = blocksize;
     config.ncacheblock = 0 * 1024 * 128;
     config.flag = 0;
@@ -391,7 +391,7 @@ void skew_basic_test()
     BTreeBlkHandle bhandle;
     struct filemgr *file;
     HBTrie trie;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     uint8_t value_buf[8];
     HBTrieIterator it;
     HBTrieResult hr;
@@ -435,7 +435,7 @@ void skew_basic_test()
 
     remove_path("hbtrie_testfile");
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = blocksize;
     config.ncacheblock = 0;
     config.flag = 0x0;
@@ -614,13 +614,13 @@ void hbtrie_reverse_iterator_test()
     BTreeBlkHandle bhandle;
     HBTrie trie;
     HBTrieIterator hit;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     HBTrieResult hr;
     char *fname = (char *) "./hbtrie_testfile";
 
     remove_path("hbtrie_testfile");
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = nodesize;
     config.options = FILEMGR_CREATE;
     config.chunksize = ksize;
@@ -782,13 +782,13 @@ void hbtrie_partial_update_test()
     struct filemgr *file;
     BTreeBlkHandle bhandle;
     HBTrie trie;
-    struct filemgr_config config;
+    struct FileMgrConfig config;
     HBTrieResult hr;
     char *fname = (char *) "./hbtrie_testfile";
 
     remove_path("hbtrie_testfile");
 
-    config = filemgr_config{};
+    config = FileMgrConfig{};
     config.blocksize = nodesize;
     config.options = FILEMGR_CREATE;
     config.chunksize = ksize;

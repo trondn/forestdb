@@ -75,13 +75,13 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
 {
     struct filemgr *file = fhandle->root->file;
     struct avl_node* a;
-    struct filemgr_fhandle_idx_node* fhandle_node;
+    struct FileMgrFhandleIdxNode* fhandle_node;
     fdb_file_handle *file_handle;
 
     std::lock_guard<std::mutex> fhandle_idx_guard(file->fhandle_idx_lock);
     a = avl_first(&file->fhandle_idx);
     while (a) {
-        fhandle_node = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
+        fhandle_node = _get_entry(a, struct FileMgrFhandleIdxNode, avl);
         a = avl_next(a);
         file_handle = (fdb_file_handle *) fhandle_node->fhandle;
         std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
@@ -1284,8 +1284,8 @@ fdb_kvs_create_start:
     // we should finalize & flush the previous dirty update before commit.
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-    struct filemgr_dirty_update_node* prev_node = nullptr;
-    struct filemgr_dirty_update_node* new_node = nullptr;
+    struct FileMgrDirtyUpdateNode* prev_node = nullptr;
+    struct FileMgrDirtyUpdateNode* new_node = nullptr;
 
     _fdb_dirty_update_ready(root_handle, &prev_node, &new_node,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
@@ -1862,7 +1862,7 @@ fdb_kvs_remove_start:
 
     bid_t dirty_idtree_root = BLK_NOT_FOUND;
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-    struct filemgr_dirty_update_node *prev_node = nullptr, *new_node = nullptr;
+    struct FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
 
     _fdb_dirty_update_ready(root_handle, &prev_node, &new_node,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
@@ -1922,13 +1922,13 @@ bool _fdb_kvs_is_busy(fdb_file_handle *fhandle)
     bool ret = false;
     struct filemgr *file = fhandle->root->file;
     struct avl_node *a;
-    struct filemgr_fhandle_idx_node *fhandle_node;
+    struct FileMgrFhandleIdxNode* fhandle_node;
     fdb_file_handle *file_handle;
 
     std::lock_guard<std::mutex> fhandle_idx_guard(file->fhandle_idx_lock);
     a = avl_first(&file->fhandle_idx);
     while (a) {
-        fhandle_node = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
+        fhandle_node = _get_entry(a, struct FileMgrFhandleIdxNode, avl);
         a = avl_next(a);
         file_handle = (fdb_file_handle *) fhandle_node->fhandle;
         std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
@@ -2407,7 +2407,7 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
     fdb_file_handle* fhandle = nullptr;
     stale_header_info ret;
     struct avl_node *a;
-    struct filemgr_fhandle_idx_node* fhandle_node;
+    struct FileMgrFhandleIdxNode* fhandle_node;
 
     memset(hdr_buf, 0, handle->config.blocksize*sizeof(uint8_t));
     ret.revnum = cur_revnum = handle->fhandle->root->cur_header_revnum;
@@ -2419,7 +2419,7 @@ stale_header_info fdb_get_smallest_active_header(fdb_kvs_handle *handle)
     // check all opened file handles
     a = avl_first(&handle->file->fhandle_idx);
     while (a) {
-        fhandle_node = _get_entry(a, struct filemgr_fhandle_idx_node, avl);
+        fhandle_node = _get_entry(a, struct FileMgrFhandleIdxNode, avl);
         a = avl_next(a);
 
         fhandle = (fdb_file_handle*)fhandle_node->fhandle;

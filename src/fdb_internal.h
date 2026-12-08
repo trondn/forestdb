@@ -252,13 +252,12 @@ inline void _fdb_export_dirty_root(fdb_kvs_handle* handle,
 
 // 1. fetch dirty update if exist,
 // 2. and assign dirty root nodes to FDB handle
-inline void _fdb_dirty_update_ready(
-        fdb_kvs_handle* handle,
-        struct filemgr_dirty_update_node** prev_node,
-        struct filemgr_dirty_update_node** new_node,
-        bid_t* dirty_idtree_root,
-        bid_t* dirty_seqtree_root,
-        bool dirty_wal_flush) {
+inline void _fdb_dirty_update_ready(fdb_kvs_handle* handle,
+                                    struct FileMgrDirtyUpdateNode** prev_node,
+                                    struct FileMgrDirtyUpdateNode** new_node,
+                                    bid_t* dirty_idtree_root,
+                                    bid_t* dirty_seqtree_root,
+                                    bool dirty_wal_flush) {
     *prev_node = *new_node = nullptr;
     *dirty_idtree_root = *dirty_seqtree_root = BLK_NOT_FOUND;
 
@@ -291,13 +290,12 @@ inline void _fdb_dirty_update_ready(
 // 1. get dirty root from FDB handle,
 // 2. update corresponding dirty update entry,
 // 3. make new_node immutable, and close previous immutable node
-inline void _fdb_dirty_update_finalize(
-        fdb_kvs_handle* handle,
-        struct filemgr_dirty_update_node* prev_node,
-        struct filemgr_dirty_update_node* new_node,
-        bid_t* dirty_idtree_root,
-        bid_t* dirty_seqtree_root,
-        bool commit) {
+inline void _fdb_dirty_update_finalize(fdb_kvs_handle* handle,
+                                       struct FileMgrDirtyUpdateNode* prev_node,
+                                       struct FileMgrDirtyUpdateNode* new_node,
+                                       bid_t* dirty_idtree_root,
+                                       bid_t* dirty_seqtree_root,
+                                       bool commit) {
     // read dirty root nodes from FDB handle
     _fdb_export_dirty_root(handle, dirty_idtree_root, dirty_seqtree_root);
     // assign dirty root nodes to dirty update entry

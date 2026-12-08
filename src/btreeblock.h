@@ -73,16 +73,16 @@ struct BTreeBlkHandle {
     fdb_status end();
     fdb_status operation_end();
 
-    void set_dirty_update(struct filemgr_dirty_update_node* node) {
+    void set_dirty_update(struct FileMgrDirtyUpdateNode* node) {
         dirty_update = node;
     }
-    void set_dirty_update_writer(struct filemgr_dirty_update_node* node) {
+    void set_dirty_update_writer(struct FileMgrDirtyUpdateNode* node) {
         dirty_update_writer = node;
     }
     void clear_dirty_update() {
         dirty_update = dirty_update_writer = nullptr;
     }
-    struct filemgr_dirty_update_node* get_dirty_update() {
+    struct FileMgrDirtyUpdateNode* get_dirty_update() {
         return dirty_update;
     }
 
@@ -111,9 +111,9 @@ struct BTreeBlkHandle {
     uint32_t nsb = 0;
     std::vector<BTreeBlkSubblocks> sb;
     // dirty update entry for read
-    struct filemgr_dirty_update_node* dirty_update = nullptr;
+    struct FileMgrDirtyUpdateNode* dirty_update = nullptr;
     // dirty update entry for the current WAL flushing
-    struct filemgr_dirty_update_node* dirty_update_writer = nullptr;
+    struct FileMgrDirtyUpdateNode* dirty_update_writer = nullptr;
 
 private:
     void get_aligned_block(BTreeBlkBlock* block);

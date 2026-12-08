@@ -718,7 +718,7 @@ static fdb_status fdb_init_locked(const fdb_config& config) {
     }
 
     compactor_config c_config;
-    struct filemgr_config f_config{};
+    struct FileMgrConfig f_config{};
     double ram_size = (double)get_memory_size();
 
 #if defined(__linux__)
@@ -1045,7 +1045,7 @@ fdb_snapshot_open_start:
             // synchronize dirty root nodes if exist
             bid_t dirty_idtree_root = BLK_NOT_FOUND;
             bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-            struct filemgr_dirty_update_node *dirty_update;
+            struct FileMgrDirtyUpdateNode* dirty_update;
 
             dirty_update = handle->file->dirty_update_get_latest();
             handle->bhandle->set_dirty_update(dirty_update);
@@ -1082,7 +1082,7 @@ fdb_snapshot_open_start:
                 handle->bhandle->discard_blocks();
 
                 // increase ref count for dirty update
-                struct filemgr_dirty_update_node *dirty_update;
+                struct FileMgrDirtyUpdateNode* dirty_update;
                 dirty_update = handle_in->bhandle->get_dirty_update();
                 filemgr_dirty_update_inc_ref_count(dirty_update);
                 handle->bhandle->set_dirty_update(dirty_update);
@@ -1370,8 +1370,8 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     return fs;
 }
 
-static void _fdb_init_file_config(const fdb_config *config,
-                                  struct filemgr_config *fconfig) {
+static void _fdb_init_file_config(const fdb_config* config,
+                                  struct FileMgrConfig* fconfig) {
     // Every configuration carries the superblock operations, as whichever
     // call initializes the file manager (fdb_open(), fdb_destroy(), ...)
     // installs them.
@@ -1586,7 +1586,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                      const char* filename,
                      FilenameMode filename_mode,
                      const fdb_config* config) {
-    struct filemgr_config fconfig;
+    struct FileMgrConfig fconfig;
     struct KvsStat stat, empty_stat;
     bid_t trie_root_bid = BLK_NOT_FOUND;
     bid_t seq_root_bid = BLK_NOT_FOUND;
@@ -3032,7 +3032,7 @@ static void _fdb_sync_dirty_root(fdb_kvs_handle *handle)
         return;
     }
 
-    struct filemgr_dirty_update_node *dirty_update;
+    struct FileMgrDirtyUpdateNode* dirty_update;
     dirty_update = handle->file->dirty_update_get_latest();
     handle->bhandle->set_dirty_update(dirty_update);
 
@@ -3049,7 +3049,7 @@ static void _fdb_sync_dirty_root(fdb_kvs_handle *handle)
 static void _fdb_release_dirty_root(fdb_kvs_handle *handle)
 {
     if (!handle->shandle) {
-        struct filemgr_dirty_update_node *dirty_update;
+        struct FileMgrDirtyUpdateNode* dirty_update;
         dirty_update = handle->bhandle->get_dirty_update();
         if (dirty_update) {
             handle->file->dirty_update_close_node(dirty_update);
@@ -3974,8 +3974,8 @@ fdb_set_start:
                 return wr;
             }
 
-            struct filemgr_dirty_update_node *prev_node = nullptr,
-                                             *new_node = nullptr;
+            struct FileMgrDirtyUpdateNode *prev_node = nullptr,
+                                          *new_node = nullptr;
 
             _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                                     &dirty_idtree_root, &dirty_seqtree_root, true);
@@ -4354,8 +4354,7 @@ fdb_commit_start:
         //    (in this case, flush the rest of entries)
         // 3. user forces to manually flush wal
 
-        struct filemgr_dirty_update_node *prev_node = nullptr,
-                                         *new_node = nullptr;
+        struct FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
 
         _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                                 &dirty_idtree_root, &dirty_seqtree_root, false);
@@ -4515,7 +4514,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
     handle->bhandle->end();
 
     // sync dirty root nodes
-    struct filemgr_dirty_update_node *prev_node = nullptr, *new_node = nullptr;
+    struct FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
 
     _fdb_dirty_update_ready(handle, &prev_node, &new_node,
                             &dirty_idtree_root, &dirty_seqtree_root, false);
@@ -6202,7 +6201,7 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
 
 static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 {
-    struct filemgr_config fconfig;
+    struct FileMgrConfig fconfig;
     HBTrie* new_trie = nullptr;
     BTree *new_seqtree = nullptr, *old_seqtree;
     BTree *new_staletree = nullptr, *old_staletree;
@@ -6387,7 +6386,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             bool in_place_compaction,
                             bid_t marker_bid) {
     struct filemgr *new_file;
-    struct filemgr_config fconfig;
+    struct FileMgrConfig fconfig;
     HBTrie* new_trie = nullptr;
     BTree *new_seqtree = nullptr, *old_seqtree;
     BTree* new_staletree = nullptr;
@@ -6543,7 +6542,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     bid_t dirty_seqtree_root = BLK_NOT_FOUND;
     fdb_seqnum_t seqnum;
     uint64_t new_file_kv_info_offset = BLK_NOT_FOUND;
-    struct filemgr_dirty_update_node *prev_node = nullptr, *new_node = nullptr;
+    struct FileMgrDirtyUpdateNode *prev_node = nullptr, *new_node = nullptr;
 
     // Copy the old file's seqnum to the new file.
     // (KV instances' seq numbers will be copied along with the KV header)
@@ -7192,7 +7191,7 @@ fdb_status fdb_destroy(const char *fname,
 {
 
     fdb_config config;
-    struct filemgr_config fconfig;
+    struct FileMgrConfig fconfig;
     fdb_status status = FDB_RESULT_SUCCESS;
     char *filename = (char *)alca(uint8_t, FDB_MAX_FILENAME_LEN);
 
@@ -7337,7 +7336,7 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
 
     // Reverse scan the file only summing up the delta.....
     while (marker <= hdr_bid) {
-        std::optional<filemgr_header_info> header;
+        std::optional<FileMgrHeaderInfo> header;
         if (hdr_bid == BLK_NOT_FOUND) {
             hdr_bid = handle->last_hdr_bid;
             auto fetched = file->fetch_header(
@@ -7551,7 +7550,7 @@ fdb_status fdb_get_all_snap_markers(fdb_file_handle *fhandle,
             break;
         }
 
-        std::optional<filemgr_header_info> header;
+        std::optional<FileMgrHeaderInfo> header;
         if (i == 0) {
             auto fetched = handle->file->fetch_header(
                     handle->last_hdr_bid, header_buf, &handle->log_callback);
