@@ -22,6 +22,7 @@
 #include <time.h>
 #include <algorithm>
 #include <string>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #include <errno.h>
@@ -99,12 +100,14 @@ void write_failure_test()
     int keylen_limit;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n*m);
+    std::vector<fdb_doc*> doc_storage(n * m);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
     int anomaly_hit = 0;
 
     char *keybuf;
+    std::vector<char> keybuf_storage;
     char metabuf[256], bodybuf[256], temp[256];
     // Make pwrite() fail, all other operations work as normal
     PwriteFailureOps write_fail_ops;
@@ -127,7 +130,8 @@ void write_failure_test()
     fconfig.compaction_threshold = 0;
 
     keylen_limit = fconfig.blocksize - 256;
-    keybuf = alca(char, keylen_limit);
+    keybuf_storage.resize(keylen_limit);
+    keybuf = keybuf_storage.data();
 
     // open db
     fdb_open(&dbfile, "anomaly_test1", &fconfig);
@@ -230,11 +234,13 @@ void read_failure_test()
     int keylen_limit;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_doc *rdoc;
     fdb_status status;
 
     char *keybuf;
+    std::vector<char> keybuf_storage;
     char metabuf[256], bodybuf[256], temp[256];
     // Make pread() fail, all other operations work as normal
     PreadFailureOps read_fail_ops;
@@ -254,7 +260,8 @@ void read_failure_test()
     fconfig.compaction_threshold = 0;
 
     keylen_limit = fconfig.blocksize - 256;
-    keybuf = alca(char, keylen_limit);
+    keybuf_storage.resize(keylen_limit);
+    keybuf = keybuf_storage.data();
 
     // open db
     status = fdb_open(&dbfile, "./anomaly_test1", &fconfig);
@@ -429,7 +436,8 @@ void handle_busy_test()
     int i = 0;
 
     char keybuf[16], metabuf[16], bodybuf[16];
-    fdb_doc **doc = alca(fdb_doc *, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     shared_data data;
     fdb_kvs_handle *db;
     fdb_iterator *itr;
@@ -759,7 +767,8 @@ void compaction_failure_hangs_rollback_test()
     int n=300; // n: # prefixes, m: # postfixes
     fdb_file_handle *dbfile, *dbfile_comp;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
 
     char keybuf[32], metabuf[32], bodybuf[128];
@@ -847,7 +856,8 @@ void compaction_failure_recompact_remove_test()
     int n=300; // n: # prefixes, m: # postfixes
     fdb_file_handle *dbfile, *dbfile_comp;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
 
     char keybuf[32], metabuf[32], bodybuf[128];
@@ -948,7 +958,8 @@ void compaction_failure_recompact_test()
     int n=300; // n: # prefixes, m: # postfixes
     fdb_file_handle *dbfile, *dbfile_comp;
     fdb_kvs_handle *db;
-    fdb_doc **doc = alca(fdb_doc*, n);
+    std::vector<fdb_doc*> doc_storage(n);
+    fdb_doc** doc = doc_storage.data();
     fdb_status status;
 
     char keybuf[32], metabuf[32], bodybuf[128];

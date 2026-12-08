@@ -219,14 +219,18 @@ void do_bench() {
 
     // file handlers
     fdb_status status;
-    fdb_file_handle **dbfile = alca(fdb_file_handle*, n_kvs);
-    fdb_kvs_handle **db = alca(fdb_kvs_handle*, n2_kvs);
-    fdb_kvs_handle **snap_db = alca(fdb_kvs_handle*, n2_kvs);
+    std::vector<fdb_file_handle*> dbfile_storage(n_kvs);
+    fdb_file_handle** dbfile = dbfile_storage.data();
+    std::vector<fdb_kvs_handle*> db_storage(n2_kvs);
+    fdb_kvs_handle** db = db_storage.data();
+    std::vector<fdb_kvs_handle*> snap_db_storage(n2_kvs);
+    fdb_kvs_handle** snap_db = snap_db_storage.data();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_config fconfig = fdb_get_default_config();
 
     // reader stats
-    reader_context *ctx = alca(reader_context, n2_kvs);
+    std::vector<reader_context> ctx_storage(n2_kvs);
+    reader_context* ctx = ctx_storage.data();
 
     StatAggregator *sa = new StatAggregator(4, n2_kvs);
 
