@@ -1,14 +1,6 @@
 cmake_minimum_required(VERSION 3.13)
 project (ForestDB)
 
-CMAKE_POLICY(SET CMP0042 NEW)
-
-INCLUDE(CheckCXXCompilerFlag)
-INCLUDE(CheckFunctionExists)
-INCLUDE(CheckIncludeFileCXX)
-INCLUDE(CheckLibraryExists)
-INCLUDE(CheckSymbolExists)
-INCLUDE(CheckTypeSize)
 INCLUDE(CTest)
 
 IF (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
