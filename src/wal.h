@@ -235,11 +235,19 @@ typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
                                            WalItem* item,
                                            uint64_t* old_offset);
 
-typedef uint8_t wal_dirty_t;
-enum {
-    FDB_WAL_CLEAN = 0,
-    FDB_WAL_DIRTY = 1,
-    FDB_WAL_PENDING = 2
+/**
+ * Dirty status of the WAL.
+ */
+enum class WalDirtyStatus : uint8_t {
+    /** No updates since the last WAL flush. */
+    Clean,
+    /** The WAL holds updates that are not yet flushed to the index. */
+    Dirty,
+    /**
+     * WAL items were flushed into the index but not committed yet, so the
+     * next commit must also flush the WAL.
+     */
+    Pending,
 };
 
 struct WalShard {
@@ -322,8 +330,9 @@ struct Wal {
     size_t get_num_docs();
     size_t get_num_deletes();
     size_t get_datasize();
-    void set_dirty_status(wal_dirty_t status, bool set_on_non_pending = false);
-    wal_dirty_t get_dirty_status();
+    void set_dirty_status(WalDirtyStatus status,
+                          bool set_on_non_pending = false);
+    WalDirtyStatus get_dirty_status();
 
     /** The file owning this WAL (set by filemgr::open()). */
     struct filemgr* file = nullptr;
@@ -334,7 +343,7 @@ struct Wal {
     std::atomic<uint32_t>
             num_flushable; // # flushable entries in WAL (uint32_t)
     std::atomic<uint64_t> datasize; // total data size in WAL (uint64_t)
-    wal_dirty_t wal_dirty;
+    WalDirtyStatus wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard
     std::vector<WalShard> key_shards;
     // indexes 'wal_item's seq num in WAL shard (empty if the sequence tree

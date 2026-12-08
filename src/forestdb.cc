@@ -348,7 +348,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     if (mode == fdb_restore_mode_t::FDB_RESTORE_NORMAL && !handle->shandle) {
         // for normal WAL restore, set status to dirty
         // (only when the previous status is clean or dirty)
-        handle->file->wal->set_dirty_status(FDB_WAL_DIRTY, true);
+        handle->file->wal->set_dirty_status(WalDirtyStatus::Dirty, true);
     }
 
     // Temporarily disable the error logging callback as there are false
@@ -3945,8 +3945,8 @@ fdb_set_start:
         }
     }
 
-    if (file->wal->get_dirty_status() == FDB_WAL_CLEAN) {
-        file->wal->set_dirty_status(FDB_WAL_DIRTY);
+    if (file->wal->get_dirty_status() == WalDirtyStatus::Clean) {
+        file->wal->set_dirty_status(WalDirtyStatus::Dirty);
     }
 
     if (handle->config.auto_commit &&
@@ -3997,7 +3997,7 @@ fdb_set_start:
             _fdb_dirty_update_finalize(handle, prev_node, new_node,
                                        &dirty_idtree_root, &dirty_seqtree_root, false);
 
-            file->wal->set_dirty_status(FDB_WAL_PENDING);
+            file->wal->set_dirty_status(WalDirtyStatus::Pending);
             // it is ok to release flushed items becuase
             // these items are not actually committed yet.
             // they become visible after fdb_commit is invoked.
@@ -4344,7 +4344,7 @@ fdb_commit_start:
 
     if (handle->file->wal->get_num_flushable() >
                 _fdb_get_wal_threshold(handle) ||
-        handle->file->wal->get_dirty_status() == FDB_WAL_PENDING ||
+        handle->file->wal->get_dirty_status() == WalDirtyStatus::Pending ||
         opt & FDB_COMMIT_MANUAL_WAL_FLUSH) {
         // wal flush when
         // 1. wal size exceeds threshold
@@ -4373,7 +4373,7 @@ fdb_commit_start:
             handle->release_busy();
             return wr;
         }
-        handle->file->wal->set_dirty_status(FDB_WAL_CLEAN);
+        handle->file->wal->set_dirty_status(WalDirtyStatus::Clean);
         wal_flushed = true;
 
         _fdb_dirty_update_finalize(handle, prev_node, new_node,
@@ -4415,7 +4415,7 @@ fdb_commit_start:
     handle->last_hdr_bid.store(last_hdr_bid);
     cur_bmp_revnum = sb_get_bmp_revnum(handle->file);
 
-    if (handle->file->wal->get_dirty_status() == FDB_WAL_CLEAN) {
+    if (handle->file->wal->get_dirty_status() == WalDirtyStatus::Clean) {
         // the WAL is empty
         handle->last_wal_flush_hdr_bid = last_hdr_bid;
     }
@@ -4530,11 +4530,11 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
-        new_file->wal->set_dirty_status(FDB_WAL_CLEAN);
+        new_file->wal->set_dirty_status(WalDirtyStatus::Clean);
         wal_flushed = true;
     } else if (new_file->wal->get_size() == 0) {
         // empty WAL
-        new_file->wal->set_dirty_status(FDB_WAL_CLEAN);
+        new_file->wal->set_dirty_status(WalDirtyStatus::Clean);
     }
 
     _fdb_dirty_update_finalize(handle, prev_node, new_node,
@@ -4555,7 +4555,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle *handle,
                             std::nullopt,
                             false);
     handle->last_hdr_bid = new_file->get_next_alloc_block();
-    if (new_file->wal->get_dirty_status() == FDB_WAL_CLEAN) {
+    if (new_file->wal->get_dirty_status() == WalDirtyStatus::Clean) {
         // the WAL is empty
         handle->last_wal_flush_hdr_bid = handle->last_hdr_bid;
     }
@@ -4902,7 +4902,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
         }
-        new_file->wal->set_dirty_status(FDB_WAL_PENDING);
+        new_file->wal->set_dirty_status(WalDirtyStatus::Pending);
         new_file->wal->release_flushed_items(&flush_items);
     }
 
@@ -5265,7 +5265,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                             _fdb_wal_flush_seq_purge,
                             _fdb_wal_flush_kvs_delta_stats,
                             &flush_items);
-                    new_file->wal->set_dirty_status(FDB_WAL_PENDING);
+                    new_file->wal->set_dirty_status(WalDirtyStatus::Pending);
                     new_file->wal->release_flushed_items(&flush_items);
                     if (locked) {
                         handle->file->set_throttling_delay(0);
@@ -5507,7 +5507,7 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
 
     // Note that WAL commit and flush are already done in fdb_compact_move_docs() AND
     // fdb_move_wal_docs().
-    new_file->wal->set_dirty_status(FDB_WAL_CLEAN);
+    new_file->wal->set_dirty_status(WalDirtyStatus::Clean);
 
     // Initialize a KVS handle for a new file.
     new_handle.shallow_copy_from(handle);
@@ -5648,7 +5648,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
                                  _fdb_wal_flush_seq_purge,
                                  _fdb_wal_flush_kvs_delta_stats,
                                  &flush_items);
-    new_handle->file->wal->set_dirty_status(FDB_WAL_PENDING);
+    new_handle->file->wal->set_dirty_status(WalDirtyStatus::Pending);
     new_handle->file->wal->release_flushed_items(&flush_items);
 
     if (locked) {
@@ -6570,7 +6570,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         _fdb_invalidate_dbheader(handle);
         return FDB_RECOVERABLE_ERR;
     }
-    handle->file->wal->set_dirty_status(FDB_WAL_CLEAN);
+    handle->file->wal->set_dirty_status(WalDirtyStatus::Clean);
 
     _fdb_dirty_update_finalize(handle, prev_node, new_node,
                                &dirty_idtree_root, &dirty_seqtree_root, true);
@@ -7093,7 +7093,8 @@ fdb_status fdb_close(fdb_file_handle *fhandle)
         fhandle->root->file->get_ref_count() == 1) {
         // auto commit mode & the last handle referring the file
         // commit file before close only if WAL has unflushed data..
-        if (fhandle->root->file->wal->get_dirty_status() == FDB_WAL_DIRTY) {
+        if (fhandle->root->file->wal->get_dirty_status() ==
+            WalDirtyStatus::Dirty) {
             // Since auto-commit ensures WAL flushed commit, if WAL is dirty
             // then it means that there is uncommitted data present
             fs = fdb_commit(fhandle, FDB_COMMIT_MANUAL_WAL_FLUSH);
