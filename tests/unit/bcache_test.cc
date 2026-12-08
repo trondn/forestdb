@@ -200,7 +200,8 @@ void multi_thread_test(
     uint8_t *buf;
     char *fname = (char *) "./bcache_testfile";
     std::vector<std::thread> tid(n);
-    worker_args* args = alca(worker_args, n);
+    std::vector<worker_args> args_storage(n);
+    worker_args* args = args_storage.data();
 
     remove_path("bcache_testfile");
 
