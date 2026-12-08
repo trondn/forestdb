@@ -564,7 +564,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
         if (ver_superblock_support(handle->file->version) &&
             offset >= filesize) {
             // circular scan
-            struct superblock *sb = handle->file->sb;
+            struct Superblock* sb = handle->file->sb;
             if (sb && sb->config) {
                 offset = blocksize * sb->config->num_sb;
                 cur_bmp_revnum++;
@@ -1806,7 +1806,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         // get the BID of the latest block
         // (it is OK if the block is not a DB header)
         bool dirty_data_exists = false;
-        struct superblock *sb = handle->file->sb;
+        struct Superblock* sb = handle->file->sb;
 
         if (sb_bmp_exists(sb)) {
             dirty_data_exists = false;

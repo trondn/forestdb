@@ -136,16 +136,16 @@ struct SbRsvBmp {
  *       _sb_init()
  *       _sb_move()
  */
-struct superblock {
+struct Superblock {
     /**
      * Defined in superblock.cc: DocioObject is incomplete here (docio.h
      * and superblock.h include each other through filemgr.h), and an
      * inline constructor would need it to destroy bmp_docs.
      */
-    superblock();
-    ~superblock();
-    superblock(const superblock&) = delete;
-    superblock& operator=(const superblock&) = delete;
+    Superblock();
+    ~Superblock();
+    Superblock(const Superblock&) = delete;
+    Superblock& operator=(const Superblock&) = delete;
 
     /**
      * Superblock configuration.
@@ -281,7 +281,7 @@ struct SbOps {
  * @param sb Pointer to superblock structure.
  * @return True if bitmap exists.
  */
-inline bool sb_bmp_exists(struct superblock* sb) {
+inline bool sb_bmp_exists(struct Superblock* sb) {
     if (sb && sb->bmp_size.load()) {
         return true;
     }
