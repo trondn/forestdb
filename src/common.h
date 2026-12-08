@@ -18,11 +18,11 @@
 #ifndef _JSAHN_COMMON_H
 #define _JSAHN_COMMON_H
 
-#include <stdlib.h>
-#include <stdint.h>
+#include <cstdint>
+#include <cstdlib>
 
 #undef NDEBUG
-#include <assert.h>
+#include <cassert>
 
 #include "option.h"
 #include "arch.h"

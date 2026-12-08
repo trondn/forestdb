@@ -18,7 +18,7 @@
 #ifndef _JSAHN_HASH_FUNCTIONS_H
 #define _JSAHN_HASH_FUNCTIONS_H
 
-#include <stdint.h>
+#include <cstdint>
 
 uint32_t hash_djb2(uint8_t *value, int len);
 uint32_t hash_djb2_last8(uint8_t *value, int len);

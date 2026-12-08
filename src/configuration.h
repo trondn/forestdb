@@ -18,7 +18,7 @@
 #ifndef _CONFIGURATION_H
 #define _CONFIGURATION_H
 
-#include <stdint.h>
+#include <cstdint>
 
 #include "common.h"
 #include "internal_types.h"

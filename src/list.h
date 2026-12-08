@@ -7,8 +7,8 @@
 #ifndef _JSAHN_LIST_H
 #define _JSAHN_LIST_H
 
-#include <stdint.h>
-#include <stddef.h>
+#include <cstddef>
+#include <cstdint>
 
 #include "arch.h"
 

@@ -18,7 +18,7 @@
 #ifndef _JSAHN_WAL_H
 #define _JSAHN_WAL_H
 
-#include <stdint.h>
+#include <cstdint>
 
 #include <expected>
 #include <list>

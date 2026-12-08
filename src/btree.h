@@ -11,7 +11,7 @@
 
 #include "common.h"
 #include "libforestdb/fdb_types.h"
-#include <stdint.h>
+#include <cstdint>
 
 #define _get_kvsize(kvsize, ksize, vsize) \
     (ksize) = ((kvsize) & 0xff00) >> 8;    \

@@ -17,7 +17,7 @@
 
 #include "libforestdb/fdb_types.h"
 
-#include <stdlib.h>
+#include <cstdlib>
 
 using ts_nsec = int64_t;
 static constexpr ts_nsec ERR_NS = 0xFFFFFFFF;

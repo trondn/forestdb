@@ -18,8 +18,8 @@
 #ifndef _JSAHN_BTREE_STR_KV_H
 #define _JSAHN_BTREE_STR_KV_H
 
-#include <stdint.h>
 #include "common.h"
+#include <cstdint>
 
 void btree_str_kv_set_key(void *key, void *str, size_t len);
 void btree_str_kv_get_key(void *key, void *strbuf, size_t *len);
