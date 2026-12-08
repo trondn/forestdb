@@ -19,6 +19,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <array>
+#include <vector>
+
 #include "docio.h"
 #include "wal.h"
 #include "fdb_internal.h"
@@ -58,8 +61,7 @@ fdb_status DocioHandle::fill_zero(bid_t bid, size_t pos) {
     // (Note that the checksum value of zero-filled DocioLength is 0x6F.)
 
     size_t blocksize = file->blocksize;
-    size_t len_size = sizeof(DocioLength);
-    uint8_t *zerobuf = alca(uint8_t, len_size);
+    std::array<uint8_t, sizeof(DocioLength)> zerobuf{};
 
     if (ver_non_consecutive_doc(file->version)) {
         // new version: support non-consecutive document block
@@ -69,14 +71,9 @@ fdb_status DocioHandle::fill_zero(bid_t bid, size_t pos) {
         blocksize -= BLK_MARKER_SIZE;
     }
 
-    if (pos + len_size <= blocksize) {
+    if (pos + zerobuf.size() <= blocksize) {
         // enough space in the block
-        memset(zerobuf, 0x0, len_size);
-        return file->write_offset(bid,
-                                  pos,
-                                  std::span<uint8_t>(zerobuf, len_size),
-                                  false,
-                                  log_callback);
+        return file->write_offset(bid, pos, zerobuf, false, log_callback);
     }
     // lack of space .. we don't need to fill zero bytes.
     return FDB_RESULT_SUCCESS;
@@ -183,17 +180,17 @@ bid_t DocioHandle::append_doc_raw(uint64_t size, void* buf) {
     }
     // insufficient space to fit entire document into current block
     bid_t begin, end, i, startpos;
-    bid_t *block_list, block_list_size = 0;
-    uint16_t* bmp_revnum_list;
+    bid_t block_list_size = 0;
     uint32_t nblock = size / blocksize;
     uint32_t remain = size % blocksize;
     uint64_t remainsize = size;
     fdb_status fs = FDB_RESULT_SUCCESS;
 
     // as blocks may not be consecutive, we need to maintain
-    // the list of BIDs.
-    block_list = (bid_t*)alca(bid_t, nblock + 1);
-    bmp_revnum_list = (uint16_t*)alca(uint16_t, nblock + 1);
+    // the list of BIDs. The number of blocks depends on the size of the
+    // document, so these must not be allocated on the stack.
+    std::vector<bid_t> block_list(nblock + 1);
+    std::vector<uint16_t> bmp_revnum_list(nblock + 1);
 
     // Simple append mode
     // The given doc is appended at the byte offset right next the last doc.
