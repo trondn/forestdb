@@ -62,12 +62,6 @@ if (BREAKPAD_FOUND)
         SET(BREAKPAD_SRC src/breakpad_win32.cc)
     elseif ("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux")
         SET(BREAKPAD_SRC src/breakpad_linux.cc)
-        # Breakpad has headers (which are dependencies for our breakpad
-        # integration code) that don't compile cleanly as C++11, so the
-        # GNU standard is used instead.
-        SET_SOURCE_FILES_PROPERTIES(src/breakpad_linux.cc
-                                    PROPERTIES
-                                    COMPILE_FLAGS ${CB_GNU_CXX11_OPTION})
     else()
         SET(BREAKPAD_SRC src/breakpad_dummy.cc)
     endif()
