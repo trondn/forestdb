@@ -392,8 +392,8 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
     // Try to flush the dirty data blocks first and then index blocks.
     size_t i = 0;
     bool consecutive_blocks = true;
-    DirtyBid** dirty_bids = alca(DirtyBid*, fname_item->num_shards);
-    memset(dirty_bids, 0x0, sizeof(DirtyBid*) * fname_item->num_shards);
+    std::vector<DirtyBid*> dirty_bids_storage(fname_item->num_shards);
+    DirtyBid** dirty_bids = dirty_bids_storage.data();
     while (1) {
         if (!(node = avl_first(&dirty_blocks))) {
             for (i = 0; i < fname_item->num_shards; ++i) {

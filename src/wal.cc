@@ -794,9 +794,11 @@ fdb_status Wal::find_impl(Transaction* txn,
         }
         // search by seqnum
         WalItemHeader temp_header;
+        std::vector<uint8_t> temp_key;
 
         if (file->kv_header) { // multi KV instance mode
-            temp_header.key = (void*)alca(uint8_t, file->config->chunksize);
+            temp_key.resize(file->config->chunksize);
+            temp_header.key = temp_key.data();
             kvid2buf(file->config->chunksize, kv_id, temp_header.key);
             item_query.header = &temp_header;
         }
