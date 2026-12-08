@@ -522,7 +522,7 @@ fdb_status sb_sync_circular(fdb_kvs_handle *handle)
     return fs;
 }
 
-sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle)
+SbDecision sb_check_block_reusing(fdb_kvs_handle* handle)
 
 {
     // start block reusing when
@@ -537,12 +537,12 @@ sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle)
     struct superblock *sb = handle->file->sb;
 
     if (!sb) {
-        return SBD_NONE;
+        return SbDecision::None;
     }
 
     if (handle->file->get_file_status() != file_status_t::FILE_NORMAL) {
         // being compacted file does not allow block reusing
-        return SBD_NONE;
+        return SbDecision::None;
     }
 
     uint64_t block_reusing_threshold =
@@ -550,12 +550,12 @@ sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle)
                     std::memory_order_relaxed);
     if (block_reusing_threshold == 0 || block_reusing_threshold >= 100) {
         // circular block reusing is disabled
-        return SBD_NONE;
+        return SbDecision::None;
     }
 
     filesize = handle->file->get_pos();
     if (filesize < SB_MIN_BLOCK_REUSING_FILESIZE) {
-        return SBD_NONE;
+        return SbDecision::None;
     }
 
     // at least # keeping headers should exist
@@ -564,13 +564,13 @@ sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle)
         sb->min_live_hdr_revnum +
                 handle->file->config->num_keeping_headers.load(
                         std::memory_order_relaxed)) {
-        return SBD_NONE;
+        return SbDecision::None;
     }
 
     live_datasize = fdb_estimate_space_used(handle->fhandle);
     if (filesize == 0 || live_datasize == 0 ||
         live_datasize > filesize) {
-        return SBD_NONE;
+        return SbDecision::None;
     }
 
     ratio = (filesize - live_datasize) * 100 / filesize;
@@ -578,28 +578,28 @@ sb_decision_t sb_check_block_reusing(fdb_kvs_handle *handle)
     if (ratio > block_reusing_threshold) {
         if (!sb_bmp_exists(sb)) {
             // block reusing has not been started yet
-            return SBD_RECLAIM;
+            return SbDecision::Reclaim;
         } else {
             // stale blocks are already being reused before
             if (sb->num_free_blocks == 0) {
                 if (sb->rsv_bmp) {
                     // reserved bitmap exists
-                    return SBD_SWITCH;
+                    return SbDecision::Switch;
                 } else {
                     // re-reclaim
-                    return SBD_RECLAIM;
+                    return SbDecision::Reclaim;
                 }
             } else if ( (sb->num_free_blocks * 100 <
                          sb->num_init_free_blocks * SB_PRE_RECLAIM_RATIO)) {
                 if (sb->num_init_free_blocks * handle->file->config->blocksize >
                     SB_MIN_BLOCK_REUSING_FILESIZE)  {
-                    return SBD_RESERVE;
+                    return SbDecision::Reserve;
                 }
             }
         }
     }
 
-    return SBD_NONE;
+    return SbDecision::None;
 }
 
 bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)

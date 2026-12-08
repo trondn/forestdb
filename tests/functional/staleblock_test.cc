@@ -124,7 +124,7 @@ void verify_staleblock_reuse_param_test() {
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
 
     // set block reuse threshold = 65
@@ -163,9 +163,9 @@ start_data_loading:
     // expect block reclaim only for valid threshold value
     sb_decision = sb_check_block_reusing(db);
     if (fconfig.block_reusing_threshold == 65) {
-        TEST_CHK(sb_decision == SBD_RECLAIM);
+        TEST_CHK(sb_decision == SbDecision::Reclaim);
     } else {
-        TEST_CHK(sb_decision == SBD_NONE);
+        TEST_CHK(sb_decision == SbDecision::None);
     }
 
     // intermediate cleanup
@@ -214,7 +214,7 @@ void reuse_with_snapshot_test() {
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db, *snap_db;
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
 
     fdb_config fconfig = fdb_get_default_config();
@@ -254,7 +254,7 @@ void reuse_with_snapshot_test() {
     } while (file_info.file_size < SB_MIN_BLOCK_REUSING_FILESIZE);
 
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     // open snapshot
     status = fdb_snapshot_open(db, &snap_db, 8);
@@ -274,7 +274,7 @@ void reuse_with_snapshot_test() {
         TEST_STATUS(status);
         sb_decision = sb_check_block_reusing(db);
         i++;
-    } while (sb_decision != SBD_NONE);
+    } while (sb_decision != SbDecision::None);
 
     // delete original keys
     n = 2 * fconfig.num_keeping_headers;
@@ -497,7 +497,7 @@ void snapshot_before_block_reuse_test(bool inmem) {
     fdb_status status;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
 
     remove_files_with_prefix("staleblktest");
@@ -553,7 +553,7 @@ void snapshot_before_block_reuse_test(bool inmem) {
 
     // verify in reclaim mode
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     // expect pre-reuse data retained
     status = fdb_get_kv(snap_db, key, strlen(key) + 1, &rvalue, &rvalue_len);
@@ -689,7 +689,7 @@ void snapshot_inmem_before_block_reuse_test() {
     fdb_status status;
     fdb_config fconfig = fdb_get_default_config();
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
 
     remove_files_with_prefix("staleblktest");
@@ -740,7 +740,7 @@ void snapshot_inmem_before_block_reuse_test() {
 
     // verify in reclaim mode
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     // expect pre-reuse data retained
     status = fdb_get_kv(snap_db, key, strlen(key) + 1, &rvalue, &rvalue_len);
@@ -796,7 +796,7 @@ void variable_value_size_test() {
     fdb_kvs_handle *db;
     fdb_kvs_handle *snap_db, *snap_db2;
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
 
     fdb_config fconfig = fdb_get_default_config();
@@ -846,7 +846,7 @@ void variable_value_size_test() {
     } while (file_info.file_size < SB_MIN_BLOCK_REUSING_FILESIZE);
 
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     status = fdb_commit(dbfile, FDB_COMMIT_NORMAL);
     TEST_STATUS(status);
@@ -928,7 +928,7 @@ void rollback_with_num_keeping_headers() {
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
     fdb_kvs_info kvs_info;
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
 
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -970,7 +970,7 @@ void rollback_with_num_keeping_headers() {
 
     // expect block reclaim
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     // reclaim old header via 11th commit
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -1018,7 +1018,7 @@ void crash_and_recover_with_num_keeping_test() {
     fdb_kvs_handle *db, *snap_db;
     fdb_file_info file_info;
     fdb_kvs_info kvs_info;
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
 
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
     fdb_config fconfig = fdb_get_default_config();
@@ -1059,7 +1059,7 @@ void crash_and_recover_with_num_keeping_test() {
 
     // expect block reclaim
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
     TEST_STATUS(status);
@@ -1121,7 +1121,7 @@ void crash_and_recover_with_num_keeping_test() {
 
     // not reusing blocks
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_NONE);
+    TEST_CHK(sb_decision == SbDecision::None);
 
     // append until reuse
     for (i = 0; i < ndocs; i++) {
@@ -1132,7 +1132,7 @@ void crash_and_recover_with_num_keeping_test() {
         TEST_STATUS(status);
     }
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     status = fdb_kvs_close(snap_db);
     TEST_STATUS(status);
@@ -1156,7 +1156,7 @@ void reuse_on_delete_test() {
     fdb_status status;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
 
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1198,7 +1198,7 @@ void reuse_on_delete_test() {
 
     // expect NO REUSE
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_NONE);
+    TEST_CHK(sb_decision == SbDecision::None);
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
     TEST_STATUS(status);
 
@@ -1210,7 +1210,7 @@ void reuse_on_delete_test() {
     }
 
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     // reload 1/4 all keys again and expect no file size growth
     // since all docs being reused
@@ -1224,7 +1224,7 @@ void reuse_on_delete_test() {
 
     // expect to still be in reuse mode
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     status = fdb_close(dbfile);
     TEST_STATUS(status);
@@ -1246,7 +1246,7 @@ void fragmented_reuse_test() {
     fdb_status status;
     fdb_file_handle *dbfile;
     fdb_kvs_handle *db;
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
     fdb_kvs_info kvs_info;
 
@@ -1294,7 +1294,7 @@ void fragmented_reuse_test() {
 
     // verify blocks not being reused
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_NONE);
+    TEST_CHK(sb_decision == SbDecision::None);
 
     // manual compaction
     fpos = db->file->get_pos();
@@ -1314,7 +1314,7 @@ void fragmented_reuse_test() {
         TEST_STATUS(status);
     }
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_NONE);
+    TEST_CHK(sb_decision == SbDecision::None);
 
     // delete rest of docs
     for (i = ndocs / 2; i < ndocs; i++) {
@@ -1333,7 +1333,7 @@ void fragmented_reuse_test() {
     status = fdb_get_kvs_info(db, &kvs_info);
     TEST_STATUS(status);
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision != SBD_NONE);
+    TEST_CHK(sb_decision != SbDecision::None);
 
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
     TEST_STATUS(status);
@@ -1358,7 +1358,7 @@ void enter_reuse_via_separate_kvs_test() {
     fdb_kvs_handle *db, *db2;
     fdb_doc* rdoc = nullptr;
     fdb_iterator *iterator;
-    sb_decision_t sb_decision;
+    SbDecision sb_decision;
     fdb_file_info file_info;
 
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
@@ -1403,7 +1403,7 @@ void enter_reuse_via_separate_kvs_test() {
     ndocs = i;
 
     sb_decision = sb_check_block_reusing(db);
-    TEST_CHK(sb_decision == SBD_RECLAIM);
+    TEST_CHK(sb_decision == SbDecision::Reclaim);
 
     // commit
     status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -1526,7 +1526,7 @@ void superblock_recovery_test() {
         TEST_STATUS(status);
     };
 
-    TEST_CHK(sb_check_block_reusing(db) == SBD_RECLAIM);
+    TEST_CHK(sb_check_block_reusing(db) == SbDecision::Reclaim);
 
     // close previous handle
     status = fdb_kvs_close(db);
