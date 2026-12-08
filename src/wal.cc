@@ -1302,10 +1302,10 @@ fdb_status Wal::flush_impl(fdb_kvs_handle* handle,
 
     // scan and flush entries in the avl-tree or list
     if (do_sort) {
-        AvlNode* a = avl_first(tree);
-        while (a) {
-            item = _get_entry(a, WalItem, avl_flush);
-            a = avl_next(a);
+        AvlNode* node = avl_first(tree);
+        while (node) {
+            item = _get_entry(node, WalItem, avl_flush);
+            node = avl_next(node);
             if (item->flag & WAL_ITEM_FLUSHED_OUT) {
                 continue; // need not flush this item into main index..
             } // item exists solely for in-memory snapshots
@@ -1320,10 +1320,10 @@ fdb_status Wal::flush_impl(fdb_kvs_handle* handle,
             }
         }
     } else {
-        ListElem* a = list_begin(list_head);
-        while (a) {
-            item = _get_entry(a, WalItem, list_elem_flush);
-            a = list_next(a);
+        ListElem* elem = list_begin(list_head);
+        while (elem) {
+            item = _get_entry(elem, WalItem, list_elem_flush);
+            elem = list_next(elem);
             if (item->flag & WAL_ITEM_FLUSHED_OUT) {
                 continue; // need not flush this item into main index..
             } // item exists solely for in-memory snapshots

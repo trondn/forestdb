@@ -649,13 +649,13 @@ static void test_writer_multi_readers(writer_type wtype,
     tid[i] = std::thread(_writer_thread, &wargs);
 
     // wait for thread termination
-    for (size_t i = 0; i < (num_readers + 1); ++i) {
-        tid[i].join();
+    for (auto& thread : tid) {
+        thread.join();
     }
 
     // free all documents
-    for (int i = 0 ; i < num_docs; ++i){
-        fdb_doc_free(docs.at(i));
+    for (auto* doc : docs) {
+        fdb_doc_free(doc);
     }
 
     // shutdown
