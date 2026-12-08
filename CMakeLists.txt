@@ -44,13 +44,15 @@ if ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
     add_definitions(-D_LATENCY_STATS_DUMP_TO_FILE)
 endif()
 
-if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
-   # using /W0 cause msvc to print out a warning that it overrides
-   # previous settings (/W3 is added by default).
-   # Let's just disable the ones we're "violating"
-   # (we should probably fix them at some point?)
-   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4716 /wd4244 /wd4267 /wd4101 /wd4800 /wd4700 /wd4018 /wd4102")
-endif()
+# Disable the MSVC warnings ForestDB still violates (for ForestDB and
+# its tests only):
+#   C4018 signed/unsigned mismatch in comparison
+#   C4101 unreferenced local variable
+#   C4102 unreferenced label
+#   C4244 conversion with possible loss of data
+#   C4267 conversion from size_t with possible loss of data
+#   C4800 forcing value to bool
+add_compile_options("$<$<CXX_COMPILER_ID:MSVC>:/wd4018;/wd4101;/wd4102;/wd4244;/wd4267;/wd4800>")
 
 # The platform specific parts of ForestDB (file operations and crash
 # handling). This is a static library rather than an object library so
