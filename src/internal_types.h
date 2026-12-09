@@ -754,7 +754,17 @@ struct StaleData {
      * Length of the stale data
      */
     uint32_t len;
-    AvlNode avl;
+};
+
+/**
+ * In-memory structure for stale info (corresponding to a system doc).
+ */
+struct StaleInfoEntry {
+    std::vector<uint8_t> ctx;
+    uint64_t offset = 0;
+    uint64_t doclen = 0;
+    uint32_t ctxlen = 0;
+    uint32_t comp_ctxlen = 0;
 };
 
 #define FDB_FLAG_SEQTREE_USE (0x1)

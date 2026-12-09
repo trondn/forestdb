@@ -2653,29 +2653,11 @@ void FileMgr::clear_stale_list() {
 }
 
 void FileMgr::clear_stale_info_tree() {
-    AvlNode* a;
-    StaleInfoCommit* commit;
-
-    a = avl_first(&stale_info_tree);
-    while (a) {
-        commit = _get_entry(a, StaleInfoCommit, avl);
-        a = avl_next(&commit->avl);
-        avl_remove(&stale_info_tree, &commit->avl);
-        delete commit;
-    }
+    stale_info_tree.clear();
 }
 
 void FileMgr::clear_mergetree() {
-    AvlNode* a;
-    StaleData* entry;
-
-    a = avl_first(&mergetree);
-    while (a) {
-        entry = _get_entry(a, StaleData, avl);
-        a = avl_next(&entry->avl);
-        avl_remove(&mergetree, &entry->avl);
-        free(entry);
-    }
+    mergetree.clear();
 }
 
 void FileMgr::add_stale_block(bid_t pos, size_t len) {

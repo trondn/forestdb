@@ -27,7 +27,7 @@
 #include "common.h"
 
 #include "filemgr.h"
-#include "avltree.h"
+#include "internal_types.h"
 
 /**
  * Gather stale region info from stale list and store it as a system doc.
@@ -65,33 +65,6 @@ struct StaleHeaderInfo {
     filemgr_header_revnum_t revnum;
     bid_t bid;
 };
-
-// in-memory structure for stale info
-// (corresponding to a system doc)
-struct StaleInfoEntry {
-    // document body
-    std::vector<uint8_t> ctx;
-    // document offset
-    uint64_t offset = 0;
-    // actual document length on disk
-    uint64_t doclen = 0;
-    // length of 'ctx'
-    uint32_t ctxlen = 0;
-    // length of compressed 'ctx'
-    uint32_t comp_ctxlen = 0;
-};
-
-// in-memory structure for stale info
-// (corresponding to a commit, an entry of stale-block-tree)
-struct StaleInfoCommit {
-    AvlNode avl{};
-    // commit revision number
-    filemgr_header_revnum_t revnum = 0;
-    // list of system docs (there will be more than one doc)
-    std::vector<StaleInfoEntry> doc_list;
-};
-static_assert(std::is_standard_layout_v<StaleInfoCommit>,
-              "_get_entry() requires StaleInfoCommit to be standard layout");
 
 /**
  * Gather and merge all stale regions up to 'stale_header', and then return the list
