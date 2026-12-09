@@ -469,8 +469,8 @@ static void _fetch_stale_info_doc(void* ctx,
     }
 }
 
-ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
-                                         StaleHeaderInfo stale_header) {
+std::vector<ReusableBlock> fdb_get_reusable_block(
+        fdb_kvs_handle* handle, StaleHeaderInfo stale_header) {
     int64_t delta;
     int r;
     uint8_t keybuf[64];
@@ -555,11 +555,7 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
                                     revnum,
                                     entry.offset);
 
-                            ReusableBlockList ret;
-                            ret.n_blocks = 0;
-                            ret.blocks = nullptr;
-
-                            return ret;
+                            return {};
                         }
 
                         // fetch the context
@@ -660,14 +656,9 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
     }
 
     // now merge stale regions as large as possible
-    size_t n_blocks =0 ;
     size_t blocksize = handle->file->blocksize;
-    uint32_t max_blocks = 256;
     uint32_t front_margin;
-    ReusableBlockList ret;
-    ReusableBlock* blocks_arr;
-
-    blocks_arr = (ReusableBlock*)calloc(max_blocks, sizeof(ReusableBlock));
+    std::vector<ReusableBlock> blocks;
 
     auto it = mergetree.begin();
     while (it != mergetree.end()) {
@@ -723,14 +714,8 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
         }
 
         // calculate # blocks and add to 'blocks'
-        blocks_arr[n_blocks].bid = item_pos / blocksize;
-        blocks_arr[n_blocks].count = item_len / blocksize;
-        n_blocks += 1;
-        if (n_blocks >= max_blocks) {
-            max_blocks *= 2;
-            blocks_arr = (ReusableBlock*)realloc(
-                    blocks_arr, max_blocks * sizeof(ReusableBlock));
-        }
+        blocks.push_back(ReusableBlock{.bid = item_pos / blocksize,
+                                       .count = item_len / blocksize});
 
         if (front_margin) {
             // adjust the existing item to indicate 'A' in above example
@@ -744,9 +729,8 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
         uint32_t remaining_len = item_len % blocksize;
         if (remaining_len) {
             // add a new item for the remaining region ('D' in above example)
-            const uint64_t new_pos = (blocks_arr[n_blocks - 1].bid +
-                                      blocks_arr[n_blocks - 1].count) *
-                                     blocksize;
+            const uint64_t new_pos =
+                    (blocks.back().bid + blocks.back().count) * blocksize;
             auto new_it = mergetree.emplace(new_pos, remaining_len).first;
             it = std::next(new_it);
         }
@@ -762,9 +746,7 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
     fdb_gather_stale_blocks(handle, revnum, BLK_NOT_FOUND, BLK_NOT_FOUND,
                             0, e_last, true);
 
-    ret.n_blocks = n_blocks;
-    ret.blocks = blocks_arr;
-    return ret;
+    return blocks;
 }
 
 void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
