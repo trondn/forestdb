@@ -22,12 +22,9 @@
 #include <time.h>
 #include <mutex>
 #include <thread>
+#include <vector>
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
-#endif
-
-#ifdef __APPLE__
-#include <vector>
 #endif
 
 #include "libforestdb/forestdb.h"
@@ -38,10 +35,6 @@
 #define KSIZE (32)
 #define MSIZE (32)
 #define VSIZE (100)
-
-#ifndef __APPLE__
-#include <vector>
-#endif
 
 static size_t num_readers(2);
 static const char *test_filename;
