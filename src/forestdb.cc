@@ -663,8 +663,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
         // remove self: WARNING must not close this handle if snapshots
         // are yet to open this file
         old_file->remove_pending(new_db.file, &new_db.log_callback);
-        old_file->close(0, handle->filename, &handle->log_callback);
-        free(new_db.filename);
+        old_file->close(0, handle->filename.c_str(), &handle->log_callback);
         return FDB_RESULT_FAIL_BY_COMPACTION;
     }
 
@@ -1485,15 +1484,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
     // is closed through filemgr::close().
     handle_out->file->incr_ref_count();
 
-    bool filename_allocated = false;
-    if (handle_out->filename) {
-        handle_out->filename = (char *)realloc(handle_out->filename,
-                                               strlen(handle_in->filename)+1);
-    } else {
-        handle_out->filename = (char*)malloc(strlen(handle_in->filename)+1);
-        filename_allocated = true;
-    }
-    strcpy(handle_out->filename, handle_in->filename);
+    handle_out->filename = handle_in->filename;
 
     // initialize the docio handle.
     auto created_dhandle =
@@ -1501,9 +1492,6 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
                                 handle_out->config.compress_document_body,
                                 &handle_out->log_callback);
     if (!created_dhandle) {
-        if (filename_allocated) {
-            free(handle_out->filename);
-        }
         return created_dhandle.error();
     }
     handle_out->dhandle = created_dhandle->release();
@@ -1623,8 +1611,7 @@ static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
     handle->bhandle = nullptr;
     delete handle->dhandle;
     handle->dhandle = nullptr;
-    free(handle->filename);
-    handle->filename = nullptr;
+    handle->filename.clear();
 }
 
 /**
@@ -1754,13 +1741,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         target_filename = virtual_filename;
     }
 
-    if (handle->filename) {
-        handle->filename = (char *)realloc(handle->filename,
-                                           strlen(target_filename)+1);
-    } else {
-        handle->filename = (char*)malloc(strlen(target_filename)+1);
-    }
-    strcpy(handle->filename, target_filename);
+    handle->filename = target_filename;
 
     // If cloning from a snapshot handle, fdb_snapshot_open would have already
     // set handle->last_hdr_bid to the block id of required header, so rewind..
@@ -2316,7 +2297,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                     (*old_file)->remove_pending(handle->file,
                                                 &handle->log_callback);
                     (*old_file)->close(
-                            0, handle->filename, &handle->log_callback);
+                            0, handle->filename.c_str(), &handle->log_callback);
                 }
             }
         }
@@ -3040,7 +3021,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
         if (handle->config.compaction_mode == FDB_COMPACTION_AUTO) {
             // compaction daemon mode .. just close and then open
             char filename[FDB_MAX_FILENAME_LEN];
-            strcpy(filename, handle->filename);
+            strcpy(filename, handle->filename.c_str());
 
             // We don't need to maintain fhandle list for the old file
             // as there will be no more mutation on the file.
@@ -4731,7 +4712,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
                               &handle->log_callback);
     if (status != FDB_RESULT_SUCCESS) {
         old_file->unlock_writer();
-        old_file->close(0, handle->filename, &handle->log_callback);
+        old_file->close(0, handle->filename.c_str(), &handle->log_callback);
         new_file->unlock_writer();
         return status;
     }
@@ -4777,7 +4758,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
 
     // Don't clean up the buffer cache entries for the old file.
     // They will be cleaned up later.
-    old_file->close(0, handle->filename, &handle->log_callback);
+    old_file->close(0, handle->filename.c_str(), &handle->log_callback);
 
     handle->bhandle->reset_subblock_info();
 
@@ -6698,18 +6679,12 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     BTree *new_staletree = nullptr, *old_staletree;
     HBTrie* new_seqtrie = nullptr;
     KvsStat kvs_stat;
-    size_t filename_len;
     // Copy the incoming handle into the handle that is being reset
     handle->shallow_copy_from(*handle_in);
 
     handle->handle_busy.store(false);
 
-    filename_len = strlen(handle_in->filename)+1;
-    handle->filename = (char *) malloc(filename_len);
-    if (!handle->filename) { // LCOV_EXCL_START
-        return FDB_RESULT_ALLOC_FAIL;
-    } // LCOV_EXCL_STOP
-    strcpy(handle->filename, handle_in->filename);
+    handle->filename = handle_in->filename;
 
     // create new hb-trie and related handles
     auto new_bhandle = BTreeBlkHandle::create(
@@ -6719,14 +6694,12 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                                 handle->config.compress_document_body,
                                 &handle->log_callback);
     if (!created_dhandle) { // LCOV_EXCL_START
-        free(handle->filename);
         return created_dhandle.error();
     } // LCOV_EXCL_STOP
     auto new_dhandle = std::move(*created_dhandle);
 
     new_trie = new HBTrie();
     if (!new_trie) { // LCOV_EXCL_START
-        free(handle->filename);
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
     new_trie->init(handle->trie->chunksize,
@@ -6749,7 +6722,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
         if (handle->kvs) { // multi KV instance mode
             new_seqtrie = new HBTrie();
             if (!new_seqtrie) { // LCOV_EXCL_START
-                free(handle->filename);
                 delete new_trie;
                 return FDB_RESULT_ALLOC_FAIL;
             } // LCOV_EXCL_STOP
@@ -6768,14 +6740,12 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
             if (!seq_kv_ops) { // LCOV_EXCL_START
-                free(handle->filename);
                 delete new_trie;
                 return FDB_RESULT_ALLOC_FAIL;
             } // LCOV_EXCL_STOP
 
             new_seqtree = (BTree*)calloc(1, sizeof(BTree));
             if (!new_seqtree) { // LCOV_EXCL_START
-                free(handle->filename);
                 delete new_trie;
                 free(seq_kv_ops);
                 return FDB_RESULT_ALLOC_FAIL;
@@ -6797,7 +6767,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     if (ver_staletree_support(ver_get_latest_magic())) {
         BTreeKVOps* stale_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
         if (!stale_kv_ops) { // LCOV_EXCL_START
-            free(handle->filename);
             delete new_trie;
             if (!handle->kvs && new_seqtree) {
                 free(new_seqtree->kv_ops);
@@ -6837,13 +6806,12 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     fconfig.options |= FILEMGR_CREATE;
 
     // open same file again, so the root kv handle can be redirected to this
-    auto reopened = FileMgr::open((char*)handle->filename,
+    auto reopened = FileMgr::open(handle->filename.c_str(),
                                   handle->fileops,
                                   &fconfig,
                                   &handle->log_callback);
     if (!reopened) { // LCOV_EXCL_START
         handle->file->unlock_writer();
-        free(handle->filename);
         delete new_trie;
         delete handle->seqtrie;
         return reopened.error();
@@ -7709,7 +7677,7 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
     }
 
     fs = handle->file->close(handle->config.cleanup_cache_onclose,
-                             handle->filename,
+                             handle->filename.c_str(),
                              &handle->log_callback);
     if (fs != FDB_RESULT_SUCCESS) {
         return fs;
@@ -7987,7 +7955,7 @@ static fdb_status fdb_get_file_info_impl(fdb_file_handle* fhandle,
 
     if (handle->config.compaction_mode == FDB_COMPACTION_AUTO) {
         // compaction daemon mode
-        info->filename = handle->filename;
+        info->filename = handle->filename.c_str();
     } else {
         info->filename = handle->file->filename.c_str();
     }
