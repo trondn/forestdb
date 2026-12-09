@@ -34,15 +34,20 @@ inline int _wal_keycmp(const void* key1,
                        size_t keylen1,
                        const void* key2,
                        size_t keylen2) {
-    if (keylen1 == keylen2) {
-        return memcmp(key1, key2, keylen1);
-    }
     size_t len = std::min(keylen1, keylen2);
-    int cmp = memcmp(key1, key2, len);
-    if (cmp != 0) {
-        return cmp;
+    if (len > 0) {
+        int cmp = std::memcmp(key1, key2, len);
+        if (cmp != 0) {
+            return cmp;
+        }
     }
-    return static_cast<int>(keylen1) - static_cast<int>(keylen2);
+    if (keylen1 < keylen2) {
+        return -1;
+    }
+    if (keylen1 > keylen2) {
+        return 1;
+    }
+    return 0;
 }
 
 inline int __wal_cmp_bykey(const WalItemHeader& aa,
