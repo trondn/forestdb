@@ -1823,14 +1823,16 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         if (handle->kvs && handle->kvs->id > 0) {
             if (kv_info_offset != BLK_NOT_FOUND) {
                 if (!handle->file->get_kv_header()) {
-                    KvsHeader* kv_header;
-                    _fdb_kvs_header_create(&kv_header);
+                    auto kv_header = _fdb_kvs_header_create();
                     // KV header already exists but not loaded .. read & import
-                    fdb_kvs_header_read(kv_header, handle->dhandle,
-                                        kv_info_offset, version, false);
-                    if (!handle->file->set_kv_header(kv_header,
-                                                     fdb_kvs_header_free)) {
-                        _fdb_kvs_header_free(kv_header);
+                    fdb_kvs_header_read(kv_header.get(),
+                                        handle->dhandle,
+                                        kv_info_offset,
+                                        version,
+                                        false);
+                    if (handle->file->set_kv_header(kv_header.get(),
+                                                    fdb_kvs_header_free)) {
+                        kv_header.release();
                     }
                 }
                 seqnum = _fdb_kvs_get_seqnum(handle->file->kv_header,
@@ -1969,29 +1971,31 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                     continue;
                 }
 
-                KvsHeader* kv_header;
+                auto kv_header = _fdb_kvs_header_create();
                 DocioObject doc;
 
-                _fdb_kvs_header_create(&kv_header);
                 memset(&doc, 0, sizeof(DocioObject));
                 auto doc_res =
                         handle->dhandle->read_doc(kv_info_offset, &doc, true);
 
                 if (!doc_res || *doc_res == 0) {
                     header_len = 0; // fail
-                    _fdb_kvs_header_free(kv_header);
                 } else {
-                    _fdb_kvs_header_import(kv_header, doc.body,
-                                           doc.length.bodylen, version, false);
+                    _fdb_kvs_header_import(
+                            kv_header.get(),
+                            {static_cast<const uint8_t*>(doc.body),
+                             doc.length.bodylen},
+                            version,
+                            false);
                     // get local sequence number for the KV instance
-                    seqnum = _fdb_kvs_get_seqnum(kv_header,
+                    seqnum = _fdb_kvs_get_seqnum(kv_header.get(),
                                                  handle->kvs->id);
                     if (!handle->shandle) {
                         // rollback: replace kv_header stats
                         // read from the current header's kv_header
                         KvsStat stat_src, stat_dst;
                         kvs_stat_get_kv_header(
-                                kv_header, handle->kvs->id, &stat_src);
+                                kv_header.get(), handle->kvs->id, &stat_src);
                         kvs_stat_get(handle->file, handle->kvs->id, &stat_dst);
                         // update ndocs, datasize, nlivenodes
                         // into the current file's kv_header
@@ -2003,7 +2007,6 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                         stat_dst.nlivenodes = stat_src.nlivenodes;
                         kvs_stat_set(handle->file, handle->kvs->id, stat_dst);
                     }
-                    _fdb_kvs_header_free(kv_header);
                     free_docio_object(&doc, 1, 1, 1);
                 }
             }
@@ -5871,16 +5874,14 @@ static fdb_status _fdb_compact_replay_rollback(
                 stat.nlivenodes = nlivenodes;
                 stat.datasize = datasize;
             } else if (kv_info_offset != BLK_NOT_FOUND) {
-                KvsHeader* kv_header;
-                _fdb_kvs_header_create(&kv_header);
-                fdb_kvs_header_read(kv_header,
+                auto kv_header = _fdb_kvs_header_create();
+                fdb_kvs_header_read(kv_header.get(),
                                     new_handle->dhandle,
                                     kv_info_offset,
                                     header->version,
                                     false);
-                hdr_seqnum = _fdb_kvs_get_seqnum(kv_header, kv_id);
-                kvs_stat_get_kv_header(kv_header, kv_id, &stat);
-                _fdb_kvs_header_free(kv_header);
+                hdr_seqnum = _fdb_kvs_get_seqnum(kv_header.get(), kv_id);
+                kvs_stat_get_kv_header(kv_header.get(), kv_id, &stat);
             } else {
                 hdr_seqnum = 0;
             }
@@ -8165,8 +8166,10 @@ static fdb_status fdb_get_all_snap_markers_impl(
                 fdb_free_snap_markers(markers, i);
                 return !doc_res ? doc_res.error() : FDB_RESULT_READ_FAIL;
             }
-            status = _fdb_kvs_get_snap_info(doc.body, version,
-                                            &markers[i]);
+            status = _fdb_kvs_get_snap_info(
+                    {static_cast<const uint8_t*>(doc.body), doc.length.bodylen},
+                    version,
+                    &markers[i]);
             if (status != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
                 fdb_free_snap_markers(markers, i);
                 return status;

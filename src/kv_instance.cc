@@ -457,8 +457,8 @@ KvsHeader::~KvsHeader() {
     delete idx_id;
 }
 
-void _fdb_kvs_header_create(KvsHeader** kv_header_ptr) {
-    *kv_header_ptr = new KvsHeader();
+std::unique_ptr<KvsHeader> _fdb_kvs_header_create() {
+    return std::make_unique<KvsHeader>();
 }
 
 void fdb_kvs_header_create(FileMgr* file) {
@@ -466,7 +466,7 @@ void fdb_kvs_header_create(FileMgr* file) {
         return; // already exist
     }
 
-    _fdb_kvs_header_create(&file->kv_header);
+    file->kv_header = _fdb_kvs_header_create().release();
     file->free_kv_header = fdb_kvs_header_free;
 }
 
@@ -493,12 +493,14 @@ void fdb_kvs_header_copy(fdb_kvs_handle* handle,
     KvsNode *node_old, *node_new;
 
     if (create_new) {
-        KvsHeader* kv_header;
         // copy KV header data in 'handle' to new file
-        _fdb_kvs_header_create(&kv_header);
+        auto kv_header = _fdb_kvs_header_create();
         // read from 'handle->dhandle', and import into 'new_file'
-        fdb_kvs_header_read(kv_header, handle->dhandle,
-                            handle->kv_info_offset, handle->file->version, false);
+        fdb_kvs_header_read(kv_header.get(),
+                            handle->dhandle,
+                            handle->kv_info_offset,
+                            handle->file->version,
+                            false);
 
         // write KV header in 'new_file' using 'new_dhandle'
         uint64_t new_kv_info_offset;
@@ -511,10 +513,9 @@ void fdb_kvs_header_copy(fdb_kvs_handle* handle,
             *new_file_kv_info_offset = new_kv_info_offset;
         }
 
-        if (!new_file->set_kv_header(kv_header, fdb_kvs_header_free)) {
-            // LCOV_EXCL_START
-            _fdb_kvs_header_free(kv_header);
-        } // LCOV_EXCL_STOP
+        if (new_file->set_kv_header(kv_header.get(), fdb_kvs_header_free)) {
+            kv_header.release();
+        }
         fdb_kvs_header_reset_all_stats(new_file);
     }
 
@@ -684,8 +685,7 @@ static std::vector<uint8_t> _fdb_kvs_header_export(KvsHeader* kv_header,
 }
 
 void _fdb_kvs_header_import(KvsHeader* kv_header,
-                            void* data,
-                            size_t len,
+                            std::span<const uint8_t> data,
                             uint64_t version,
                             bool only_seq_nums) {
     uint64_t i, offset = 0;
@@ -699,12 +699,12 @@ void _fdb_kvs_header_import(KvsHeader* kv_header,
     KvsNode* node;
 
     // # KV instances
-    memcpy(&_n_kv, (uint8_t*)data + offset, sizeof(_n_kv));
+    memcpy(&_n_kv, data.data() + offset, sizeof(_n_kv));
     offset += sizeof(_n_kv);
     n_kv = _endian_decode(_n_kv);
 
     // ID counter
-    memcpy(&_id_counter, (uint8_t*)data + offset, sizeof(_id_counter));
+    memcpy(&_id_counter, data.data() + offset, sizeof(_id_counter));
     offset += sizeof(_id_counter);
     id_counter = _endian_decode(_id_counter);
 
@@ -723,7 +723,7 @@ void _fdb_kvs_header_import(KvsHeader* kv_header,
     for (i=0;i<n_kv;++i){
         // name length
         uint64_t name_offset;
-        memcpy(&_name_len, (uint8_t*)data + offset, sizeof(_name_len));
+        memcpy(&_name_len, data.data() + offset, sizeof(_name_len));
         offset += sizeof(_name_len);
         name_offset = offset;
         name_len = _endian_decode(_name_len);
@@ -732,7 +732,7 @@ void _fdb_kvs_header_import(KvsHeader* kv_header,
         offset += name_len;
 
         // KV ID
-        memcpy(&_kv_id, (uint8_t*)data + offset, sizeof(_kv_id));
+        memcpy(&_kv_id, data.data() + offset, sizeof(_kv_id));
         offset += sizeof(_kv_id);
         kv_id = _endian_decode(_kv_id);
 
@@ -745,41 +745,39 @@ void _fdb_kvs_header_import(KvsHeader* kv_header,
         } else {
             node = new KvsNode{};
             node->kvs_name = (char *)malloc(name_len);
-            memcpy(node->kvs_name, (uint8_t*)data + name_offset, name_len);
+            memcpy(node->kvs_name, data.data() + name_offset, name_len);
             node->id = kv_id;
             kvs_ops_stat_init(&node->op_stat);
         }
 
         // seq number
-        memcpy(&_seqnum, (uint8_t*)data + offset, sizeof(_seqnum));
+        memcpy(&_seqnum, data.data() + offset, sizeof(_seqnum));
         offset += sizeof(_seqnum);
         seqnum = _endian_decode(_seqnum);
         node->seqnum = seqnum;
 
         // # live index nodes
-        memcpy(&_nlivenodes, (uint8_t*)data + offset, sizeof(_nlivenodes));
+        memcpy(&_nlivenodes, data.data() + offset, sizeof(_nlivenodes));
         offset += sizeof(_nlivenodes);
 
         // # docs
-        memcpy(&_ndocs, (uint8_t*)data + offset, sizeof(_ndocs));
+        memcpy(&_ndocs, data.data() + offset, sizeof(_ndocs));
         offset += sizeof(_ndocs);
 
         // datasize
-        memcpy(&_datasize, (uint8_t*)data + offset, sizeof(_datasize));
+        memcpy(&_datasize, data.data() + offset, sizeof(_datasize));
         offset += sizeof(_datasize);
 
         // flags
-        memcpy(&_flags, (uint8_t*)data + offset, sizeof(_flags));
+        memcpy(&_flags, data.data() + offset, sizeof(_flags));
         offset += sizeof(_flags);
         flags = _endian_decode(_flags);
 
         if (is_deltasize) {
             // delta document + index size since previous commit
-            memcpy(&_deltasize, (uint8_t*)data + offset,
-                   sizeof(_deltasize));
+            memcpy(&_deltasize, data.data() + offset, sizeof(_deltasize));
             offset += sizeof(_deltasize);
-            memcpy(&_ndeletes, (uint8_t*)data + offset,
-                   sizeof(_ndeletes));
+            memcpy(&_ndeletes, data.data() + offset, sizeof(_ndeletes));
             offset += sizeof(_ndeletes);
         }
 
@@ -801,9 +799,9 @@ void _fdb_kvs_header_import(KvsHeader* kv_header,
     }
 }
 
-fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
-                                  fdb_snapshot_info_t *snap_info)
-{
+fdb_status _fdb_kvs_get_snap_info(std::span<const uint8_t> data,
+                                  uint64_t version,
+                                  fdb_snapshot_info_t* snap_info) {
     int i, offset = 0, sizeof_skipped_segments;
     uint16_t name_len, _name_len;
     int64_t n_kv, _n_kv;
@@ -817,7 +815,7 @@ fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
     }
 
     // # KV instances
-    memcpy(&_n_kv, (uint8_t*)data + offset, sizeof(_n_kv));
+    memcpy(&_n_kv, data.data() + offset, sizeof(_n_kv));
     offset += sizeof(_n_kv);
     // since n_kv doesn't count the default KVS, increase it by 1.
     n_kv = _endian_decode(_n_kv) + 1;
@@ -846,20 +844,20 @@ fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
     for (i = 0; i < n_kv-1; ++i){
         fdb_kvs_commit_marker_t *info = &snap_info->kvs_markers[i];
         // Read the kv store name length
-        memcpy(&_name_len, (uint8_t*)data + offset, sizeof(_name_len));
+        memcpy(&_name_len, data.data() + offset, sizeof(_name_len));
         offset += sizeof(_name_len);
         name_len = _endian_decode(_name_len);
 
         // Retrieve the KV Store name
         info->kv_store_name = (char *)malloc(name_len); // TODO: cleanup if err
-        memcpy(info->kv_store_name, (uint8_t*)data + offset, name_len);
+        memcpy(info->kv_store_name, data.data() + offset, name_len);
         offset += name_len;
 
         // Skip over KV ID
         offset += sizeof(uint64_t);
 
         // Retrieve the KV Store Commit Sequence number
-        memcpy(&_seqnum, (uint8_t*)data + offset, sizeof(_seqnum));
+        memcpy(&_seqnum, data.data() + offset, sizeof(_seqnum));
         info->seqnum = _endian_decode(_seqnum);
 
         // Skip over seqnum, nlivenodes, ndocs, datasize, flags etc onto next..
@@ -998,8 +996,11 @@ void fdb_kvs_header_read(KvsHeader* kv_header,
         return;
     }
 
-    _fdb_kvs_header_import(kv_header, doc.body, doc.length.bodylen,
-                           version, only_seq_nums);
+    _fdb_kvs_header_import(
+            kv_header,
+            {static_cast<const uint8_t*>(doc.body), doc.length.bodylen},
+            version,
+            only_seq_nums);
     free_docio_object(&doc, 1, 1, 1);
 }
 
@@ -1054,23 +1055,22 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
                          &compacted_filename,
                          nullptr);
 
-        KvsHeader* kv_header;
+        auto kv_header = _fdb_kvs_header_create();
         DocioObject doc;
-
-        _fdb_kvs_header_create(&kv_header);
         memset(&doc, 0, sizeof(DocioObject));
         auto read_res = handle->dhandle->read_doc(kv_info_offset, &doc, true);
 
         if (!read_res || *read_res == 0) {
             // fail
-            _fdb_kvs_header_free(kv_header);
             return 0;
         }
         _fdb_kvs_header_import(
-                kv_header, doc.body, doc.length.bodylen, version, false);
+                kv_header.get(),
+                {static_cast<const uint8_t*>(doc.body), doc.length.bodylen},
+                version,
+                false);
         // get local sequence number for the KV instance
-        seqnum = _fdb_kvs_get_seqnum(kv_header, handle->kvs->id);
-        _fdb_kvs_header_free(kv_header);
+        seqnum = _fdb_kvs_get_seqnum(kv_header.get(), handle->kvs->id);
         free_docio_object(&doc, 1, 1, 1);
     }
     return seqnum;
@@ -1137,16 +1137,12 @@ void fdb_kvs_set_seqnum(FileMgr* file, fdb_kvs_id_t id, fdb_seqnum_t seqnum) {
     node->seqnum = seqnum;
 }
 
-void _fdb_kvs_header_free(KvsHeader* kv_header) {
-    delete kv_header;
-}
-
 void fdb_kvs_header_free(FileMgr* file) {
     if (file->kv_header == nullptr) {
         return;
     }
 
-    _fdb_kvs_header_free(file->kv_header);
+    delete file->kv_header;
     file->kv_header = nullptr;
 }
 
