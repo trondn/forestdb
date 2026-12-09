@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <span>
 #include <vector>
 
 #include "common.h"
@@ -52,10 +53,6 @@ struct BNode {
 #define BNODE_MASK_SEQTREE 0x4
 
 typedef uint16_t metasize_t;
-struct BTreeMeta {
-    metasize_t size;
-    void *data;
-};
 
 struct BTreeBlkHandle;
 struct BTreeKVOps;
@@ -96,10 +93,10 @@ struct BTree {
                      uint8_t ksize_arg,
                      uint8_t vsize_arg,
                      bnode_flag_t flag,
-                     BTreeMeta* meta);
+                     std::span<const uint8_t> meta = {});
 
-    metasize_t read_meta(void* buf);
-    void update_meta(BTreeMeta* meta);
+    metasize_t read_meta(std::span<uint8_t> buf);
+    void update_meta(std::span<const uint8_t> meta);
     void print_node(btree_print_func func);
     BTreeResult get_key_range(idx_t num,
                               idx_t den,
@@ -137,7 +134,7 @@ private:
                      void* addr,
                      bnode_flag_t flag,
                      uint16_t level,
-                     BTreeMeta* meta);
+                     std::span<const uint8_t> meta);
     size_t get_nsplitnode(bid_t bid, BNode* node, size_t size);
     idx_t find_entry(BNode* node, void* key);
     idx_t add_entry(BNode* node, void* key, void* value);

@@ -343,37 +343,40 @@ inline void _get_str_nth_splitter(BNode* prev_node, BNode* node, void* key) {
     _get_str_kv(node, 0, key, nullptr);
 }
 
-void btree_str_kv_set_key(void *key, void *str, size_t len)
-{
-    void *key_ptr;
-    key_len_t keylen = len;
+void btree_str_kv_set_key(void* key, std::span<const uint8_t> str) {
+    void* key_ptr;
+    key_len_t keylen = str.size();
     key_len_t _keylen;
 
-    key_ptr = (void *)malloc(sizeof(key_len_t) + keylen);
+    key_ptr = (void*)malloc(sizeof(key_len_t) + keylen);
     _keylen = _endian_encode(keylen);
     memcpy(key_ptr, &_keylen, sizeof(key_len_t));
-    memcpy((uint8_t*)key_ptr + sizeof(key_len_t), str, keylen);
-    memcpy(key, &key_ptr, sizeof(void *));
+    if (keylen > 0) {
+        memcpy((uint8_t*)key_ptr + sizeof(key_len_t), str.data(), keylen);
+    }
+    memcpy(key, &key_ptr, sizeof(void*));
 }
 
-void btree_str_kv_get_key(void *key, void *strbuf, size_t *len)
-{
-    void *key_ptr;
+size_t btree_str_kv_get_key(void* key, std::span<uint8_t> strbuf) {
+    void* key_ptr;
     key_len_t keylen, inflen;
     key_len_t _keylen;
 
     memset(&inflen, 0xff, sizeof(key_len_t));
 
-    memcpy(&key_ptr, key, sizeof(void *));
+    memcpy(&key_ptr, key, sizeof(void*));
     if (key_ptr) {
         memcpy(&_keylen, key_ptr, sizeof(key_len_t));
         keylen = _endian_decode(_keylen);
 
-        memcpy(strbuf, (uint8_t*)key_ptr + sizeof(key_len_t), keylen);
-        *len = keylen;
-    } else {
-        *len = 0;
+        if (keylen > 0) {
+            memcpy(strbuf.data(),
+                   (uint8_t*)key_ptr + sizeof(key_len_t),
+                   keylen);
+        }
+        return keylen;
     }
+    return 0;
 }
 
 void btree_str_kv_free_key(void *key)

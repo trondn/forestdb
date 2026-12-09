@@ -171,7 +171,9 @@ TEST(BtreeStrKvTest, SetKey) {
     KeySlot key;
 
     // set key ptr
-    btree_str_kv_set_key(key.addr(), str.data(), str_len);
+    btree_str_kv_set_key(
+            key.addr(),
+            {reinterpret_cast<const uint8_t*>(str.data()), str_len});
     ASSERT_NE(nullptr, key.ptr);
 
     // check key len
@@ -193,20 +195,17 @@ TEST(BtreeStrKvTest, GetKey) {
     KeySlot key(construct_key(str.c_str(), str_len));
 
     // get_key unpacks kv formated key
-    std::vector<char> strbuf(str_len);
-    size_t len;
-    btree_str_kv_get_key(key.addr(), strbuf.data(), &len);
+    std::vector<uint8_t> strbuf(str_len);
+    size_t len = btree_str_kv_get_key(key.addr(), strbuf);
 
     // check results
-    EXPECT_STREQ(str.c_str(), strbuf.data());
+    EXPECT_STREQ(str.c_str(), reinterpret_cast<const char*>(strbuf.data()));
     EXPECT_EQ(str_len, len);
 }
 
 TEST(BtreeStrKvTest, GetKeyIsNull) {
     KeySlot key;
-    char* strbuf = nullptr;
-    size_t len;
-    btree_str_kv_get_key(key.addr(), strbuf, &len);
+    size_t len = btree_str_kv_get_key(key.addr(), {});
 
     // check results
     EXPECT_EQ(0u, len);

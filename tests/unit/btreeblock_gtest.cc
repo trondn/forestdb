@@ -109,7 +109,7 @@ TEST_F(BtreeBlockTest, Basic) {
                ksize,
                vsize,
                0x0,
-               nullptr);
+               {});
 
     uint64_t key = 0;
     uint64_t val = 0;
@@ -190,7 +190,7 @@ TEST_F(BtreeBlockTest, Iterator) {
                ksize,
                vsize,
                0x0,
-               nullptr);
+               {});
 
     uint64_t key = 0;
     uint64_t val = 0;
@@ -266,7 +266,7 @@ TEST_F(BtreeBlockTest, TwoBtree) {
                  8,
                  8,
                  0x0,
-                 nullptr);
+                 {});
     btree_b.init(&btreeblk_handle,
                  btreeblk_get_ops(),
                  btree_kv_get_ku64_vu64(),
@@ -274,7 +274,7 @@ TEST_F(BtreeBlockTest, TwoBtree) {
                  8,
                  8,
                  0x0,
-                 nullptr);
+                 {});
 
     for (int idx = 0; idx < 12; ++idx) {
         uint64_t key = idx * 2;
@@ -323,7 +323,7 @@ TEST_F(BtreeBlockTest, Range) {
                sizeof(uint64_t),
                sizeof(uint64_t),
                0x0,
-               nullptr);
+               {});
 
     uint64_t key = 0;
     uint64_t value = 0;
@@ -364,8 +364,6 @@ TEST_F(BtreeBlockTest, Subblock) {
     FileMgr* file = open_res.value();
 
     std::array<uint8_t, 4096> meta_buf{};
-    BTreeMeta meta{};
-    meta.data = meta_buf.data();
 
     BTreeBlkHandle bhandle;
     BTree btree;
@@ -373,7 +371,6 @@ TEST_F(BtreeBlockTest, Subblock) {
     size_t subblock_idx = 0;
     bid_t bid = 0;
 
-    meta.size = 120;
     bhandle.init(file, blocksize);
     btree.init(&bhandle,
                btreeblk_get_ops(),
@@ -382,13 +379,12 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                sizeof(uint64_t),
                0x0,
-               &meta);
+               {meta_buf.data(), 120});
     EXPECT_TRUE(is_subblock(btree.root_bid));
     subbid2bid(btree.root_bid, &subblock_no, &subblock_idx, &bid);
     EXPECT_EQ(1U, subblock_no);
     bhandle.reset();
 
-    meta.size = 250;
     bhandle.init(file, blocksize);
     btree.init(&bhandle,
                btreeblk_get_ops(),
@@ -397,13 +393,12 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                sizeof(uint64_t),
                0x0,
-               &meta);
+               {meta_buf.data(), 250});
     EXPECT_TRUE(is_subblock(btree.root_bid));
     subbid2bid(btree.root_bid, &subblock_no, &subblock_idx, &bid);
     EXPECT_EQ(2U, subblock_no);
     bhandle.reset();
 
-    meta.size = 510;
     bhandle.init(file, blocksize);
     btree.init(&bhandle,
                btreeblk_get_ops(),
@@ -412,13 +407,12 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                sizeof(uint64_t),
                0x0,
-               &meta);
+               {meta_buf.data(), 510});
     EXPECT_TRUE(is_subblock(btree.root_bid));
     subbid2bid(btree.root_bid, &subblock_no, &subblock_idx, &bid);
     EXPECT_EQ(3U, subblock_no);
     bhandle.reset();
 
-    meta.size = 1020;
     bhandle.init(file, blocksize);
     btree.init(&bhandle,
                btreeblk_get_ops(),
@@ -427,13 +421,12 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                sizeof(uint64_t),
                0x0,
-               &meta);
+               {meta_buf.data(), 1020});
     EXPECT_TRUE(is_subblock(btree.root_bid));
     subbid2bid(btree.root_bid, &subblock_no, &subblock_idx, &bid);
     EXPECT_EQ(4U, subblock_no);
     bhandle.reset();
 
-    meta.size = 2040;
     bhandle.init(file, blocksize);
     btree.init(&bhandle,
                btreeblk_get_ops(),
@@ -442,11 +435,10 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                sizeof(uint64_t),
                0x0,
-               &meta);
+               {meta_buf.data(), 2040});
     EXPECT_FALSE(is_subblock(btree.root_bid));
     bhandle.reset();
 
-    meta.size = 4090;
     bhandle.init(file, blocksize);
     const BTreeResult init_res = btree.init(&bhandle,
                                             btreeblk_get_ops(),
@@ -455,7 +447,7 @@ TEST_F(BtreeBlockTest, Subblock) {
                                             sizeof(uint64_t),
                                             sizeof(uint64_t),
                                             0x0,
-                                            &meta);
+                                            {meta_buf.data(), 4090});
     EXPECT_EQ(BTreeResult::BTREE_RESULT_FAIL, init_res);
 
     bhandle.reset();
@@ -476,7 +468,7 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                sizeof(uint64_t),
                0x0,
-               nullptr);
+               {});
     for (int idx = 0; idx < 256; ++idx) {
         format_buf(keybuf, "{:08d}", idx);
         format_buf(valuebuf, "{:08x}", idx);
@@ -511,7 +503,7 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                sizeof(uint64_t),
                0x0,
-               nullptr);
+               {});
     for (int idx = 0; idx < 256; ++idx) {
         format_buf(keybuf, "{:08d}", idx);
         format_buf(valuebuf, "{:08x}", idx);
@@ -550,7 +542,7 @@ TEST_F(BtreeBlockTest, Subblock) {
                                  sizeof(uint64_t),
                                  sizeof(uint64_t),
                                  0x0,
-                                 nullptr);
+                                 {});
     }
     for (int idx = 0; idx < 256; ++idx) {
         for (int tree_idx = 0; tree_idx < nbtrees; ++tree_idx) {
@@ -590,7 +582,7 @@ TEST_F(BtreeBlockTest, Subblock) {
                                  sizeof(uint64_t),
                                  sizeof(uint64_t),
                                  0x0,
-                                 nullptr);
+                                 {});
     }
     for (int idx = 0; idx < 256; ++idx) {
         for (int tree_idx = 0; tree_idx < nbtrees; ++tree_idx) {
@@ -633,7 +625,7 @@ TEST_F(BtreeBlockTest, Subblock) {
                                  sizeof(uint64_t),
                                  sizeof(uint64_t),
                                  0x0,
-                                 nullptr);
+                                 {});
     }
     for (int tree_idx = 0; tree_idx < nbtrees; ++tree_idx) {
         const int nodesize = 128 * (1 << tree_idx);
@@ -665,7 +657,7 @@ TEST_F(BtreeBlockTest, Subblock) {
                                  sizeof(uint64_t),
                                  sizeof(uint64_t),
                                  0x0,
-                                 nullptr);
+                                 {});
     }
     for (int tree_idx = 0; tree_idx < nbtrees; ++tree_idx) {
         const int nodesize = 128 * (1 << tree_idx);
@@ -708,7 +700,7 @@ TEST_F(BtreeBlockTest, ReverseIterator) {
                ksize,
                vsize,
                0x0,
-               nullptr);
+               {});
 
     uint64_t key = 0;
     uint64_t val = 0;

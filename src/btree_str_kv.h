@@ -19,9 +19,10 @@
 
 #include "common.h"
 #include <cstdint>
+#include <span>
 
-void btree_str_kv_set_key(void *key, void *str, size_t len);
-void btree_str_kv_get_key(void *key, void *strbuf, size_t *len);
+void btree_str_kv_set_key(void* key, std::span<const uint8_t> str);
+size_t btree_str_kv_get_key(void* key, std::span<uint8_t> strbuf);
 void btree_str_kv_free_key(void *key);
 
 struct BTreeKVOps;

@@ -446,17 +446,18 @@ inline void _get_fast_str_nth_splitter(BNode* prev_node,
     _get_fast_str_kv(node, 0, key, nullptr);
 }
 
-void btree_fast_str_kv_set_key(void *key, void *str, size_t len)
-{
-    void *key_ptr;
-    key_len_t keylen = len;
+void btree_fast_str_kv_set_key(void* key, std::span<const uint8_t> str) {
+    void* key_ptr;
+    key_len_t keylen = str.size();
     key_len_t _keylen;
 
-    key_ptr = (void *)malloc(sizeof(key_len_t) + keylen);
+    key_ptr = (void*)malloc(sizeof(key_len_t) + keylen);
     _keylen = _endian_encode(keylen);
     memcpy(key_ptr, &_keylen, sizeof(key_len_t));
-    memcpy((uint8_t*)key_ptr + sizeof(key_len_t), str, keylen);
-    memcpy(key, &key_ptr, sizeof(void *));
+    if (keylen > 0) {
+        memcpy((uint8_t*)key_ptr + sizeof(key_len_t), str.data(), keylen);
+    }
+    memcpy(key, &key_ptr, sizeof(void*));
 }
 
 // create an infinite key that is larger than any other keys
