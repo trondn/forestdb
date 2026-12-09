@@ -46,6 +46,12 @@ forestdb_add_test(forestdb_unit_tests)
 
 cb_add_test_executable(c_api_compile_test c_api_compile_test.c)
 target_link_libraries(c_api_compile_test forestdb)
+if (NOT MSVC)
+    # The public headers must be valid C: functions without parameters must
+    # be declared with (void) to be prototypes.
+    target_compile_options(c_api_compile_test
+                           PRIVATE -Wstrict-prototypes -Werror)
+endif ()
 add_test(NAME c_api_compile_test COMMAND c_api_compile_test)
 
 cb_add_test_executable(golden_compat_test golden_compat_gtest.cc)
