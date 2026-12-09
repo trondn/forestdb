@@ -527,8 +527,7 @@ inline void* _fast_str_bid_to_value_64(bid_t* bid) {
     return (void *)bid;
 }
 
-int _cmp_fast_str64(void *key1, void *key2, void* aux)
-{
+int _cmp_fast_str64(void* key1, void* key2, BTreeCmpArgs* aux) {
     (void) aux;
     void *key_ptr1, *key_ptr2;
     key_len_t keylen1, keylen2, inflen;

@@ -39,7 +39,7 @@ void buf2buf(size_t chunksize_src, void *buf_src,
 
 size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf);
 size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf);
-int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux);
+int _fdb_custom_cmp_wrap(void* key1, void* key2, BTreeCmpArgs* aux);
 
 /**
  * Format an fdb_status with fmt as its numeric value (as the log messages

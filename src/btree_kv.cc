@@ -140,7 +140,7 @@ inline void* _bid_to_value_64(bid_t* bid) {
     return (void *)bid;
 }
 
-inline int _cmp_uint32_t(void* key1, void* key2, void* aux) {
+inline int _cmp_uint32_t(void* key1, void* key2, BTreeCmpArgs* aux) {
     (void) aux;
     uint32_t a, b;
     a = deref32(key1);
@@ -149,7 +149,7 @@ inline int _cmp_uint32_t(void* key1, void* key2, void* aux) {
     return _CMP_U32(a, b);
 }
 
-inline int _cmp_uint64_t(void* key1, void* key2, void* aux) {
+inline int _cmp_uint64_t(void* key1, void* key2, BTreeCmpArgs* aux) {
     (void) aux;
     uint64_t a,b;
     a = deref64(key1);
@@ -158,7 +158,7 @@ inline int _cmp_uint64_t(void* key1, void* key2, void* aux) {
     return _CMP_U64(a, b);
 }
 
-inline int _cmp_binary32(void* key1, void* key2, void* aux) {
+inline int _cmp_binary32(void* key1, void* key2, BTreeCmpArgs* aux) {
     (void) aux;
 
     uint32_t a,b;
@@ -167,7 +167,7 @@ inline int _cmp_binary32(void* key1, void* key2, void* aux) {
     return _CMP_U32(a, b);
 }
 
-inline int _cmp_binary64(void* key1, void* key2, void* aux) {
+inline int _cmp_binary64(void* key1, void* key2, BTreeCmpArgs* aux) {
     (void) aux;
     uint64_t a,b;
     a = _endian_encode(deref64(key1));
@@ -175,9 +175,8 @@ inline int _cmp_binary64(void* key1, void* key2, void* aux) {
     return _CMP_U64(a, b);
 }
 
-inline int _cmp_binary_general(void* key1, void* key2, void* aux) {
-    BTreeCmpArgs* args = (BTreeCmpArgs*)aux;
-    return memcmp(key1, key2, args->chunksize);
+inline int _cmp_binary_general(void* key1, void* key2, BTreeCmpArgs* aux) {
+    return memcmp(key1, key2, aux->chunksize);
 }
 
 // key: uint64_t, value: uint64_t

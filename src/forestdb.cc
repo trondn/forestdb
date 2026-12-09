@@ -76,7 +76,9 @@ static std::atomic<bool> fdb_initialized{false};
  */
 static std::mutex initial_lock;
 
-inline int _cmp_uint64_t_endian_safe(void* key1, void* key2, void* aux) {
+inline int _cmp_uint64_t_endian_safe(void* key1,
+                                     void* key2,
+                                     BTreeCmpArgs* aux) {
     (void) aux;
     uint64_t a,b;
     a = *(uint64_t*)key1;
@@ -149,11 +151,9 @@ size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf)
     return size_id + size_seq;
 }
 
-int _fdb_custom_cmp_wrap(void *key1, void *key2, void *aux)
-{
+int _fdb_custom_cmp_wrap(void* key1, void* key2, BTreeCmpArgs* aux) {
     int is_key1_inf, is_key2_inf;
-    BTreeCmpArgs* args = (BTreeCmpArgs*)aux;
-    fdb_custom_cmp_variable cmp = args->custom_cmp;
+    fdb_custom_cmp_variable cmp = aux->custom_cmp;
 
     is_key1_inf = _is_inf_key(key1);
     is_key2_inf = _is_inf_key(key2);

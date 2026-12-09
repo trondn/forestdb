@@ -55,6 +55,7 @@ struct BNode {
 typedef uint16_t metasize_t;
 
 struct BTreeBlkHandle;
+struct BTreeCmpArgs;
 struct BTreeKVOps;
 
 typedef void* voidref;
@@ -116,7 +117,7 @@ struct BTree {
     BTreeBlkOps* blk_ops;
     BTreeKVOps* kv_ops;
     bnode_flag_t root_flag;
-    void *aux;
+    BTreeCmpArgs* aux;
 
 private:
     int bnode_size(BNode* node,
@@ -167,7 +168,7 @@ private:
     friend struct BTreeIterator;
 };
 
-typedef int btree_cmp_func(void *key1, void *key2, void *aux);
+typedef int btree_cmp_func(void* key1, void* key2, BTreeCmpArgs* aux);
 
 /**
  * The argument (aux) passed to the key comparison functions of the

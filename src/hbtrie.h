@@ -175,7 +175,7 @@ struct HBTrie {
     bid_t root_bid = BLK_NOT_FOUND;
     BTreeBlkHandle* btreeblk_handle = nullptr;
     void* doc_handle = nullptr;
-    void* aux = nullptr;
+    BTreeCmpArgs* aux = nullptr;
 
     BTreeBlkOps* btree_blk_ops = nullptr;
     std::shared_ptr<BTreeKVOps> btree_kv_ops_owner;
