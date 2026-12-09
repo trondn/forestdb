@@ -2199,16 +2199,16 @@ void snapshot_markers_in_file_test(bool multi_kv)
         TEST_CHK(num_markers == 4);
         for (r = 0; r < num_kvs; ++r) {
             TEST_CHK(markers[r].num_kvs_markers == 1);
-            TEST_CHK(markers[r].kvs_markers[0].seqnum
-                     == (fdb_seqnum_t)(n - r*5));
+            TEST_CHK(markers[r].kvs_markers[0].seqnum ==
+                     (fdb_seqnum_t)(n - (r * 5)));
         }
     } else {
         TEST_CHK(num_markers == 8);
         for (r = 0; r < num_kvs; ++r) {
             TEST_CHK(markers[r].num_kvs_markers == num_kvs);
             for (i = 0; i < num_kvs; ++i) {
-                TEST_CHK(markers[r].kvs_markers[i].seqnum
-                         == (fdb_seqnum_t)(n - r*5));
+                TEST_CHK(markers[r].kvs_markers[i].seqnum ==
+                         (fdb_seqnum_t)(n - (r * 5)));
                 test_format_buf(kv_name, "kv{}", i);
                 TEST_CMP(markers[r].kvs_markers[i].kv_store_name, kv_name, 3);
             }
@@ -3825,11 +3825,11 @@ void rollback_to_wal_test(bool multi_kv)
     // normal commit results in wal flush
     fdb_commit(dbfile, FDB_COMMIT_NORMAL);
 
-    status = fdb_rollback(&db[0], n + n/2);
+    status = fdb_rollback(&db[0], n + (n / 2));
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     i = 1; // pick a document in the WAL section upon rollback
     fdb_doc_create(&rdoc, doc[i]->key, doc[i]->keylen, nullptr, 0, nullptr, 0);
-    status = fdb_snapshot_open(db[0], &snap_db, n + n/2);
+    status = fdb_snapshot_open(db[0], &snap_db, n + (n / 2));
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
     status = fdb_get(snap_db, rdoc);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);

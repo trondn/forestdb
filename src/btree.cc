@@ -121,8 +121,10 @@ int BTree::bnode_size_check(bid_t bid,
         std::vector<uint8_t> value_arr(vsize * nitem);
 
         for (size_t idx = 0; idx < nitem; ++idx) {
-            memcpy(key_arr.data() + ksize * idx, kv_ins_list[idx].key(), ksize);
-            memcpy(value_arr.data() + ksize * idx,
+            memcpy(key_arr.data() + (ksize * idx),
+                   kv_ins_list[idx].key(),
+                   ksize);
+            memcpy(value_arr.data() + (ksize * idx),
                    kv_ins_list[idx].value(),
                    ksize);
         }

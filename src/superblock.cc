@@ -920,7 +920,7 @@ sb_alloc_start_over:
             }
 
             if (sb->bmp[bmp_idx] & bmp_basic_mask[bmp_off]) {
-                sb->cur_alloc_bid.store(bmp_idx * 8 + bmp_off);
+                sb->cur_alloc_bid.store((bmp_idx * 8) + bmp_off);
                 return ret;
             }
         }

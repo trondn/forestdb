@@ -573,7 +573,7 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
         test_format_runtime_buf(value, valuestr, i, "default");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
-        r = ((i%2 == 0)?(i/2):(50+i/2)) +1;
+        r = ((i % 2 == 0) ? (i / 2) : (50 + (i / 2))) + 1;
         TEST_CHK(doc->seqnum == (fdb_seqnum_t)r);
         fdb_doc_free(doc);
         doc = nullptr;
@@ -593,7 +593,7 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
         test_format_runtime_buf(value, valuestr, i, "kv1");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
-        r = ((i%2 == 0)?(i/2):(50+i/2)) +1;
+        r = ((i % 2 == 0) ? (i / 2) : (50 + (i / 2))) + 1;
         TEST_CHK(doc->seqnum == (fdb_seqnum_t)r);
         fdb_doc_free(doc);
         doc = nullptr;
@@ -610,7 +610,7 @@ void multi_kv_iterator_key_test(uint8_t opt, size_t chunksize)
         test_format_runtime_buf(value, valuestr, i, "kv1");
         TEST_CMP(doc->key, key, doc->keylen);
         TEST_CMP(doc->body, value, doc->bodylen);
-        r = ((i%2 == 0)?(i/2):(50+i/2)) +1;
+        r = ((i % 2 == 0) ? (i / 2) : (50 + (i / 2))) + 1;
         TEST_CHK(doc->seqnum == (fdb_seqnum_t)r);
         fdb_doc_free(doc);
         doc = nullptr;

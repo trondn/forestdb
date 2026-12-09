@@ -1520,7 +1520,8 @@ bid_t FileMgr::alloc(ErrLogCallback* log_callback) {
 
     if (global_config.ncacheblock <= 0) {
         // if block cache is turned off, write the allocated block before use
-        _filemgr_write_zero_byte(this, (bid + 1) * blocksize - 1, log_callback);
+        _filemgr_write_zero_byte(
+                this, ((bid + 1) * blocksize) - 1, log_callback);
     }
 
     return bid;
@@ -1803,7 +1804,7 @@ fdb_status FileMgr::write_offset(bid_t bid,
                                  ErrLogCallback* log_callback) {
     ssize_t r = 0;
     const uint64_t len = buf.size();
-    uint64_t pos = bid * blocksize + offset;
+    uint64_t pos = (bid * blocksize) + offset;
     uint64_t curr_commit_pos = last_commit.load();
 
     if (offset + len > blocksize) {

@@ -51,18 +51,16 @@ inline void _ins_kv(BNode* node, idx_t idx, void* key, void* value) {
 
     if (key && value) {
         // insert
-        memmove(
-            (uint8_t *)ptr + (idx+1)*kvsize,
-            (uint8_t *)ptr + idx*kvsize,
-            (node->nentry - idx)*kvsize);
-        memcpy((uint8_t *)ptr + idx*kvsize, key, ksize);
-        memcpy((uint8_t *)ptr + idx*kvsize + ksize, value, vsize);
+        memmove((uint8_t*)ptr + ((idx + 1) * kvsize),
+                (uint8_t*)ptr + (idx * kvsize),
+                (node->nentry - idx) * kvsize);
+        memcpy((uint8_t*)ptr + (idx * kvsize), key, ksize);
+        memcpy((uint8_t*)ptr + (idx * kvsize) + ksize, value, vsize);
     }else{
         // remove
-        memmove(
-            (uint8_t *)ptr + idx*kvsize,
-            (uint8_t *)ptr + (idx+1)*kvsize,
-            (node->nentry - (idx+1))*kvsize);
+        memmove((uint8_t*)ptr + (idx * kvsize),
+                (uint8_t*)ptr + ((idx + 1) * kvsize),
+                (node->nentry - (idx + 1)) * kvsize);
     }
 }
 
@@ -84,10 +82,9 @@ inline void _copy_kv(BNode* node_dst,
     ptr_src = node_src->data;
     ptr_dst = node_dst->data;
 
-    memcpy(
-        (uint8_t *)ptr_dst + kvsize * dst_idx,
-        (uint8_t *)ptr_src + kvsize * src_idx,
-        kvsize * len);
+    memcpy((uint8_t*)ptr_dst + (kvsize * dst_idx),
+           (uint8_t*)ptr_src + (kvsize * src_idx),
+           kvsize * len);
 }
 
 inline size_t _get_data_size(BNode* node,
@@ -97,7 +94,8 @@ inline size_t _get_data_size(BNode* node,
                              size_t len) {
     int ksize, vsize;
     _get_kvsize(node->kvsize, ksize, vsize);
-    return node->nentry * (ksize + vsize) + ((key_arr && value_arr)?((ksize + vsize)*len):0);
+    return (node->nentry * (ksize + vsize)) +
+           ((key_arr && value_arr) ? ((ksize + vsize) * len) : 0);
 }
 
 inline size_t _get_kv_size(BTree* tree, void* key, void* value) {
@@ -123,7 +121,7 @@ inline void _set_value(BTree* tree, void* dst, void* src) {
 }
 
 inline void _get_nth_idx(BNode* node, idx_t num, idx_t den, idx_t* idx) {
-    size_t rem = node->nentry - (int)(node->nentry / den) * den;
+    size_t rem = node->nentry - ((int)(node->nentry / den) * den);
     *idx = (node->nentry / den) * num + ((num < rem)?(num):(rem));
 }
 

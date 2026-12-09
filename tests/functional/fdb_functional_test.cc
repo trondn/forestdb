@@ -4845,7 +4845,7 @@ void corrupt_databuffer_test()
 #if !defined(WIN32) && !defined(_WIN32)
     // corrupt data block 1
     FILE* fd = fopen("./dummy1", "r+");
-    int64_t offset = 32*4096-1;
+    int64_t offset = (32 * 4096) - 1;
     char buf[1];
 
     memset(buf, 0xab, 1);
@@ -5138,7 +5138,7 @@ void corrupt_index_test()
 #if !defined(WIN32) && !defined(_WIN32)
     // corrupt index block 1
     FILE* fd = fopen("./dummy1", "r+");
-    int64_t offset = 33*4096+8;
+    int64_t offset = (33 * 4096) + 8;
     char buf[4];
 
     memset(buf, 0xab, 1);

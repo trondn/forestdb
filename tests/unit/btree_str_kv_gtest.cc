@@ -608,7 +608,7 @@ TEST(BtreeStrKvTest, GetStrDataSize) {
     // calculate datasize to extend empty node
     size_t size = kv_ops->get_data_size(
             node.get(), new_minkey, key_ptrs.data(), values.data(), 2);
-    EXPECT_EQ(static_cast<size_t>(ksize_total + 2 * vsize), size);
+    EXPECT_EQ(static_cast<size_t>(ksize_total + (2 * vsize)), size);
 
     // set kvs
     for (int index = 0; index < count; index++) {
@@ -620,14 +620,14 @@ TEST(BtreeStrKvTest, GetStrDataSize) {
     node->nentry = count;
     size = kv_ops->get_data_size(
             node.get(), new_minkey, key_ptrs.data(), values.data(), 2);
-    EXPECT_EQ(old_size + ksize_total + 2 * vsize, size);
+    EXPECT_EQ(old_size + ksize_total + (2 * vsize), size);
 
     // verify with new_min_key
     new_minkey = key_ptrs[1];
     size = kv_ops->get_data_size(
             node.get(), &new_minkey, key_ptrs.data(), values.data(), 2);
     old_size = old_size + (strlen(keys[1]) - strlen(keys[0]));
-    EXPECT_EQ(old_size + ksize_total + 2 * vsize, size);
+    EXPECT_EQ(old_size + ksize_total + (2 * vsize), size);
 }
 
 /**

@@ -111,7 +111,7 @@ std::expected<bid_t, fdb_status> DocioHandle::append_doc_raw(
         // mark remaining space in old block as stale
         if (curpos < real_blocksize) {
             // this function will calculate block marker size automatically.
-            file->mark_stale(real_blocksize * curblock + curpos,
+            file->mark_stale((real_blocksize * curblock) + curpos,
                              blocksize - curpos);
         }
         // allocate new block
@@ -173,7 +173,7 @@ std::expected<bid_t, fdb_status> DocioHandle::append_doc_raw(
             return std::unexpected(fs);
         }
 
-        return curblock * real_blocksize + offset;
+        return (curblock * real_blocksize) + offset;
     }
     // insufficient space to fit entire document into current block
     bid_t begin, end, i, startpos;
@@ -274,7 +274,7 @@ std::expected<bid_t, fdb_status> DocioHandle::append_doc_raw(
         } else {
             // mark remaining space in the current block as stale
             if (curblock != BLK_NOT_FOUND && curpos < real_blocksize) {
-                file->mark_stale(real_blocksize * curblock + curpos,
+                file->mark_stale((real_blocksize * curblock) + curpos,
                                  blocksize - curpos);
             }
             offset = 0;
@@ -336,7 +336,7 @@ std::expected<bid_t, fdb_status> DocioHandle::append_doc_raw(
             // next block to be allocated is not continuous
             // mark remaining space in the old block as stale
             if (curblock != BLK_NOT_FOUND && curpos < real_blocksize) {
-                file->mark_stale(real_blocksize * curblock + curpos,
+                file->mark_stale((real_blocksize * curblock) + curpos,
                                  blocksize - curpos);
             }
             // allocate new multiple blocks
@@ -469,7 +469,7 @@ inline DocioLength _docio_length_decode(DocioLength length) {
 uint8_t DocioHandle::length_checksum(DocioLength length) const {
     return uint8_t(get_checksum(reinterpret_cast<const uint8_t*>(&length),
                                 sizeof(keylen_t) + sizeof(uint16_t) +
-                                        sizeof(uint32_t) * 2,
+                                        (sizeof(uint32_t) * 2),
                                 file->crc_mode) &
                    0xff);
 }
@@ -752,7 +752,7 @@ std::expected<uint64_t, fdb_status> DocioHandle::read_length(
         pos = sizeof(DocioLength) - restsize;
     }
 
-    return bid * real_blocksize + pos;
+    return (bid * real_blocksize) + pos;
 }
 
 std::expected<uint64_t, fdb_status> DocioHandle::read_doc_component(
@@ -824,7 +824,7 @@ std::expected<uint64_t, fdb_status> DocioHandle::read_doc_component(
         }
     }
 
-    return bid * real_blocksize + pos;
+    return (bid * real_blocksize) + pos;
 }
 
 std::expected<uint64_t, fdb_status> DocioHandle::read_doc_component_comp(

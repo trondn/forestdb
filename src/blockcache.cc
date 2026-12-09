@@ -498,7 +498,7 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
                     count = 0;
                     start_bid = dirty_block->item->bid;
                 }
-                memcpy(buf.get() + count * bcache_blocksize,
+                memcpy(buf.get() + (count * bcache_blocksize),
                        dirty_block->item->addr,
                        bcache_blocksize);
             } else {
