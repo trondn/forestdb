@@ -105,62 +105,22 @@ static constexpr std::array<std::array<uint8_t, 9>, 8> bmp_2d_mask = [] {
 // rounding down (to the nearest 8)
 #define rd8(x) (((x) >> 3) << 3)
 
-struct BmpIdxNode {
-    uint64_t id;
-    AvlNode avl;
-};
-
-inline int _bmp_idx_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    BmpIdxNode *aa, *bb;
-    aa = _get_entry(a, BmpIdxNode, avl);
-    bb = _get_entry(b, BmpIdxNode, avl);
-
-    return _CMP_U64(aa->id, bb->id);
-}
-
-static void _add_bmp_idx(AvlTree* bmp_idx, bid_t bid, bid_t count) {
-    bid_t cur, start_id, stop_id;
-    AvlNode* a;
-    BmpIdxNode *item, query;
-
+static void _add_bmp_idx(std::set<uint64_t>& bmp_idx, bid_t bid, bid_t count) {
     // 256 blocks per node
-    start_id = bid >> 8;
-    stop_id = (bid+count-1) >> 8;
+    const bid_t start_id = bid >> 8;
+    const bid_t stop_id = (bid + count - 1) >> 8;
 
-    for (cur=start_id; cur<=stop_id; ++cur) {
-        query.id = cur;
-        a = avl_search(bmp_idx, &query.avl, _bmp_idx_cmp);
-        if (a) {
-            // already exists .. do nothing
-        } else {
-            // create a node
-            item = (BmpIdxNode*)calloc(1, sizeof(BmpIdxNode));
-            item->id = query.id;
-            avl_insert(bmp_idx, &item->avl, _bmp_idx_cmp);
-        }
+    for (bid_t cur = start_id; cur <= stop_id; ++cur) {
+        bmp_idx.insert(cur);
     }
 }
 
-static void _free_bmp_idx(AvlTree* bmp_idx) {
-    // free all supplemental bmp idx nodes
-    AvlNode* a;
-    BmpIdxNode* item;
-    a = avl_first(bmp_idx);
-    while (a) {
-        item = _get_entry(a, BmpIdxNode, avl);
-        a = avl_next(a);
-        avl_remove(bmp_idx, &item->avl);
-        free(item);
-    }
-}
-
-static void _construct_bmp_idx(AvlTree* bmp_idx,
+static void _construct_bmp_idx(std::set<uint64_t>& bmp_idx,
                                uint8_t* bmp,
                                uint64_t bmp_size,
                                bid_t start_bid) {
     uint64_t i, node_idx;
-    uint64_t *bmp64 = (uint64_t*)bmp;
-    BmpIdxNode* item;
+    uint64_t* bmp64 = (uint64_t*)bmp;
 
     if (start_bid == BLK_NOT_FOUND) {
         start_bid = 0;
@@ -173,9 +133,7 @@ static void _construct_bmp_idx(AvlTree* bmp_idx,
         // in this loop, 'i' denotes bitmap group number.
         node_idx = i/4;
         if (bmp64[i]) {
-            item = (BmpIdxNode*)calloc(1, sizeof(BmpIdxNode));
-            item->id = node_idx;
-            avl_insert(bmp_idx, &item->avl, _bmp_idx_cmp);
+            bmp_idx.insert(node_idx);
             // skip other bitmaps in the same bitmap index node
             // (1 bitmap index node == 4 bitmap groups == 256 bitmaps)
             i = (node_idx+1)*4;
@@ -198,9 +156,7 @@ static void _construct_bmp_idx(AvlTree* bmp_idx,
             off = mod8(i);
             if (bmp[idx] & bmp_basic_mask[off]) {
                 node_idx = i >> 8;
-                item = (BmpIdxNode*)calloc(1, sizeof(BmpIdxNode));
-                item->id = node_idx;
-                avl_insert(bmp_idx, &item->avl, _bmp_idx_cmp);
+                bmp_idx.insert(node_idx);
                 i = (node_idx+1)*256;
             }
         }
@@ -425,7 +381,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
     }
 
     _construct_bmp_idx(
-            &sb->bmp_idx, sb->bmp, sb_bmp_size, sb->cur_alloc_bid.load());
+            sb->bmp_idx, sb->bmp, sb_bmp_size, sb->cur_alloc_bid.load());
 
     rsv = sb->rsv_bmp.get();
     if (rsv && rsv->status.load() == SB_RSV_INITIALIZING) {
@@ -456,7 +412,7 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
             }
         }
 
-        _construct_bmp_idx(&rsv->bmp_idx, rsv->bmp, rsv->bmp_size, 0);
+        _construct_bmp_idx(rsv->bmp_idx, rsv->bmp, rsv->bmp_size, 0);
         rsv->status.store(SB_RSV_READY);
     }
 
@@ -626,7 +582,7 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
     new_bmp = (uint8_t*)calloc(1, bmp_size_byte);
 
     // free pre-existing bmp index
-    _free_bmp_idx(&sb->bmp_idx);
+    sb->bmp_idx.clear();
 
     for (i=0; i<blist.n_blocks; ++i) {
         sb_bmp_set(new_bmp, blist.blocks[i].bid, blist.blocks[i].count);
@@ -635,7 +591,7 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
         }
         sb->num_free_blocks += blist.blocks[i].count;
         // add info for supplementary bmp index
-        _add_bmp_idx(&sb->bmp_idx, blist.blocks[i].bid, blist.blocks[i].count);
+        _add_bmp_idx(sb->bmp_idx, blist.blocks[i].bid, blist.blocks[i].count);
     }
     free(blist.blocks);
 
@@ -689,7 +645,7 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
         // the initial status is 'INITIALIZING' so that 'rsv_bmp' is not
         // available until executing sb_rsv_append_doc().
         rsv_owned->status.store(SB_RSV_INITIALIZING);
-        avl_init(&rsv_owned->bmp_idx, nullptr);
+        rsv_owned->bmp_idx.clear();
         rsv_owned->bmp_size = num_blocks;
 
         for (i=0; i<blist.n_blocks; ++i) {
@@ -699,7 +655,7 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
                 rsv_owned->cur_alloc_bid = blist.blocks[i].bid;
             }
             rsv_owned->num_free_blocks += blist.blocks[i].count;
-            _add_bmp_idx(&rsv_owned->bmp_idx,
+            _add_bmp_idx(rsv_owned->bmp_idx,
                          blist.blocks[i].bid,
                          blist.blocks[i].count);
         }
@@ -720,8 +676,6 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
     bid_t cur;
     Superblock* sb = handle->file->sb;
     SbRsvBmp* rsv;
-    AvlNode* a;
-    BmpIdxNode *item, query;
 
     if (!sb) {
         // we don't need to do this.
@@ -739,32 +693,19 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
             // node ID changes
             // remove & free current bmp node
             node_id = cur / 256;
-            query.id = node_id - 1;
-            a = avl_search(&sb->bmp_idx, &query.avl, _bmp_idx_cmp);
-            if (a) {
-                item = _get_entry(a, BmpIdxNode, avl);
-                avl_remove(&sb->bmp_idx, a);
-                free(item);
-            }
+            sb->bmp_idx.erase(node_id - 1);
 
             // move to next bmp node
-            do {
-                a = avl_first(&sb->bmp_idx);
-                if (a) {
-                    item = _get_entry(a, BmpIdxNode, avl);
-                    if (item->id <= node_id) {
-                        avl_remove(&sb->bmp_idx, a);
-                        free(item);
-                        continue;
-                    }
-                    cur = item->id * 256;
-                    break;
-                }
-
+            auto iter = sb->bmp_idx.begin();
+            while (iter != sb->bmp_idx.end() && *iter <= node_id) {
+                iter = sb->bmp_idx.erase(iter);
+            }
+            if (iter != sb->bmp_idx.end()) {
+                cur = (*iter) * 256;
+            } else {
                 // no more reusable block
                 cur = sb_bmp_size;
-                break;
-            } while (true);
+            }
         }
     }
     sb->num_free_blocks = 0;
@@ -784,32 +725,19 @@ void sb_return_reusable_blocks(fdb_kvs_handle *handle)
                 // node ID changes
                 // remove & free current bmp node
                 node_id = cur / 256;
-                query.id = node_id - 1;
-                a = avl_search(&rsv->bmp_idx, &query.avl, _bmp_idx_cmp);
-                if (a) {
-                    item = _get_entry(a, BmpIdxNode, avl);
-                    avl_remove(&rsv->bmp_idx, a);
-                    free(item);
-                }
+                rsv->bmp_idx.erase(node_id - 1);
 
                 // move to next bmp node
-                do {
-                    a = avl_first(&rsv->bmp_idx);
-                    if (a) {
-                        item = _get_entry(a, BmpIdxNode, avl);
-                        if (item->id <= node_id) {
-                            avl_remove(&rsv->bmp_idx, a);
-                            free(item);
-                            continue;
-                        }
-                        cur = item->id * 256;
-                        break;
-                    }
-
+                auto iter = rsv->bmp_idx.begin();
+                while (iter != rsv->bmp_idx.end() && *iter <= node_id) {
+                    iter = rsv->bmp_idx.erase(iter);
+                }
+                if (iter != rsv->bmp_idx.end()) {
+                    cur = (*iter) * 256;
+                } else {
                     // no more reusable block
                     cur = rsv->bmp_size;
-                    break;
-                } while (true);
+                }
             }
         }
         rsv->num_free_blocks = 0;
@@ -926,7 +854,7 @@ bool sb_switch_reserved_blocks(FileMgr* file) {
     file->sync(false, nullptr);
 
     // free current bitmap idx
-    _free_bmp_idx(&sb->bmp_idx);
+    sb->bmp_idx.clear();
 
     // temporarily keep current bitmap
     sb_bmp_change_begin(sb);
@@ -943,7 +871,7 @@ bool sb_switch_reserved_blocks(FileMgr* file) {
     sb->bmp = rsv->bmp;
     rsv->bmp = nullptr;
     sb->bmp_idx = rsv->bmp_idx;
-    avl_init(&rsv->bmp_idx, nullptr);
+    rsv->bmp_idx.clear();
     sb->bmp_doc_offset = std::move(rsv->bmp_doc_offset);
     sb->bmp_docs = std::move(rsv->bmp_docs);
     sb->num_bmp_docs = rsv->num_bmp_docs;
@@ -963,8 +891,6 @@ bid_t sb_alloc_block(FileMgr* file) {
     uint64_t i, node_idx, node_off, bmp_idx, bmp_off;
     bid_t ret = BLK_NOT_FOUND;
     Superblock* sb = file->sb;
-    AvlNode* a;
-    BmpIdxNode *item, query;
 
     sb->num_alloc++;
 sb_alloc_start_over:
@@ -1018,17 +944,10 @@ sb_alloc_start_over:
         }
 
         // current bmp_node does not include any free block .. remove
-        query.id = node_idx;
-        a = avl_search(&sb->bmp_idx, &query.avl, _bmp_idx_cmp);
-        if (a) {
-            item = _get_entry(a, BmpIdxNode, avl);
-            avl_remove(&sb->bmp_idx, a);
-            free(item);
-        }
+        sb->bmp_idx.erase(node_idx);
 
         // get next allocable bmp_node
-        a = avl_first(&sb->bmp_idx);
-        if (!a) {
+        if (sb->bmp_idx.empty()) {
             // no more free bmp_node
             sb->num_free_blocks = 0;
             bool switched = false;
@@ -1040,8 +959,7 @@ sb_alloc_start_over:
             }
             break;
         }
-        item = _get_entry(a, BmpIdxNode, avl);
-        node_idx = item->id;
+        node_idx = *sb->bmp_idx.begin();
         node_off = 0;
     } while (true);
 
@@ -1309,13 +1227,11 @@ fdb_status sb_write(FileMgr* file, size_t sb_no, ErrLogCallback* log_callback) {
     return FDB_RESULT_SUCCESS;
 }
 
-SbRsvBmp::SbRsvBmp() {
-    avl_init(&bmp_idx, nullptr);
-}
+SbRsvBmp::SbRsvBmp() = default;
 
 SbRsvBmp::~SbRsvBmp() {
     status.store(SB_RSV_VOID);
-    _free_bmp_idx(&bmp_idx);
+    bmp_idx.clear();
     free(bmp);
     bmp = nullptr;
 }
@@ -1519,7 +1435,7 @@ static fdb_status _sb_read_given_no(FileMgr* file,
 
 static void _sb_free(Superblock* sb) {
     sb->rsv_bmp.reset();
-    _free_bmp_idx(&sb->bmp_idx);
+    sb->bmp_idx.clear();
 
     free(sb->bmp);
     free(sb->bmp_prev);
@@ -1532,9 +1448,7 @@ static void _sb_free(Superblock* sb) {
     sb->config.reset();
 }
 
-Superblock::Superblock() {
-    avl_init(&bmp_idx, nullptr);
-}
+Superblock::Superblock() = default;
 
 Superblock::~Superblock() {
     _sb_free(this);
@@ -1565,7 +1479,7 @@ void _sb_init(Superblock* sb, SbConfig sconfig) {
     sb->last_hdr_revnum.store(0);
     sb->num_alloc = 0;
     sb->rsv_bmp.reset();
-    avl_init(&sb->bmp_idx, nullptr);
+    sb->bmp_idx.clear();
 }
 
 inline void _sb_move(Superblock* dst, Superblock* src) {
@@ -1580,8 +1494,7 @@ inline void _sb_move(Superblock* dst, Superblock* src) {
     dst->bmp_prev_size = src->bmp_prev_size;
     dst->bmp_prev = src->bmp_prev;
     src->bmp_prev = nullptr;
-    dst->bmp_idx = src->bmp_idx;
-    avl_init(&src->bmp_idx, nullptr);
+    dst->bmp_idx = std::move(src->bmp_idx);
     dst->bmp_doc_offset = std::move(src->bmp_doc_offset);
     dst->bmp_docs = std::move(src->bmp_docs);
     dst->num_bmp_docs = src->num_bmp_docs;
@@ -1652,7 +1565,7 @@ fdb_status sb_read_latest(FileMgr* file,
     }
 
     file->sb->revnum.fetch_add(1);
-    avl_init(&file->sb->bmp_idx, nullptr);
+    file->sb->bmp_idx.clear();
 
     return FDB_RESULT_SUCCESS;
 }

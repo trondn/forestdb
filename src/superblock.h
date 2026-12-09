@@ -21,13 +21,13 @@
 #include "libforestdb/fdb_errors.h"
 #include "common.h"
 
-#include "avltree.h"
 #include "docio.h"
 #include "filemgr.h"
 #include <atomic>
 
 #include <memory>
 #include <mutex>
+#include <set>
 #include <vector>
 
 // docio.h may still be incomplete here, as it includes this header indirectly
@@ -90,7 +90,7 @@ struct SbRsvBmp {
     /**
      * Bitmap index for fast searching of next reusable block.
      */
-    AvlTree bmp_idx{};
+    std::set<uint64_t> bmp_idx{};
     /**
      * Array of bitmap document offsets, where a bitmap document is a
      * system document containing a part of the bitmap.
@@ -199,7 +199,7 @@ struct Superblock {
     /**
      * Bitmap index for fast searching of next reusable block.
      */
-    AvlTree bmp_idx;
+    std::set<uint64_t> bmp_idx;
     /**
      * Array of bitmap document offsets, where a bitmap document is a
      * system document containing a part of the bitmap.
