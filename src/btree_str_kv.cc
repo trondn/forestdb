@@ -14,14 +14,14 @@
  *   limitations under the License.
  */
 
+#include "btree_str_kv.h"
+#include "btree.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <algorithm>
-
-#include "btree.h"
-#include "btree_str_kv.h"
 
 typedef uint16_t key_len_t;
 

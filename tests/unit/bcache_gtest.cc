@@ -14,8 +14,13 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
+#include "blockcache.h"
+#include "crc32.h"
+#include "filemgr.h"
+#include "filemgr_ops.h"
+#include "test_fs.h"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -24,12 +29,6 @@
 #include <span>
 #include <thread>
 #include <vector>
-
-#include "blockcache.h"
-#include "crc32.h"
-#include "filemgr.h"
-#include "filemgr_ops.h"
-#include "test_fs.h"
 
 namespace {
 

@@ -14,6 +14,11 @@
  *   limitations under the License.
  */
 
+#include "functional_util.h"
+#include "internal_types.h"
+#include "libforestdb/forestdb.h"
+#include "test.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,15 +28,10 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
-
-#include "libforestdb/forestdb.h"
-#include "test.h"
-
-#include "internal_types.h"
-#include "functional_util.h"
 
 // lexicographically compares two variable-length binary streams
 static int _multi_kv_test_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)

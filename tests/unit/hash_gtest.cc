@@ -14,14 +14,13 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
+#include "hash_functions.h"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <cstdint>
 #include <random>
 #include <string>
-
-#include "hash_functions.h"
 
 namespace {
 

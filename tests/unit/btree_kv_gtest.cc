@@ -14,8 +14,13 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
+#include "btree.h"
+#include "btree_kv.h"
+#include "common.h"
+#include "option.h"
+#include "raii_utils.h"
 
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -23,12 +28,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "btree.h"
-#include "btree_kv.h"
-#include "common.h"
-#include "option.h"
-#include "raii_utils.h"
 
 namespace {
 

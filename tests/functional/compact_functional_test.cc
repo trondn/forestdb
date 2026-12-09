@@ -14,33 +14,32 @@
  *   limitations under the License.
  */
 
+#include "filemgr.h"
+#include "functional_util.h"
+#include "internal_types.h"
+#include "libforestdb/forestdb.h"
+#include "test.h"
+#include "wal.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <mutex>
-#include <vector>
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #endif
-
-#include "libforestdb/forestdb.h"
-#include "test.h"
-
-#include "internal_types.h"
-#include "wal.h"
-#include "functional_util.h"
-#include "filemgr.h"
 
 struct cb_args {
     int n_moved_docs;

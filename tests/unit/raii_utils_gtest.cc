@@ -14,14 +14,13 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
+#include "raii_utils.h"
 
+#include <gtest/gtest.h>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <utility>
-
-#include "raii_utils.h"
 
 TEST(RaiiUtilsTest, AlignedBuffer) {
     constexpr size_t buf_size = 4096;

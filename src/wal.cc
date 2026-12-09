@@ -14,19 +14,18 @@
  *   limitations under the License.
  */
 
-#include <stdlib.h>
-#include <string.h>
-#include <stdint.h>
-
-#include <algorithm>
-
+#include "wal.h"
 #include "common.h"
 #include "docio.h"
 #include "fdb_internal.h"
 #include "filemgr.h"
 #include "hash_functions.h"
 #include "kvs_stat.h"
-#include "wal.h"
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <algorithm>
 
 Transaction::Transaction() = default;
 Transaction::~Transaction() = default;

@@ -24,8 +24,10 @@
  * because no older-release generator is checked into this repository.
  */
 
-#include <gtest/gtest.h>
+#include "libforestdb/forestdb.h"
+#include "test_fs.h"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -34,9 +36,6 @@
 #include <set>
 #include <string>
 #include <vector>
-
-#include "libforestdb/forestdb.h"
-#include "test_fs.h"
 
 namespace {
 

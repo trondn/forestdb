@@ -16,12 +16,21 @@
 
 #pragma once
 
+#include "block_lock_table.h"
+#include "checksum.h"
+#include "common.h"
+#include "filemgr_ops.h"
+#include "internal_types.h"
+#include "libforestdb/fdb_errors.h"
+#include "raii_utils.h"
+#include "superblock.h"
+
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <array>
+#include <atomic>
 #include <cerrno>
 #include <cstdint>
-
-#include <array>
 #include <expected>
 #include <limits>
 #include <list>
@@ -35,21 +44,12 @@
 #include <unordered_set>
 #include <vector>
 
-#include "libforestdb/fdb_errors.h"
-
-#include "block_lock_table.h"
-#include "checksum.h"
-#include "common.h"
-#include "filemgr_ops.h"
-#include "internal_types.h"
-#include "raii_utils.h"
-#include "superblock.h"
-#include <atomic>
-
 #define FILEMGR_SYNC 0x01
 #define FILEMGR_READONLY 0x02
 #define FILEMGR_ROLLBACK_IN_PROG 0x04
 #define FILEMGR_CREATE 0x08
+
+struct Superblock;
 #define FILEMGR_REMOVAL_IN_PROG 0x10
 #define FILEMGR_CREATE_CRC32 0x20 // Used in testing upgrade path
 #define FILEMGR_CANCEL_COMPACTION 0x40 // Cancel the compaction

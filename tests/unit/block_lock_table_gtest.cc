@@ -14,15 +14,14 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
+#include "block_lock_table.h"
 
+#include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
 #include <thread>
 #include <utility>
 #include <vector>
-
-#include "block_lock_table.h"
 
 using namespace std::chrono_literals;
 

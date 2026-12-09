@@ -14,18 +14,17 @@
  *   limitations under the License.
  */
 
+#include "docio.h"
+#include "fdb_internal.h"
+#include "snappy-c.h"
+#include "version.h"
+#include "wal.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
 #include <array>
 #include <vector>
-
-#include "docio.h"
-#include "wal.h"
-#include "fdb_internal.h"
-#include "version.h"
-#include "snappy-c.h"
 
 std::expected<std::unique_ptr<DocioHandle>, fdb_status> DocioHandle::create(
         FileMgr* file,

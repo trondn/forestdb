@@ -14,23 +14,24 @@
  *   limitations under the License.
  */
 
+#include "arch.h"
+#include "functional_util.h"
+#include "libforestdb/forestdb.h"
+#include "test.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <atomic>
 #include <mutex>
 #include <thread>
 #include <vector>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
-
-#include "arch.h"
-#include "functional_util.h"
-#include "libforestdb/forestdb.h"
-#include "test.h"
-#include <atomic>
 
 #define KEY_LEN 256
 #define NUM_FRUITS 26

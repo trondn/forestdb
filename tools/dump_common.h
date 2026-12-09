@@ -16,29 +16,30 @@
 
 #pragma once
 
+#include "btree.h"
+#include "btree_var_kv_ops.h"
+#include "btreeblock.h"
+#include "common.h"
+#include "compactor.h"
+#include "configuration.h"
+#include "docio.h"
+#include "fdb_internal.h"
+#include "filemgr.h"
+#include "filemgr_ops.h"
+#include "hbtrie.h"
+#include "internal_types.h"
+#include "libforestdb/forestdb.h"
+#include "wal.h"
+
 #include <fcntl.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
-
-#include "libforestdb/forestdb.h"
-#include "fdb_internal.h"
-#include "filemgr.h"
-#include "hbtrie.h"
-#include "btree.h"
-#include "btree_var_kv_ops.h"
-#include "docio.h"
-#include "btreeblock.h"
-#include "common.h"
-#include "wal.h"
-#include "filemgr_ops.h"
-#include "configuration.h"
-#include "internal_types.h"
-#include "compactor.h"
 
 inline int is_subblock(bid_t subbid) {
     uint8_t flag;

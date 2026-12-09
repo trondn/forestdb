@@ -16,11 +16,11 @@
 
 #pragma once
 
+#include "common.h"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-
-#include "common.h"
 
 // ptr may be unaligned; memcpy() is compiled to a single load
 inline uint32_t deref32(const void* ptr) {

@@ -14,6 +14,11 @@
  *   limitations under the License.
  */
 
+#include "arch.h"
+#include "functional_util.h"
+#include "libforestdb/forestdb.h"
+#include "test.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,14 +27,10 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
-
-#include "libforestdb/forestdb.h"
-#include "test.h"
-#include "arch.h"
-#include "functional_util.h"
 
 #define KSIZE (32)
 #define MSIZE (32)

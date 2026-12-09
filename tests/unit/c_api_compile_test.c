@@ -17,7 +17,6 @@
 #include <libforestdb/fdb_errors.h>
 #include <libforestdb/fdb_types.h>
 #include <libforestdb/forestdb.h>
-
 #include <stddef.h>
 
 int main(void) {

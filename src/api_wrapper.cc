@@ -14,11 +14,6 @@
  *   limitations under the License.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <fcntl.h>
-
 #include "btree_var_kv_ops.h"
 #include "common.h"
 #include "exception_barrier.h"
@@ -26,6 +21,11 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 #include "libforestdb/forestdb.h"
+
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 LIBFDB_API
 fdb_status fdb_get_kv(fdb_kvs_handle *handle,

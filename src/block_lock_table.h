@@ -16,14 +16,14 @@
 
 #pragma once
 
+#include "common.h"
+
 #include <algorithm>
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <utility>
 #include <vector>
-
-#include "common.h"
 
 /**
  * A reader/writer lock per block ID.

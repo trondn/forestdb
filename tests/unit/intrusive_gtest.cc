@@ -14,16 +14,15 @@
  *   limitations under the License.
  */
 
+#include "intrusive.h"
+
+#include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <numeric>
 #include <type_traits>
 #include <vector>
-
-#include <gtest/gtest.h>
-
-#include "intrusive.h"
 
 namespace {
 

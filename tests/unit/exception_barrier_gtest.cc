@@ -14,13 +14,12 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
+#include "exception_barrier.h"
 
+#include <gtest/gtest.h>
 #include <cstddef>
 #include <new>
 #include <stdexcept>
-
-#include "exception_barrier.h"
 
 namespace {
 

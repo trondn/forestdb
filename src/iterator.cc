@@ -14,14 +14,6 @@
  *   limitations under the License.
  */
 
-#include <fcntl.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <algorithm>
-#include <memory>
-#include <vector>
-
 #include "btree_var_kv_ops.h"
 #include "btreeblock.h"
 #include "common.h"
@@ -34,6 +26,14 @@
 #include "state_guards.h"
 #include "timing.h"
 #include "wal.h"
+
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <algorithm>
+#include <memory>
+#include <vector>
 
 // lexicographically compares two variable-length binary streams
 static int _fdb_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)

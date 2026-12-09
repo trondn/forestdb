@@ -14,18 +14,17 @@
  *   limitations under the License.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#include <fmt/format.h>
-#include <algorithm>
-
+#include "hbtrie.h"
 #include "btree.h"
 #include "btree_fast_str_kv.h"
 #include "btree_kv.h"
-#include "hbtrie.h"
 #include "internal_types.h"
+
+#include <fmt/format.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <algorithm>
 
 #define HBTRIE_EOK (0xF0)
 

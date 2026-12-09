@@ -16,13 +16,13 @@
 
 #pragma once
 
+#include "btree.h"
+#include "common.h"
+
 #include <list>
 #include <memory>
 #include <span>
 #include <vector>
-
-#include "btree.h"
-#include "common.h"
 
 #define HBTRIE_MAX_KEYLEN (FDB_MAX_KEYLEN_INTERNAL+16)
 #define HBTRIE_HEADROOM (256)

@@ -14,25 +14,23 @@
  *   limitations under the License.
  */
 
-#include <stdio.h>
-#include <string.h>
-#include <stdint.h>
-#include <stdlib.h>
-
-#include <fmt/format.h>
-#include <algorithm>
-#include <map>
-#include <vector>
-
+#include "staleblock.h"
 #include "btreeblock.h"
 #include "docio.h"
 #include "fdb_internal.h"
-#include "staleblock.h"
+#include "kvs_stat.h"
+#include "snappy-c.h"
 #include "state_guards.h"
 #include "version.h"
 
-#include "kvs_stat.h"
-#include "snappy-c.h"
+#include <fmt/format.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <algorithm>
+#include <map>
+#include <vector>
 
 static bool compress_inmem_stale_info = true;
 

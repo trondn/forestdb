@@ -14,14 +14,13 @@
  *   limitations under the License.
  */
 
+#include "stat_aggregator.h"
 
 #include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <numeric>
 #include <string>
-
-#include "stat_aggregator.h"
 
 StatAggregator::StatAggregator(int _num_stats, int _num_samples) {
 

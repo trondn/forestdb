@@ -22,6 +22,7 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 #include "staleblock.h"
+
 #include <fmt/format.h>
 #include <cstdint>
 #include <expected>

@@ -16,9 +16,9 @@
 
 #pragma once
 
-#include <span>
-
 #include "filemgr.h"
+
+#include <span>
 
 enum class bcache_dirty_t : uint8_t { BCACHE_REQ_CLEAN, BCACHE_REQ_DIRTY };
 

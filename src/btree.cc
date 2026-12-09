@@ -3,16 +3,15 @@
  * (C) 2013  Jung-Sang Ahn <jungsang.ahn@gmail.com>
  */
 
+#include "btree.h"
+#include "common.h"
+
+#include <fmt/format.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include <fmt/format.h>
 #include <memory>
 #include <vector>
-
-#include "btree.h"
-#include "common.h"
 
 #define METASIZE_ALIGN_UNIT (16)
 #ifdef METASIZE_ALIGN_UNIT

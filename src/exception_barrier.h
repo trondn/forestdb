@@ -16,12 +16,12 @@
 
 #pragma once
 
+#include "libforestdb/fdb_errors.h"
+
 #include <cstdio>
 #include <exception>
 #include <new>
 #include <utility>
-
-#include "libforestdb/fdb_errors.h"
 
 /**
  * Execute a callable at a C-API boundary returning fdb_status, translating any

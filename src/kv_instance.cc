@@ -14,12 +14,6 @@
  *   limitations under the License.
  */
 
-#include <stdlib.h>
-#include <string.h>
-#include <memory>
-#include <optional>
-#include <vector>
-
 #include "btreeblock.h"
 #include "common.h"
 #include "configuration.h"
@@ -29,15 +23,20 @@
 #include "filemgr.h"
 #include "hbtrie.h"
 #include "internal_types.h"
+#include "kvs_stat.h"
 #include "libforestdb/forestdb.h"
 #include "staleblock.h"
 #include "state_guards.h"
+#include "time_utils.h"
+#include "timing.h"
 #include "version.h"
 #include "wal.h"
 
-#include "kvs_stat.h"
-#include "time_utils.h"
-#include "timing.h"
+#include <stdlib.h>
+#include <string.h>
+#include <memory>
+#include <optional>
+#include <vector>
 
 static const char *default_kvs_name = DEFAULT_KVS_NAME;
 

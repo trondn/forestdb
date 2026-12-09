@@ -14,22 +14,19 @@
  *   limitations under the License.
  */
 
+#include "config.h"
+#include "test.h"
+#include "timing.h"
 
-#include <stdio.h>
 #include <assert.h>
-
+#include <libforestdb/forestdb.h>
+#include <stdio.h>
 #include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <numeric>
 #include <string>
 #include <vector>
-
-#include "config.h"
-#include "timing.h"
-#include "test.h"
-
-#include <libforestdb/forestdb.h>
 
 bool track_stat(stat_history_t *stat, uint64_t lat) {
 

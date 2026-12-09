@@ -16,8 +16,12 @@
 
 #pragma once
 
-#include <cstdint>
+#include "internal_types.h"
+#include "intrusive.h"
+#include "libforestdb/fdb_errors.h"
 
+#include <atomic>
+#include <cstdint>
 #include <expected>
 #include <list>
 #include <map>
@@ -26,11 +30,6 @@
 #include <set>
 #include <utility>
 #include <vector>
-
-#include "internal_types.h"
-#include "intrusive.h"
-#include "libforestdb/fdb_errors.h"
-#include <atomic>
 
 class DocioHandle;
 

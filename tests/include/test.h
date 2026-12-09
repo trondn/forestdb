@@ -16,18 +16,17 @@
 
 #pragma once
 
+#include "common.h"
+#include "libforestdb/forestdb.h"
+#include "time_utils.h"
+
+#include <fmt/format.h>
 #include <stdio.h>
 #include <time.h>
-
-#include "time_utils.h"
-#include <fmt/format.h>
 #include <chrono>
 #include <string>
 #include <type_traits>
 #include <utility>
-
-#include "common.h"
-#include "libforestdb/forestdb.h"
 
 /**
  * THREAD_SANITIZER is defined when the tests are built with
