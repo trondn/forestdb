@@ -791,7 +791,7 @@ fdb_status fdb_init(fdb_config* config) {
     return fdb_catch_exceptions([&]() { return fdb_init_impl(config); });
 }
 
-static fdb_config fdb_get_default_config_impl(void) {
+static fdb_config fdb_get_default_config_impl() {
     return get_default_config();
 }
 
@@ -801,7 +801,7 @@ fdb_config fdb_get_default_config(void) {
             fdb_config{}, [&]() { return fdb_get_default_config_impl(); });
 }
 
-static fdb_kvs_config fdb_get_default_kvs_config_impl(void) {
+static fdb_kvs_config fdb_get_default_kvs_config_impl() {
     return get_default_kvs_config();
 }
 

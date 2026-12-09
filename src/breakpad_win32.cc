@@ -62,6 +62,6 @@ void initialize_breakpad(const char* minidump_dir) {
     }
 }
 
-void destroy_breakpad(void) {
+void destroy_breakpad() {
     handler.reset();
 }

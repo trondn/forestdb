@@ -271,7 +271,7 @@ static void _bcache_release_freeblock(BcacheItem* item) {
     freelist_count++;
 }
 
-static FnameDicItem* _next_dead_fname_zombie(void) {
+static FnameDicItem* _next_dead_fname_zombie() {
     FnameDicItem* fname_item = nullptr;
     bool found = false;
     {
@@ -291,7 +291,7 @@ static FnameDicItem* _next_dead_fname_zombie(void) {
 
 static void _fname_free(FnameDicItem* fname);
 
-static void _garbage_collect_zombie_fnames(void) {
+static void _garbage_collect_zombie_fnames() {
     FnameDicItem* fname_item = _next_dead_fname_zombie();
     while (fname_item) {
         _fname_free(fname_item);

@@ -16,8 +16,7 @@
 
 #include "dump_common.h"
 
-void print_usage(void)
-{
+void print_usage() {
     printf("\nUsage: forestdb_dump [OPTION]... [filename]\n"
     "\nOptions:\n"
     "\n      --header-only         only print the header of a given ForestDB file"

@@ -19,8 +19,7 @@
 /**
  * Returns the size of physical memory (RAM) in bytes.
  */
-int64_t get_memory_size(void)
-{
+int64_t get_memory_size() {
 #if defined(_WIN32)
     MEMORYSTATUSEX status;
     status.dwLength = sizeof(status);
@@ -40,7 +39,7 @@ int64_t get_memory_size(void)
 #endif
 }
 
-size_t get_num_cores(void) {
+size_t get_num_cores() {
     size_t num_cores;
 #if defined(_WIN32)
     SYSTEM_INFO sysinfo;

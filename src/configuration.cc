@@ -24,7 +24,7 @@ static ssize_t prime_size_table[] = {
     11, 31, 47, 73, 97, 109, 211, 313, 419, -1
 };
 
-fdb_config get_default_config(void) {
+fdb_config get_default_config() {
     fdb_config fconfig;
 
     fconfig.chunksize = sizeof(uint64_t);
@@ -99,7 +99,7 @@ fdb_config get_default_config(void) {
     return fconfig;
 }
 
-fdb_kvs_config get_default_kvs_config(void) {
+fdb_kvs_config get_default_kvs_config() {
     fdb_kvs_config kvs_config;
 
     // create an empty KV store if it doesn't exist.
