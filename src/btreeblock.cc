@@ -25,16 +25,7 @@
 #include "btreeblock.h"
 #include "fdb_internal.h"
 
-struct BTreeBlkBlock {
-    bid_t bid;
-    int sb_no;
-    uint32_t pos;
-    uint8_t dirty;
-    uint8_t age;
-    void* addr;
-    ListElem le;
-    AvlNode avl;
-};
+// blockpool helpers follow
 
 void BTreeBlkHandle::get_aligned_block(BTreeBlkBlock* block) {
     if (!blockpool.empty()) {
@@ -87,12 +78,10 @@ inline void subbid2bid(bid_t subbid,
 }
 
 void* BTreeBlkHandle::alloc_impl(bid_t* bid, int sb_no) {
-    ListElem* e = list_end(&alc_list);
-    BTreeBlkBlock* block;
+    BTreeBlkBlock* block = alc_list.back();
     uint32_t curpos;
 
-    if (e) {
-        block = _get_entry(e, BTreeBlkBlock, le);
+    if (block) {
         if (block->pos <= (file->blocksize) - (nodesize)) {
             if (file->is_writable(block->bid)) {
                 curpos = block->pos;
@@ -135,7 +124,7 @@ void* BTreeBlkHandle::alloc_impl(bid_t* bid, int sb_no) {
 
     // btree bid differs to filemgr bid
     *bid = block->bid * nnodeperblock;
-    list_push_back(&alc_list, &block->le);
+    alc_list.push_back(*block);
 
     nlivenodes++;
     ndeltanodes++;
@@ -196,7 +185,6 @@ void BTreeBlkHandle::decode(BTreeBlkBlock* block) {
 }
 
 void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
-    ListElem* elm = nullptr;
     BTreeBlkBlock* block = nullptr;
     bid_t _bid, filebid;
     int subblock;
@@ -212,8 +200,9 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
     // check whether the block is in current lists
     // read list (clean or dirty)
     // list
-    for (elm = list_begin(&read_list); elm; elm = list_next(elm)) {
-        block = _get_entry(elm, BTreeBlkBlock, le);
+    for (block = read_list.front(); block;
+         block = IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le>::next(
+                 block)) {
         if (block->bid == filebid) {
             block->age = 0;
             if (subblock) {
@@ -225,8 +214,9 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
     }
 
     // allocation list (dirty)
-    for (elm = list_begin(&alc_list); elm; elm = list_next(elm)) {
-        block = _get_entry(elm, BTreeBlkBlock, le);
+    for (block = alc_list.front(); block;
+         block = IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le>::next(
+                 block)) {
         if (block->bid == filebid && block->pos >= (nodesize)*offset) {
             block->age = 0;
             if (subblock) {
@@ -275,7 +265,7 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
 
     decode(block);
 
-    list_push_front(&read_list, &block->le);
+    read_list.push_front(*block);
 
     if (subblock) {
         return (uint8_t*)block->addr + (nodesize)*offset +
@@ -424,7 +414,6 @@ int BTreeBlkHandle::is_writable(bid_t bid) {
 }
 
 void BTreeBlkHandle::set_dirty(bid_t bid) {
-    ListElem* e;
     BTreeBlkBlock* block;
     bid_t _bid;
     bid_t filebid;
@@ -435,19 +424,17 @@ void BTreeBlkHandle::set_dirty(bid_t bid) {
     filebid = _bid / nnodeperblock;
 
     // list
-    e = list_begin(&read_list);
-    while(e){
-        block = _get_entry(e, BTreeBlkBlock, le);
+    block = read_list.front();
+    while (block) {
         if (block->bid == filebid) {
             block->dirty = 1;
             break;
         }
-        e = list_next(e);
+        block = IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le>::next(block);
     }
 }
 
 void BTreeBlkHandle::set_sb_no(bid_t bid, int sb_no) {
-    ListElem* e;
     BTreeBlkBlock* block;
     bid_t _bid;
     bid_t filebid;
@@ -457,25 +444,23 @@ void BTreeBlkHandle::set_sb_no(bid_t bid, int sb_no) {
     subbid2bid(bid, &sb_arg, &idx, &_bid);
     filebid = _bid / nnodeperblock;
 
-    e = list_begin(&alc_list);
-    while(e){
-        block = _get_entry(e, BTreeBlkBlock, le);
+    block = alc_list.front();
+    while (block) {
         if (block->bid == filebid) {
             block->sb_no = sb_no;
             return;
         }
-        e = list_next(e);
+        block = IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le>::next(block);
     }
 
     // list
-    e = list_begin(&read_list);
-    while(e){
-        block = _get_entry(e, BTreeBlkBlock, le);
+    block = read_list.front();
+    while (block) {
         if (block->bid == filebid) {
             block->sb_no = sb_no;
             return;
         }
-        e = list_next(e);
+        block = IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le>::next(block);
     }
 }
 
@@ -732,15 +717,13 @@ fdb_status BTreeBlkHandle::write_dirty_block(BTreeBlkBlock* block) {
 
 fdb_status BTreeBlkHandle::operation_end() {
     // flush and write all items in allocation list
-    ListElem* e;
     BTreeBlkBlock* block;
     int writable;
     fdb_status status = FDB_RESULT_SUCCESS;
 
     // write and free items in allocation list
-    e = list_begin(&alc_list);
-    while(e){
-        block = _get_entry(e, BTreeBlkBlock, le);
+    block = alc_list.front();
+    while (block) {
         writable = file->is_writable(block->bid);
         if (writable) {
             status = write_dirty_block(block);
@@ -753,21 +736,21 @@ fdb_status BTreeBlkHandle::operation_end() {
 
         if (block->pos + (nodesize) > (file->blocksize) || !writable) {
             // remove from alc_list and insert into read list
-            e = list_remove(&alc_list, &block->le);
+            BTreeBlkBlock* next_block = alc_list.remove(*block);
             block->dirty = 0;
-            list_push_front(&read_list, &block->le);
+            read_list.push_front(*block);
+            block = next_block;
         } else {
             // reserve the block when there is enough space and the block is writable
-            e = list_next(e);
+            block = IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le>::next(
+                    block);
         }
     }
 
     // free items in read list
     // list
-    e = list_begin(&read_list);
-    while(e){
-        block = _get_entry(e, BTreeBlkBlock, le);
-
+    block = read_list.front();
+    while (block) {
         if (block->dirty) {
             // write back only when the block is modified
             status = write_dirty_block(block);
@@ -778,11 +761,13 @@ fdb_status BTreeBlkHandle::operation_end() {
         }
 
         if (block->age >= BTREEBLK_AGE_LIMIT) {
-            e = list_remove(&read_list, &block->le);
+            BTreeBlkBlock* next_block = read_list.remove(*block);
             free_dirty_block(block);
+            block = next_block;
         } else {
             block->age++;
-            e = list_next(e);
+            block = IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le>::next(
+                    block);
         }
     }
 
@@ -791,18 +776,15 @@ fdb_status BTreeBlkHandle::operation_end() {
 
 void BTreeBlkHandle::discard_blocks() {
     // discard all writable blocks in the read list
-    ListElem* e;
     BTreeBlkBlock* block;
 
     // free items in read list
     // list
-    e = list_begin(&read_list);
-    while(e){
-        block = _get_entry(e, BTreeBlkBlock, le);
-        e = list_next(&block->le);
-
-        list_remove(&read_list, &block->le);
+    block = read_list.front();
+    while (block) {
+        BTreeBlkBlock* next_block = read_list.remove(*block);
         free_dirty_block(block);
+        block = next_block;
     }
 }
 
@@ -864,8 +846,8 @@ void BTreeBlkHandle::init(FileMgr* file_arg, uint32_t nodesize_arg) {
     dirty_update = nullptr;
     dirty_update_writer = nullptr;
 
-    list_init(&alc_list);
-    list_init(&read_list);
+    alc_list.clear();
+    read_list.clear();
 
     blockpool.clear();
 
@@ -912,24 +894,23 @@ void BTreeBlkHandle::reset_subblock_info() {
 
 // shutdown
 void BTreeBlkHandle::reset() {
-    ListElem* e;
     BTreeBlkBlock* block;
 
     // free all blocks in alc list
-    e = list_begin(&alc_list);
-    while(e) {
-        block = _get_entry(e, BTreeBlkBlock, le);
-        e = list_remove(&alc_list, &block->le);
+    block = alc_list.front();
+    while (block) {
+        BTreeBlkBlock* next_block = alc_list.remove(*block);
         free_dirty_block(block);
+        block = next_block;
     }
 
     // free all blocks in read list
     // linked list
-    e = list_begin(&read_list);
-    while(e) {
-        block = _get_entry(e, BTreeBlkBlock, le);
-        e = list_remove(&read_list, &block->le);
+    block = read_list.front();
+    while (block) {
+        BTreeBlkBlock* next_block = read_list.remove(*block);
         free_dirty_block(block);
+        block = next_block;
     }
 
     // free all blocks in the block pool
@@ -940,7 +921,6 @@ void BTreeBlkHandle::reset() {
 }
 
 fdb_status BTreeBlkHandle::end() {
-    ListElem* e;
     BTreeBlkBlock* block;
     fdb_status status = FDB_RESULT_SUCCESS;
 
@@ -951,13 +931,13 @@ fdb_status BTreeBlkHandle::end() {
     }
 
     // remove all items in lists
-    e = list_begin(&alc_list);
-    while(e) {
-        block = _get_entry(e, BTreeBlkBlock, le);
-        e = list_remove(&alc_list, &block->le);
+    block = alc_list.front();
+    while (block) {
+        BTreeBlkBlock* next_block = alc_list.remove(*block);
 
         block->dirty = 0;
-        list_push_front(&read_list, &block->le);
+        read_list.push_front(*block);
+        block = next_block;
     }
     return status;
 }

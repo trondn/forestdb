@@ -20,14 +20,21 @@
 #include <memory>
 #include <vector>
 
-#include "avltree.h"
 #include "btree.h"
 #include "filemgr.h"
+#include "intrusive.h"
 #include "libforestdb/fdb_errors.h"
-#include "list.h"
 #include "raii_utils.h"
 
-struct BTreeBlkBlock;
+struct BTreeBlkBlock {
+    bid_t bid;
+    int sb_no;
+    uint32_t pos;
+    uint8_t dirty;
+    uint8_t age;
+    void* addr;
+    IntrusiveListHook<BTreeBlkBlock> le;
+};
 
 struct BTreeBlkSubblocks {
     bid_t bid = BLK_NOT_FOUND;
@@ -37,10 +44,7 @@ struct BTreeBlkSubblocks {
 };
 
 struct BTreeBlkHandle {
-    BTreeBlkHandle() {
-        list_init(&alc_list);
-        list_init(&read_list);
-    }
+    BTreeBlkHandle() = default;
     ~BTreeBlkHandle();
     BTreeBlkHandle(const BTreeBlkHandle&) = delete;
     BTreeBlkHandle& operator=(const BTreeBlkHandle&) = delete;
@@ -101,8 +105,8 @@ struct BTreeBlkHandle {
     uint16_t nnodeperblock = 0;
     int64_t nlivenodes = 0;
     int64_t ndeltanodes = 0;
-    List alc_list{};
-    List read_list{};
+    IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le> alc_list{};
+    IntrusiveList<BTreeBlkBlock, &BTreeBlkBlock::le> read_list{};
     FileMgr* file = nullptr;
     ErrLogCallback* log_callback = nullptr;
 
