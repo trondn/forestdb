@@ -74,16 +74,12 @@ static std::atomic<bool> fdb_initialized{false};
  */
 static std::mutex initial_lock;
 
-inline int _cmp_uint64_t_endian_safe(void* key1,
-                                     void* key2,
-                                     BTreeCmpArgs* aux) {
-    (void) aux;
-    uint64_t a,b;
-    a = *(uint64_t*)key1;
-    b = *(uint64_t*)key2;
-    a = _endian_decode(a);
-    b = _endian_decode(b);
-    return _CMP_U64(a, b);
+inline int _cmp_uint64_t_endian_safe(void* key1, void* key2, BTreeCmpArgs*) {
+    uint64_t val1 = 0;
+    uint64_t val2 = 0;
+    std::memcpy(&val1, key1, sizeof(val1));
+    std::memcpy(&val2, key2, sizeof(val2));
+    return _CMP_U64(_endian_decode(val1), _endian_decode(val2));
 }
 
 size_t _fdb_readkey_wrap(void* handle, uint64_t offset, void* buf) {
