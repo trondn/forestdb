@@ -1,25 +1,3 @@
-cb_add_test_executable(btreeblock_test
-               btreeblock_test.cc
-               ${ROOT_SRC}/avltree.cc
-               ${ROOT_SRC}/blockcache.cc
-               ${ROOT_SRC}/btree.cc
-               ${ROOT_SRC}/btree_kv.cc
-               ${ROOT_SRC}/btreeblock.cc
-               ${ROOT_SRC}/checksum.cc
-               ${ROOT_SRC}/filemgr.cc
-               ${ROOT_SRC}/kvs_stat.cc
-               ${ROOT_SRC}/filemgr_ops.cc
-               ${ROOT_SRC}/hash.cc
-               ${ROOT_SRC}/hash_functions.cc
-               ${ROOT_SRC}/list.cc
-               ${ROOT_SRC}/wal.cc
-               ${ROOT_SRC}/version.cc
-               ${ROOT_UTILS}/crc32.cc
-               ${ROOT_UTILS}/debug.cc
-               ${ROOT_UTILS}/time_utils.cc)
-target_link_libraries(btreeblock_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
-                      ${DL_LIBRARIES})
-
 cb_add_test_executable(hbtrie_test
                hbtrie_test.cc
                ${ROOT_SRC}/avltree.cc
@@ -46,7 +24,6 @@ target_link_libraries(hbtrie_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
                       ${SNAPPY_LIBRARIES} ${DL_LIBRARIES})
 
 # add test target
-forestdb_add_test(btreeblock_test)
 forestdb_add_test(hbtrie_test)
 
 if (NOT TARGET GTest::gtest)
@@ -59,14 +36,17 @@ cb_add_test_executable(forestdb_unit_tests
                        block_lock_table_gtest.cc
                        btree_kv_gtest.cc
                        btree_str_kv_gtest.cc
+                       btreeblock_gtest.cc
                        docio_gtest.cc
                        filemgr_gtest.cc
                        hash_gtest.cc
                        raii_utils_gtest.cc
                        ${ROOT_SRC}/avltree.cc
                        ${ROOT_SRC}/blockcache.cc
+                       ${ROOT_SRC}/btree.cc
                        ${ROOT_SRC}/btree_kv.cc
                        ${ROOT_SRC}/btree_str_kv.cc
+                       ${ROOT_SRC}/btreeblock.cc
                        ${ROOT_SRC}/checksum.cc
                        ${ROOT_SRC}/docio.cc
                        ${ROOT_SRC}/filemgr.cc
