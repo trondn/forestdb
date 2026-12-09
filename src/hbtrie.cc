@@ -1501,14 +1501,14 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
             if (prefix == nullptr) {
                 // initialize
                 prefix = item.key.data();
-                minchunkno = _l2c(this, item.key.size());
+                minchunkno = item.key.size() / chunksize_arg;
             } else {
                 // update the length of common prefix
                 minchunkno = find_diff_chunk(
                         prefix,
                         item.key.data(),
                         0,
-                        std::min(_l2c(this, item.key.size()), minchunkno));
+                        std::min(item.key.size() / chunksize_arg, minchunkno));
             }
 
             // update smallest (shortest) key
