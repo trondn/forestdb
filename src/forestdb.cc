@@ -2399,7 +2399,7 @@ static fdb_status fdb_doc_create_impl(fdb_doc** doc,
     (*doc)->seqnum = SEQNUM_NOT_USED;
 
     if (key && keylen > 0) {
-        (*doc)->key = (void *)malloc(keylen);
+        (*doc)->key = malloc(keylen);
         if ((*doc)->key == nullptr) { // LCOV_EXCL_START
             return FDB_RESULT_ALLOC_FAIL;
         } // LCOV_EXCL_STOP
@@ -2411,7 +2411,7 @@ static fdb_status fdb_doc_create_impl(fdb_doc** doc,
     }
 
     if (meta && metalen > 0) {
-        (*doc)->meta = (void *)malloc(metalen);
+        (*doc)->meta = malloc(metalen);
         if ((*doc)->meta == nullptr) { // LCOV_EXCL_START
             return FDB_RESULT_ALLOC_FAIL;
         } // LCOV_EXCL_STOP
@@ -2423,7 +2423,7 @@ static fdb_status fdb_doc_create_impl(fdb_doc** doc,
     }
 
     if (body && bodylen > 0) {
-        (*doc)->body = (void *)malloc(bodylen);
+        (*doc)->body = malloc(bodylen);
         if ((*doc)->body == nullptr) { // LCOV_EXCL_START
             return FDB_RESULT_ALLOC_FAIL;
         } // LCOV_EXCL_STOP
@@ -2468,7 +2468,7 @@ static fdb_status fdb_doc_update_impl(fdb_doc** doc,
         // free previous metadata
         free((*doc)->meta);
         // allocate new metadata
-        (*doc)->meta = (void *)malloc(metalen);
+        (*doc)->meta = malloc(metalen);
         if ((*doc)->meta == nullptr) { // LCOV_EXCL_START
             return FDB_RESULT_ALLOC_FAIL;
         } // LCOV_EXCL_STOP
@@ -2480,7 +2480,7 @@ static fdb_status fdb_doc_update_impl(fdb_doc** doc,
         // free previous body
         free((*doc)->body);
         // allocate new body
-        (*doc)->body = (void *)malloc(bodylen);
+        (*doc)->body = malloc(bodylen);
         if ((*doc)->body == nullptr) { // LCOV_EXCL_START
             return FDB_RESULT_ALLOC_FAIL;
         } // LCOV_EXCL_STOP

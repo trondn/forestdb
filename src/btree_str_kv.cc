@@ -57,7 +57,7 @@ static void _get_str_kv(BNode* node, idx_t idx, void* key, void* value) {
     // allocate space for key
     memcpy(&_keylen, (uint8_t*)ptr+offset, sizeof(key_len_t));
     keylen = _endian_decode(_keylen);
-    key_ptr = (void*)malloc(sizeof(key_len_t) + keylen);
+    key_ptr = malloc(sizeof(key_len_t) + keylen);
 
     // copy key
     memcpy(key_ptr, &_keylen, sizeof(key_len_t));
@@ -321,7 +321,7 @@ static void _set_str_key(BTree* tree, void* dst, void* src) {
     }
 
     keylen_alloc = (keylen_new == inflen)?(0):(keylen_new);
-    key_ptr_old = (void*)malloc(size_key + keylen_alloc);
+    key_ptr_old = malloc(size_key + keylen_alloc);
     // copy keylen
     memcpy(key_ptr_old, key_ptr_new, size_key);
     if (keylen_alloc) {
@@ -350,7 +350,7 @@ void btree_str_kv_set_key(void* key, std::span<const uint8_t> str) {
     key_len_t keylen = str.size();
     key_len_t _keylen;
 
-    key_ptr = (void*)malloc(sizeof(key_len_t) + keylen);
+    key_ptr = malloc(sizeof(key_len_t) + keylen);
     _keylen = _endian_encode(keylen);
     memcpy(key_ptr, &_keylen, sizeof(key_len_t));
     if (keylen > 0) {
@@ -440,7 +440,7 @@ int _cmp_str64(void* key1, void* key2, BTreeCmpArgs* aux) {
                      len);
     if (cmp != 0)
         return cmp;
-    return (int)((int)keylen1 - (int)keylen2);
+    return ((int)keylen1 - (int)keylen2);
 }
 
 BTreeKVOps* btree_str_kv_get_kb64_vb64(BTreeKVOps* kv_ops) {

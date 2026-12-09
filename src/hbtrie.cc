@@ -1208,7 +1208,7 @@ HBTrieResult HBTrie::find_impl(void* key,
 
         //3 search b-tree using current chunk (or postfix)
         rawkeylen = reform_key_reverse(key, keylen);
-        if ((int)rawkeylen == -1)
+        if (rawkeylen == -1)
             return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
 
         if ((cpt_node && rawkeylen == curchunkno * chunksize) ||
@@ -1800,7 +1800,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                     return HBTrieResult::HBTRIE_RESULT_FAIL;
                 }
                 // insert chunk for existing btree
-                chunk_new = (uint8_t*)old_prefix + diffchunkno * chunksize;
+                chunk_new = old_prefix + diffchunkno * chunksize;
                 bid_new = btreeitem->btree.get_root_bid();
                 btreeitem_new->child_rootbid = bid_new;
                 // set MSB
@@ -2077,7 +2077,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
             }
 
             // switch & go to the next tree
-            chunk = (uint8_t*)key + midchunkno * chunksize;
+            chunk = key + midchunkno * chunksize;
             curchunkno = midchunkno;
             btreeitem = btreeitem_new;
         } // 2nd while

@@ -868,8 +868,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains all keys
         // WAL contains even number keys only
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -879,7 +879,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -888,8 +888,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         }
 
         for (i=0;i<n;i+=2){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr2, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -900,8 +900,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains all keys
         // WAL contains odd number keys only
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -909,8 +909,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         for (i=1;i<n;i+=2){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr2, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -918,7 +918,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -929,8 +929,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains odd number keys
         // WAL contains even number keys
         for (i=1;i<n;i+=2){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -940,7 +940,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -949,8 +949,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         }
 
         for (i=0;i<n;i+=2){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr2, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -961,8 +961,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains even number keys
         // WAL contains odd number keys
         for (i=0;i<n;i+=2){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -970,8 +970,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         for (i=1;i<n;i+=2){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr2, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -979,7 +979,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -990,8 +990,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie contains all keys
         // WAL is empty
         for (i=0;i<n;i+=1){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -1001,7 +1001,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -1012,8 +1012,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         // HB+trie is empty
         // WAL contains all keys
         for (i=0;i<n;i+=1){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -1023,7 +1023,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -1033,8 +1033,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     } else { // if (insert_opt == 6) {
         // Both HB+trie and WAL contains all keys
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 0;
@@ -1042,8 +1042,8 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         s = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
         for (i=0;i<n;i++){
-            test_format_runtime_buf(key, keystr, (int)i);
-            test_format_runtime_buf(value, valuestr2, (int)i);
+            test_format_runtime_buf(key, keystr, i);
+            test_format_runtime_buf(value, valuestr2, i);
             s = fdb_set_kv(db, key, strlen(key)+1, value, strlen(value)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 1;
@@ -1051,7 +1051,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         if (delete_opt) {
             // remove doc #15
             i = 15;
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_del_kv(db, key, strlen(key)+1);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             doc_status[i] = 2;
@@ -1110,7 +1110,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x10) {
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, 0x0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1120,7 +1120,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                test_format_runtime_buf(key, keystr, (int)c);
+                test_format_runtime_buf(key, keystr, c);
                 c += ((doc_status[c] == 2)?(1):(0));
                 test_format_runtime_buf(
                         value,
@@ -1137,7 +1137,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x100) {
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, 0x0);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1147,7 +1147,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                test_format_runtime_buf(key, keystr, (int)c);
+                test_format_runtime_buf(key, keystr, c);
                 c -= ((doc_status[c] == 2)?(1):(0));
                 test_format_runtime_buf(
                         value,
@@ -1164,7 +1164,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x1000) {
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, FDB_ITR_SEEK_LOWER);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1174,7 +1174,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                test_format_runtime_buf(key, keystr, (int)c);
+                test_format_runtime_buf(key, keystr, c);
                 c += ((doc_status[c] == 2)?(1):(0));
                 test_format_runtime_buf(
                         value,
@@ -1191,7 +1191,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x10000) {
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr, (int)i);
+            test_format_runtime_buf(key, keystr, i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, FDB_ITR_SEEK_LOWER);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1201,7 +1201,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                test_format_runtime_buf(key, keystr, (int)c);
+                test_format_runtime_buf(key, keystr, c);
                 c -= ((doc_status[c] == 2)?(1):(0));
                 test_format_runtime_buf(
                         value,
@@ -1218,7 +1218,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x100000) {
         for (i=0;i<n-1;++i){
-            test_format_runtime_buf(key, keystr_mid, (int)i);
+            test_format_runtime_buf(key, keystr_mid, i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, 0x0);
             (void)s;
             c = i+1;
@@ -1228,7 +1228,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                test_format_runtime_buf(key, keystr_mid, (int)c);
+                test_format_runtime_buf(key, keystr_mid, c);
                 c += ((doc_status[c] == 2)?(1):(0));
                 test_format_runtime_buf(
                         value,
@@ -1245,7 +1245,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x1000000) {
         for (i=0;i<n-1;++i){
-            test_format_runtime_buf(key, keystr_mid, (int)i);
+            test_format_runtime_buf(key, keystr_mid, i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, 0x0);
             (void)s;
             c = i+1;
@@ -1255,7 +1255,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                test_format_runtime_buf(key, keystr_mid, (int)c);
+                test_format_runtime_buf(key, keystr_mid, c);
                 c -= ((doc_status[c] == 2)?(1):(0));
                 test_format_runtime_buf(
                         value,
@@ -1276,7 +1276,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x10000000) {
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr_mid, (int)i);
+            test_format_runtime_buf(key, keystr_mid, i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, FDB_ITR_SEEK_LOWER);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1286,7 +1286,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                test_format_runtime_buf(key, keystr_mid, (int)c);
+                test_format_runtime_buf(key, keystr_mid, c);
                 c += ((doc_status[c] == 2)?(1):(0));
                 test_format_runtime_buf(
                         value,
@@ -1303,7 +1303,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
     if (mask & 0x100000000) {
         for (i=0;i<n;++i){
-            test_format_runtime_buf(key, keystr_mid, (int)i);
+            test_format_runtime_buf(key, keystr_mid, i);
             s = fdb_iterator_seek(fit, key, strlen(key)+1, FDB_ITR_SEEK_LOWER);
             TEST_CHK_EQ(FDB_RESULT_SUCCESS, s);
             c = i;
@@ -1313,7 +1313,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
             do {
                 s = fdb_iterator_get(fit, &doc);
                 if (s != FDB_RESULT_SUCCESS) break;
-                test_format_runtime_buf(key, keystr_mid, (int)c);
+                test_format_runtime_buf(key, keystr_mid, c);
                 c -= ((doc_status[c] == 2)?(1):(0));
                 test_format_runtime_buf(
                         value,
@@ -1335,7 +1335,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         do {
             s = fdb_iterator_get(fit, &doc);
             if (s != FDB_RESULT_SUCCESS) break;
-            test_format_runtime_buf(key, keystr_mid, (int)c);
+            test_format_runtime_buf(key, keystr_mid, c);
             c += ((doc_status[c] == 2)?(1):(0));
             test_format_runtime_buf(
                     value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
@@ -1352,7 +1352,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
         do {
             s = fdb_iterator_get(fit, &doc);
             if (s != FDB_RESULT_SUCCESS) break;
-            test_format_runtime_buf(key, keystr_mid, (int)c);
+            test_format_runtime_buf(key, keystr_mid, c);
             c -= ((doc_status[c] == 2)?(1):(0));
             test_format_runtime_buf(
                     value, (doc_status[c] == 0) ? (valuestr) : (valuestr2), c);
@@ -1369,7 +1369,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
     if (mask & 0x10000000000) {
         // create an iterator with an end key and skip max key option
         i = n/3*2;
-        test_format_runtime_buf(key, keystr, (int)i);
+        test_format_runtime_buf(key, keystr, i);
         s = fdb_iterator_init(db,
                               &fit,
                               nullptr,
@@ -1393,7 +1393,7 @@ void iterator_complete_test(int insert_opt, int delete_opt)
 
         // create an iterator with an start key and skip min key option
         i = n/3;
-        test_format_runtime_buf(key, keystr, (int)i);
+        test_format_runtime_buf(key, keystr, i);
         s = fdb_iterator_init(db,
                               &fit,
                               key,
@@ -1472,7 +1472,7 @@ void iterator_extreme_key_test()
 
     memset(key, 0xff, 256);
     for (i=1;i<n;i+=1){
-        test_format_buf(value, "0xff length {}", (int)i);
+        test_format_buf(value, "0xff length {}", i);
         fdb_set_kv(db, key, i, value, strlen(value)+1);
     }
     fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
@@ -1494,7 +1494,7 @@ void iterator_extreme_key_test()
         if (s != FDB_RESULT_SUCCESS) {
             break;
         }
-        test_format_buf(value, "0xff length {}", (int)c);
+        test_format_buf(value, "0xff length {}", c);
         TEST_CMP(doc->body, value, doc->bodylen);
         s = fdb_iterator_prev(fit);
         c--;
@@ -1508,7 +1508,7 @@ void iterator_extreme_key_test()
         if (s != FDB_RESULT_SUCCESS) {
             break;
         }
-        test_format_buf(value, "0xff length {}", (int)c);
+        test_format_buf(value, "0xff length {}", c);
         TEST_CMP(doc->body, value, doc->bodylen);
         s = fdb_iterator_prev(fit);
         c--;
@@ -1522,7 +1522,7 @@ void iterator_extreme_key_test()
         if (s != FDB_RESULT_SUCCESS) {
             break;
         }
-        test_format_buf(value, "0xff length {}", (int)c);
+        test_format_buf(value, "0xff length {}", c);
         TEST_CMP(doc->body, value, doc->bodylen);
         s = fdb_iterator_next(fit);
         c++;
@@ -1543,7 +1543,7 @@ void iterator_extreme_key_test()
         if (s != FDB_RESULT_SUCCESS) {
             break;
         }
-        test_format_buf(value, "0xff length {}", (int)c);
+        test_format_buf(value, "0xff length {}", c);
         TEST_CMP(doc->body, value, doc->bodylen);
         s = fdb_iterator_prev(fit);
         c--;

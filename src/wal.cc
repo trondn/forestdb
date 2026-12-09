@@ -470,7 +470,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
         header->items.clear();
         header->chunksize = file->config->chunksize;
         header->keylen = keylen;
-        header->key = (void *)malloc(header->keylen);
+        header->key = malloc(header->keylen);
         memcpy(header->key, key, header->keylen);
 
         key_shards[shard_num]._map.insert(*header, cmp_bykey);
@@ -618,7 +618,7 @@ inline WalItem* _wal_get_snap_item(WalItemHeader* header, SnapHandle* shandle) {
             }
         }
     }
-    return (WalItem*)max_shared_item;
+    return max_shared_item;
 }
 
 std::expected<uint64_t, fdb_status> Wal::find_impl(Transaction* txn,
