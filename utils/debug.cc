@@ -22,7 +22,7 @@ static void _dbg_hang_process(void)
     char *hang_process = getenv("HANG_ON_CRASH");
     if (hang_process) {
         fmt::print(stderr, "Hanging process...\n");
-        while (1) {
+        while (true) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }

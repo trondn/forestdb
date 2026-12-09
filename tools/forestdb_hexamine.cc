@@ -304,7 +304,7 @@ int process_file(InputOption* opt) {
 #if !defined(WIN32) && !defined(_WIN32)
         printf("\nFile scanned and headers decoded\n gdb --pid=%d\n", getpid());
 #endif
-        while (1) {
+        while (true) {
             gdb_sleep();
         }
         free(db);
