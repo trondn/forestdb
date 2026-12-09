@@ -356,7 +356,7 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
     bool consecutive_blocks = true;
     std::vector<DirtyBid*> dirty_bids_storage(fname_item->num_shards);
     DirtyBid** dirty_bids = dirty_bids_storage.data();
-    while (1) {
+    while (true) {
         if (!(dbid = dirty_blocks.first())) {
             for (i = 0; i < fname_item->num_shards; ++i) {
                 // (all the shard locks are already held if sync && o_direct)

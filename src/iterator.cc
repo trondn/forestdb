@@ -495,7 +495,7 @@ start:
             free(_doc.key);
             free(_doc.meta);
             break;
-        } while (1);
+        } while (true);
     }
     keylen = iterator->_keylen;
     offset = iterator->_offset;
@@ -666,7 +666,7 @@ start:
             free(_doc.key);
             free(_doc.meta);
             break;
-        } while (1);
+        } while (true);
     }
 
     keylen = iterator->_keylen;

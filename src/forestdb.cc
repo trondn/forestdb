@@ -664,7 +664,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
         // remove self: WARNING must not close this handle if snapshots
         // are yet to open this file
         old_file->remove_pending(new_db.file, &new_db.log_callback);
-        old_file->close(0, handle->filename.c_str(), &handle->log_callback);
+        old_file->close(false, handle->filename.c_str(), &handle->log_callback);
         return FDB_RESULT_FAIL_BY_COMPACTION;
     }
 
@@ -2304,8 +2304,9 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 if (old_file) {
                     (*old_file)->remove_pending(handle->file,
                                                 &handle->log_callback);
-                    (*old_file)->close(
-                            0, handle->filename.c_str(), &handle->log_callback);
+                    (*old_file)->close(false,
+                                       handle->filename.c_str(),
+                                       &handle->log_callback);
                 }
             }
         }
@@ -4606,7 +4607,7 @@ static fdb_status _fdb_commit_and_remove_pending(
                               &handle->log_callback);
     if (status != FDB_RESULT_SUCCESS) {
         old_file_lock.unlock();
-        old_file->close(0, handle->filename.c_str(), &handle->log_callback);
+        old_file->close(false, handle->filename.c_str(), &handle->log_callback);
         new_file_lock.unlock();
         return status;
     }
@@ -4627,8 +4628,9 @@ static fdb_status _fdb_commit_and_remove_pending(
             // I/O errors here are not propogated since this is best-effort
             // Since search_stale_links() will have opened the file
             // we must close it here to ensure decrement of ref counter
-            very_old_file->close(
-                    1, very_old_file->filename.c_str(), &handle->log_callback);
+            very_old_file->close(true,
+                                 very_old_file->filename.c_str(),
+                                 &handle->log_callback);
         }
     } while (very_old_file);
 
@@ -4652,7 +4654,7 @@ static fdb_status _fdb_commit_and_remove_pending(
 
     // Don't clean up the buffer cache entries for the old file.
     // They will be cleaned up later.
-    old_file->close(0, handle->filename.c_str(), &handle->log_callback);
+    old_file->close(false, handle->filename.c_str(), &handle->log_callback);
 
     handle->bhandle->reset_subblock_info();
 
