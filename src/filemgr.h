@@ -42,7 +42,6 @@
 #include "checksum.h"
 #include "common.h"
 #include "filemgr_ops.h"
-#include "hash.h"
 #include "internal_types.h"
 #include "raii_utils.h"
 #include "superblock.h"

@@ -23,7 +23,6 @@
 #include <memory>
 #include <vector>
 
-#include "avltree.h"
 #include "btree_var_kv_ops.h"
 #include "btreeblock.h"
 #include "common.h"
@@ -33,7 +32,6 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 #include "libforestdb/forestdb.h"
-#include "list.h"
 #include "timing.h"
 #include "wal.h"
 
