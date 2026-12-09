@@ -257,12 +257,12 @@ inline void _fdb_import_dirty_root(fdb_kvs_handle* handle,
                                    bid_t dirty_idtree_root,
                                    bid_t dirty_seqtree_root) {
     if (dirty_idtree_root != BLK_NOT_FOUND) {
-        handle->trie->root_bid = dirty_idtree_root;
+        handle->trie->set_root_bid(dirty_idtree_root);
     }
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (dirty_seqtree_root != BLK_NOT_FOUND) {
             if (handle->kvs) {
-                handle->seqtrie->root_bid = dirty_seqtree_root;
+                handle->seqtrie->set_root_bid(dirty_seqtree_root);
             } else {
                 handle->seqtree->reinit_from_bid(dirty_seqtree_root);
             }
@@ -273,10 +273,10 @@ inline void _fdb_import_dirty_root(fdb_kvs_handle* handle,
 inline void _fdb_export_dirty_root(fdb_kvs_handle* handle,
                                    bid_t* dirty_idtree_root,
                                    bid_t* dirty_seqtree_root) {
-    *dirty_idtree_root = handle->trie->root_bid;
+    *dirty_idtree_root = handle->trie->get_root_bid();
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
-            *dirty_seqtree_root = handle->seqtrie->root_bid;
+            *dirty_seqtree_root = handle->seqtrie->get_root_bid();
         } else {
             *dirty_seqtree_root = handle->seqtree->get_root_bid();
         }

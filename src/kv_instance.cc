@@ -326,14 +326,14 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
     FileMgr* file;
     KvsNode query, *node;
 
-    bhandle = trie->btreeblk_handle;
+    bhandle = trie->get_btreeblk_handle();
     file = bhandle->file;
 
     if (!file->kv_header->custom_cmp_enabled) {
         return nullptr;
     }
 
-    buf2kvid(trie->chunksize, chunk, &kv_id);
+    buf2kvid(trie->get_chunksize(), chunk, &kv_id);
 
     // search by id
     if (kv_id > 0) {
@@ -1833,7 +1833,7 @@ fdb_kvs_remove_start:
                             &dirty_idtree_root, &dirty_seqtree_root, false);
 
     size_id = sizeof(fdb_kvs_id_t);
-    size_chunk = root_handle->trie->chunksize;
+    size_chunk = root_handle->trie->get_chunksize();
 
     // remove from super handle's HB+trie
     _kv_id_storage.resize(size_chunk);
@@ -2027,7 +2027,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         std::vector<uint8_t> _kv_id_storage;
         HBTrieResult hr;
 
-        size_chunk = handle->trie->chunksize;
+        size_chunk = handle->trie->get_chunksize();
         size_id = sizeof(fdb_kvs_id_t);
 
         handle_in->file->lock_writer();

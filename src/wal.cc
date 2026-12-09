@@ -1068,10 +1068,10 @@ struct WalRootInfo {
 
 inline void _wal_backup_root_info(fdb_kvs_handle* handle,
                                   WalRootInfo* root_info) {
-    root_info->orig_id_root = handle->trie->root_bid;
+    root_info->orig_id_root = handle->trie->get_root_bid();
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
-            root_info->orig_seq_root = handle->seqtrie->root_bid;
+            root_info->orig_seq_root = handle->seqtrie->get_root_bid();
         } else {
             root_info->orig_seq_root = handle->seqtree->get_root_bid();
         }
@@ -1083,10 +1083,10 @@ inline void _wal_backup_root_info(fdb_kvs_handle* handle,
 
 inline void _wal_restore_root_info(fdb_kvs_handle* handle,
                                    WalRootInfo* root_info) {
-    handle->trie->root_bid = root_info->orig_id_root;
+    handle->trie->set_root_bid(root_info->orig_id_root);
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         if (handle->kvs) {
-            handle->seqtrie->root_bid = root_info->orig_seq_root;
+            handle->seqtrie->set_root_bid(root_info->orig_seq_root);
         } else {
             handle->seqtree->set_root_bid(root_info->orig_seq_root);
         }
