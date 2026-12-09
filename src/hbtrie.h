@@ -19,6 +19,7 @@
 
 #include <list>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "btree.h"
@@ -145,18 +146,16 @@ struct HBTrie {
     void set_leaf_cmp(btree_cmp_func* cmp);
     void set_map_function(hbtrie_cmp_map* map_func);
 
-    HBTrieResult find(void* rawkey, int rawkeylen, void* valuebuf);
-    HBTrieResult find_offset(void* rawkey, int rawkeylen, void* valuebuf);
-    HBTrieResult find_partial(void* rawkey, int rawkeylen, void* valuebuf);
+    HBTrieResult find(std::span<const uint8_t> rawkey, void* valuebuf);
+    HBTrieResult find_offset(std::span<const uint8_t> rawkey, void* valuebuf);
+    HBTrieResult find_partial(std::span<const uint8_t> rawkey, void* valuebuf);
 
-    HBTrieResult remove(void* rawkey, int rawkeylen);
-    HBTrieResult remove_partial(void* rawkey, int rawkeylen);
-    HBTrieResult insert(void* rawkey,
-                        int rawkeylen,
+    HBTrieResult remove(std::span<const uint8_t> rawkey);
+    HBTrieResult remove_partial(std::span<const uint8_t> rawkey);
+    HBTrieResult insert(std::span<const uint8_t> rawkey,
                         void* value,
                         void* oldvalue_out);
-    HBTrieResult insert_partial(void* rawkey,
-                                int rawkeylen,
+    HBTrieResult insert_partial(std::span<const uint8_t> rawkey,
                                 void* value,
                                 void* oldvalue_out);
 
@@ -165,7 +164,7 @@ struct HBTrie {
      *
      * @return the length of the reformed key, or -1 on error
      */
-    int reform_key(void* rawkey, int rawkeylen, void* outkey);
+    int reform_key(std::span<const uint8_t> rawkey, void* outkey);
 
     uint8_t chunksize = 0;
     uint8_t valuelen = 0;
@@ -188,7 +187,7 @@ struct HBTrie {
     std::vector<uint8_t> last_map_chunk;
 
 private:
-    int get_nchunk_raw(void* rawkey, int rawkeylen);
+    int get_nchunk_raw(size_t rawkeylen);
     int get_nchunk(void* key, int keylen);
     int reform_key_reverse(void* key, int keylen);
     void fetch_meta(int metasize, HBTrieMeta* hbmeta, void* buf);
@@ -211,13 +210,12 @@ private:
                            void* valuebuf,
                            std::list<BtreeListItem>* btreelist,
                            uint8_t flag_arg);
-    HBTrieResult remove_impl(void* rawkey, int rawkeylen, uint8_t flag_arg);
+    HBTrieResult remove_impl(std::span<const uint8_t> rawkey, uint8_t flag_arg);
     HBTrieResult extend_leaf_tree(std::list<BtreeListItem>& btreelist,
                                   BtreeListItem* btreeitem,
                                   void* pre_str,
                                   size_t pre_str_len);
-    HBTrieResult insert_impl(void* rawkey,
-                             int rawkeylen,
+    HBTrieResult insert_impl(std::span<const uint8_t> rawkey,
                              void* value,
                              void* oldvalue_out,
                              uint8_t flag_arg);
@@ -241,10 +239,11 @@ struct HBTrieIterator {
      * Initialize the iterator on a copy of the given trie.
      *
      * @param trie_arg the trie to iterate
-     * @param initial_key the key to start at, or nullptr for the first key
-     * @param keylen_arg the length of initial_key
+     * @param initial_key the key to start at, or an empty span to start at
+     *        the first key
      */
-    HBTrieResult init(HBTrie* trie_arg, void* initial_key, size_t keylen_arg);
+    HBTrieResult init(HBTrie* trie_arg,
+                      std::span<const uint8_t> initial_key = {});
     /** Release the resources of the iterator. */
     HBTrieResult reset();
     /** Move the cursor to the end; prev() then returns the last key. */

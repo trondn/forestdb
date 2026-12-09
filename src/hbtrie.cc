@@ -41,22 +41,23 @@ struct HBTrieMeta {
 #define _l2c(trie, len) (( (len) + ((trie)->chunksize-1) ) / (trie)->chunksize)
 
 // MUST return same value to '_get_nchunk(_hbtrie_reform_key(RAWKEY))'
-int HBTrie::get_nchunk_raw(void* rawkey, int rawkeylen) {
-    return _l2c(this, rawkeylen) + 1;
+int HBTrie::get_nchunk_raw(size_t rawkeylen) {
+    return _l2c(this, static_cast<int>(rawkeylen)) + 1;
 }
 
 int HBTrie::get_nchunk(void* key, int keylen) {
     return (keylen - 1) / chunksize + 1;
 }
 
-int HBTrie::reform_key(void* rawkey, int rawkeylen, void* outkey) {
+int HBTrie::reform_key(std::span<const uint8_t> rawkey, void* outkey) {
     int outkeylen;
     int nchunk;
     int i;
     uint8_t rsize;
     size_t csize = chunksize;
+    int rawkeylen = static_cast<int>(rawkey.size());
 
-    nchunk = get_nchunk_raw(rawkey, rawkeylen);
+    nchunk = get_nchunk_raw(rawkey.size());
     outkeylen = nchunk * csize;
 
     if (nchunk > 2) {
@@ -73,7 +74,7 @@ int HBTrie::reform_key(void* rawkey, int rawkeylen, void* outkey) {
         return -1;
     }
     //fdb_assert(rsize && rsize <= trie->chunksize, rsize, trie);
-    memcpy((uint8_t*)outkey, (uint8_t*)rawkey, rawkeylen);
+    memcpy((uint8_t*)outkey, rawkey.data(), rawkeylen);
 
     if (rsize < csize) {
         // zero-fill rest space
@@ -311,8 +312,7 @@ HBTrieIterator::~HBTrieIterator() {
 }
 
 HBTrieResult HBTrieIterator::init(HBTrie* trie_arg,
-                                  void* initial_key,
-                                  size_t keylen_arg) {
+                                  std::span<const uint8_t> initial_key) {
     trie = *trie_arg;
 
     // MUST NOT affect the original trie due to sharing the same memory segment
@@ -320,8 +320,8 @@ HBTrieResult HBTrieIterator::init(HBTrie* trie_arg,
 
     curkey.resize(HBTRIE_MAX_KEYLEN);
 
-    if (initial_key) {
-        keylen = trie_arg->reform_key(initial_key, keylen_arg, curkey.data());
+    if (!initial_key.empty()) {
+        keylen = trie_arg->reform_key(initial_key, curkey.data());
         if ((int)keylen == -1) {
             curkey.clear();
             return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -331,7 +331,7 @@ HBTrieResult HBTrieIterator::init(HBTrie* trie_arg,
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
         memset(curkey.data() + keylen, 0, trie_arg->chunksize);
-    }else{
+    } else {
         keylen = 0;
         memset(curkey.data(), 0, trie_arg->chunksize);
     }
@@ -629,7 +629,8 @@ HBTrieResult HBTrieIterator::prev_impl(
                     *keylen_arg = trie_arg->readkey(
                             trie_arg->doc_handle, offset, key_buf);
                     keylen = trie_arg->reform_key(
-                            key_buf, *keylen_arg, curkey.data());
+                            {static_cast<const uint8_t*>(key_buf), *keylen_arg},
+                            curkey.data());
                     if ((int)keylen == -1) {
                         mempool_free(bmeta_data);
                         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -664,7 +665,8 @@ HBTrieResult HBTrieIterator::prev_impl(
                 *keylen_arg = trie_arg->readkey(
                         trie_arg->doc_handle, offset, key_buf);
                 keylen = trie_arg->reform_key(
-                        key_buf, *keylen_arg, curkey.data());
+                        {static_cast<const uint8_t*>(key_buf), *keylen_arg},
+                        curkey.data());
                 if ((int)keylen == -1) {
                     return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
@@ -974,7 +976,8 @@ HBTrieResult HBTrieIterator::next_impl(
                     *keylen_arg = trie_arg->readkey(
                             trie_arg->doc_handle, offset, key_buf);
                     keylen = trie_arg->reform_key(
-                            key_buf, *keylen_arg, curkey.data());
+                            {static_cast<const uint8_t*>(key_buf), *keylen_arg},
+                            curkey.data());
                     if ((int)keylen == -1) {
                         mempool_free(bmeta_data);
                         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -1010,7 +1013,8 @@ HBTrieResult HBTrieIterator::next_impl(
                 *keylen_arg = trie_arg->readkey(
                         trie_arg->doc_handle, offset, key_buf);
                 keylen = trie_arg->reform_key(
-                        key_buf, *keylen_arg, curkey.data());
+                        {static_cast<const uint8_t*>(key_buf), *keylen_arg},
+                        curkey.data());
                 if ((int)keylen == -1) {
                     return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
@@ -1284,7 +1288,7 @@ HBTrieResult HBTrie::find_impl(void* key,
             if (!(flag_arg & HBTRIE_PREFIX_MATCH_ONLY)) {
                 // read entire key
                 docrawkeylen = readkey(doc_handle, offset, docrawkey);
-                dockeylen = reform_key(docrawkey, docrawkeylen, dockey);
+                dockeylen = reform_key({docrawkey, docrawkeylen}, dockey);
                 if ((int)dockeylen == -1) {
                     return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
@@ -1316,49 +1320,51 @@ HBTrieResult HBTrie::find_impl(void* key,
     return HBTrieResult::HBTRIE_RESULT_FAIL;
 }
 
-HBTrieResult HBTrie::find(void* rawkey, int rawkeylen, void* valuebuf) {
-    int nchunk = get_nchunk_raw(rawkey, rawkeylen);
+HBTrieResult HBTrie::find(std::span<const uint8_t> rawkey, void* valuebuf) {
+    int nchunk = get_nchunk_raw(rawkey.size());
     std::vector<uint8_t> key_storage(nchunk * chunksize);
     uint8_t* key = key_storage.data();
     int keylen;
 
-    keylen = reform_key(rawkey, rawkeylen, key);
+    keylen = reform_key(rawkey, key);
     if (keylen == -1){
         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
     return find_impl(key, keylen, valuebuf, nullptr, 0x0);
 }
 
-HBTrieResult HBTrie::find_offset(void* rawkey, int rawkeylen, void* valuebuf) {
-    int nchunk = get_nchunk_raw(rawkey, rawkeylen);
+HBTrieResult HBTrie::find_offset(std::span<const uint8_t> rawkey,
+                                 void* valuebuf) {
+    int nchunk = get_nchunk_raw(rawkey.size());
     std::vector<uint8_t> key_storage(nchunk * chunksize);
     uint8_t* key = key_storage.data();
     int keylen;
 
-    keylen = reform_key(rawkey, rawkeylen, key);
+    keylen = reform_key(rawkey, key);
     if (keylen == -1){
         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
     return find_impl(key, keylen, valuebuf, nullptr, HBTRIE_PREFIX_MATCH_ONLY);
 }
 
-HBTrieResult HBTrie::find_partial(void* rawkey, int rawkeylen, void* valuebuf) {
-    int nchunk = get_nchunk_raw(rawkey, rawkeylen);
+HBTrieResult HBTrie::find_partial(std::span<const uint8_t> rawkey,
+                                  void* valuebuf) {
+    int nchunk = get_nchunk_raw(rawkey.size());
     std::vector<uint8_t> key_storage(nchunk * chunksize);
     uint8_t* key = key_storage.data();
     int keylen;
 
-    keylen = reform_key(rawkey, rawkeylen, key);
+    keylen = reform_key(rawkey, key);
     if (keylen == -1){
         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
     return find_impl(key, keylen, valuebuf, nullptr, HBTRIE_PARTIAL_MATCH);
 }
 
-HBTrieResult HBTrie::remove_impl(void* rawkey,
-                                 int rawkeylen,
+HBTrieResult HBTrie::remove_impl(std::span<const uint8_t> rawkey,
                                  uint8_t flag_arg) {
-    int nchunk = get_nchunk_raw(rawkey, rawkeylen);
+    int rawkeylen = static_cast<int>(rawkey.size());
+    int nchunk = get_nchunk_raw(rawkey.size());
     int keylen;
     std::vector<uint8_t> key_storage(nchunk * chunksize);
     uint8_t* key = key_storage.data();
@@ -1369,7 +1375,7 @@ HBTrieResult HBTrie::remove_impl(void* rawkey,
     std::list<BtreeListItem> btreelist;
     BtreeListItem* btreeitem;
 
-    keylen = reform_key(rawkey, rawkeylen, key);
+    keylen = reform_key(rawkey, key);
     if (keylen == -1){
         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
@@ -1431,12 +1437,12 @@ HBTrieResult HBTrie::remove_impl(void* rawkey,
     return r;
 }
 
-HBTrieResult HBTrie::remove(void* rawkey, int rawkeylen) {
-    return remove_impl(rawkey, rawkeylen, 0x0);
+HBTrieResult HBTrie::remove(std::span<const uint8_t> rawkey) {
+    return remove_impl(rawkey, 0x0);
 }
 
-HBTrieResult HBTrie::remove_partial(void* rawkey, int rawkeylen) {
-    return remove_impl(rawkey, rawkeylen, HBTRIE_PARTIAL_MATCH);
+HBTrieResult HBTrie::remove_partial(std::span<const uint8_t> rawkey) {
+    return remove_impl(rawkey, HBTRIE_PARTIAL_MATCH);
 }
 
 struct KeyItem {
@@ -1526,8 +1532,7 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
     } else {
         if (smallest) {
             if (minchunkno > 0 &&
-                (size_t)get_nchunk_raw(smallest->key.data(),
-                                       smallest->key.size()) == minchunkno) {
+                (size_t)get_nchunk_raw(smallest->key.size()) == minchunkno) {
                 meta_value = smallest->value.data();
             } else {
                 smallest = nullptr;
@@ -1566,8 +1571,7 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
             if (!item.key.empty()) {
                 memcpy(key_str + pre_str_len, item.key.data(), item.key.size());
             }
-            if (insert(key_str,
-                       pre_str_len + item.key.size(),
+            if (insert({key_str, pre_str_len + item.key.size()},
                        item.value.data(),
                        value_buf) ==
                 HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
@@ -1580,11 +1584,11 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
 
 // suppose that VALUE and OLDVALUE_OUT are based on the same endian in hb+trie
 #define HBTRIE_PARTIAL_UPDATE (0x1)
-HBTrieResult HBTrie::insert_impl(void* rawkey,
-                                 int rawkeylen,
+HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                                  void* value,
                                  void* oldvalue_out,
                                  uint8_t flag_arg) {
+    int rawkeylen = static_cast<int>(rawkey.size());
     /*
     <insertion cases>
     1. normal insert: there is no creation of new b-tree
@@ -1614,7 +1618,7 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
     HBMetaOpt opt;
     fdb_custom_cmp_variable custom_cmp;
 
-    nchunk = get_nchunk_raw(rawkey, rawkeylen);
+    nchunk = get_nchunk_raw(rawkey.size());
 
     std::vector<uint8_t> key_storage(nchunk * chunksize);
     uint8_t* key = key_storage.data();
@@ -1626,7 +1630,7 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
     bid_t bid_new, _bid;
 
     curchunkno = 0;
-    keylen = reform_key(rawkey, rawkeylen, key);
+    keylen = reform_key(rawkey, key);
     if (keylen == -1){
         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
@@ -1928,7 +1932,7 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
 
         // read entire key
         docrawkeylen = readkey(doc_handle, offset, docrawkey);
-        dockeylen = reform_key(docrawkey, docrawkeylen, dockey);
+        dockeylen = reform_key({docrawkey, docrawkeylen}, dockey);
         if ((int)dockeylen == -1){
             return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
         }
@@ -1950,13 +1954,13 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
             if (curchunkno == 0) {
                 // root B+tree
                 diffchunkno = find_diff_chunk(
-                        rawkey,
+                        const_cast<uint8_t*>(rawkey.data()),
                         docrawkey,
                         curchunkno,
                         minchunkno -
                                 ((minrawkeylen % chunksize == 0) ? (0) : (1)));
                 if (rawkeylen == (int)docrawkeylen && diffchunkno+1 == minchunkno) {
-                    if (!memcmp(rawkey, docrawkey, rawkeylen)) {
+                    if (!memcmp(rawkey.data(), docrawkey, rawkeylen)) {
                         // same key
                         diffchunkno = minchunkno;
                     }
@@ -2242,17 +2246,14 @@ HBTrieResult HBTrie::insert_impl(void* rawkey,
     return ret_result;
 }
 
-HBTrieResult HBTrie::insert(void* rawkey,
-                            int rawkeylen,
+HBTrieResult HBTrie::insert(std::span<const uint8_t> rawkey,
                             void* value,
                             void* oldvalue_out) {
-    return insert_impl(rawkey, rawkeylen, value, oldvalue_out, 0x0);
+    return insert_impl(rawkey, value, oldvalue_out, 0x0);
 }
 
-HBTrieResult HBTrie::insert_partial(void* rawkey,
-                                    int rawkeylen,
+HBTrieResult HBTrie::insert_partial(std::span<const uint8_t> rawkey,
                                     void* value,
                                     void* oldvalue_out) {
-    return insert_impl(
-            rawkey, rawkeylen, value, oldvalue_out, HBTRIE_PARTIAL_UPDATE);
+    return insert_impl(rawkey, value, oldvalue_out, HBTRIE_PARTIAL_UPDATE);
 }

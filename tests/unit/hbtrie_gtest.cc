@@ -48,6 +48,10 @@ protected:
     }
 };
 
+std::span<const uint8_t> as_bytes(const char* str) {
+    return {reinterpret_cast<const uint8_t*>(str), std::strlen(str)};
+}
+
 uint32_t set_doc(DocioObject* doc,
                  const char* key,
                  const char* meta,
@@ -184,14 +188,12 @@ TEST_F(HbTrieTest, Basic) {
         const uint64_t offset = *app_res;
         uint64_t encoded_offset = _endian_encode(offset);
         uint64_t offset_old = 0;
-        trie.insert(key_bufs[idx].data(),
-                    std::strlen(key_bufs[idx].data()),
-                    &encoded_offset,
-                    &offset_old);
+        trie.insert(
+                as_bytes(key_bufs[idx].data()), &encoded_offset, &offset_old);
         bhandle.end();
     }
 
-    trie.remove(key_bufs[0].data(), std::strlen(key_bufs[0].data()));
+    trie.remove(as_bytes(key_bufs[0].data()));
     bhandle.end();
 
     file->commit(true, nullptr);
@@ -199,9 +201,7 @@ TEST_F(HbTrieTest, Basic) {
     for (int idx = 0; idx < num_keys; ++idx) {
         if (idx != 2) {
             const HBTrieResult res =
-                    trie.find(key_bufs[idx].data(),
-                              std::strlen(key_bufs[idx].data()),
-                              valuebuf.data());
+                    trie.find(as_bytes(key_bufs[idx].data()), valuebuf.data());
             if (idx > 0) {
                 EXPECT_NE(HBTrieResult::HBTRIE_RESULT_FAIL, res);
                 uint64_t offset = 0;
@@ -227,7 +227,7 @@ TEST_F(HbTrieTest, Basic) {
     }
 
     HBTrieIterator iter;
-    iter.init(&trie, nullptr, 0);
+    iter.init(&trie);
     while (true) {
         size_t keylen = 0;
         uint64_t offset = 0;
@@ -320,8 +320,7 @@ TEST_F(HbTrieTest, SkewBasic) {
     for (int idx = 0; idx < num_keys; ++idx) {
         const uint64_t offset = idx;
         uint64_t encoded_offset = _endian_encode(offset);
-        trie.insert(key_cpy_storage[idx],
-                    std::strlen(key_cpy_storage[idx]),
+        trie.insert(as_bytes(key_cpy_storage[idx]),
                     &encoded_offset,
                     value_buf.data());
         bhandle.end();
@@ -330,9 +329,7 @@ TEST_F(HbTrieTest, SkewBasic) {
     // Find all keys.
     for (int idx = 0; idx < num_keys; ++idx) {
         uint64_t offset = 0;
-        trie.find(key_cpy_storage[idx],
-                  std::strlen(key_cpy_storage[idx]),
-                  &offset);
+        trie.find(as_bytes(key_cpy_storage[idx]), &offset);
         bhandle.end();
         offset = _endian_decode(offset);
         std::printf("%s\n", key_cpy_storage[offset]);
@@ -344,7 +341,7 @@ TEST_F(HbTrieTest, SkewBasic) {
     uint64_t offset = 0;
     HBTrieIterator iter;
     std::printf("\n");
-    HBTrieResult hr = iter.init(&trie, nullptr, 0);
+    HBTrieResult hr = iter.init(&trie);
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         hr = iter.next(key_buf.data(), &keylen, &offset);
         bhandle.end();
@@ -359,7 +356,7 @@ TEST_F(HbTrieTest, SkewBasic) {
     // Range scan from the middle.
     std::printf("\n");
     format_buf(key_buf, "aaaaaaa_aaaaaaa_a");
-    hr = iter.init(&trie, key_buf.data(), std::strlen(key_buf.data()));
+    hr = iter.init(&trie, as_bytes(key_buf.data()));
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         hr = iter.next(key_buf.data(), &keylen, &offset);
         bhandle.end();
@@ -372,22 +369,21 @@ TEST_F(HbTrieTest, SkewBasic) {
     iter.reset();
 
     // Remove metasection key.
-    hr = trie.remove(key_cpy_storage[6], std::strlen(key_cpy_storage[6]));
+    hr = trie.remove(as_bytes(key_cpy_storage[6]));
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
     bhandle.end();
     format_buf(key_buf, "aaaaaaa_a");
-    hr = trie.remove(key_buf.data(), std::strlen(key_buf.data()));
+    hr = trie.remove(as_bytes(key_buf.data()));
     EXPECT_NE(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
     bhandle.end();
-    hr = trie.remove(key_cpy_storage[4], std::strlen(key_cpy_storage[4]));
+    hr = trie.remove(as_bytes(key_cpy_storage[4]));
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
     bhandle.end();
 
     // Update metasection key.
     offset = 3;
     uint64_t encoded_offset = _endian_encode(offset);
-    hr = trie.insert(key_cpy_storage[offset],
-                     std::strlen(key_cpy_storage[offset]),
+    hr = trie.insert(as_bytes(key_cpy_storage[offset]),
                      &encoded_offset,
                      value_buf.data());
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
@@ -399,8 +395,7 @@ TEST_F(HbTrieTest, SkewBasic) {
     // Update leaf tree key.
     offset = 1;
     encoded_offset = _endian_encode(offset);
-    hr = trie.insert(key_cpy_storage[offset],
-                     std::strlen(key_cpy_storage[offset]),
+    hr = trie.insert(as_bytes(key_cpy_storage[offset]),
                      &encoded_offset,
                      value_buf.data());
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
@@ -410,8 +405,7 @@ TEST_F(HbTrieTest, SkewBasic) {
     // Update normal tree key.
     offset = 16;
     encoded_offset = _endian_encode(offset);
-    hr = trie.insert(key_cpy_storage[offset],
-                     std::strlen(key_cpy_storage[offset]),
+    hr = trie.insert(as_bytes(key_cpy_storage[offset]),
                      &encoded_offset,
                      value_buf.data());
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
@@ -420,7 +414,7 @@ TEST_F(HbTrieTest, SkewBasic) {
 
     // Range scan from the beginning.
     std::printf("\n");
-    hr = iter.init(&trie, nullptr, 0);
+    hr = iter.init(&trie);
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         hr = iter.next(key_buf.data(), &keylen, &offset);
         bhandle.end();
@@ -434,7 +428,7 @@ TEST_F(HbTrieTest, SkewBasic) {
 
     // Range scan from the beginning (using value-only API).
     std::printf("\n");
-    hr = iter.init(&trie, nullptr, 0);
+    hr = iter.init(&trie);
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         hr = iter.next_value_only(&offset);
         bhandle.end();
@@ -493,7 +487,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     for (uint64_t idx = 0; idx < static_cast<uint64_t>(num_keys); ++idx) {
         val = _endian_encode(idx);
         format_buf(key, "key{:06d}", static_cast<int>(idx));
-        trie.insert(key.data(), std::strlen(key.data()), &val, &val_out);
+        trie.insert(as_bytes(key.data()), &val, &val_out);
         bhandle.end();
     }
 
@@ -501,7 +495,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     HBTrieResult hr;
     size_t keylen = 0;
     int count = 0;
-    hit.init(&trie, nullptr, 0);
+    hit.init(&trie);
     while ((hr = hit.next(key.data(), &keylen, &val)) ==
            HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         bhandle.end();
@@ -516,7 +510,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     EXPECT_EQ(num_keys, count);
 
     count = 0;
-    hit.init(&trie, nullptr, 0);
+    hit.init(&trie);
     while (true) {
         hr = hit.prev(key.data(), &keylen, &val);
         bhandle.end();
@@ -532,7 +526,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
 
     count = 0;
     format_buf(key, "key{:06d}", num_keys * 2);
-    hit.init(&trie, key.data(), std::strlen(key.data()));
+    hit.init(&trie, as_bytes(key.data()));
     while (true) {
         hr = hit.prev(key.data(), &keylen, &val);
         bhandle.end();
@@ -551,7 +545,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
 
     count = 0;
     format_buf(key, "key{:06d}xx", num_keys / 2);
-    hit.init(&trie, key.data(), std::strlen(key.data()));
+    hit.init(&trie, as_bytes(key.data()));
     while (true) {
         hr = hit.prev(key.data(), &keylen, &val);
         bhandle.end();
@@ -569,7 +563,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     EXPECT_EQ((num_keys / 2) + 1, count);
 
     count = -1;
-    hit.init(&trie, nullptr, 0);
+    hit.init(&trie);
     for (int idx = 0; idx < 21; ++idx) {
         count++;
         hr = hit.next(key.data(), &keylen, &val);
@@ -652,7 +646,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.insert(key.data(), std::strlen(key.data()), &val, &val_out);
+        trie.insert(as_bytes(key.data()), &val, &val_out);
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -664,7 +658,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.find(key.data(), std::strlen(key.data()), &val);
+        trie.find(as_bytes(key.data()), &val);
         bhandle.end();
         val = _endian_decode(val);
         EXPECT_EQ(idx, val);
@@ -673,13 +667,13 @@ TEST_F(HbTrieTest, PartialUpdate) {
     // Retrieve partial key & temporarily save.
     for (int idx = 0; idx < 3; ++idx) {
         format_buf(key, "key{:05d}", idx);
-        trie.find_partial(key.data(), std::strlen(key.data()), &val);
+        trie.find_partial(as_bytes(key.data()), &val);
         bhandle.end();
         saved_level1[idx] = val;
     }
     for (int idx = 0; idx < 9; ++idx) {
         format_buf(key, "key{:05d}{:08d}", idx / 3, idx % 3);
-        trie.find_partial(key.data(), std::strlen(key.data()), &val);
+        trie.find_partial(as_bytes(key.data()), &val);
         bhandle.end();
         saved_level2[idx] = val;
     }
@@ -692,7 +686,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.insert(key.data(), std::strlen(key.data()), &val, &val_out);
+        trie.insert(as_bytes(key.data()), &val, &val_out);
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -700,10 +694,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
     // Replace the first-level chunks by old values.
     for (int idx = 0; idx < 3; ++idx) {
         format_buf(key, "key{:05d}", idx);
-        trie.insert_partial(key.data(),
-                            std::strlen(key.data()),
-                            &saved_level1[idx],
-                            &val_out);
+        trie.insert_partial(as_bytes(key.data()), &saved_level1[idx], &val_out);
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -715,7 +706,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.find(key.data(), std::strlen(key.data()), &val);
+        trie.find(as_bytes(key.data()), &val);
         bhandle.end();
         val = _endian_decode(val);
         EXPECT_EQ(idx, val);
@@ -729,7 +720,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.insert(key.data(), std::strlen(key.data()), &val, &val_out);
+        trie.insert(as_bytes(key.data()), &val, &val_out);
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -737,10 +728,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
     // Replace the second-level chunks by old values.
     for (int idx = 0; idx < 9; ++idx) {
         format_buf(key, "key{:05d}{:08d}", idx / 3, idx % 3);
-        trie.insert_partial(key.data(),
-                            std::strlen(key.data()),
-                            &saved_level2[idx],
-                            &val_out);
+        trie.insert_partial(as_bytes(key.data()), &saved_level2[idx], &val_out);
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -752,7 +740,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.find(key.data(), std::strlen(key.data()), &val);
+        trie.find(as_bytes(key.data()), &val);
         bhandle.end();
         val = _endian_decode(val);
         EXPECT_EQ(idx, val);
@@ -760,11 +748,11 @@ TEST_F(HbTrieTest, PartialUpdate) {
 
     // Partially remove.
     format_buf(key, "key{:05d}{:08d}", 1 / 3, 1 % 3);
-    trie.remove_partial(key.data(), std::strlen(key.data()));
+    trie.remove_partial(as_bytes(key.data()));
     bhandle.end();
 
     format_buf(key, "key{:05d}", 1);
-    trie.remove_partial(key.data(), std::strlen(key.data()));
+    trie.remove_partial(as_bytes(key.data()));
     bhandle.end();
     file->commit(true, nullptr);
 
@@ -775,8 +763,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        const HBTrieResult hr =
-                trie.find(key.data(), std::strlen(key.data()), &val);
+        const HBTrieResult hr = trie.find(as_bytes(key.data()), &val);
         bhandle.end();
         val = _endian_decode(val);
 
