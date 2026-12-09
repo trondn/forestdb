@@ -25,6 +25,7 @@
 #include "common.h"
 #include "configuration.h"
 #include "docio.h"
+#include "exception_barrier.h"
 #include "fdb_internal.h"
 #include "filemgr.h"
 #include "hbtrie.h"
@@ -1085,9 +1086,8 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
     return seqnum;
 }
 
-LIBFDB_API
-fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle *handle, fdb_seqnum_t *seqnum)
-{
+static fdb_status fdb_get_kvs_seqnum_impl(fdb_kvs_handle* handle,
+                                          fdb_seqnum_t* seqnum) {
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -1121,6 +1121,12 @@ fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle *handle, fdb_seqnum_t *seqnum)
     }
     handle->release_busy();
     return FDB_RESULT_SUCCESS;
+}
+
+LIBFDB_API
+fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle* handle, fdb_seqnum_t* seqnum) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_kvs_seqnum_impl(handle, seqnum); });
 }
 
 void fdb_kvs_set_seqnum(FileMgr* file, fdb_kvs_id_t id, fdb_seqnum_t seqnum) {
@@ -1475,12 +1481,10 @@ fdb_status _fdb_kvs_open(fdb_kvs_handle* root_handle,
 //           fhandle->handles list.
 // 3) if the requested KVS is non-default,
 //    -> allocate memory for handle, and call _fdb_kvs_open().
-LIBFDB_API
-fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
-                        fdb_kvs_handle **ptr_handle,
-                        const char *kvs_name,
-                        fdb_kvs_config *kvs_config)
-{
+static fdb_status fdb_kvs_open_impl(fdb_file_handle* fhandle,
+                                    fdb_kvs_handle** ptr_handle,
+                                    const char* kvs_name,
+                                    fdb_kvs_config* kvs_config) {
     fdb_kvs_handle *handle;
     fdb_config config;
     fdb_status fs;
@@ -1619,11 +1623,22 @@ fdb_status fdb_kvs_open(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_kvs_open_default(fdb_file_handle *fhandle,
-                                fdb_kvs_handle **ptr_handle,
-                                fdb_kvs_config *config)
-{
-    return fdb_kvs_open(fhandle, ptr_handle, nullptr, config);
+fdb_status fdb_kvs_open(fdb_file_handle* fhandle,
+                        fdb_kvs_handle** ptr_handle,
+                        const char* kvs_name,
+                        fdb_kvs_config* kvs_config) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_kvs_open_impl(fhandle, ptr_handle, kvs_name, kvs_config);
+    });
+}
+
+LIBFDB_API
+fdb_status fdb_kvs_open_default(fdb_file_handle* fhandle,
+                                fdb_kvs_handle** ptr_handle,
+                                fdb_kvs_config* config) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_kvs_open(fhandle, ptr_handle, nullptr, config);
+    });
 }
 
 // 1) remove corresponding node from fhandle->handles list.
@@ -1679,9 +1694,7 @@ fdb_status fdb_kvs_close_all(fdb_kvs_handle *root_handle)
 //       -> this will remove the node from fhandle->handles list.
 //    -> free 'handle->kvs' by calling fdb_kvs_info_free(),
 //    -> free the memory for the handle.
-LIBFDB_API
-fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
-{
+static fdb_status fdb_kvs_close_impl(fdb_kvs_handle* handle) {
     fdb_status fs;
 
     if (!handle) {
@@ -1735,6 +1748,11 @@ fdb_status fdb_kvs_close(fdb_kvs_handle *handle)
         delete handle;
     }
     return fs;
+}
+
+LIBFDB_API
+fdb_status fdb_kvs_close(fdb_kvs_handle* handle) {
+    return fdb_catch_exceptions([&]() { return fdb_kvs_close_impl(handle); });
 }
 
 static
@@ -2181,15 +2199,13 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
 }
 
 LIBFDB_API
-fdb_status fdb_kvs_remove(fdb_file_handle *fhandle,
-                          const char *kvs_name)
-{
-    return _fdb_kvs_remove(fhandle, kvs_name, false);
+fdb_status fdb_kvs_remove(fdb_file_handle* fhandle, const char* kvs_name) {
+    return fdb_catch_exceptions(
+            [&]() { return _fdb_kvs_remove(fhandle, kvs_name, false); });
 }
 
-LIBFDB_API
-fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
-{
+static fdb_status fdb_get_kvs_info_impl(fdb_kvs_handle* handle,
+                                        fdb_kvs_info* info) {
     uint64_t ndocs;
     uint64_t ndeletes;
     uint64_t wal_docs;
@@ -2287,8 +2303,13 @@ fdb_status fdb_get_kvs_info(fdb_kvs_handle *handle, fdb_kvs_info *info)
 }
 
 LIBFDB_API
-fdb_status fdb_get_kvs_ops_info(fdb_kvs_handle *handle, fdb_kvs_ops_info *info)
-{
+fdb_status fdb_get_kvs_info(fdb_kvs_handle* handle, fdb_kvs_info* info) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_kvs_info_impl(handle, info); });
+}
+
+static fdb_status fdb_get_kvs_ops_info_impl(fdb_kvs_handle* handle,
+                                            fdb_kvs_ops_info* info) {
     fdb_kvs_id_t kv_id;
     FileMgr* file;
     KvsOpsStat stat;
@@ -2344,9 +2365,14 @@ fdb_status fdb_get_kvs_ops_info(fdb_kvs_handle *handle, fdb_kvs_ops_info *info)
 }
 
 LIBFDB_API
-fdb_status fdb_get_kvs_name_list(fdb_file_handle *fhandle,
-                                 fdb_kvs_name_list *kvs_name_list)
-{
+fdb_status fdb_get_kvs_ops_info(fdb_kvs_handle* handle,
+                                fdb_kvs_ops_info* info) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_kvs_ops_info_impl(handle, info); });
+}
+
+static fdb_status fdb_get_kvs_name_list_impl(fdb_file_handle* fhandle,
+                                             fdb_kvs_name_list* kvs_name_list) {
     size_t num, size, offset;
     char *ptr;
     char **segment;
@@ -2412,17 +2438,26 @@ fdb_status fdb_get_kvs_name_list(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_free_kvs_name_list(fdb_kvs_name_list *kvs_name_list)
-{
-    if (!kvs_name_list) {
-        return FDB_RESULT_INVALID_ARGS;
-    }
+fdb_status fdb_get_kvs_name_list(fdb_file_handle* fhandle,
+                                 fdb_kvs_name_list* kvs_name_list) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_get_kvs_name_list_impl(fhandle, kvs_name_list);
+    });
+}
 
-    free(kvs_name_list->kvs_names);
-    kvs_name_list->kvs_names = nullptr;
-    kvs_name_list->num_kvs_names = 0;
+LIBFDB_API
+fdb_status fdb_free_kvs_name_list(fdb_kvs_name_list* kvs_name_list) {
+    return fdb_catch_exceptions([&]() -> fdb_status {
+        if (!kvs_name_list) {
+            return FDB_RESULT_INVALID_ARGS;
+        }
 
-    return FDB_RESULT_SUCCESS;
+        free(kvs_name_list->kvs_names);
+        kvs_name_list->kvs_names = nullptr;
+        kvs_name_list->num_kvs_names = 0;
+
+        return FDB_RESULT_SUCCESS;
+    });
 }
 
 StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
