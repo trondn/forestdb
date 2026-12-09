@@ -40,6 +40,7 @@ class DocioHandle;
 struct BTreeBlkOps;
 struct SnapHandle;
 struct WalIterator;
+struct WalTxnItems;
 class FileOps;
 
 #define OFFSET_SIZE (sizeof(uint64_t))
@@ -608,10 +609,8 @@ struct _fdb_iterator {
  * ForestDB transaction structure definition.
  */
 struct Transaction {
-    Transaction() = default;
-    ~Transaction() {
-        delete items;
-    }
+    Transaction();
+    ~Transaction();
     Transaction(const Transaction&) = delete;
     Transaction& operator=(const Transaction&) = delete;
 
@@ -631,7 +630,7 @@ struct Transaction {
     /**
      * List of dirty WAL items.
      */
-    List* items = nullptr;
+    std::unique_ptr<WalTxnItems> items;
 };
 
 /* Global KV store header for each file
