@@ -16,17 +16,12 @@
 
 #pragma once
 
-#ifndef __STDC_FORMAT_MACROS
-#define __STDC_FORMAT_MACROS
-#endif
-
-#include <fcntl.h>
-#include <cstdio>
-
 #include "forestdb_endian.h"
 
+#include <fcntl.h>
 #include <cinttypes>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 
 #if !defined(_WIN32) && !defined(__APPLE__) && !defined(__linux__)
