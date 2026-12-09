@@ -23,18 +23,19 @@
 #include <memory>
 #include <vector>
 
-#include "libforestdb/forestdb.h"
-#include "fdb_internal.h"
-#include "hbtrie.h"
-#include "docio.h"
+#include "avltree.h"
+#include "btree_var_kv_ops.h"
 #include "btreeblock.h"
 #include "common.h"
-#include "wal.h"
-#include "avltree.h"
-#include "list.h"
+#include "docio.h"
+#include "exception_barrier.h"
+#include "fdb_internal.h"
+#include "hbtrie.h"
 #include "internal_types.h"
-#include "btree_var_kv_ops.h"
+#include "libforestdb/forestdb.h"
+#include "list.h"
 #include "timing.h"
+#include "wal.h"
 
 // lexicographically compares two variable-length binary streams
 static int _fdb_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
@@ -87,15 +88,13 @@ static int _fdb_key_cmp(fdb_iterator *iterator, void *key1, size_t keylen1,
     return cmp;
 }
 
-LIBFDB_API
-fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
-                             fdb_iterator **ptr_iterator,
-                             const void *start_key,
-                             size_t start_keylen,
-                             const void *end_key,
-                             size_t end_keylen,
-                             fdb_iterator_opt_t opt)
-{
+static fdb_status fdb_iterator_init_impl(fdb_kvs_handle* handle,
+                                         fdb_iterator** ptr_iterator,
+                                         const void* start_key,
+                                         size_t start_keylen,
+                                         const void* end_key,
+                                         size_t end_keylen,
+                                         fdb_iterator_opt_t opt) {
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -277,12 +276,29 @@ fdb_status fdb_iterator_init(fdb_kvs_handle *handle,
 }
 
 LIBFDB_API
-fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
-                                      fdb_iterator **ptr_iterator,
-                                      const fdb_seqnum_t start_seq,
-                                      const fdb_seqnum_t end_seq,
-                                      fdb_iterator_opt_t opt)
-{
+fdb_status fdb_iterator_init(fdb_kvs_handle* handle,
+                             fdb_iterator** ptr_iterator,
+                             const void* start_key,
+                             size_t start_keylen,
+                             const void* end_key,
+                             size_t end_keylen,
+                             fdb_iterator_opt_t opt) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_iterator_init_impl(handle,
+                                      ptr_iterator,
+                                      start_key,
+                                      start_keylen,
+                                      end_key,
+                                      end_keylen,
+                                      opt);
+    });
+}
+
+static fdb_status fdb_iterator_sequence_init_impl(fdb_kvs_handle* handle,
+                                                  fdb_iterator** ptr_iterator,
+                                                  const fdb_seqnum_t start_seq,
+                                                  const fdb_seqnum_t end_seq,
+                                                  fdb_iterator_opt_t opt) {
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -422,6 +438,18 @@ fdb_status fdb_iterator_sequence_init(fdb_kvs_handle *handle,
     *ptr_iterator = iterator.release();
 
     return FDB_RESULT_SUCCESS;
+}
+
+LIBFDB_API
+fdb_status fdb_iterator_sequence_init(fdb_kvs_handle* handle,
+                                      fdb_iterator** ptr_iterator,
+                                      const fdb_seqnum_t start_seq,
+                                      const fdb_seqnum_t end_seq,
+                                      fdb_iterator_opt_t opt) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_iterator_sequence_init_impl(
+                handle, ptr_iterator, start_seq, end_seq, opt);
+    });
 }
 
 static fdb_status _fdb_iterator_prev(fdb_iterator *iterator)
@@ -1305,13 +1333,16 @@ fdb_status fdb_iterator_seek(fdb_iterator *iterator,
                              const void *seek_key,
                              const size_t seek_keylen,
                              const fdb_iterator_seek_opt_t seek_pref) {
-    return _fdb_iterator_seek(iterator, seek_key, seek_keylen, seek_pref,
-                              false /*not seek_to_min() or seek_to_max()*/);
+    return fdb_catch_exceptions([&]() {
+        return _fdb_iterator_seek(iterator,
+                                  seek_key,
+                                  seek_keylen,
+                                  seek_pref,
+                                  false /*not seek_to_min() or seek_to_max()*/);
+    });
 }
 
-LIBFDB_API
-fdb_status fdb_iterator_seek_to_min(fdb_iterator *iterator)
-{
+static fdb_status fdb_iterator_seek_to_min_impl(fdb_iterator* iterator) {
     if (!iterator || !iterator->handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -1368,6 +1399,12 @@ fdb_status fdb_iterator_seek_to_min(fdb_iterator *iterator)
     ret = fdb_iterator_next(iterator);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_SEEK_MIN);
     return ret;
+}
+
+LIBFDB_API
+fdb_status fdb_iterator_seek_to_min(fdb_iterator* iterator) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_iterator_seek_to_min_impl(iterator); });
 }
 
 fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
@@ -1532,9 +1569,7 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
     return fdb_iterator_prev(iterator);
 }
 
-LIBFDB_API
-fdb_status fdb_iterator_seek_to_max(fdb_iterator *iterator)
-{
+static fdb_status fdb_iterator_seek_to_max_impl(fdb_iterator* iterator) {
     if (!iterator || !iterator->handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -1549,6 +1584,12 @@ fdb_status fdb_iterator_seek_to_max(fdb_iterator *iterator)
     }
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_SEEK_MAX);
     return ret;
+}
+
+LIBFDB_API
+fdb_status fdb_iterator_seek_to_max(fdb_iterator* iterator) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_iterator_seek_to_max_impl(iterator); });
 }
 
 static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
@@ -1934,9 +1975,7 @@ start_seq:
     return FDB_RESULT_SUCCESS;
 }
 
-LIBFDB_API
-fdb_status fdb_iterator_prev(fdb_iterator *iterator)
-{
+static fdb_status fdb_iterator_prev_impl(fdb_iterator* iterator) {
     if (!iterator || !iterator->handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -1975,8 +2014,12 @@ fdb_status fdb_iterator_prev(fdb_iterator *iterator)
 }
 
 LIBFDB_API
-fdb_status fdb_iterator_next(fdb_iterator *iterator)
-{
+fdb_status fdb_iterator_prev(fdb_iterator* iterator) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_iterator_prev_impl(iterator); });
+}
+
+static fdb_status fdb_iterator_next_impl(fdb_iterator* iterator) {
     if (!iterator || !iterator->handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -2014,11 +2057,15 @@ fdb_status fdb_iterator_next(fdb_iterator *iterator)
     return result;
 }
 
+LIBFDB_API
+fdb_status fdb_iterator_next(fdb_iterator* iterator) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_iterator_next_impl(iterator); });
+}
+
 // DOC returned by this function must be freed by fdb_doc_free
 // if it was allocated because the incoming doc was pointing to NULL
-LIBFDB_API
-fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
-{
+static fdb_status fdb_iterator_get_impl(fdb_iterator* iterator, fdb_doc** doc) {
     if (!iterator || !iterator->handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -2117,10 +2164,15 @@ fdb_status fdb_iterator_get(fdb_iterator *iterator, fdb_doc **doc)
     return ret;
 }
 
-// DOC returned by this function must be freed using 'fdb_doc_free'
 LIBFDB_API
-fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
-{
+fdb_status fdb_iterator_get(fdb_iterator* iterator, fdb_doc** doc) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_iterator_get_impl(iterator, doc); });
+}
+
+// DOC returned by this function must be freed using 'fdb_doc_free'
+static fdb_status fdb_iterator_get_metaonly_impl(fdb_iterator* iterator,
+                                                 fdb_doc** doc) {
     if (!iterator || !iterator->handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -2211,6 +2263,12 @@ fdb_status fdb_iterator_get_metaonly(fdb_iterator *iterator, fdb_doc **doc)
     return ret;
 }
 
+LIBFDB_API
+fdb_status fdb_iterator_get_metaonly(fdb_iterator* iterator, fdb_doc** doc) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_iterator_get_metaonly_impl(iterator, doc); });
+}
+
 _fdb_iterator::~_fdb_iterator() {
     delete hbtrie_iterator;
     if (seqtree_iterator) {
@@ -2239,15 +2297,17 @@ _fdb_iterator::~_fdb_iterator() {
 
 LIBFDB_API
 fdb_status fdb_iterator_close(fdb_iterator* iterator) {
-    if (!iterator || !iterator->handle) {
-        return FDB_RESULT_INVALID_HANDLE;
-    }
+    return fdb_catch_exceptions([&]() -> fdb_status {
+        if (!iterator || !iterator->handle) {
+            return FDB_RESULT_INVALID_HANDLE;
+        }
 
-    LATENCY_STAT_START();
-    std::unique_ptr<fdb_iterator> owned(iterator);
-    --owned->handle->num_iterators; // Decrement the iterator counter of the KV
-                                    // handle
+        LATENCY_STAT_START();
+        std::unique_ptr<fdb_iterator> owned(iterator);
+        --owned->handle->num_iterators; // Decrement the iterator counter of
+                                        // the KV handle
 
-    LATENCY_STAT_END(owned->handle->file, FDB_LATENCY_ITR_CLOSE);
-    return FDB_RESULT_SUCCESS;
+        LATENCY_STAT_END(owned->handle->file, FDB_LATENCY_ITR_CLOSE);
+        return FDB_RESULT_SUCCESS;
+    });
 }
