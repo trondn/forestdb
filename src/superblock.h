@@ -16,14 +16,13 @@
 
 #pragma once
 
-#include "libforestdb/fdb_types.h"
-#include "libforestdb/fdb_errors.h"
 #include "common.h"
-
 #include "docio.h"
 #include "filemgr.h"
-#include <atomic>
+#include "libforestdb/fdb_errors.h"
+#include "libforestdb/fdb_types.h"
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <set>

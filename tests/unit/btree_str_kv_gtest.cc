@@ -14,19 +14,18 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
+#include "btree.h"
+#include "btree_str_kv.h"
+#include "common.h"
+#include "raii_utils.h"
 
+#include <gtest/gtest.h>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
-
-#include "btree.h"
-#include "btree_str_kv.h"
-#include "common.h"
-#include "raii_utils.h"
 
 namespace {
 

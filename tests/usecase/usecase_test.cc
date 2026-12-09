@@ -14,23 +14,21 @@
  *   limitations under the License.
  */
 
+#include "libforestdb/forestdb.h"
+#include "stat_aggregator.h"
+#include "test.h"
+#include "timing.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <mutex>
-#include <thread>
-
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
-
-#include "libforestdb/forestdb.h"
-#include "test.h"
-#include "timing.h"
-
-#include "stat_aggregator.h"
 
 // _num_stats_ to always be the last entry in the following
 // enum class to keep a count of the number of stats tracked

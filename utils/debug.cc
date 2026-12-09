@@ -1,15 +1,14 @@
 #include "debug.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <stdint.h>
+#include "breakpad.h"
+#include "fdb_internal.h"
 
 #include <fmt/format.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <chrono>
 #include <string_view>
 #include <thread>
-
-#include "breakpad.h"
-#include "fdb_internal.h"
 
 fdb_fatal_error_callback fatal_error_callback = nullptr;
 

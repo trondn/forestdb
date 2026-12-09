@@ -3,10 +3,10 @@
  * (C) 2013  Jung-Sang Ahn <jungsang.ahn@gmail.com>
  */
 
-#include <algorithm>
-
 #include "hash_functions.h"
 #include "common.h"
+
+#include <algorithm>
 
 // djb2 hashing using last LEN digits in VALUE
 uint32_t hash_djb2(uint8_t *value, int len)

@@ -5,12 +5,12 @@
 
 #pragma once
 
-#include <span>
-#include <vector>
-
 #include "common.h"
 #include "libforestdb/fdb_types.h"
+
 #include <cstdint>
+#include <span>
+#include <vector>
 
 #define _get_kvsize(kvsize, ksize, vsize) \
     (ksize) = ((kvsize) & 0xff00) >> 8;    \

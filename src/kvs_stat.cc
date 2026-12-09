@@ -15,7 +15,6 @@
  */
 
 #include "kvs_stat.h"
-
 #include "filemgr.h"
 #include "internal_types.h"
 

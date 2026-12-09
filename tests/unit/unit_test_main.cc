@@ -14,9 +14,9 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
-
 #include "test_fs.h"
+
+#include <gtest/gtest.h>
 
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);

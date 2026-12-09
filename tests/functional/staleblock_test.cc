@@ -14,23 +14,24 @@
  *   limitations under the License.
  */
 
+#include "filemgr.h"
+#include "functional_util.h"
+#include "internal_types.h"
+#include "libforestdb/forestdb.h"
+#include "staleblock.h"
+#include "test.h"
+
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
 #include <time.h>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
-
-#include "test.h"
-#include "filemgr.h"
-#include "staleblock.h"
-#include "internal_types.h"
-#include "libforestdb/forestdb.h"
-#include "functional_util.h"
 
 /** Basic verification that stale blocks are being reused and file size
  * does not explode with heavy updates

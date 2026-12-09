@@ -14,15 +14,14 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
-
-#include <array>
-#include <cstring>
-#include <span>
-
 #include "filemgr.h"
 #include "filemgr_ops.h"
 #include "test_fs.h"
+
+#include <gtest/gtest.h>
+#include <array>
+#include <cstring>
+#include <span>
 
 namespace {
 

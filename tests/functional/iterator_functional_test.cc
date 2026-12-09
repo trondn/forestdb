@@ -14,23 +14,21 @@
  *   limitations under the License.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <stdint.h>
-#include <time.h>
-
-#include <vector>
-#if !defined(WIN32) && !defined(_WIN32)
-#include <unistd.h>
-#endif
-
+#include "functional_util.h"
+#include "internal_types.h"
 #include "libforestdb/forestdb.h"
 #include "test.h"
 
-#include "internal_types.h"
-#include "functional_util.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <vector>
 
+#if !defined(WIN32) && !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 void iterator_test()
 {

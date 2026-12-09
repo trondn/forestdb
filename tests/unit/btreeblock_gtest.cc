@@ -14,17 +14,6 @@
  *   limitations under the License.
  */
 
-#include <fmt/format.h>
-#include <gtest/gtest.h>
-
-#include <array>
-#include <cinttypes>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <span>
-#include <utility>
-
 #include "btree.h"
 #include "btree_kv.h"
 #include "btreeblock.h"
@@ -32,6 +21,16 @@
 #include "filemgr_ops.h"
 #include "raii_utils.h"
 #include "test_fs.h"
+
+#include <fmt/format.h>
+#include <gtest/gtest.h>
+#include <array>
+#include <cinttypes>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <span>
+#include <utility>
 
 namespace {
 

@@ -16,12 +16,11 @@
 
 #pragma once
 
-#include <libforestdb/forestdb.h>
+#include "stat_aggregator.h"
 
+#include <libforestdb/forestdb.h>
 #include <string>
 #include <vector>
-
-#include "stat_aggregator.h"
 
 //#define __DEBUG_E2E
 

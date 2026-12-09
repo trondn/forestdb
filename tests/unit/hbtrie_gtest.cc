@@ -14,9 +14,16 @@
  *   limitations under the License.
  */
 
+#include "btreeblock.h"
+#include "common.h"
+#include "docio.h"
+#include "filemgr.h"
+#include "filemgr_ops.h"
+#include "hbtrie.h"
+#include "test_fs.h"
+
 #include <fmt/format.h>
 #include <gtest/gtest.h>
-
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -25,14 +32,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-#include "btreeblock.h"
-#include "common.h"
-#include "docio.h"
-#include "filemgr.h"
-#include "filemgr_ops.h"
-#include "hbtrie.h"
-#include "test_fs.h"
 
 namespace {
 

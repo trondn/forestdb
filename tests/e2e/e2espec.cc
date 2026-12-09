@@ -14,11 +14,12 @@
  *   limitations under the License.
  */
 
+#include "e2espec.h"
+#include "test.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "e2espec.h"
-#include "test.h"
 
 void gen_random(char *s, const int len) {
     if (len < 1){

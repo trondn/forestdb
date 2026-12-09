@@ -14,17 +14,16 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
-
-#include <algorithm>
-#include <array>
-#include <cstdint>
-#include <cstring>
-
 #include "docio.h"
 #include "filemgr.h"
 #include "filemgr_ops.h"
 #include "test_fs.h"
+
+#include <gtest/gtest.h>
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstring>
 
 namespace {
 

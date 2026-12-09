@@ -14,11 +14,11 @@
  *   limitations under the License.
  */
 
-#include <stdlib.h>
-
 #include "exception_barrier.h"
 #include "fdb_internal.h"
 #include "libforestdb/forestdb.h"
+
+#include <stdlib.h>
 
 LIBFDB_API
 const char* fdb_error_msg(fdb_status err_code)

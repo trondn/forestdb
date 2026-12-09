@@ -16,17 +16,16 @@
 
 #pragma once
 
+#include "common.h"
+#include "filemgr.h"
+#include "internal_types.h"
+#include "libforestdb/fdb_errors.h"
+#include "libforestdb/fdb_types.h"
+
 #include <list>
 #include <optional>
 #include <type_traits>
 #include <vector>
-
-#include "libforestdb/fdb_types.h"
-#include "libforestdb/fdb_errors.h"
-#include "common.h"
-
-#include "filemgr.h"
-#include "internal_types.h"
 
 /**
  * Gather stale region info from stale list and store it as a system doc.

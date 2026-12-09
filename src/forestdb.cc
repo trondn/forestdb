@@ -14,22 +14,7 @@
  *   limitations under the License.
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <fcntl.h>
-#include <time.h>
-
-#include <array>
-#include <chrono>
-#include <map>
-#include <mutex>
-#include <new>
-#include <optional>
-#include <string>
-#include <thread>
-#include <vector>
-
+#include "libforestdb/forestdb.h"
 #include "breakpad.h"
 #include "btree.h"
 #include "btree_kv.h"
@@ -46,7 +31,6 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 #include "kvs_stat.h"
-#include "libforestdb/forestdb.h"
 #include "staleblock.h"
 #include "state_guards.h"
 #include "system_resource_stats.h"
@@ -54,6 +38,21 @@
 #include "timing.h"
 #include "version.h"
 #include "wal.h"
+
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <array>
+#include <chrono>
+#include <map>
+#include <mutex>
+#include <new>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
 
 /**
  * Get the current wall clock time as stored in the timestamp of deleted

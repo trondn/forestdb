@@ -14,6 +14,12 @@
  *   limitations under the License.
  */
 
+#include "filemgr.h"
+#include "filemgr_anomalous_ops.h"
+#include "internal_types.h"
+#include "libforestdb/forestdb.h"
+#include "test.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,16 +28,11 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #include <errno.h>
 #endif
-
-#include "libforestdb/forestdb.h"
-#include "test.h"
-#include "filemgr_anomalous_ops.h"
-#include "filemgr.h"
-#include "internal_types.h"
 
 void logCallbackFunc(int err_code,
                      const char *err_msg,

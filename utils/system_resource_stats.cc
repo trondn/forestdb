@@ -5,6 +5,8 @@
  *          http://creativecommons.org/licenses/by/3.0/deed.en_US
  */
 
+#include "system_resource_stats.h"
+
 #if defined(_WIN32)
 #include <Windows.h>
 #else
@@ -13,8 +15,6 @@
 #include <sys/sysctl.h>
 #endif
 #endif
-
-#include "system_resource_stats.h"
 
 /**
  * Returns the size of physical memory (RAM) in bytes.

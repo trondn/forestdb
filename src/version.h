@@ -17,6 +17,7 @@
 #pragma once
 
 #include "filemgr.h"
+
 #include <cstdint>
 
 constexpr filemgr_magic_t ver_get_latest_magic() {

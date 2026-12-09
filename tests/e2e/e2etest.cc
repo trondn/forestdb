@@ -14,6 +14,11 @@
  *   limitations under the License.
  */
 
+#include "e2espec.h"
+#include "filemgr_ops.h"
+#include "libforestdb/forestdb.h"
+#include "test.h"
+
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -23,15 +28,10 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
 #endif
-
-#include "filemgr_ops.h"
-
-#include "libforestdb/forestdb.h"
-#include "test.h"
-#include "e2espec.h"
 
 void load_persons(storage_t *st) {
     int i, n=100;

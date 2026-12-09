@@ -14,15 +14,14 @@
  *   limitations under the License.
  */
 
+#include "btreeblock.h"
+#include "common.h"
+#include "fdb_internal.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
 #include <algorithm>
-
-#include "common.h"
-#include "btreeblock.h"
-#include "fdb_internal.h"
 
 // blockpool helpers follow
 

@@ -14,11 +14,6 @@
  *   limitations under the License.
  */
 
-#include <gtest/gtest.h>
-
-#include <memory>
-#include <stdexcept>
-
 #include "btreeblock.h"
 #include "filemgr.h"
 #include "filemgr_ops.h"
@@ -26,6 +21,10 @@
 #include "state_guards.h"
 #include "test_fs.h"
 #include "wal.h"
+
+#include <gtest/gtest.h>
+#include <memory>
+#include <stdexcept>
 
 namespace {
 

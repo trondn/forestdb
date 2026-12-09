@@ -16,9 +16,10 @@
 
 #pragma once
 
-#include <stdio.h>
 #include "common.h"
 #include "filemgr_ops.h"
+
+#include <stdio.h>
 
 void _set_random_string(char *str, int len);
 

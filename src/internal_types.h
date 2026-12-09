@@ -16,6 +16,10 @@
 
 #pragma once
 
+#include "common.h"
+#include "intrusive.h"
+#include "libforestdb/fdb_types.h"
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -25,10 +29,6 @@
 #include <string>
 #include <type_traits>
 #include <vector>
-
-#include "common.h"
-#include "intrusive.h"
-#include "libforestdb/fdb_types.h"
 
 class HBTrie;
 class BTree;

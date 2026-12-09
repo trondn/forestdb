@@ -8,13 +8,12 @@
  * modified by Jung-Sang Ahn in 2013.
  */
 
-#include <stdlib.h>
-#include <stdint.h>
-#include <string.h>
-
 #include "crc32.h"
 #include "arch.h"
 
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 /// look-up table, already declared above
 const uint32_t crc_lookup[8][256] =

@@ -14,10 +14,10 @@
  *   limitations under the License.
  */
 
+#include "dump_common.h"
+
 #include <chrono>
 #include <thread>
-
-#include "dump_common.h"
 
 #define MAX_FILE_SIZE 1610612736 // 1.5 GB
 /**

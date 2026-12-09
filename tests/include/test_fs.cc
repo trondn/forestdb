@@ -17,7 +17,6 @@
 #include "test_fs.h"
 
 #include <platform/dirutils.h>
-
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>

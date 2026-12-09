@@ -14,11 +14,11 @@
  *   limitations under the License.
  */
 
+#include "btree_kv.h"
+#include "btree.h"
+
 #include <stdlib.h>
 #include <string.h>
-
-#include "btree.h"
-#include "btree_kv.h"
 
 inline void _get_kv(BNode* node, idx_t idx, void* key, void* value) {
     int ksize, vsize;

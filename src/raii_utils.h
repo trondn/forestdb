@@ -16,14 +16,14 @@
 
 #pragma once
 
+#include "arch.h"
+#include "option.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <type_traits>
-
-#include "arch.h"
-#include "option.h"
 
 /**
  * Custom deleter for memory allocated via malloc_align().
