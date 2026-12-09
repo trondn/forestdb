@@ -20,7 +20,6 @@
 #include <memory>
 #include <vector>
 
-#include "avltree.h"
 #include "btreeblock.h"
 #include "common.h"
 #include "configuration.h"
@@ -41,22 +40,15 @@
 
 static const char *default_kvs_name = DEFAULT_KVS_NAME;
 
-static int _kvs_cmp_name(AvlNode* a, AvlNode* b, void* aux) {
-    KvsNode *aa, *bb;
-    aa = _get_entry(a, KvsNode, avl_name);
-    bb = _get_entry(b, KvsNode, avl_name);
-    return strcmp(aa->kvs_name, bb->kvs_name);
+static int _kvs_cmp_name(const KvsNode& aa, const KvsNode& bb) {
+    return strcmp(aa.kvs_name, bb.kvs_name);
 }
 
-static int _kvs_cmp_id(AvlNode* a, AvlNode* b, void* aux) {
-    KvsNode *aa, *bb;
-    aa = _get_entry(a, KvsNode, avl_id);
-    bb = _get_entry(b, KvsNode, avl_id);
-
-    if (aa->id < bb->id) {
+static int _kvs_cmp_id(const KvsNode& aa, const KvsNode& bb) {
+    if (aa.id < bb.id) {
         return -1;
     }
-    if (aa->id > bb->id) {
+    if (aa.id > bb.id) {
         return 1;
     }
     return 0;
@@ -172,13 +164,11 @@ std::vector<CmpFuncNode> fdb_cmp_func_list_from_filemgr(FileMgr* file) {
     }
 
     // Rest of KV stores
-    KvsNode* kvs;
-    AvlNode* a = avl_first(file->kv_header->idx_name);
-    while (a) {
-        kvs = _get_entry(a, KvsNode, avl_name);
-        a = avl_next(a);
+    KvsNode* kvs = file->kv_header->idx_name.first();
+    while (kvs) {
         cmp_func_list.push_back(CmpFuncNode{.kvs_name = kvs->kvs_name,
                                             .func = kvs->custom_cmp});
+        kvs = IntrusiveAvlTree<KvsNode, &KvsNode::avl_name>::next(kvs);
     }
     return cmp_func_list;
 }
@@ -196,7 +186,6 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
     fdb_custom_cmp_variable ori_custom_cmp;
     FileMgr* file = handle->file;
     KvsNode *kvs, query;
-    AvlNode* a;
 
     std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
     ori_flag = file->kv_header->custom_cmp_enabled;
@@ -214,11 +203,8 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
             } else {
                 // search by name
                 query.kvs_name = const_cast<char*>(cmp_node.kvs_name->c_str());
-                a = avl_search(file->kv_header->idx_name,
-                               &query.avl_name,
-                               _kvs_cmp_name);
-                if (a) { // found
-                    kvs = _get_entry(a, KvsNode, avl_name);
+                kvs = file->kv_header->idx_name.search(query, _kvs_cmp_name);
+                if (kvs) { // found
                     if (!kvs->custom_cmp) {
                         kvs->custom_cmp = cmp_node.func;
                     }
@@ -271,11 +257,8 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
     }
 
     // next check other KVSs
-    a = avl_first(file->kv_header->idx_name);
-    while (a) {
-        kvs = _get_entry(a, KvsNode, avl_name);
-        a = avl_next(a);
-
+    kvs = file->kv_header->idx_name.first();
+    while (kvs) {
         if (kvs->flags & KVS_FLAG_CUSTOM_CMP && kvs->custom_cmp == nullptr) {
             // custom cmp function was assigned before,
             // but no custom cmp function is assigned
@@ -311,6 +294,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
                            "passing custom compare function.",
                            kvs_name);
         }
+        kvs = IntrusiveAvlTree<KvsNode, &KvsNode::avl_name>::next(kvs);
     }
 
     kv_header_guard.unlock();
@@ -340,7 +324,6 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
     HBTrie* trie = (HBTrie*)aux;
     BTreeBlkHandle* bhandle;
     FileMgr* file;
-    AvlNode* a;
     KvsNode query, *node;
 
     bhandle = trie->btreeblk_handle;
@@ -357,11 +340,10 @@ fdb_custom_cmp_variable fdb_kvs_find_cmp_chunk(void* chunk, void* aux) {
         query.id = kv_id;
         {
             std::scoped_lock kv_header_guard(file->kv_header->mutex);
-            a = avl_search(file->kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
+            node = file->kv_header->idx_id.search(query, _kvs_cmp_id);
         }
 
-        if (a) {
-            node = _get_entry(a, KvsNode, avl_id);
+        if (node) {
             return node->custom_cmp;
         }
     } else {
@@ -386,7 +368,6 @@ void fdb_kvs_info_create(fdb_kvs_handle* root_handle,
                          FileMgr* file,
                          const char* kvs_name) {
     KvsNode query, *kvs;
-    AvlNode* a;
 
     handle->kvs = new KvsInfo{};
 
@@ -402,16 +383,14 @@ void fdb_kvs_info_create(fdb_kvs_handle* root_handle,
             std::unique_lock<std::mutex> kv_header_guard(
                     file->kv_header->mutex);
             query.kvs_name = (char*)kvs_name;
-            a = avl_search(file->kv_header->idx_name, &query.avl_name,
-                           _kvs_cmp_name);
-            if (a == nullptr) {
+            kvs = file->kv_header->idx_name.search(query, _kvs_cmp_name);
+            if (kvs == nullptr) {
                 // KV instance name is not found
                 delete handle->kvs;
                 handle->kvs = nullptr;
                 kv_header_guard.unlock();
                 return;
             }
-            kvs = _get_entry(a, KvsNode, avl_name);
             handle->kvs->id = kvs->id;
             // force custom cmp function
             handle->kvs_config.custom_cmp = kvs->custom_cmp;
@@ -437,24 +416,19 @@ void fdb_kvs_info_free(fdb_kvs_handle *handle)
     handle->kvs = nullptr;
 }
 
-KvsHeader::KvsHeader() : idx_name(new AvlTree{}), idx_id(new AvlTree{}) {
-    avl_init(idx_name, nullptr);
-    avl_init(idx_id, nullptr);
-}
+KvsHeader::KvsHeader() = default;
 
 KvsHeader::~KvsHeader() {
-    if (idx_name) {
-        AvlNode* a = avl_first(idx_name);
-        while (a) {
-            KvsNode* node = _get_entry(a, KvsNode, avl_name);
-            a = avl_next(a);
-            avl_remove(idx_name, &node->avl_name);
-            free(node->kvs_name);
-            delete node;
-        }
-        delete idx_name;
+    KvsNode* node = idx_name.first();
+    while (node) {
+        KvsNode* next_node =
+                IntrusiveAvlTree<KvsNode, &KvsNode::avl_name>::next(node);
+        idx_name.remove(node);
+        idx_id.remove(node);
+        free(node->kvs_name);
+        delete node;
+        node = next_node;
     }
-    delete idx_id;
 }
 
 std::unique_ptr<KvsHeader> _fdb_kvs_header_create() {
@@ -471,16 +445,13 @@ void fdb_kvs_header_create(FileMgr* file) {
 }
 
 void fdb_kvs_header_reset_all_stats(FileMgr* file) {
-    AvlNode* a;
-    KvsNode* node;
     KvsHeader* kv_header = file->kv_header;
 
     std::scoped_lock kv_header_guard(kv_header->mutex);
-    a = avl_first(kv_header->idx_id);
-    while (a) {
-        node = _get_entry(a, KvsNode, avl_id);
-        a = avl_next(&node->avl_id);
+    KvsNode* node = kv_header->idx_id.first();
+    while (node) {
         memset(&node->stat, 0x0, sizeof(node->stat));
+        node = IntrusiveAvlTree<KvsNode, &KvsNode::avl_id>::next(node);
     }
 }
 
@@ -489,7 +460,6 @@ void fdb_kvs_header_copy(fdb_kvs_handle* handle,
                          DocioHandle* new_dhandle,
                          uint64_t* new_file_kv_info_offset,
                          bool create_new) {
-    AvlNode *a, *aa;
     KvsNode *node_old, *node_new;
 
     if (create_new) {
@@ -528,18 +498,16 @@ void fdb_kvs_header_copy(fdb_kvs_handle* handle,
                 handle->file->kv_header->default_kvs_cmp;
         new_file->kv_header->custom_cmp_enabled =
                 handle->file->kv_header->custom_cmp_enabled;
-        a = avl_first(handle->file->kv_header->idx_id);
-        while (a) {
-            node_old = _get_entry(a, KvsNode, avl_id);
-            aa = avl_search(new_file->kv_header->idx_id,
-                            &node_old->avl_id,
-                            _kvs_cmp_id);
-            assert(aa); // MUST exist
-            node_new = _get_entry(aa, KvsNode, avl_id);
+        node_old = handle->file->kv_header->idx_id.first();
+        while (node_old) {
+            node_new =
+                    new_file->kv_header->idx_id.search(*node_old, _kvs_cmp_id);
+            assert(node_new); // MUST exist
             node_new->custom_cmp = node_old->custom_cmp;
             node_new->seqnum = node_old->seqnum;
             node_new->op_stat = node_old->op_stat;
-            a = avl_next(a);
+            node_old =
+                    IntrusiveAvlTree<KvsNode, &KvsNode::avl_id>::next(node_old);
         }
     }
     kv_header_guard.unlock();
@@ -580,7 +548,6 @@ static std::vector<uint8_t> _fdb_kvs_header_export(KvsHeader* kv_header,
     fdb_kvs_id_t _id_counter;
     fdb_seqnum_t _seqnum;
     KvsNode* node;
-    AvlNode* a;
 
     if (kv_header == nullptr) {
         return {};
@@ -591,9 +558,8 @@ static std::vector<uint8_t> _fdb_kvs_header_export(KvsHeader* kv_header,
     // pre-scan to estimate the size of data
     size += sizeof(uint64_t);
     size += sizeof(fdb_kvs_id_t);
-    a = avl_first(kv_header->idx_name);
-    while(a) {
-        node = _get_entry(a, KvsNode, avl_name);
+    node = kv_header->idx_name.first();
+    while (node) {
         c++;
         size += sizeof(uint16_t); // length
         size += strlen(node->kvs_name)+1; // name
@@ -607,7 +573,7 @@ static std::vector<uint8_t> _fdb_kvs_header_export(KvsHeader* kv_header,
             size += sizeof(node->stat.deltasize); // delta size since commit
             size += sizeof(node->stat.ndeletes); // # deleted docs
         }
-        a = avl_next(a);
+        node = IntrusiveAvlTree<KvsNode, &KvsNode::avl_name>::next(node);
     }
 
     std::vector<uint8_t> data(size);
@@ -622,10 +588,8 @@ static std::vector<uint8_t> _fdb_kvs_header_export(KvsHeader* kv_header,
     memcpy(data.data() + offset, &_id_counter, sizeof(_id_counter));
     offset += sizeof(_id_counter);
 
-    a = avl_first(kv_header->idx_name);
-    while(a) {
-        node = _get_entry(a, KvsNode, avl_name);
-
+    node = kv_header->idx_name.first();
+    while (node) {
         // name length
         name_len = strlen(node->kvs_name)+1;
         _name_len = _endian_encode(name_len);
@@ -678,7 +642,7 @@ static std::vector<uint8_t> _fdb_kvs_header_export(KvsHeader* kv_header,
             offset += sizeof(_ndeletes);
         }
 
-        a = avl_next(a);
+        node = IntrusiveAvlTree<KvsNode, &KvsNode::avl_name>::next(node);
     }
 
     return data;
@@ -739,9 +703,9 @@ void _fdb_kvs_header_import(KvsHeader* kv_header,
         // Search if a given KV header node exists or not.
         KvsNode query;
         query.id = kv_id;
-        AvlNode* a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
-        if (a) {
-            node = _get_entry(a, KvsNode, avl_id);
+        KvsNode* existing = kv_header->idx_id.search(query, _kvs_cmp_id);
+        if (existing) {
+            node = existing;
         } else {
             node = new KvsNode{};
             node->kvs_name = (char *)malloc(name_len);
@@ -791,9 +755,9 @@ void _fdb_kvs_header_import(KvsHeader* kv_header,
             node->custom_cmp = nullptr;
         }
 
-        if (!a) { // Insert a new KV header node if not exist.
-            avl_insert(kv_header->idx_name, &node->avl_name, _kvs_cmp_name);
-            avl_insert(kv_header->idx_id, &node->avl_id, _kvs_cmp_id);
+        if (!existing) { // Insert a new KV header node if not exist.
+            kv_header->idx_name.insert(*node, _kvs_cmp_name);
+            kv_header->idx_id.insert(*node, _kvs_cmp_id);
             ++kv_header->num_kv_stores;
         }
     }
@@ -1122,7 +1086,6 @@ fdb_status fdb_get_kvs_seqnum(fdb_kvs_handle* handle, fdb_seqnum_t* seqnum) {
 void fdb_kvs_set_seqnum(FileMgr* file, fdb_kvs_id_t id, fdb_seqnum_t seqnum) {
     KvsHeader* kv_header = file->kv_header;
     KvsNode query, *node;
-    AvlNode* a;
 
     if (id == 0) {
         // default KV instance
@@ -1132,8 +1095,7 @@ void fdb_kvs_set_seqnum(FileMgr* file, fdb_kvs_id_t id, fdb_seqnum_t seqnum) {
 
     std::scoped_lock kv_header_guard(kv_header->mutex);
     query.id = id;
-    a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
-    node = _get_entry(a, KvsNode, avl_id);
+    node = kv_header->idx_id.search(query, _kvs_cmp_id);
     node->seqnum = seqnum;
 }
 
@@ -1152,7 +1114,6 @@ static fdb_status _fdb_kvs_create(fdb_kvs_handle *root_handle,
 {
     int kv_ins_name_len;
     fdb_status fs = FDB_RESULT_SUCCESS;
-    AvlNode* a;
     FileMgr* file;
     KvsNode *node, query;
     KvsHeader* kv_header;
@@ -1200,8 +1161,8 @@ fdb_kvs_create_start:
     // find existing KV instance
     // search by name
     query.kvs_name = (char*)kvs_name;
-    a = avl_search(kv_header->idx_name, &query.avl_name, _kvs_cmp_name);
-    if (a) { // KV name already exists
+    if (kv_header->idx_name.search(query,
+                                   _kvs_cmp_name)) { // KV name already exists
         kv_header_guard.unlock();
         file->unlock_writer();
         return fdb_log(&root_handle->log_callback,
@@ -1237,8 +1198,8 @@ fdb_kvs_create_start:
     node->kvs_name = (char *)malloc(kv_ins_name_len);
     strcpy(node->kvs_name, kvs_name);
 
-    avl_insert(kv_header->idx_name, &node->avl_name, _kvs_cmp_name);
-    avl_insert(kv_header->idx_id, &node->avl_id, _kvs_cmp_id);
+    kv_header->idx_name.insert(*node, _kvs_cmp_name);
+    kv_header->idx_id.insert(*node, _kvs_cmp_id);
     ++kv_header->num_kv_stores;
     kv_header_guard.unlock();
 
@@ -1262,8 +1223,8 @@ fdb_kvs_create_start:
             if (node->custom_cmp) {
                 kv_header_new->custom_cmp_enabled = true;
             }
-            avl_insert(kv_header_new->idx_name, &node_new->avl_name, _kvs_cmp_name);
-            avl_insert(kv_header_new->idx_id, &node_new->avl_id, _kvs_cmp_id);
+            kv_header_new->idx_name.insert(*node_new, _kvs_cmp_name);
+            kv_header_new->idx_id.insert(*node_new, _kvs_cmp_id);
         } else {
             // new_file should have been found if compaction is in progress
             fdb_assert(new_file, new_file, nullptr);
@@ -1307,7 +1268,6 @@ fdb_kvs_create_start:
 // this function just returns pointer
 char* _fdb_kvs_get_name(fdb_kvs_handle* handle, FileMgr* file) {
     KvsNode *node, query;
-    AvlNode* a;
 
     if (handle->kvs == nullptr) {
         // single KV instance mode
@@ -1319,9 +1279,8 @@ char* _fdb_kvs_get_name(fdb_kvs_handle* handle, FileMgr* file) {
         return nullptr;
     }
     std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
-    a = avl_search(file->kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
-    if (a) {
-        node = _get_entry(a, KvsNode, avl_id);
+    node = file->kv_header->idx_id.search(query, _kvs_cmp_id);
+    if (node) {
         kv_header_guard.unlock();
         return node->kvs_name;
     }
@@ -1334,7 +1293,6 @@ const char* _fdb_kvs_extract_name_off(fdb_kvs_handle *handle, void *keybuf,
                                       size_t *key_offset)
 {
     KvsNode *node, query;
-    AvlNode* a;
     fdb_kvs_id_t kv_id;
     FileMgr* file = handle->file;
 
@@ -1350,9 +1308,8 @@ const char* _fdb_kvs_extract_name_off(fdb_kvs_handle *handle, void *keybuf,
         return default_kvs_name;
     }
     std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
-    a = avl_search(file->kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
-    if (a) {
-        node = _get_entry(a, KvsNode, avl_id);
+    node = file->kv_header->idx_id.search(query, _kvs_cmp_id);
+    if (node) {
         const char *kvs_name = node->kvs_name;
         kv_header_guard.unlock();
         return kvs_name;
@@ -1751,8 +1708,7 @@ fdb_status _fdb_kvs_remove(fdb_file_handle *fhandle,
     std::vector<uint8_t> _kv_id_storage;
     fdb_status fs = FDB_RESULT_SUCCESS;
     fdb_kvs_id_t kv_id = 0;
-    fdb_kvs_handle *root_handle;
-    AvlNode* a = nullptr;
+    fdb_kvs_handle* root_handle;
     FileMgr* file;
     KvsNode *node, query;
     KvsHeader* kv_header;
@@ -1829,13 +1785,12 @@ fdb_kvs_remove_start:
         kv_header = file->kv_header;
         std::unique_lock<std::mutex> kv_header_guard(kv_header->mutex);
         query.kvs_name = (char*)kvs_name;
-        a = avl_search(kv_header->idx_name, &query.avl_name, _kvs_cmp_name);
-        if (a == nullptr) { // KV name doesn't exist
+        node = kv_header->idx_name.search(query, _kvs_cmp_name);
+        if (node == nullptr) { // KV name doesn't exist
             kv_header_guard.unlock();
             file->unlock_writer();
             return FDB_RESULT_KV_STORE_NOT_FOUND;
         }
-        node = _get_entry(a, KvsNode, avl_name);
         kv_id = node->id;
 
         if (!rollback_recreate) {
@@ -1846,8 +1801,8 @@ fdb_kvs_remove_start:
                 return FDB_RESULT_KV_STORE_BUSY;
             }
             kv_header_guard.lock();
-            avl_remove(kv_header->idx_name, &node->avl_name);
-            avl_remove(kv_header->idx_id, &node->avl_id);
+            kv_header->idx_name.remove(node);
+            kv_header->idx_id.remove(node);
             --kv_header->num_kv_stores;
             kv_header_guard.unlock();
 
@@ -2194,7 +2149,6 @@ static fdb_status fdb_get_kvs_info_impl(fdb_kvs_handle* handle,
     uint64_t datasize;
     uint64_t nlivenodes;
     fdb_kvs_id_t kv_id;
-    AvlNode* a;
     FileMgr* file;
     KvsNode *node, query;
     KvsHeader* kv_header;
@@ -2229,9 +2183,8 @@ static fdb_status fdb_get_kvs_info_impl(fdb_kvs_handle* handle,
         std::scoped_lock kv_header_guard(kv_header->mutex);
 
         query.id = handle->kvs->id;
-        a = avl_search(kv_header->idx_id, &query.avl_id, _kvs_cmp_id);
-        if (a) { // sub handle
-            node = _get_entry(a, KvsNode, avl_id);
+        node = kv_header->idx_id.search(query, _kvs_cmp_id);
+        if (node) { // sub handle
             info->name = (const char*)node->kvs_name;
         } else { // root handle
             info->name = default_kvs_name;
@@ -2359,7 +2312,6 @@ static fdb_status fdb_get_kvs_name_list_impl(fdb_file_handle* fhandle,
     fdb_kvs_handle *root_handle;
     KvsHeader* kv_header;
     KvsNode* node;
-    AvlNode* a;
 
     if (!fhandle) {
         return FDB_RESULT_INVALID_HANDLE;
@@ -2377,13 +2329,11 @@ static fdb_status fdb_get_kvs_name_list_impl(fdb_file_handle* fhandle,
     // (to calculate the size of memory segment to be allocated)
     num = 1;
     size = strlen(default_kvs_name) + 1;
-    a = avl_first(kv_header->idx_id);
-    while (a) {
-        node = _get_entry(a, KvsNode, avl_id);
-        a = avl_next(&node->avl_id);
-
+    node = kv_header->idx_id.first();
+    while (node) {
         num++;
         size += strlen(node->kvs_name) + 1;
+        node = IntrusiveAvlTree<KvsNode, &KvsNode::avl_id>::next(node);
     }
     size += num * sizeof(char*);
 
@@ -2402,16 +2352,14 @@ static fdb_status fdb_get_kvs_name_list_impl(fdb_file_handle* fhandle,
     offset += strlen(default_kvs_name) + 1;
 
     // copy the others
-    a = avl_first(kv_header->idx_name);
-    while (a) {
-        node = _get_entry(a, KvsNode, avl_name);
-        a = avl_next(&node->avl_name);
-
+    node = kv_header->idx_name.first();
+    while (node) {
         strcpy(ptr + offset, node->kvs_name);
         segment[num] = ptr + offset;
 
         num++;
         offset += strlen(node->kvs_name) + 1;
+        node = IntrusiveAvlTree<KvsNode, &KvsNode::avl_name>::next(node);
     }
 
     return FDB_RESULT_SUCCESS;

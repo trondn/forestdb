@@ -22,15 +22,11 @@
 
 #include <mutex>
 
-int kvs_stat_id_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    KvsNode *aa, *bb;
-    aa = _get_entry(a, KvsNode, avl_id);
-    bb = _get_entry(b, KvsNode, avl_id);
-
-    if (aa->id < bb->id) {
+int kvs_stat_id_cmp(const KvsNode& aa, const KvsNode& bb) {
+    if (aa.id < bb.id) {
         return -1;
     }
-    if (aa->id > bb->id) {
+    if (aa.id > bb.id) {
         return 1;
     }
     return 0;
@@ -41,15 +37,13 @@ void kvs_stat_set(FileMgr* file, fdb_kvs_id_t kv_id, KvsStat stat) {
         std::scoped_lock file_guard(file->file_lock);
         file->header.stat = stat;
     } else {
-        AvlNode* a;
-        KvsNode query, *node;
+        KvsNode query;
         KvsHeader* kv_header = file->kv_header;
 
         std::scoped_lock kv_header_guard(kv_header->mutex);
         query.id = kv_id;
-        a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
-        if (a) {
-            node = _get_entry(a, KvsNode, avl_id);
+        KvsNode* node = kv_header->idx_id.search(query, kvs_stat_id_cmp);
+        if (node) {
             node->stat = stat;
         }
     }
@@ -92,10 +86,9 @@ void kvs_stat_update_attr(FileMgr* file,
     KvsNode query;
     std::scoped_lock kv_header_guard(kv_header->mutex);
     query.id = kv_id;
-    AvlNode* a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
+    KvsNode* node = kv_header->idx_id.search(query, kvs_stat_id_cmp);
     // the KV instance corresponding to the kv_id may already be removed
-    if (a) {
-        KvsNode* node = _get_entry(a, KvsNode, avl_id);
+    if (node) {
         kvs_stat_apply_delta(&node->stat, attr, delta);
     }
 }
@@ -104,13 +97,11 @@ int kvs_stat_get_kv_header(KvsHeader* kv_header,
                            fdb_kvs_id_t kv_id,
                            KvsStat* stat) {
     int ret = 0;
-    AvlNode* a;
-    KvsNode query, *node;
+    KvsNode query;
 
     query.id = kv_id;
-    a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
-    if (a) {
-        node = _get_entry(a, KvsNode, avl_id);
+    KvsNode* node = kv_header->idx_id.search(query, kvs_stat_id_cmp);
+    if (node) {
         *stat = node->stat;
     } else {
         ret = -1;
@@ -135,8 +126,6 @@ int kvs_stat_get(FileMgr* file, fdb_kvs_id_t kv_id, KvsStat* stat) {
 }
 
 uint64_t kvs_stat_get_sum(FileMgr* file, KvsStatAttr attr) {
-    AvlNode* a;
-    KvsNode* node;
     KvsHeader* kv_header = file->kv_header;
 
     uint64_t ret = 0;
@@ -161,11 +150,8 @@ uint64_t kvs_stat_get_sum(FileMgr* file, KvsStatAttr attr) {
 
     if (kv_header) {
         std::scoped_lock kv_header_guard(kv_header->mutex);
-        a = avl_first(kv_header->idx_id);
-        while (a) {
-            node = _get_entry(a, KvsNode, avl_id);
-            a = avl_next(&node->avl_id);
-
+        KvsNode* node = kv_header->idx_id.first();
+        while (node) {
             if (attr == KvsStatAttr::DataSize) {
                 ret += node->stat.datasize;
             } else if (attr == KvsStatAttr::NumDocs) {
@@ -181,6 +167,7 @@ uint64_t kvs_stat_get_sum(FileMgr* file, KvsStatAttr attr) {
             } else if (attr == KvsStatAttr::DeltaSize) {
                 ret += node->stat.deltasize;
             }
+            node = IntrusiveAvlTree<KvsNode, &KvsNode::avl_id>::next(node);
         }
     }
 
@@ -191,13 +178,11 @@ int kvs_ops_stat_get_kv_header(KvsHeader* kv_header,
                                fdb_kvs_id_t kv_id,
                                KvsOpsStat* stat) {
     int ret = 0;
-    AvlNode* a;
-    KvsNode query, *node;
+    KvsNode query;
 
     query.id = kv_id;
-    a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
-    if (a) {
-        node = _get_entry(a, KvsNode, avl_id);
+    KvsNode* node = kv_header->idx_id.search(query, kvs_stat_id_cmp);
+    if (node) {
         *stat = node->op_stat;
     } else {
         ret = -1;

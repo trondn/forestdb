@@ -5620,8 +5620,8 @@ static std::map<fdb_kvs_id_t, fdb_seqnum_t> _fdb_get_kvs_seqnums(
         return seqnums;
     }
     std::scoped_lock kv_header_guard(kv_header->mutex);
-    for (AvlNode* a = avl_first(kv_header->idx_id); a; a = avl_next(a)) {
-        auto* node = _get_entry(a, KvsNode, avl_id);
+    for (KvsNode* node = kv_header->idx_id.first(); node;
+         node = IntrusiveAvlTree<KvsNode, &KvsNode::avl_id>::next(node)) {
         seqnums[node->id] = node->seqnum;
     }
     return seqnums;
