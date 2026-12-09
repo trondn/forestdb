@@ -268,11 +268,11 @@ fdb_status sb_bmp_append_doc(fdb_kvs_handle *handle)
             sb->bmp_docs[i].length.bodylen = SB_MAX_BITMAP_DOC_SIZE;
         }
         sb->bmp_docs[i].seqnum = 0;
-        sb->bmp_doc_offset[i] =
-                handle->dhandle->append_doc_system(&sb->bmp_docs[i]);
-        if (sb->bmp_doc_offset[i] == BLK_NOT_FOUND){
+        auto doc_off = handle->dhandle->append_doc_system(&sb->bmp_docs[i]);
+        if (!doc_off) {
             return FDB_RESULT_WRITE_FAIL;
         }
+        sb->bmp_doc_offset[i] = *doc_off;
     }
     return FDB_RESULT_SUCCESS;
 }
@@ -317,11 +317,11 @@ fdb_status sb_rsv_append_doc(fdb_kvs_handle *handle)
             rsv->bmp_docs[i].length.bodylen = SB_MAX_BITMAP_DOC_SIZE;
         }
         rsv->bmp_docs[i].seqnum = 0;
-        rsv->bmp_doc_offset[i] =
-                handle->dhandle->append_doc_system(&rsv->bmp_docs[i]);
-        if (rsv->bmp_doc_offset[i] == BLK_NOT_FOUND){
+        auto doc_off = handle->dhandle->append_doc_system(&rsv->bmp_docs[i]);
+        if (!doc_off) {
             return FDB_RESULT_WRITE_FAIL;
         }
+        rsv->bmp_doc_offset[i] = *doc_off;
     }
 
     // now 'rsv_bmp' is available.
@@ -334,7 +334,6 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
     // == read bitmap from system docs ==
     size_t i;
     uint64_t num_docs;
-    int64_t r_offset;
     char doc_key[64];
     Superblock* sb = handle->file->sb;
     SbRsvBmp* rsv = nullptr;
@@ -369,14 +368,14 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
         // directly point to the bitmap
         sb->bmp_docs[i].body = sb->bmp + (i * SB_MAX_BITMAP_DOC_SIZE);
 
-        r_offset = handle->dhandle->read_doc(
+        auto read_res = handle->dhandle->read_doc(
                 sb->bmp_doc_offset[i], &sb->bmp_docs[i], true);
-        if (r_offset <= 0) {
+        if (!read_res || *read_res == 0) {
             // read fail
             free(sb->bmp);
             sb->bmp = nullptr;
 
-            return r_offset < 0 ? (fdb_status) r_offset : FDB_RESULT_SB_READ_FAIL;
+            return !read_res ? read_res.error() : FDB_RESULT_SB_READ_FAIL;
         }
     }
 
@@ -400,15 +399,15 @@ fdb_status sb_bmp_fetch_doc(fdb_kvs_handle *handle)
             // directly point to the (reserved) bitmap
             rsv->bmp_docs[i].body = rsv->bmp + (i * SB_MAX_BITMAP_DOC_SIZE);
 
-            r_offset = handle->dhandle->read_doc(
+            auto read_res = handle->dhandle->read_doc(
                     rsv->bmp_doc_offset[i], &rsv->bmp_docs[i], true);
-            if (r_offset <= 0) {
+            if (!read_res || *read_res == 0) {
                 // read fail
                 free(rsv->bmp);
                 free(sb->bmp);
                 rsv->bmp = sb->bmp = nullptr;
 
-                return r_offset < 0 ? (fdb_status) r_offset : FDB_RESULT_SB_READ_FAIL;
+                return !read_res ? read_res.error() : FDB_RESULT_SB_READ_FAIL;
             }
         }
 

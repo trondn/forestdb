@@ -64,10 +64,10 @@ uint32_t set_doc(DocioObject* doc,
 }
 
 size_t readkey_wrap(void* handle, uint64_t offset, void* buf) {
-    keylen_t keylen = 0;
     offset = _endian_decode(offset);
-    static_cast<DocioHandle*>(handle)->read_doc_key(offset, &keylen, buf);
-    return keylen;
+    auto res = static_cast<DocioHandle*>(handle)->read_doc_key(
+            offset, {static_cast<uint8_t*>(buf), FDB_MAX_KEYLEN_INTERNAL});
+    return res.value_or(0);
 }
 
 void key_expand(const char* key_ori, char* key_out, int rpt) {
@@ -179,7 +179,9 @@ TEST_F(HbTrieTest, Basic) {
         const uint32_t docsize =
                 set_doc(&doc, dockey.data(), meta.data(), body.data());
         ASSERT_NE(0U, docsize);
-        const uint64_t offset = dhandle.append_doc(&doc, 0);
+        auto app_res = dhandle.append_doc(&doc, 0);
+        ASSERT_TRUE(app_res.has_value());
+        const uint64_t offset = *app_res;
         uint64_t encoded_offset = _endian_encode(offset);
         uint64_t offset_old = 0;
         trie.insert(key_bufs[idx].data(),

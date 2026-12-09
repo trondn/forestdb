@@ -88,36 +88,37 @@ public:
      *
      * @param doc the document to append
      * @param deleted non-zero if the document is a deletion
-     * @return the file offset of the document, or BLK_NOT_FOUND on error
+     * @return the file offset of the document, or an error status
      */
-    bid_t append_doc(DocioObject* doc, uint8_t deleted);
+    std::expected<bid_t, fdb_status> append_doc(DocioObject* doc,
+                                                uint8_t deleted);
 
     /**
      * Append a system document to the file.
      *
      * @param doc the document to append
-     * @return the file offset of the document, or BLK_NOT_FOUND on error
+     * @return the file offset of the document, or an error status
      */
-    bid_t append_doc_system(DocioObject* doc);
+    std::expected<bid_t, fdb_status> append_doc_system(DocioObject* doc);
 
     /**
      * Retrieve the length info of a KV item at a given file offset.
      *
-     * @param length the DocioLength instance to be populated
      * @param offset file offset to a KV item
-     * @return FDB_RESULT_SUCCESS on success
+     * @return the decoded DocioLength on success, or an error status
      */
-    fdb_status read_doc_length(DocioLength* length, uint64_t offset);
+    std::expected<DocioLength, fdb_status> read_doc_length(uint64_t offset);
 
     /**
      * Read a key and its length at a given file offset.
      *
      * @param offset file offset to a KV item
-     * @param keylen the key length variable to populate
-     * @param keybuf the key buffer to populate
-     * @return FDB_RESULT_SUCCESS on success
+     * @param keybuf destination buffer for the key
+     * @return the key length on success (0 if zero-filled block), or an error
+     *         status
      */
-    fdb_status read_doc_key(uint64_t offset, keylen_t* keylen, void* keybuf);
+    std::expected<keylen_t, fdb_status> read_doc_key(uint64_t offset,
+                                                     std::span<uint8_t> keybuf);
 
     /**
      * Read a key and its metadata at a given file offset.
@@ -126,12 +127,11 @@ public:
      * @param doc the DocioObject instance to populate
      * @param read_on_cache_miss whether a disk read should be performed on
      *                           cache miss
-     * @return the offset right after the key and its metadata on success,
-     *         otherwise the corresponding error code
+     * @return the offset right after the key and its metadata (0 if zero-filled
+     *         block), or an error status
      */
-    int64_t read_doc_key_meta(uint64_t offset,
-                              DocioObject* doc,
-                              bool read_on_cache_miss);
+    std::expected<uint64_t, fdb_status> read_doc_key_meta(
+            uint64_t offset, DocioObject* doc, bool read_on_cache_miss);
 
     /**
      * Read a KV item at a given file offset.
@@ -140,27 +140,25 @@ public:
      * @param doc the DocioObject instance to populate
      * @param read_on_cache_miss whether a disk read should be performed on
      *                           cache miss
-     * @return the offset right after the key and its value on success,
-     *         otherwise the corresponding error code
+     * @return the offset right after the key and its value (0 if zero-filled
+     *         block), or an error status
      */
-    int64_t read_doc(uint64_t offset,
-                     DocioObject* doc,
-                     bool read_on_cache_miss);
+    std::expected<uint64_t, fdb_status> read_doc(uint64_t offset,
+                                                 DocioObject* doc,
+                                                 bool read_on_cache_miss);
 
     /**
      * Read a batch of documents.
      *
-     * @param offset_array file offsets of the documents to read
-     * @param doc_array the DocioObject instances to populate
-     * @param array_size number of entries in the arrays
+     * @param offsets file offsets of the documents to read
+     * @param docs the DocioObject instances to populate
      * @param data_size_threshold stop when this much data has been read
      * @param batch_size_threshold stop after this many documents
      * @param keymeta_only read only the keys and metadata
      * @return the number of documents read
      */
-    size_t batch_read_docs(uint64_t* offset_array,
-                           DocioObject* doc_array,
-                           size_t array_size,
+    size_t batch_read_docs(std::span<const uint64_t> offsets,
+                           std::span<DocioObject> docs,
                            size_t data_size_threshold,
                            size_t batch_size_threshold,
                            bool keymeta_only);
@@ -213,20 +211,20 @@ public:
 
 private:
     fdb_status fill_zero(bid_t bid, size_t pos);
-    bid_t append_doc_raw(uint64_t size, void* buf);
-    bid_t append_doc_impl(DocioObject* doc);
+    std::expected<bid_t, fdb_status> append_doc_raw(std::span<uint8_t> buf);
+    std::expected<bid_t, fdb_status> append_doc_impl(DocioObject* doc);
     uint8_t length_checksum(DocioLength length) const;
     fdb_status read_through_buffer(bid_t bid, bool read_on_cache_miss);
     bool is_valid_read_buffer(uint64_t bmp_revnum);
-    int64_t read_length(uint64_t offset,
-                        DocioLength* length,
-                        bool read_on_cache_miss);
-    int64_t read_doc_component(uint64_t offset, uint32_t len, void* buf_out);
-    int64_t read_doc_component_comp(uint64_t offset,
-                                    uint32_t len,
-                                    uint32_t comp_len,
-                                    void* buf_out,
-                                    void* comp_data_out);
+    std::expected<uint64_t, fdb_status> read_length(uint64_t offset,
+                                                    DocioLength* length,
+                                                    bool read_on_cache_miss);
+    std::expected<uint64_t, fdb_status> read_doc_component(
+            uint64_t offset, std::span<uint8_t> buf_out);
+    std::expected<uint64_t, fdb_status> read_doc_component_comp(
+            uint64_t offset,
+            std::span<uint8_t> buf_out,
+            std::span<uint8_t> comp_data_out);
 
     FileMgr* file = nullptr;
     bid_t curblock = BLK_NOT_FOUND;
