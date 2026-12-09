@@ -489,7 +489,6 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
     uint32_t offset = 0;
     uint32_t crc;
     uint64_t docsize;
-    void* buf = nullptr;
     bid_t ret_offset;
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
@@ -499,14 +498,17 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
     length.bodylen_ondisk = length.bodylen;
 
     int ret;
-    void* compbuf = nullptr;
+    std::vector<uint8_t> compbuf;
     uint32_t compbuf_len = 0;
     if (doc->length.bodylen > 0 && compress_document_body) {
         compbuf_len = snappy_max_compressed_length(length.bodylen);
-        compbuf = (void *)malloc(compbuf_len);
+        compbuf.resize(compbuf_len);
 
         _len = compbuf_len;
-        ret = snappy_compress((char*)doc->body, length.bodylen, (char*)compbuf, &_len);
+        ret = snappy_compress(reinterpret_cast<const char*>(doc->body),
+                              length.bodylen,
+                              reinterpret_cast<char*>(compbuf.data()),
+                              &_len);
         if (ret < 0) { // LCOV_EXCL_START
             fdb_log(log_callback,
                     FDB_RESULT_COMPRESSION_FAIL,
@@ -514,7 +516,6 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
                     "database file '{}'",
                     (char*)doc->key,
                     file->filename.c_str());
-            free(compbuf);
             // we use BLK_NOT_FOUND for error code of appending instead of 0
             // because document can be written at the byte offset 0
             return BLK_NOT_FOUND;
@@ -537,33 +538,33 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
     docsize += sizeof(crc);
 
     doc->length = length;
-    buf = (void *)malloc(docsize);
+    std::vector<uint8_t> buf(docsize);
 
     _length = _docio_length_encode(length);
 
     // calculate checksum of LENGTH using crc
     _length.checksum = length_checksum(_length);
 
-    memcpy((uint8_t*)buf + offset, &_length, sizeof(DocioLength));
+    memcpy(buf.data() + offset, &_length, sizeof(DocioLength));
     offset += sizeof(DocioLength);
 
     // copy key
-    memcpy((uint8_t *)buf + offset, doc->key, length.keylen);
+    memcpy(buf.data() + offset, doc->key, length.keylen);
     offset += length.keylen;
 
     // copy timestamp
     _timestamp = _endian_encode(doc->timestamp);
-    memcpy((uint8_t*)buf + offset, &_timestamp, sizeof(_timestamp));
+    memcpy(buf.data() + offset, &_timestamp, sizeof(_timestamp));
     offset += sizeof(_timestamp);
 
     // copy seqeunce number (optional)
     _seqnum = _endian_encode(doc->seqnum);
-    memcpy((uint8_t *)buf + offset, &_seqnum, sizeof(fdb_seqnum_t));
+    memcpy(buf.data() + offset, &_seqnum, sizeof(fdb_seqnum_t));
     offset += sizeof(fdb_seqnum_t);
 
     // copy metadata (optional)
     if (length.metalen > 0) {
-        memcpy((uint8_t *)buf + offset, doc->meta, length.metalen);
+        memcpy(buf.data() + offset, doc->meta, length.metalen);
         offset += length.metalen;
     }
 
@@ -571,24 +572,20 @@ bid_t DocioHandle::append_doc_impl(DocioObject* doc) {
     if (length.bodylen > 0) {
         if (length.flag & DOCIO_COMPRESSED) {
             // compressed body
-            if (compbuf) {
-                memcpy((uint8_t*)buf + offset, compbuf, compbuf_len);
+            if (!compbuf.empty()) {
+                memcpy(buf.data() + offset, compbuf.data(), compbuf_len);
                 offset += compbuf_len;
-                free(compbuf);
             }
         } else {
-            memcpy((uint8_t *)buf + offset, doc->body, length.bodylen);
+            memcpy(buf.data() + offset, doc->body, length.bodylen);
             offset += length.bodylen;
         }
     }
 
-    crc = get_checksum(reinterpret_cast<const uint8_t*>(buf),
-                       docsize - sizeof(crc),
-                       file->crc_mode);
-    memcpy((uint8_t *)buf + offset, &crc, sizeof(crc));
+    crc = get_checksum(buf.data(), docsize - sizeof(crc), file->crc_mode);
+    memcpy(buf.data() + offset, &crc, sizeof(crc));
 
-    ret_offset = append_doc_raw(docsize, buf);
-    free(buf);
+    ret_offset = append_doc_raw(docsize, buf.data());
 
     return ret_offset;
 }
@@ -1194,7 +1191,7 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     int body_alloc = 0;
     fdb_seqnum_t _seqnum;
     timestamp_t _timestamp;
-    void* comp_body = nullptr;
+    std::vector<uint8_t> comp_body;
     DocioLength _length, zero_length;
 
     _offset = read_length(offset, &_length, read_on_cache_miss);
@@ -1370,12 +1367,12 @@ int64_t DocioHandle::read_doc(uint64_t offset,
     }
 
     if (doc->length.flag & DOCIO_COMPRESSED) {
-        comp_body = (void*)malloc(doc->length.bodylen_ondisk);
+        comp_body.resize(doc->length.bodylen_ondisk);
         _offset = read_doc_component_comp(_offset,
                                           doc->length.bodylen,
                                           doc->length.bodylen_ondisk,
                                           doc->body,
-                                          comp_body);
+                                          comp_body.data());
         if (_offset < 0) {
             fdb_log(log_callback,
                     (fdb_status)_offset,
@@ -1384,9 +1381,6 @@ int64_t DocioHandle::read_doc(uint64_t offset,
                     offset,
                     doc->length.bodylen,
                     file->filename.c_str());
-            if (comp_body) {
-                free(comp_body);
-            }
             free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
             return _offset;
         }
@@ -1415,9 +1409,6 @@ int64_t DocioHandle::read_doc(uint64_t offset,
                 offset,
                 sizeof(crc_file),
                 file->filename.c_str());
-        if (comp_body) {
-            free(comp_body);
-        }
         free_docio_object(doc, key_alloc, meta_alloc, body_alloc);
         return _offset;
     }
@@ -1443,13 +1434,10 @@ int64_t DocioHandle::read_doc(uint64_t offset,
                        file->crc_mode);
 
     if (doc->length.flag & DOCIO_COMPRESSED) {
-        crc = get_checksum(reinterpret_cast<const uint8_t*>(comp_body),
+        crc = get_checksum(comp_body.data(),
                            doc->length.bodylen_ondisk,
                            crc,
                            file->crc_mode);
-        if (comp_body) {
-            free(comp_body);
-        }
     } else {
         crc = get_checksum(reinterpret_cast<const uint8_t*>(doc->body),
                            doc->length.bodylen,
