@@ -543,8 +543,8 @@ static std::vector<uint8_t> _fdb_kvs_header_export(KvsHeader* kv_header,
     uint16_t name_len, _name_len;
     uint64_t c = 0;
     uint64_t _n_kv, _kv_id, _flags;
-    uint64_t _nlivenodes, _ndocs, _datasize, _ndeletes;
-    int64_t _deltasize;
+    uint64_t _nlivenodes, _ndocs, _datasize, _ndeletes = 0;
+    int64_t _deltasize = 0;
     fdb_kvs_id_t _id_counter;
     fdb_seqnum_t _seqnum;
     KvsNode* node;
@@ -655,8 +655,8 @@ void _fdb_kvs_header_import(KvsHeader* kv_header,
     uint64_t i, offset = 0;
     uint16_t name_len, _name_len;
     uint64_t n_kv, _n_kv, kv_id, _kv_id, flags, _flags;
-    uint64_t _nlivenodes, _ndocs, _datasize, _ndeletes;
-    int64_t _deltasize;
+    uint64_t _nlivenodes, _ndocs, _datasize, _ndeletes = 0;
+    int64_t _deltasize = 0;
     bool is_deltasize;
     fdb_kvs_id_t id_counter, _id_counter;
     fdb_seqnum_t seqnum, _seqnum;
