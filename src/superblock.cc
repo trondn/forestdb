@@ -23,6 +23,7 @@
 #include "version.h"
 
 #include <fmt/format.h>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -144,9 +145,7 @@ static void _construct_bmp_idx(std::set<uint64_t>& bmp_idx,
         uint64_t start;
 
         start = (bmp_size/64)*64;
-        if (start < start_bid) {
-            start = start_bid;
-        }
+        start = std::max(start, start_bid);
 
         for (i=start; i<bmp_size; ++i) {
             // in this loop, 'i' denotes bitmap number (i.e., BID).

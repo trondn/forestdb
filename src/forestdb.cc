@@ -40,6 +40,7 @@
 #include "wal.h"
 
 #include <fcntl.h>
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -4909,9 +4910,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
             // Due to non-consecutive doc blocks, offset value may decrease
             // and cause an infinite loop. To avoid this issue, we have to
             // restore the last offset value if offset value is decreased.
-            if (offset < offset_original) {
-                offset = offset_original;
-            }
+            offset = std::max(offset, offset_original);
         }
 
         offset = ((offset / blocksize) + 1) * blocksize;
@@ -4974,9 +4973,7 @@ static uint64_t _fdb_calculate_throttling_delay(
     // To avoid quick fluctuation of writer's delay,
     // we use the entire average speed of compactor, not an instant speed.
     delay_us = elapsed_us * 2 / n_moved_docs;
-    if (delay_us > 1000) { // Limit the max delay to 1ms
-        delay_us = 1000;
-    }
+    delay_us = std::min<uint64_t>(delay_us, 1000); // Limit the max delay to 1ms
 
     return delay_us;
 }
@@ -5006,9 +5003,7 @@ inline void _fdb_adjust_prob(size_t cur_ratio, size_t* prob, size_t max_prob) {
             (*prob) += FDB_COMP_PROB_UNIT_INC;
         }
 
-        if (*prob > max_prob) {
-            *prob = max_prob;
-        }
+        *prob = std::min(*prob, max_prob);
     }
 }
 
@@ -6069,11 +6064,9 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
         stop_bmp_revnum= _fdb_get_bmp_revnum(handle, end_hdr);
     }
     cur_bmp_revnum = start_bmp_revnum;
-    if (stop_bmp_revnum < start_bmp_revnum) {
-        // this can happen at the end of delta moving
-        // (since end_hdr is just a non-existing file position)
-        stop_bmp_revnum = start_bmp_revnum;
-    }
+    // this can happen at the end of delta moving
+    // (since end_hdr is just a non-existing file position)
+    stop_bmp_revnum = std::max(stop_bmp_revnum, start_bmp_revnum);
 
     do {
         // Please refer to comments in _fdb_restore_wal().
@@ -6449,9 +6442,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
             // Due to non-consecutive doc blocks, offset value may decrease
             // and cause an infinite loop. To avoid this issue, we have to
             // restore the last offset value if offset value is decreased.
-            if (offset < offset_original) {
-                offset = offset_original;
-            }
+            offset = std::max(offset, offset_original);
         }
 
 move_delta_next_loop:

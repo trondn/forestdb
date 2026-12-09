@@ -16,13 +16,12 @@
 
 #include "time_utils.h"
 
+#include <algorithm>
 #include <chrono>
 #include <thread>
 
 void decaying_usleep(unsigned int *sleep_time, unsigned int max_sleep_time) {
     std::this_thread::sleep_for(std::chrono::microseconds(*sleep_time));
     *sleep_time = *sleep_time << 1;
-    if (max_sleep_time < *sleep_time) {
-        *sleep_time = max_sleep_time;
-    }
+    *sleep_time = std::min(max_sleep_time, *sleep_time);
 }

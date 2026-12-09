@@ -2464,9 +2464,7 @@ void auto_compaction_with_custom_cmp_function()
 
         status = fdb_get_file_info(file, &file_info);
         TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-        if (file_info.file_size > max_filesize) {
-            max_filesize = file_info.file_size;
-        }
+        max_filesize = std::max(file_info.file_size, max_filesize);
     }
     // Commit
     status = fdb_commit(file, FDB_COMMIT_NORMAL);
@@ -2474,9 +2472,7 @@ void auto_compaction_with_custom_cmp_function()
 
     status = fdb_get_file_info(file, &file_info);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
-    if (file_info.file_size > max_filesize) {
-        max_filesize = file_info.file_size;
-    }
+    max_filesize = std::max(file_info.file_size, max_filesize);
 
     printf("wait for daemon compaction completion... (max file size: %" _F64 ")\n", max_filesize);
     while (true) {
