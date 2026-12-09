@@ -728,7 +728,7 @@ static bool _fname_try_free(FnameDicItem* fname) {
     {
         std::scoped_lock guard(filelist_lock);
         // Remove from the file list array
-        auto it = std::find(file_list.begin(), file_list.end(), fname);
+        auto it = std::ranges::find(file_list, fname);
         if (it == file_list.end()) {
             return false;
         }
