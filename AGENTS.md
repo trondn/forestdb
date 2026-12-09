@@ -199,13 +199,16 @@ The project uses CMake for build configuration.
 
 ## Running tests
 
-The tests use a small home-grown framework (`tests/include/test.h`,
-with macros such as `TEST_INIT`, `TEST_CHK`, `TEST_STATUS` and
-`TEST_RESULT`), not GoogleTest. Each test program is registered with
+Unit tests in `tests/unit/` use GoogleTest and are combined into the
+`forestdb_unit_tests` executable. The functional, e2e, anomaly, and
+usecase regression suites still use the home-grown framework
+(`tests/include/test.h`, with macros such as `TEST_INIT`, `TEST_CHK`,
+`TEST_STATUS`, and `TEST_RESULT`). Each test program is registered with
 CTest:
 
     cd ../build/forestdb && ctest --output-on-failure
-    cd ../build/forestdb && ctest -R filemgr_test --output-on-failure
+    cd ../build/forestdb && ctest -R forestdb_unit_tests --output-on-failure
+    ../build/forestdb/tests/unit/forestdb_unit_tests --gtest_filter="FileMgrTest.*"
 
 Several tests create data files in their working directory; run them via
 `ctest` (or from within their build output directory) rather than from
