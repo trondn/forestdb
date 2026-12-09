@@ -36,7 +36,7 @@ struct HBTrie;
 struct BTree;
 struct FileMgr;
 struct BTreeBlkHandle;
-struct DocioHandle;
+class DocioHandle;
 struct BTreeBlkOps;
 struct SnapHandle;
 struct WalIterator;

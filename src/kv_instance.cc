@@ -991,12 +991,12 @@ void fdb_kvs_header_read(KvsHeader* kv_header,
     offset = dhandle->read_doc(kv_info_offset, &doc, true);
 
     if (offset <= 0) {
-        fdb_log(dhandle->log_callback,
+        fdb_log(dhandle->get_log_callback(),
                 (fdb_status)offset,
                 "Failed to read a KV header with the offset {} from a database "
                 "file '{}'",
                 kv_info_offset,
-                dhandle->file->filename.c_str());
+                dhandle->get_file()->filename.c_str());
         return;
     }
 

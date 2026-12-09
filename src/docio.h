@@ -19,6 +19,7 @@
 
 #include <expected>
 #include <memory>
+#include <span>
 
 #include "common.h"
 #include "filemgr.h"
@@ -61,7 +62,8 @@ struct DocioObject {
     void* body;
 };
 
-struct DocioHandle {
+class DocioHandle {
+public:
     DocioHandle() = default;
     ~DocioHandle() = default;
     DocioHandle(const DocioHandle&) = delete;
@@ -176,16 +178,38 @@ struct DocioHandle {
      */
     bool check_buffer(bid_t bid, uint64_t sb_bmp_revnum);
 
-    FileMgr* file = nullptr;
-    bid_t curblock = BLK_NOT_FOUND;
-    uint32_t curpos = 0;
-    uint16_t cur_bmp_revnum_hash = 0;
-    // for buffer purpose
-    bid_t lastbid = BLK_NOT_FOUND;
-    uint64_t lastBmpRevnum = 0;
-    AlignedBufferPtr readbuffer;
-    ErrLogCallback* log_callback = nullptr;
-    bool compress_document_body = false;
+    /** Return the backing FileMgr. */
+    FileMgr* get_file() const {
+        return file;
+    }
+
+    /** Return the error log callback (may be nullptr). */
+    ErrLogCallback* get_log_callback() const {
+        return log_callback;
+    }
+
+    /** Set the error log callback. */
+    void set_log_callback(ErrLogCallback* callback) {
+        log_callback = callback;
+    }
+
+    /** Return a read-only view of the internal block read buffer. */
+    std::span<const uint8_t> get_read_buffer() const;
+
+    /** Return the current block ID being appended to. */
+    bid_t get_curblock() const {
+        return curblock;
+    }
+
+    /** Return the byte offset within curblock. */
+    uint32_t get_curpos() const {
+        return curpos;
+    }
+
+    /** Return the last block ID loaded into the read buffer. */
+    bid_t get_lastbid() const {
+        return lastbid;
+    }
 
 private:
     fdb_status fill_zero(bid_t bid, size_t pos);
@@ -203,6 +227,17 @@ private:
                                     uint32_t comp_len,
                                     void* buf_out,
                                     void* comp_data_out);
+
+    FileMgr* file = nullptr;
+    bid_t curblock = BLK_NOT_FOUND;
+    uint32_t curpos = 0;
+    uint16_t cur_bmp_revnum_hash = 0;
+    // for buffer purpose
+    bid_t lastbid = BLK_NOT_FOUND;
+    uint64_t lastBmpRevnum = 0;
+    AlignedBufferPtr readbuffer;
+    ErrLogCallback* log_callback = nullptr;
+    bool compress_document_body = false;
 };
 
 void free_docio_object(DocioObject* doc,

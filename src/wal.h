@@ -32,7 +32,7 @@
 #include "list.h"
 #include <atomic>
 
-struct DocioHandle;
+class DocioHandle;
 
 typedef uint8_t wal_item_action;
 enum{
