@@ -27,6 +27,8 @@
 #include <fmt/format.h>
 #include <cstdint>
 #include <expected>
+#include <memory>
+#include <span>
 
 /* If non-NULL, callback invoked when handling a fatal error. */
 extern fdb_fatal_error_callback fatal_error_callback;
@@ -176,16 +178,15 @@ void fdb_kvs_header_copy(fdb_kvs_handle* handle,
                          uint64_t* new_file_kv_info_offset,
                          bool create_new);
 void _fdb_kvs_init_root(fdb_kvs_handle* handle, FileMgr* file);
-void _fdb_kvs_header_create(KvsHeader** kv_header_ptr);
+std::unique_ptr<KvsHeader> _fdb_kvs_header_create();
 void _fdb_kvs_header_import(KvsHeader* kv_header,
-                            void* data,
-                            size_t len,
+                            std::span<const uint8_t> data,
                             uint64_t version,
                             bool only_seq_nums);
 
-fdb_status _fdb_kvs_get_snap_info(void *data, uint64_t version,
-                                  fdb_snapshot_info_t *snap_info);
-void _fdb_kvs_header_free(KvsHeader* kv_header);
+fdb_status _fdb_kvs_get_snap_info(std::span<const uint8_t> data,
+                                  uint64_t version,
+                                  fdb_snapshot_info_t* snap_info);
 fdb_seqnum_t _fdb_kvs_get_seqnum(KvsHeader* kv_header, fdb_kvs_id_t id);
 uint64_t _kvs_stat_get_sum_attr(void* data, uint64_t version, KvsStatAttr attr);
 
