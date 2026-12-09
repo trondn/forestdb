@@ -32,6 +32,7 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 #include "libforestdb/forestdb.h"
+#include "state_guards.h"
 #include "timing.h"
 #include "wal.h"
 
@@ -834,6 +835,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*iterator->handle);
 
     iterator->handle->op_stats->num_iterator_moves.fetch_add(
             1, std::memory_order_relaxed);
@@ -864,7 +866,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
             }
         }
         if (cmp < 0) {
-            iterator->handle->release_busy();
+            busy_guard.release();
             return FDB_RESULT_ITERATOR_FAIL;
         }
     }
@@ -884,7 +886,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
             }
         }
         if (cmp > 0) {
-            iterator->handle->release_busy();
+            busy_guard.release();
             return FDB_RESULT_ITERATOR_FAIL;
         }
     }
@@ -1314,18 +1316,18 @@ fetch_hbtrie:
     }
 
     if (!iterator->_dhandle) {
-        iterator->handle->release_busy();
+        busy_guard.release();
         return FDB_RESULT_ITERATOR_FAIL;
     }
 
     if (next_op < 0) {
-        iterator->handle->release_busy();
+        busy_guard.release();
         ret = fdb_iterator_prev(iterator);
     } else if (next_op > 0) {
-        iterator->handle->release_busy();
+        busy_guard.release();
         ret = fdb_iterator_next(iterator);
     } else {
-        iterator->handle->release_busy();
+        busy_guard.release();
         ret = FDB_RESULT_SUCCESS;
     }
 
@@ -1999,6 +2001,7 @@ static fdb_status fdb_iterator_prev_impl(fdb_iterator* iterator) {
     if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*iterator->handle);
 
     if (iterator->hbtrie_iterator) {
         while ((result = _fdb_iterator_prev(iterator)) ==
@@ -2019,7 +2022,7 @@ static fdb_status fdb_iterator_prev_impl(fdb_iterator* iterator) {
         }
     }
 
-    iterator->handle->release_busy();
+    busy_guard.release();
     iterator->handle->op_stats->num_iterator_moves.fetch_add(
             1, std::memory_order_relaxed);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_PREV);
@@ -2043,6 +2046,7 @@ static fdb_status fdb_iterator_next_impl(fdb_iterator* iterator) {
     if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*iterator->handle);
 
     if (iterator->hbtrie_iterator) {
         while ((result = _fdb_iterator_next(iterator)) ==
@@ -2063,7 +2067,7 @@ static fdb_status fdb_iterator_next_impl(fdb_iterator* iterator) {
         }
     }
 
-    iterator->handle->release_busy();
+    busy_guard.release();
     iterator->handle->op_stats->num_iterator_moves.fetch_add(
             1, std::memory_order_relaxed);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_NEXT);
@@ -2103,13 +2107,14 @@ static fdb_status fdb_iterator_get_impl(fdb_iterator* iterator, fdb_doc** doc) {
     if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*iterator->handle);
 
     offset = iterator->_get_offset;
 
     if (*doc == nullptr) {
         ret = fdb_doc_create(doc, nullptr, 0, nullptr, 0, nullptr, 0);
         if (ret != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
-            iterator->handle->release_busy();
+            busy_guard.release();
             return ret;
         } // LCOV_EXCL_STOP
         _doc.key = nullptr;
@@ -2130,7 +2135,7 @@ static fdb_status fdb_iterator_get_impl(fdb_iterator* iterator, fdb_doc** doc) {
 
     auto read_res = dhandle->read_doc(offset, &_doc, true);
     if (!read_res || *read_res == 0) {
-        iterator->handle->release_busy();
+        busy_guard.release();
         return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
     }
     if (_doc.length.flag & DOCIO_DELETED &&
@@ -2144,7 +2149,7 @@ static fdb_status fdb_iterator_get_impl(fdb_iterator* iterator, fdb_doc** doc) {
         if (alloced_body) {
             free(_doc.body);
         }
-        iterator->handle->release_busy();
+        busy_guard.release();
         return FDB_RESULT_KEY_NOT_FOUND;
     }
 
@@ -2170,7 +2175,7 @@ static fdb_status fdb_iterator_get_impl(fdb_iterator* iterator, fdb_doc** doc) {
     (*doc)->deleted = _doc.length.flag & DOCIO_DELETED;
     (*doc)->offset = offset;
 
-    iterator->handle->release_busy();
+    busy_guard.release();
     iterator->handle->op_stats->num_iterator_gets.fetch_add(
             1, std::memory_order_relaxed);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_GET);
@@ -2210,13 +2215,14 @@ static fdb_status fdb_iterator_get_metaonly_impl(fdb_iterator* iterator,
     if (!iterator->handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*iterator->handle);
 
     offset = iterator->_get_offset;
 
     if (*doc == nullptr) {
         ret = fdb_doc_create(doc, nullptr, 0, nullptr, 0, nullptr, 0);
         if (ret != FDB_RESULT_SUCCESS) { // LCOV_EXCL_START
-            iterator->handle->release_busy();
+            busy_guard.release();
             return ret;
         } // LCOV_EXCL_STOP
         _doc.key = nullptr;
@@ -2235,7 +2241,7 @@ static fdb_status fdb_iterator_get_metaonly_impl(fdb_iterator* iterator,
 
     auto read_res = dhandle->read_doc_key_meta(offset, &_doc, true);
     if (!read_res || *read_res == 0) {
-        iterator->handle->release_busy();
+        busy_guard.release();
         return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
     }
     if (_doc.length.flag & DOCIO_DELETED &&
@@ -2246,7 +2252,7 @@ static fdb_status fdb_iterator_get_metaonly_impl(fdb_iterator* iterator,
         if (alloced_meta) {
             free(_doc.meta);
         }
-        iterator->handle->release_busy();
+        busy_guard.release();
         return FDB_RESULT_KEY_NOT_FOUND;
     }
 
@@ -2268,7 +2274,7 @@ static fdb_status fdb_iterator_get_metaonly_impl(fdb_iterator* iterator,
     (*doc)->deleted = _doc.length.flag & DOCIO_DELETED;
     (*doc)->offset = offset;
 
-    iterator->handle->release_busy();
+    busy_guard.release();
     iterator->handle->op_stats->num_iterator_gets.fetch_add(
             1, std::memory_order_relaxed);
     LATENCY_STAT_END(iterator->handle->file, FDB_LATENCY_ITR_GET_META);

@@ -29,6 +29,7 @@
 #include "docio.h"
 #include "fdb_internal.h"
 #include "staleblock.h"
+#include "state_guards.h"
 #include "version.h"
 
 #include "kvs_stat.h"
@@ -116,7 +117,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
 
     // first open of the DB file
     // should grab mutex to avoid race with other writer
-    file->lock_writer();
+    WriterLockGuard writer_lock(*file);
 
     bit.init(handle->staletree, nullptr);
     do {
@@ -162,7 +163,7 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
     } while (true);
     bit.reset();
 
-    file->unlock_writer();
+    writer_lock.unlock();
 }
 
 void fdb_gather_stale_blocks(

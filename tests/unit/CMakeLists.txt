@@ -16,6 +16,7 @@ cb_add_test_executable(forestdb_unit_tests
                        hbtrie_gtest.cc
                        intrusive_gtest.cc
                        raii_utils_gtest.cc
+                       state_guards_gtest.cc
                        ${ROOT_SRC}/blockcache.cc
                        ${ROOT_SRC}/btree.cc
                        ${ROOT_SRC}/btree_fast_str_kv.cc

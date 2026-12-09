@@ -24,6 +24,7 @@
 #include "internal_types.h"
 #include "kvs_stat.h"
 #include "libforestdb/forestdb.h"
+#include "state_guards.h"
 #include "wal.h"
 
 #include <fcntl.h>
@@ -337,6 +338,21 @@ void Compactor::run() {
                 elem->compaction_flag = true;
                 const std::string filename = it->first;
                 guard.unlock();
+                // If an exception escapes the compaction below (which ends
+                // this thread), close the handle opened for it and clear the
+                // flags set above, so the file isn't left marked as being
+                // compacted forever.
+                fdb_file_handle* compact_fhandle = nullptr;
+                ScopeExit cleanup_on_exception([&]() {
+                    if (compact_fhandle) {
+                        fdb_close(compact_fhandle);
+                    }
+                    if (!guard.owns_lock()) {
+                        guard.lock();
+                    }
+                    elem->daemon_compact_in_progress = false;
+                    elem->compaction_flag = false;
+                });
                 // Once 'daemon_compact_in_progress' is set to true, then it is
                 // safe to read the variables of 'elem' until the compaction is
                 // completed. (The element isn't removed, but switch_file()
@@ -350,10 +366,12 @@ void Compactor::run() {
 
                 if (opened) {
                     fhandle = *opened;
+                    compact_fhandle = fhandle;
                     const std::string new_filename =
                             compactor_get_next_filename(filename.c_str());
                     fdb_compact_file(
                             fhandle, new_filename.c_str(), false, (bid_t)-1);
+                    compact_fhandle = nullptr;
                     fdb_close(fhandle);
 
                     guard.lock();
@@ -379,6 +397,7 @@ void Compactor::run() {
                     // clear compaction flag
                     elem->compaction_flag = false;
                 }
+                cleanup_on_exception.dismiss();
 
             } else if (elem->is_pending_removal()) {
                 // remove file
