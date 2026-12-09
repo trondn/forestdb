@@ -2554,75 +2554,25 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
     return FDB_RESULT_SUCCESS;
 }
 
-// A stale sequence number entry that can be purged from the sequence tree
-// during the WAL flush.
-struct WalStaleSeqEntry {
-    fdb_kvs_id_t kv_id;
-    fdb_seqnum_t seqnum;
-    AvlNode avl_entry;
-};
-
-// Delta changes in KV store stats during the WAL flush
-struct WalKvsDeltaStat {
-    fdb_kvs_id_t kv_id;
-    int64_t nlivenodes;
-    int64_t ndocs;
-    int64_t ndeletes;
-    int64_t datasize;
-    int64_t deltasize;
-    AvlNode avl_entry;
-};
-
-inline int _fdb_seq_entry_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    (void) aux;
-    WalStaleSeqEntry* entry1 = _get_entry(a, WalStaleSeqEntry, avl_entry);
-    WalStaleSeqEntry* entry2 = _get_entry(b, WalStaleSeqEntry, avl_entry);
-    if (entry1->kv_id < entry2->kv_id) {
-        return -1;
-    }
-    if (entry1->kv_id > entry2->kv_id) {
-        return 1;
-    }
-    return _CMP_U64(entry1->seqnum, entry2->seqnum);
-}
-
-// Compare function to sort KVS delta stat entries in the AVL tree during WAL flush
-inline int _kvs_delta_stat_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    (void) aux;
-    WalKvsDeltaStat* stat1 = _get_entry(a, WalKvsDeltaStat, avl_entry);
-    WalKvsDeltaStat* stat2 = _get_entry(b, WalKvsDeltaStat, avl_entry);
-    if (stat1->kv_id < stat2->kv_id) {
-        return -1;
-    }
-    if (stat1->kv_id > stat2->kv_id) {
-        return 1;
-    }
-    return 0;
-}
-
 inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
-                                           AvlTree* stale_seqnum_list,
-                                           AvlTree* kvs_delta_stats) {
+                                           WalStaleSeqList* stale_seqnum_list,
+                                           WalKvsDeltaStats* kvs_delta_stats) {
     fdb_seqnum_t _seqnum;
     int64_t nlivenodes;
     int64_t ndeltanodes;
     int64_t delta;
     uint8_t kvid_seqnum[sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t)];
-    WalStaleSeqEntry* seq_entry;
-    WalKvsDeltaStat* delta_stat;
-    WalKvsDeltaStat kvs_delta_query;
 
-    AvlNode* node = avl_first(stale_seqnum_list);
-    while (node) {
-        seq_entry = _get_entry(node, WalStaleSeqEntry, avl_entry);
-        node = avl_next(node);
+    for (const auto& [kv_id, seqnum] : *stale_seqnum_list) {
         nlivenodes = handle->bhandle->nlivenodes;
         ndeltanodes = handle->bhandle->ndeltanodes;
-        _seqnum = _endian_encode(seq_entry->seqnum);
+        _seqnum = _endian_encode(seqnum);
         if (handle->kvs) {
             // multi KV instance mode .. HB+trie
-            kvid2buf(sizeof(fdb_kvs_id_t), seq_entry->kv_id, kvid_seqnum);
-            memcpy(kvid_seqnum + sizeof(fdb_kvs_id_t), &_seqnum, sizeof(fdb_seqnum_t));
+            kvid2buf(sizeof(fdb_kvs_id_t), kv_id, kvid_seqnum);
+            memcpy(kvid_seqnum + sizeof(fdb_kvs_id_t),
+                   &_seqnum,
+                   sizeof(fdb_seqnum_t));
             if (handle->seqtrie->remove(
                         (void*)kvid_seqnum,
                         sizeof(fdb_kvs_id_t) + sizeof(fdb_seqnum_t)) ==
@@ -2635,62 +2585,41 @@ inline fdb_status _fdb_wal_flush_seq_purge(fdb_kvs_handle* handle,
         }
         handle->bhandle->end();
 
-        kvs_delta_query.kv_id = seq_entry->kv_id;
-        AvlNode* delta_stat_node = avl_search(kvs_delta_stats,
-                                              &kvs_delta_query.avl_entry,
-                                              _kvs_delta_stat_cmp);
-        if (delta_stat_node) {
-            delta_stat =
-                    _get_entry(delta_stat_node, WalKvsDeltaStat, avl_entry);
+        auto stat_it = kvs_delta_stats->find(kv_id);
+        if (stat_it != kvs_delta_stats->end()) {
+            WalKvsDeltaStat& delta_stat = stat_it->second;
             delta = handle->bhandle->nlivenodes - nlivenodes;
-            delta_stat->nlivenodes += delta;
+            delta_stat.nlivenodes += delta;
             delta = handle->bhandle->ndeltanodes - ndeltanodes;
             delta *= handle->config.blocksize;
-            delta_stat->deltasize += delta;
+            delta_stat.deltasize += delta;
         }
-        avl_remove(stale_seqnum_list, &seq_entry->avl_entry);
-        free(seq_entry);
     }
+    stale_seqnum_list->clear();
     return FDB_RESULT_SUCCESS;
 }
 
 inline void _fdb_wal_flush_kvs_delta_stats(FileMgr* file,
-                                           AvlTree* kvs_delta_stats) {
-    AvlNode* node;
-    WalKvsDeltaStat* delta_stat;
-    node = avl_first(kvs_delta_stats);
-    while (node) {
-        delta_stat = _get_entry(node, WalKvsDeltaStat, avl_entry);
-        node = avl_next(node);
-        kvs_stat_update_attr(file,
-                             delta_stat->kv_id,
-                             KvsStatAttr::DataSize,
-                             delta_stat->datasize);
-        kvs_stat_update_attr(file,
-                             delta_stat->kv_id,
-                             KvsStatAttr::NumDocs,
-                             delta_stat->ndocs);
-        kvs_stat_update_attr(file,
-                             delta_stat->kv_id,
-                             KvsStatAttr::NumDeletes,
-                             delta_stat->ndeletes);
-        kvs_stat_update_attr(file,
-                             delta_stat->kv_id,
-                             KvsStatAttr::NumLiveNodes,
-                             delta_stat->nlivenodes);
-        kvs_stat_update_attr(file,
-                             delta_stat->kv_id,
-                             KvsStatAttr::DeltaSize,
-                             delta_stat->deltasize);
-        avl_remove(kvs_delta_stats, &delta_stat->avl_entry);
-        free(delta_stat);
+                                           WalKvsDeltaStats* kvs_delta_stats) {
+    for (const auto& [kv_id, delta_stat] : *kvs_delta_stats) {
+        kvs_stat_update_attr(
+                file, kv_id, KvsStatAttr::DataSize, delta_stat.datasize);
+        kvs_stat_update_attr(
+                file, kv_id, KvsStatAttr::NumDocs, delta_stat.ndocs);
+        kvs_stat_update_attr(
+                file, kv_id, KvsStatAttr::NumDeletes, delta_stat.ndeletes);
+        kvs_stat_update_attr(
+                file, kv_id, KvsStatAttr::NumLiveNodes, delta_stat.nlivenodes);
+        kvs_stat_update_attr(
+                file, kv_id, KvsStatAttr::DeltaSize, delta_stat.deltasize);
     }
+    kvs_delta_stats->clear();
 }
 
 inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                                       WalItem* item,
-                                      AvlTree* stale_seqnum_list,
-                                      AvlTree* kvs_delta_stats) {
+                                      WalStaleSeqList* stale_seqnum_list,
+                                      WalKvsDeltaStats* kvs_delta_stats) {
     HBTrieResult hr;
     fdb_seqnum_t _seqnum;
     fdb_kvs_id_t kv_id = 0;
@@ -2711,20 +2640,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
         kv_id = 0;
     }
 
-    WalKvsDeltaStat* kvs_delta_stat;
-    WalKvsDeltaStat kvs_delta_query;
-    kvs_delta_query.kv_id = kv_id;
-    AvlNode* delta_stat_node = avl_search(
-            kvs_delta_stats, &kvs_delta_query.avl_entry, _kvs_delta_stat_cmp);
-    if (delta_stat_node) {
-        kvs_delta_stat =
-                _get_entry(delta_stat_node, WalKvsDeltaStat, avl_entry);
-    } else {
-        kvs_delta_stat = (WalKvsDeltaStat*)calloc(1, sizeof(WalKvsDeltaStat));
-        kvs_delta_stat->kv_id = kv_id;
-        avl_insert(kvs_delta_stats, &kvs_delta_stat->avl_entry,
-                   _kvs_delta_stat_cmp);
-    }
+    WalKvsDeltaStat* kvs_delta_stat = &(*kvs_delta_stats)[kv_id];
 
     int64_t nlivenodes = handle->bhandle->nlivenodes;
     int64_t ndeltanodes = handle->bhandle->ndeltanodes;
@@ -2827,12 +2743,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
 
             // Avoid duplicates (remove previous sequence number)
             if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
-                WalStaleSeqEntry* entry =
-                        (WalStaleSeqEntry*)calloc(1, sizeof(WalStaleSeqEntry));
-                entry->kv_id = kv_id;
-                entry->seqnum = _doc.seqnum;
-                avl_insert(stale_seqnum_list, &entry->avl_entry,
-                           _fdb_seq_entry_cmp);
+                stale_seqnum_list->emplace(kv_id, _doc.seqnum);
             }
         }
     } else {
@@ -2889,11 +2800,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
 
             // remove sequence number for the removed doc
             if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
-                WalStaleSeqEntry* entry =
-                        (WalStaleSeqEntry*)calloc(1, sizeof(WalStaleSeqEntry));
-                entry->kv_id = kv_id;
-                entry->seqnum = _doc.seqnum;
-                avl_insert(stale_seqnum_list, &entry->avl_entry, _fdb_seq_entry_cmp);
+                stale_seqnum_list->emplace(kv_id, _doc.seqnum);
             }
 
             // Update index size to new size after the remove operation
