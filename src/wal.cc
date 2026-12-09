@@ -1073,11 +1073,11 @@ inline void _wal_backup_root_info(fdb_kvs_handle* handle,
         if (handle->kvs) {
             root_info->orig_seq_root = handle->seqtrie->root_bid;
         } else {
-            root_info->orig_seq_root = handle->seqtree->root_bid;
+            root_info->orig_seq_root = handle->seqtree->get_root_bid();
         }
     }
     if (handle->staletree) {
-        root_info->orig_stale_root = handle->staletree->root_bid;
+        root_info->orig_stale_root = handle->staletree->get_root_bid();
     }
 }
 
@@ -1088,11 +1088,11 @@ inline void _wal_restore_root_info(fdb_kvs_handle* handle,
         if (handle->kvs) {
             handle->seqtrie->root_bid = root_info->orig_seq_root;
         } else {
-            handle->seqtree->root_bid = root_info->orig_seq_root;
+            handle->seqtree->set_root_bid(root_info->orig_seq_root);
         }
     }
     if (handle->staletree) {
-        handle->staletree->root_bid = root_info->orig_stale_root;
+        handle->staletree->set_root_bid(root_info->orig_stale_root);
     }
 }
 

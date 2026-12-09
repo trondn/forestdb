@@ -637,7 +637,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
                     handle->seqtrie = new_db.seqtrie;
                 }
             } else {
-                free(handle->seqtree->kv_ops);
+                free(handle->seqtree->get_kv_ops());
                 free(handle->seqtree);
                 if (new_db.config.seqtree_opt == FDB_SEQTREE_USE) {
                     handle->seqtree = new_db.seqtree;
@@ -645,7 +645,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
             }
         }
         if (handle->staletree) {
-            free(handle->staletree->kv_ops);
+            free(handle->staletree->get_kv_ops());
             free(handle->staletree);
         }
         handle->staletree = new_db.staletree;
@@ -1112,7 +1112,8 @@ fdb_snapshot_open_start:
                     if (handle->kvs) {
                         handle->seqtrie->root_bid = handle_in->seqtrie->root_bid;
                     } else {
-                        handle->seqtree->root_bid = handle_in->seqtree->root_bid;
+                        handle->seqtree->set_root_bid(
+                                handle_in->seqtree->get_root_bid());
                     }
                 }
                 handle->bhandle->discard_blocks();
@@ -1552,11 +1553,12 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
             handle_out->seqtree = (BTree*)malloc(sizeof(BTree));
             // Init the seq tree using the root bid of the source snapshot.
-            handle_out->seqtree->init_from_bid(handle_out->bhandle,
-                                               handle_out->btreeblkops,
-                                               seq_kv_ops,
-                                               handle_out->config.blocksize,
-                                               handle_in->seqtree->root_bid);
+            handle_out->seqtree->init_from_bid(
+                    handle_out->bhandle,
+                    handle_out->btreeblkops,
+                    seq_kv_ops,
+                    handle_out->config.blocksize,
+                    handle_in->seqtree->get_root_bid());
         }
     } else{
         handle_out->seqtree = nullptr;
@@ -1596,13 +1598,13 @@ static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
             delete handle->seqtrie;
         }
     } else if (handle->seqtree) {
-        free(handle->seqtree->kv_ops);
+        free(handle->seqtree->get_kv_ops());
         free(handle->seqtree);
     }
     handle->seqtree = nullptr;
 
     if (handle->staletree) {
-        free(handle->staletree->kv_ops);
+        free(handle->staletree->get_kv_ops());
         free(handle->staletree);
         handle->staletree = nullptr;
     }
@@ -2859,26 +2861,17 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
             handle->trie->root_bid = idtree_root;
 
             if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
-                if (new_seq_root != handle->seqtree->root_bid) {
+                if (new_seq_root != handle->seqtree->get_root_bid()) {
                     if (handle->config.multi_kv_instances) {
                         handle->seqtrie->root_bid = new_seq_root;
                     } else {
-                        handle->seqtree->init_from_bid(
-                                handle->seqtree->blk_handle,
-                                handle->seqtree->blk_ops,
-                                handle->seqtree->kv_ops,
-                                handle->seqtree->blksize,
-                                new_seq_root);
+                        handle->seqtree->reinit_from_bid(new_seq_root);
                     }
                 }
             }
 
             if (ver_staletree_support(version)) {
-                handle->staletree->init_from_bid(handle->staletree->blk_handle,
-                                                 handle->staletree->blk_ops,
-                                                 handle->staletree->kv_ops,
-                                                 handle->staletree->blksize,
-                                                 new_stale_root);
+                handle->staletree->reinit_from_bid(new_stale_root);
             } else {
                 handle->staletree = nullptr;
             }
@@ -4193,9 +4186,8 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
 
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         // b+tree root bid
-        _edn_safe_64 = _endian_encode(handle->seqtree->root_bid);
-        seq_memcpy(buf + offset, &_edn_safe_64,
-            sizeof(handle->seqtree->root_bid), offset);
+        _edn_safe_64 = _endian_encode(handle->seqtree->get_root_bid());
+        seq_memcpy(buf + offset, &_edn_safe_64, sizeof(_edn_safe_64), offset);
     } else {
         memset(buf + offset, 0xff, sizeof(uint64_t));
         offset += sizeof(uint64_t);
@@ -4203,9 +4195,8 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
 
     // stale block tree root bid (MAGIC_002)
     if (ver_staletree_support(handle->file->version)) {
-        _edn_safe_64 = _endian_encode(handle->staletree->root_bid);
-        seq_memcpy(buf + offset, &_edn_safe_64,
-                   sizeof(handle->staletree->root_bid), offset);
+        _edn_safe_64 = _endian_encode(handle->staletree->get_root_bid());
+        seq_memcpy(buf + offset, &_edn_safe_64, sizeof(_edn_safe_64), offset);
     }
 
     // get stat
@@ -5658,18 +5649,18 @@ static fdb_status _fdb_compact_reset_kvs_roots(fdb_kvs_handle* new_handle,
             BTreeResult br;
             if (seq_root == BLK_NOT_FOUND) {
                 br = seqtree->init(new_handle->bhandle,
-                                   seqtree->blk_ops,
-                                   seqtree->kv_ops,
-                                   seqtree->blksize,
-                                   seqtree->ksize,
-                                   seqtree->vsize,
+                                   seqtree->get_blk_ops(),
+                                   seqtree->get_kv_ops(),
+                                   seqtree->get_blksize(),
+                                   seqtree->get_ksize(),
+                                   seqtree->get_vsize(),
                                    0x0,
                                    {});
             } else {
                 br = seqtree->init_from_bid(new_handle->bhandle,
-                                            seqtree->blk_ops,
-                                            seqtree->kv_ops,
-                                            seqtree->blksize,
+                                            seqtree->get_blk_ops(),
+                                            seqtree->get_kv_ops(),
+                                            seqtree->get_blksize(),
                                             seq_root);
             }
             if (br != BTreeResult::BTREE_RESULT_SUCCESS) {
@@ -6675,11 +6666,11 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
             old_seqtree = handle->seqtree;
 
             new_seqtree->init(new_bhandle.get(),
-                              old_seqtree->blk_ops,
+                              old_seqtree->get_blk_ops(),
                               seq_kv_ops,
-                              old_seqtree->blksize,
-                              old_seqtree->ksize,
-                              old_seqtree->vsize,
+                              old_seqtree->get_blksize(),
+                              old_seqtree->get_ksize(),
+                              old_seqtree->get_vsize(),
                               0x0,
                               {});
         }
@@ -6690,7 +6681,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
         if (!stale_kv_ops) { // LCOV_EXCL_START
             delete new_trie;
             if (!handle->kvs && new_seqtree) {
-                free(new_seqtree->kv_ops);
+                free(new_seqtree->get_kv_ops());
             }
             return FDB_RESULT_ALLOC_FAIL;
         } // LCOV_EXCL_STOP
@@ -6702,11 +6693,11 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
         new_staletree = (BTree*)calloc(1, sizeof(BTree));
 
         new_staletree->init(new_bhandle.get(),
-                            old_staletree->blk_ops,
+                            old_staletree->get_blk_ops(),
                             stale_kv_ops,
-                            old_staletree->blksize,
-                            old_staletree->ksize,
-                            old_staletree->vsize,
+                            old_staletree->get_blksize(),
+                            old_staletree->get_ksize(),
+                            old_staletree->get_vsize(),
                             0x0,
                             {});
     }
@@ -6857,11 +6848,11 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
             old_seqtree = handle->seqtree;
 
             new_seqtree->init(new_bhandle,
-                              old_seqtree->blk_ops,
-                              old_seqtree->kv_ops,
-                              old_seqtree->blksize,
-                              old_seqtree->ksize,
-                              old_seqtree->vsize,
+                              old_seqtree->get_blk_ops(),
+                              old_seqtree->get_kv_ops(),
+                              old_seqtree->get_blksize(),
+                              old_seqtree->get_ksize(),
+                              old_seqtree->get_vsize(),
                               0x0,
                               {});
         }
@@ -6871,7 +6862,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     if (ver_staletree_support(ver_get_latest_magic())) {
         BTreeKVOps* stale_kv_ops;
         if (handle->staletree) {
-            stale_kv_ops = handle->staletree->kv_ops;
+            stale_kv_ops = handle->staletree->get_kv_ops();
         } else {
             // this happens when the old file's version is older than MAGIC_002.
             stale_kv_ops = (BTreeKVOps*)calloc(1, sizeof(BTreeKVOps));

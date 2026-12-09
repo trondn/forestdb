@@ -102,20 +102,25 @@ inline size_t _get_data_size(BNode* node,
 }
 
 inline size_t _get_kv_size(BTree* tree, void* key, void* value) {
-    return (((uint8_t *)key) ? tree->ksize : 0) + (((uint8_t *)value) ? tree->vsize : 0);
+    return (((uint8_t*)key) ? tree->get_ksize() : 0) +
+           (((uint8_t*)value) ? tree->get_vsize() : 0);
 }
 
 inline void _init_kv_var(BTree* tree, void* key, void* value) {
-    if (key) memset(key, 0, tree->ksize);
-    if (value) memset(value, 0, tree->vsize);
+    if (key) {
+        memset(key, 0, tree->get_ksize());
+    }
+    if (value) {
+        memset(value, 0, tree->get_vsize());
+    }
 }
 
 inline void _set_key(BTree* tree, void* dst, void* src) {
-    memcpy(dst, src, tree->ksize);
+    memcpy(dst, src, tree->get_ksize());
 }
 
 inline void _set_value(BTree* tree, void* dst, void* src) {
-    memcpy(dst, src, tree->vsize);
+    memcpy(dst, src, tree->get_vsize());
 }
 
 inline void _get_nth_idx(BNode* node, idx_t num, idx_t den, idx_t* idx) {

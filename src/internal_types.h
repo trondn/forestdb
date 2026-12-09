@@ -32,7 +32,7 @@
 #include "libforestdb/fdb_types.h"
 
 struct HBTrie;
-struct BTree;
+class BTree;
 struct FileMgr;
 struct BTreeBlkHandle;
 class DocioHandle;

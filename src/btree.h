@@ -77,16 +77,29 @@ struct BTreeBlkOps {
     void (*blk_operation_end)(BTreeBlkHandle* handle); // optional
 };
 
-struct BTree;
+class BTree;
 struct KVInsItem;
 typedef void btree_print_func(BTree* btree, void* key, void* value);
 
-struct BTree {
+class BTree {
+public:
     BTreeResult init_from_bid(BTreeBlkHandle* blk_handle_arg,
                               BTreeBlkOps* blk_ops_arg,
                               BTreeKVOps* kv_ops_arg,
                               uint32_t nodesize,
                               bid_t root_bid_arg);
+    /**
+     * Re-initialize the tree from an existing root node, keeping the block
+     * handle, block operations, KV operations and node size this tree was
+     * initialized with.
+     *
+     * @param root_bid_arg The block ID of the root node to load.
+     * @return The result of init_from_bid().
+     */
+    BTreeResult reinit_from_bid(bid_t root_bid_arg) {
+        return init_from_bid(
+                blk_handle, blk_ops, kv_ops, blksize, root_bid_arg);
+    }
     BTreeResult init(BTreeBlkHandle* blk_handle_arg,
                      BTreeBlkOps* blk_ops_arg,
                      BTreeKVOps* kv_ops_arg,
@@ -108,18 +121,74 @@ struct BTree {
     BTreeResult remove(void* key);
     BTreeResult operation_end();
 
-    uint8_t ksize;
-    uint8_t vsize;
-    uint16_t height;
-    uint32_t blksize;
-    bid_t root_bid;
-    BTreeBlkHandle* blk_handle;
-    BTreeBlkOps* blk_ops;
-    BTreeKVOps* kv_ops;
-    bnode_flag_t root_flag;
-    BTreeCmpArgs* aux;
+    /** Return the key size (in bytes) of the entries in the tree. */
+    uint8_t get_ksize() const {
+        return ksize;
+    }
+    /** Set the key size (in bytes) of the entries in the tree. */
+    void set_ksize(uint8_t size) {
+        ksize = size;
+    }
+    /** Return the value size (in bytes) of the entries in the tree. */
+    uint8_t get_vsize() const {
+        return vsize;
+    }
+    /** Set the value size (in bytes) of the entries in the tree. */
+    void set_vsize(uint8_t size) {
+        vsize = size;
+    }
+    /** Return the height of the tree (1 for a tree with only a root). */
+    uint16_t get_height() const {
+        return height;
+    }
+    /** Return the size of a tree node (in bytes). */
+    uint32_t get_blksize() const {
+        return blksize;
+    }
+    /** Return the block ID of the root node. */
+    bid_t get_root_bid() const {
+        return root_bid;
+    }
+    /** Set the block ID of the root node. */
+    void set_root_bid(bid_t bid) {
+        root_bid = bid;
+    }
+    /** Return the block handle used to read and write the nodes. */
+    BTreeBlkHandle* get_blk_handle() const {
+        return blk_handle;
+    }
+    /** Return the block operations used to read and write the nodes. */
+    BTreeBlkOps* get_blk_ops() const {
+        return blk_ops;
+    }
+    /** Return the operations used to handle the keys and values. */
+    BTreeKVOps* get_kv_ops() const {
+        return kv_ops;
+    }
+    /** Set the operations used to handle the keys and values. */
+    void set_kv_ops(BTreeKVOps* ops) {
+        kv_ops = ops;
+    }
+    /** Return the argument passed to the key comparison function. */
+    BTreeCmpArgs* get_aux() const {
+        return aux;
+    }
+    /** Set the argument passed to the key comparison function. */
+    void set_aux(BTreeCmpArgs* aux_arg) {
+        aux = aux_arg;
+    }
 
 private:
+    uint8_t ksize = 0;
+    uint8_t vsize = 0;
+    uint16_t height = 0;
+    uint32_t blksize = 0;
+    bid_t root_bid = BLK_NOT_FOUND;
+    BTreeBlkHandle* blk_handle = nullptr;
+    BTreeBlkOps* blk_ops = nullptr;
+    BTreeKVOps* kv_ops = nullptr;
+    bnode_flag_t root_flag = 0;
+    BTreeCmpArgs* aux = nullptr;
     int bnode_size(BNode* node,
                    void* new_minkey,
                    void* key_arr,

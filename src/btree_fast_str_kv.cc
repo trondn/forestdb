@@ -330,7 +330,8 @@ static size_t _get_fast_str_kv_size(BTree* tree, void* key, void* value) {
         keylen = _endian_decode(_keylen);
     }
 
-    return ((key)?(sizeof(key_len_t) + keylen):0) + ((value)?tree->vsize:0);
+    return ((key) ? (sizeof(key_len_t) + keylen) : 0) +
+           ((value) ? tree->get_vsize() : 0);
 }
 // LCOV_EXCL_STOP
 
@@ -385,7 +386,9 @@ static size_t _get_fast_str_data_size(BNode* node,
 
 inline void _init_fast_str_kv_var(BTree* tree, void* key, void* value) {
     if (key) memset(key, 0, sizeof(void *));
-    if (value) memset(value, 0, tree->vsize);
+    if (value) {
+        memset(value, 0, tree->get_vsize());
+    }
 }
 
 static void _free_fast_str_kv_var(BTree* tree, void* key, void* value) {
@@ -428,7 +431,7 @@ static void _set_fast_str_key(BTree* tree, void* dst, void* src) {
 }
 
 inline void _set_fast_str_value(BTree* tree, void* dst, void* src) {
-    memcpy(dst, src, tree->vsize);
+    memcpy(dst, src, tree->get_vsize());
 }
 
 inline void _get_fast_str_nth_idx(BNode* node,
