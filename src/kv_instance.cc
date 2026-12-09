@@ -1839,7 +1839,7 @@ fdb_kvs_remove_start:
     _kv_id_storage.resize(size_chunk);
     _kv_id = _kv_id_storage.data();
     kvid2buf(size_chunk, kv_id, _kv_id);
-    hr = root_handle->trie->remove_partial(_kv_id, size_chunk);
+    hr = root_handle->trie->remove_partial({_kv_id, size_chunk});
     root_handle->bhandle->end();
     if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         file->unlock_writer();
@@ -1851,7 +1851,7 @@ fdb_kvs_remove_start:
         _kv_id_storage.resize(size_id);
         _kv_id = _kv_id_storage.data();
         kvid2buf(size_id, kv_id, _kv_id);
-        hr = root_handle->seqtrie->remove_partial(_kv_id, size_id);
+        hr = root_handle->seqtrie->remove_partial({_kv_id, size_id});
         root_handle->bhandle->end();
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             file->unlock_writer();
@@ -2037,7 +2037,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         _kv_id_storage.resize(size_chunk);
         _kv_id = _kv_id_storage.data();
         kvid2buf(size_chunk, handle->kvs->id, _kv_id);
-        hr = handle->trie->find_partial(_kv_id, size_chunk, &id_root);
+        hr = handle->trie->find_partial({_kv_id, size_chunk}, &id_root);
         handle->bhandle->end();
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle_in);
@@ -2047,7 +2047,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         }
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             hr = super_handle->trie->insert_partial(
-                    _kv_id, size_chunk, &id_root, &dummy);
+                    {_kv_id, size_chunk}, &id_root, &dummy);
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle_in);
                 _fdb_kvs_close(handle);
@@ -2056,7 +2056,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             }
         } else { // No Trie info in rollback header.
                  // Erase kv store from super handle's main index.
-            hr = super_handle->trie->remove_partial(_kv_id, size_chunk);
+            hr = super_handle->trie->remove_partial({_kv_id, size_chunk});
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle_in);
                 fdb_kvs_info_free(handle);
@@ -2070,7 +2070,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             _kv_id_storage.resize(size_id);
             _kv_id = _kv_id_storage.data();
             kvid2buf(size_id, handle->kvs->id, _kv_id);
-            hr = handle->seqtrie->find_partial(_kv_id, size_id, &seq_root);
+            hr = handle->seqtrie->find_partial({_kv_id, size_id}, &seq_root);
             handle->bhandle->end();
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle_in);
@@ -2080,7 +2080,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             }
             if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
                 hr = super_handle->seqtrie->insert_partial(
-                        _kv_id, size_id, &seq_root, &dummy);
+                        {_kv_id, size_id}, &seq_root, &dummy);
                 if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                     _fdb_invalidate_dbheader(handle_in);
                     _fdb_kvs_close(handle);
@@ -2089,7 +2089,7 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
                 }
             } else { // No seqtrie info in rollback header.
                      // Erase kv store from super handle's seqtrie index.
-                hr = super_handle->seqtrie->remove_partial(_kv_id, size_id);
+                hr = super_handle->seqtrie->remove_partial({_kv_id, size_id});
                 if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                     _fdb_invalidate_dbheader(handle_in);
                     _fdb_kvs_close(handle);

@@ -4309,6 +4309,61 @@ void iterator_zero_length_range_key_test() {
     TEST_RESULT("iterator zero-length range key test");
 }
 
+/**
+ * Verify that seeking to a zero-length key behaves the same way in single
+ * and multi KV instance mode: the zero-length key precedes every key, so
+ * FDB_ITR_SEEK_HIGHER moves to the first key and FDB_ITR_SEEK_LOWER finds
+ * nothing.
+ *
+ * @param multi_kv Whether to use multi KV instance mode.
+ */
+void iterator_seek_zero_length_key_test(bool multi_kv) {
+    TEST_INIT();
+
+    fdb_kvs_handle* db;
+    fdb_file_handle* dbfile;
+    fdb_iterator* it = nullptr;
+    fdb_doc* rdoc = nullptr;
+    const char* empty_key = "";
+
+    fdb_config fconfig = fdb_get_default_config();
+    fconfig.multi_kv_instances = multi_kv;
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+
+    remove_files_with_prefix("iterator_test");
+    TEST_STATUS(fdb_open(&dbfile, "./iterator_test1", &fconfig));
+    TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
+
+    // "A" lives in the HB+trie and "B" only in the WAL.
+    TEST_STATUS(fdb_set_kv(db, "A", 1, nullptr, 0));
+    TEST_STATUS(fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    TEST_STATUS(fdb_set_kv(db, "B", 1, nullptr, 0));
+
+    TEST_STATUS(
+            fdb_iterator_init(db, &it, nullptr, 0, nullptr, 0, FDB_ITR_NONE));
+    TEST_STATUS(fdb_iterator_seek(it, empty_key, 0, FDB_ITR_SEEK_HIGHER));
+    TEST_STATUS(fdb_iterator_get(it, &rdoc));
+    TEST_CMP(rdoc->key, "A", 1);
+    fdb_doc_free(rdoc);
+    rdoc = nullptr;
+    TEST_STATUS(fdb_iterator_close(it));
+
+    TEST_STATUS(
+            fdb_iterator_init(db, &it, nullptr, 0, nullptr, 0, FDB_ITR_NONE));
+    TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL,
+                fdb_iterator_seek(it, empty_key, 0, FDB_ITR_SEEK_LOWER));
+    TEST_STATUS(fdb_iterator_close(it));
+
+    TEST_STATUS(fdb_close(dbfile));
+    TEST_STATUS(fdb_shutdown());
+
+    if (multi_kv) {
+        TEST_RESULT("iterator seek zero-length key test (multi KV)");
+    } else {
+        TEST_RESULT("iterator seek zero-length key test (single KV)");
+    }
+}
+
 int main(){
     enter_test_directory("iterator_functional_test");
     iterator_test();
@@ -4346,5 +4401,7 @@ int main(){
     iterator_seek_to_max_key_with_deletes_test();
     iterator_seek_to_min_key_with_deletes_test();
     iterator_zero_length_range_key_test();
+    iterator_seek_zero_length_key_test(true);
+    iterator_seek_zero_length_key_test(false);
     return 0;
 }

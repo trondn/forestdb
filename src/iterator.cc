@@ -201,13 +201,12 @@ static fdb_status fdb_iterator_init_impl(fdb_kvs_handle* handle,
     // create an iterator handle for hb-trie
     iterator->hbtrie_iterator = std::make_unique<HBTrieIterator>();
     // A zero-length start key precedes every key, so it starts the HB+trie
-    // iteration from the first key just like no start key at all.
-    const bool trie_start_key =
-            iterator->start_key && !iterator->start_key->empty();
+    // iteration from the first key just like no start key at all (an empty
+    // span).
     hr = iterator->hbtrie_iterator->init(
             iterator->handle->trie,
-            trie_start_key ? iterator->start_key->data() : nullptr,
-            trie_start_key ? iterator->start_key->size() : 0);
+            iterator->start_key ? std::span<const uint8_t>(*iterator->start_key)
+                                : std::span<const uint8_t>());
     if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         _fdb_invalidate_dbheader(iterator->handle);
         return FDB_RECOVERABLE_ERR;
@@ -370,9 +369,9 @@ static fdb_status fdb_iterator_sequence_init_impl(fdb_kvs_handle* handle,
         memcpy(start_seq_kv + size_id, &_start_seq, size_seq);
 
         iterator->seqtrie_iterator = std::make_unique<HBTrieIterator>();
-        if (iterator->seqtrie_iterator->init(iterator->handle->seqtrie,
-                                             start_seq_kv,
-                                             size_id + size_seq) ==
+        if (iterator->seqtrie_iterator->init(
+                    iterator->handle->seqtrie,
+                    {start_seq_kv, size_id + size_seq}) ==
             HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -895,7 +894,8 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     // reset HB+trie's iterator
     iterator->hbtrie_iterator->reset();
     if (iterator->hbtrie_iterator->init(
-                iterator->handle->trie, seek_key_kv, seek_keylen_kv) ==
+                iterator->handle->trie,
+                {static_cast<const uint8_t*>(seek_key_kv), seek_keylen_kv}) ==
         HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         _fdb_invalidate_dbheader(iterator->handle);
         return FDB_RECOVERABLE_ERR;
@@ -1285,9 +1285,10 @@ fetch_hbtrie:
                     // reset HB+trie's iterator to get the current
                     // key[HB+trie] one more time
                     iterator->hbtrie_iterator->reset();
-                    if (iterator->hbtrie_iterator->init(iterator->handle->trie,
-                                                        seek_key_kv,
-                                                        seek_keylen_kv) ==
+                    if (iterator->hbtrie_iterator->init(
+                                iterator->handle->trie,
+                                {static_cast<const uint8_t*>(seek_key_kv),
+                                 seek_keylen_kv}) ==
                         HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                         _fdb_invalidate_dbheader(iterator->handle);
                         return FDB_RECOVERABLE_ERR;
@@ -1388,12 +1389,11 @@ static fdb_status fdb_iterator_seek_to_min_impl(fdb_iterator* iterator) {
 
     // reset HB+trie iterator using start key
     iterator->hbtrie_iterator->reset();
-    const bool trie_start_key =
-            iterator->start_key && !iterator->start_key->empty();
     if (iterator->hbtrie_iterator->init(
                 iterator->handle->trie,
-                trie_start_key ? iterator->start_key->data() : nullptr,
-                trie_start_key ? iterator->start_key->size() : 0) ==
+                iterator->start_key
+                        ? std::span<const uint8_t>(*iterator->start_key)
+                        : std::span<const uint8_t>()) ==
         HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
         _fdb_invalidate_dbheader(iterator->handle);
         return FDB_RECOVERABLE_ERR;
@@ -1466,9 +1466,9 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
 
         // reset HB+trie's iterator using end_key
         iterator->hbtrie_iterator->reset();
-        iterator->hbtrie_iterator->init(iterator->handle->trie,
-                                        iterator->end_key->data(),
-                                        iterator->end_key->size());
+        iterator->hbtrie_iterator->init(
+                iterator->handle->trie,
+                std::span<const uint8_t>(*iterator->end_key));
         // get first key
         if (iterator->hbtrie_iterator->prev(iterator->_key.data(),
                                             &iterator->_keylen,
@@ -1525,9 +1525,9 @@ fdb_status _fdb_iterator_seek_to_max_seq(fdb_iterator *iterator) {
 
         // reset HB+trie's seqtrie iterator using end_seq_kv
         iterator->seqtrie_iterator->reset();
-        if (iterator->seqtrie_iterator->init(iterator->handle->seqtrie,
-                                             end_seq_kv,
-                                             sizeof(size_t) * 2) ==
+        if (iterator->seqtrie_iterator->init(
+                    iterator->handle->seqtrie,
+                    {end_seq_kv, sizeof(size_t) * 2}) ==
             HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -1751,7 +1751,8 @@ start_seq:
         uint64_t hboffset;
         DocioObject _hbdoc;
         hr = iterator->handle->trie->find(
-                _doc.key, _doc.length.keylen, (void*)&hboffset);
+                {static_cast<const uint8_t*>(_doc.key), _doc.length.keylen},
+                (void*)&hboffset);
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -1944,7 +1945,8 @@ start_seq:
         uint64_t hboffset;
         DocioObject _hbdoc;
         hr = iterator->handle->trie->find(
-                _doc.key, _doc.length.keylen, (void*)&hboffset);
+                {static_cast<const uint8_t*>(_doc.key), _doc.length.keylen},
+                (void*)&hboffset);
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
