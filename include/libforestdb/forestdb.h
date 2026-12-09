@@ -745,7 +745,7 @@ fdb_status fdb_rekey(fdb_file_handle *fhandle,
  * @return Size of buffer cache currently used.
  */
 LIBFDB_API
-size_t fdb_get_buffer_cache_used();
+size_t fdb_get_buffer_cache_used(void);
 
 /**
  * Return the overall disk space actively used by a ForestDB file.
@@ -945,7 +945,7 @@ fdb_status fdb_destroy(const char *filename,
  * @return FDB_RESULT_SUCCESS on success.
  */
 LIBFDB_API
-fdb_status fdb_shutdown();
+fdb_status fdb_shutdown(void);
 
 /**
  * Open the KV store with a given instance name.
@@ -1042,7 +1042,7 @@ const char* fdb_error_msg(fdb_status err_code);
  * @return A text string that represents ForestDB library version
  */
 LIBFDB_API
-const char* fdb_get_lib_version();
+const char* fdb_get_lib_version(void);
 
 /**
  * Return the version of a given ForestDB file.
