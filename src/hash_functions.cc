@@ -1,4 +1,3 @@
-/* -*- Mode: C++; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
 /*
  * Hash Functions
  * (C) 2013  Jung-Sang Ahn <jungsang.ahn@gmail.com>
