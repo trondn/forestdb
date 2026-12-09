@@ -23,16 +23,13 @@
 
 #include <array>
 #include <chrono>
+#include <map>
 #include <mutex>
 #include <new>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
-
-#ifdef __APPLE__
-#include <string>
-#include <map>
-#endif
 
 #include "breakpad.h"
 #include "btree.h"
@@ -8299,11 +8296,6 @@ const char* fdb_get_file_version(fdb_file_handle* fhandle) {
             static_cast<const char*>("unknown"),
             [&]() { return fdb_get_file_version_impl(fhandle); });
 }
-
-#ifndef __APPLE__
-#include <string>
-#include <map>
-#endif
 
 static int fdb_validate_files_impl(const size_t num_filenames,
                                    const char** filenames) {
