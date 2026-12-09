@@ -17,8 +17,7 @@ static const char* minidump_dir = nullptr;
 
 // LCOV_EXCL_START
 // Only if HANG_ON_CRASH is set in environment variable, hang process
-static void _dbg_hang_process(void)
-{
+static void _dbg_hang_process() {
     char *hang_process = getenv("HANG_ON_CRASH");
     if (hang_process) {
         fmt::print(stderr, "Hanging process...\n");

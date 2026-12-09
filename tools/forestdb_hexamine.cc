@@ -62,8 +62,7 @@
  * }
  *
  */
-void print_usage(void)
-{
+void print_usage() {
     printf("\nUsage: forestdb_hexamine [OPTION]... [filename]\n"
     "\n-  Loads entire file in memory and hangs in gdb_loop for examination\n"
     "\nOptions:\n"
@@ -182,7 +181,7 @@ void decode_dblock(void *block) {
 
 dblock *db;
 
-void gdb_sleep(void) {
+void gdb_sleep() {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
