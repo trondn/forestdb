@@ -1041,8 +1041,8 @@ fdb_status Wal::release_flushed_items(WalFlushItems* flush_items) {
 inline fdb_status _wal_do_flush(WalItem* item,
                                 wal_flush_func* flush_func,
                                 fdb_kvs_handle* handle,
-                                AvlTree* stale_seqnum_list,
-                                AvlTree* kvs_delta_stats) {
+                                WalStaleSeqList* stale_seqnum_list,
+                                WalKvsDeltaStats* kvs_delta_stats) {
     // check weather this item is updated after insertion into tree
     if (item->flag & WAL_ITEM_FLUSH_READY) {
         fdb_status fs =
@@ -1194,10 +1194,8 @@ fdb_status Wal::flush_impl(fdb_kvs_handle* handle,
 
     file->set_io_inprog(); // MB-16622:prevent parallel writes by flusher
     fdb_status fs = FDB_RESULT_SUCCESS;
-    AvlTree stale_seqnum_list;
-    AvlTree kvs_delta_stats;
-    avl_init(&stale_seqnum_list, nullptr);
-    avl_init(&kvs_delta_stats, nullptr);
+    WalStaleSeqList stale_seqnum_list;
+    WalKvsDeltaStats kvs_delta_stats;
 
     // scan and flush entries in the avl-tree or list
     if (do_sort) {

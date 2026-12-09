@@ -21,12 +21,13 @@
 
 #include <expected>
 #include <list>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <set>
+#include <utility>
 #include <vector>
 
-#include "avltree.h"
-#include "hash.h"
 #include "internal_types.h"
 #include "intrusive.h"
 #include "libforestdb/fdb_errors.h"
@@ -213,24 +214,35 @@ struct SnapHandle {
     IntrusiveAvlTree<WalItem, &WalItem::avl_seq> seq_tree{};
 };
 
+struct WalKvsDeltaStat {
+    int64_t nlivenodes = 0;
+    int64_t ndocs = 0;
+    int64_t ndeletes = 0;
+    int64_t datasize = 0;
+    int64_t deltasize = 0;
+};
+
+using WalStaleSeqList = std::set<std::pair<fdb_kvs_id_t, fdb_seqnum_t>>;
+using WalKvsDeltaStats = std::map<fdb_kvs_id_t, WalKvsDeltaStat>;
+
 typedef fdb_status wal_flush_func(fdb_kvs_handle* handle,
                                   WalItem* item,
-                                  AvlTree* stale_seqnum_list,
-                                  AvlTree* kvs_delta_stats);
+                                  WalStaleSeqList* stale_seqnum_list,
+                                  WalKvsDeltaStats* kvs_delta_stats);
 
 /**
  * Pointer of function that purges stale entries from the sequence tree
  * as part of WAL flush.
  */
 typedef fdb_status wal_flush_seq_purge_func(fdb_kvs_handle* handle,
-                                            AvlTree* stale_seqnum_list,
-                                            AvlTree* kvs_delta_stats);
+                                            WalStaleSeqList* stale_seqnum_list,
+                                            WalKvsDeltaStats* kvs_delta_stats);
 
 /**
  * Pointer of function that updates a KV store stats for each WAL flush
  */
 typedef void wal_flush_kvs_delta_stats_func(FileMgr* file,
-                                            AvlTree* kvs_delta_stats);
+                                            WalKvsDeltaStats* kvs_delta_stats);
 
 typedef fdb_status wal_get_old_offset_func(fdb_kvs_handle* handle,
                                            WalItem* item,
