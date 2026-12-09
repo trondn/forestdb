@@ -17,6 +17,7 @@
 
 #include "compactor.h"
 #include "common.h"
+#include "exception_barrier.h"
 #include "fdb_internal.h"
 #include "filemgr.h"
 #include "filemgr_ops.h"
@@ -465,7 +466,10 @@ void Compactor::init(const CompactorConfig& config) {
 
             // create worker threads
             for (size_t i = 0; i < config.num_threads; ++i) {
-                threads.emplace_back([this]() { run(); });
+                threads.emplace_back([this]() {
+                    fdb_catch_thread_exceptions("compactor",
+                                                [this]() { run(); });
+                });
             }
 
             initialized = true;
