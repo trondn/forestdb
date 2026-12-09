@@ -518,16 +518,16 @@ struct _fdb_iterator {
     /**
      * HB+Trie iterator instance.
      */
-    HBTrieIterator* hbtrie_iterator = nullptr;
+    std::unique_ptr<HBTrieIterator> hbtrie_iterator;
     /**
      * B+Tree iterator for sequence number iteration
      */
-    BTreeIterator* seqtree_iterator = nullptr;
+    std::unique_ptr<BTreeIterator> seqtree_iterator;
     /**
      * HB+Trie iterator for sequence number iteration
      * (for multiple KV instance mode)
      */
-    HBTrieIterator* seqtrie_iterator = nullptr;
+    std::unique_ptr<HBTrieIterator> seqtrie_iterator;
     /**
      * Current seqnum pointed by the iterator.
      */
@@ -549,33 +549,23 @@ struct _fdb_iterator {
      */
     WalItem* tree_cursor_prev = nullptr;
     /**
-     * Iterator start key.
+     * Iterator start key (std::nullopt if the caller didn't pass one; a
+     * zero-length key is a valid start key).
      */
-    void* start_key = nullptr;
-    union {
-        /**
-         * Iterator start seqnum.
-         */
-        fdb_seqnum_t start_seqnum = 0;
-        /**
-         * Start key length.
-         */
-        size_t start_keylen;
-    };
+    std::optional<std::vector<uint8_t>> start_key;
     /**
-     * Iterator end key.
+     * Iterator start seqnum.
      */
-    void* end_key = nullptr;
-    union {
-        /**
-         * Iterator end seqnum.
-         */
-        fdb_seqnum_t end_seqnum = 0;
-        /**
-         * End key length.
-         */
-        size_t end_keylen;
-    };
+    fdb_seqnum_t start_seqnum = 0;
+    /**
+     * Iterator end key (std::nullopt if the caller didn't pass one; a
+     * zero-length key is a valid end key).
+     */
+    std::optional<std::vector<uint8_t>> end_key;
+    /**
+     * Iterator end seqnum.
+     */
+    fdb_seqnum_t end_seqnum = 0;
     /**
      * Iterator option.
      */
@@ -595,7 +585,7 @@ struct _fdb_iterator {
     /**
      * Current key pointed by the iterator.
      */
-    void* _key = nullptr;
+    std::vector<uint8_t> _key;
     /**
      * Length of key pointed by the iterator.
      */

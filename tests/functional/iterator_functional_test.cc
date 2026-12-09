@@ -4249,6 +4249,66 @@ void iterator_seek_to_min_key_with_deletes_test() {
 
     TEST_RESULT("iterator seek to min test");
 }
+/**
+ * Verify that a zero-length (but non-NULL) start or end key is a real key:
+ * it precedes every other key, so it starts the iteration at the first key
+ * as a start key and makes the iteration empty as an end key. A NULL key
+ * means that there is no bound.
+ */
+void iterator_zero_length_range_key_test() {
+    TEST_INIT();
+
+    fdb_status status;
+    fdb_kvs_handle* db;
+    fdb_file_handle* dbfile;
+    fdb_iterator* it = nullptr;
+    fdb_doc* rdoc = nullptr;
+    const char* empty_key = "";
+
+    fdb_config fconfig = fdb_get_default_config();
+    // Single KV instance mode keeps the caller's keys as they are (multi KV
+    // instance mode prefixes them with the KV store ID).
+    fconfig.multi_kv_instances = false;
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+
+    remove_files_with_prefix("iterator_test");
+    TEST_STATUS(fdb_open(&dbfile, "./iterator_test1", &fconfig));
+    TEST_STATUS(fdb_kvs_open_default(dbfile, &db, &kvs_config));
+
+    // "A" lives in the HB+trie and "B" only in the WAL.
+    TEST_STATUS(fdb_set_kv(db, "A", 1, nullptr, 0));
+    TEST_STATUS(fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH));
+    TEST_STATUS(fdb_set_kv(db, "B", 1, nullptr, 0));
+
+    // A zero-length end key: nothing is less than or equal to it.
+    status = fdb_iterator_init(db, &it, nullptr, 0, empty_key, 0, FDB_ITR_NONE);
+    TEST_STATUS(status);
+    status = fdb_iterator_get(it, &rdoc);
+    TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL, status);
+    TEST_STATUS(fdb_iterator_close(it));
+    it = nullptr;
+
+    // A zero-length start key: every key is greater than or equal to it.
+    status = fdb_iterator_init(db, &it, empty_key, 0, nullptr, 0, FDB_ITR_NONE);
+    TEST_STATUS(status);
+    TEST_STATUS(fdb_iterator_get(it, &rdoc));
+    TEST_CMP(rdoc->key, "A", 1);
+    fdb_doc_free(rdoc);
+    rdoc = nullptr;
+    TEST_STATUS(fdb_iterator_next(it));
+    TEST_STATUS(fdb_iterator_get(it, &rdoc));
+    TEST_CMP(rdoc->key, "B", 1);
+    fdb_doc_free(rdoc);
+    rdoc = nullptr;
+    TEST_CHK_EQ(FDB_RESULT_ITERATOR_FAIL, fdb_iterator_next(it));
+    TEST_STATUS(fdb_iterator_close(it));
+
+    TEST_STATUS(fdb_close(dbfile));
+    TEST_STATUS(fdb_shutdown());
+
+    TEST_RESULT("iterator zero-length range key test");
+}
+
 int main(){
     enter_test_directory("iterator_functional_test");
     iterator_test();
@@ -4285,5 +4345,6 @@ int main(){
     iterator_init_using_substring_test();
     iterator_seek_to_max_key_with_deletes_test();
     iterator_seek_to_min_key_with_deletes_test();
+    iterator_zero_length_range_key_test();
     return 0;
 }
