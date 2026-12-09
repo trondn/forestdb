@@ -8125,13 +8125,11 @@ static fdb_status fdb_free_snap_markers_impl(fdb_snapshot_info_t* markers,
         return FDB_RESULT_INVALID_ARGS;
     }
     for (i = 0; i < size; ++i) {
-        kvs_idx = markers[i].num_kvs_markers;
-        if (kvs_idx) {
-            for (kvs_idx = kvs_idx - 1; kvs_idx >=0; --kvs_idx) {
-                free(markers[i].kvs_markers[kvs_idx].kv_store_name);
-            }
-            free(markers[i].kvs_markers);
+        for (kvs_idx = markers[i].num_kvs_markers - 1; kvs_idx >= 0;
+             --kvs_idx) {
+            free(markers[i].kvs_markers[kvs_idx].kv_store_name);
         }
+        free(markers[i].kvs_markers);
     }
     free(markers);
     return FDB_RESULT_SUCCESS;
