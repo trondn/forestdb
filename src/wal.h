@@ -301,17 +301,15 @@ struct Wal {
                                 fdb_doc* doc,
                                 uint64_t offset,
                                 WalInsertBy caller);
-    fdb_status find(Transaction* txn,
-                    KeyCmpInfo* cmp_info,
-                    SnapHandle* shandle,
-                    fdb_doc* doc,
-                    uint64_t* offset);
-    fdb_status find_kv_id(Transaction* txn,
-                          fdb_kvs_id_t kv_id,
-                          KeyCmpInfo* cmp_info,
-                          SnapHandle* shandle,
-                          fdb_doc* doc,
-                          uint64_t* offset);
+    std::expected<uint64_t, fdb_status> find(Transaction* txn,
+                                             KeyCmpInfo* cmp_info,
+                                             SnapHandle* shandle,
+                                             fdb_doc* doc);
+    std::expected<uint64_t, fdb_status> find_kv_id(Transaction* txn,
+                                                   fdb_kvs_id_t kv_id,
+                                                   KeyCmpInfo* cmp_info,
+                                                   SnapHandle* shandle,
+                                                   fdb_doc* doc);
     fdb_status commit(Transaction* txn, ErrLogCallback* log_callback);
     fdb_status release_flushed_items(WalFlushItems* flush_items);
     fdb_status flush(fdb_kvs_handle* handle,
@@ -373,12 +371,11 @@ private:
                            uint64_t offset,
                            WalInsertBy caller,
                            bool immediate_remove);
-    fdb_status find_impl(Transaction* txn,
-                         fdb_kvs_id_t kv_id,
-                         KeyCmpInfo* cmp_info,
-                         SnapHandle* shandle,
-                         fdb_doc* doc,
-                         uint64_t* offset);
+    std::expected<uint64_t, fdb_status> find_impl(Transaction* txn,
+                                                  fdb_kvs_id_t kv_id,
+                                                  KeyCmpInfo* cmp_info,
+                                                  SnapHandle* shandle,
+                                                  fdb_doc* doc);
     void free_item(WalItem* item);
     void release_item(size_t shard_num, fdb_kvs_id_t kv_id, WalItem* item);
     ListElem* release_items(size_t shard_num, WalItem* item);

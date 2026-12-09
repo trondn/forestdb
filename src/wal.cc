@@ -677,12 +677,11 @@ inline WalItem* _wal_get_snap_item(WalItemHeader* header, SnapHandle* shandle) {
     return (WalItem*)max_shared_item;
 }
 
-fdb_status Wal::find_impl(Transaction* txn,
-                          fdb_kvs_id_t kv_id,
-                          KeyCmpInfo* cmp_info,
-                          SnapHandle* shandle,
-                          fdb_doc* doc,
-                          uint64_t* offset) {
+std::expected<uint64_t, fdb_status> Wal::find_impl(Transaction* txn,
+                                                   fdb_kvs_id_t kv_id,
+                                                   KeyCmpInfo* cmp_info,
+                                                   SnapHandle* shandle,
+                                                   fdb_doc* doc) {
     WalItem item_query, *item = nullptr;
     WalItemHeader query, *header = nullptr;
     ListElem *le = nullptr, *_le;
@@ -748,31 +747,30 @@ fdb_status Wal::find_impl(Transaction* txn,
                 } // done for all items in the header's list
             } // done for regular (non-snapshot) lookup
             if (item) {
-                *offset = item->offset;
+                uint64_t offset = item->offset;
                 if (item->action == WAL_ACT_INSERT) {
                     doc->deleted = false;
                 } else {
                     doc->deleted = true;
                     if (item->action == WAL_ACT_REMOVE) {
                         // Immediately deleted & purged docs have no real
-                        // presence on-disk. wal_find must return SUCCESS
+                        // presence on-disk. find() must return success
                         // here to indicate that the doc was deleted to
-                        // prevent main index lookup. Also, it must set the
-                        // offset to BLK_NOT_FOUND to ensure that caller
-                        // does NOT attempt to fetch the doc OR its
-                        // metadata from file.
-                        *offset = BLK_NOT_FOUND;
+                        // prevent main index lookup. Also, it must return
+                        // BLK_NOT_FOUND to ensure that caller does NOT
+                        // attempt to fetch the doc OR its metadata from file.
+                        offset = BLK_NOT_FOUND;
                     }
                 }
                 doc->seqnum = item->seqnum;
                 shard_guard.unlock();
-                return FDB_RESULT_SUCCESS;
+                return offset;
             }
         }
         shard_guard.unlock();
     } else {
         if (file->config->seqtree_opt != FDB_SEQTREE_USE) {
-            return FDB_RESULT_INVALID_CONFIG;
+            return std::unexpected(FDB_RESULT_INVALID_CONFIG);
         }
         // search by seqnum
         WalItemHeader temp_header;
@@ -796,61 +794,57 @@ fdb_status Wal::find_impl(Transaction* txn,
             item = _get_entry(node, WalItem, avl_seq);
             if ((item->flag & WAL_ITEM_COMMITTED) ||
                 (item->txn_id == txn->txn_id)) {
-                *offset = item->offset;
+                uint64_t offset = item->offset;
                 if (item->action == WAL_ACT_INSERT) {
                     doc->deleted = false;
                 } else {
                     doc->deleted = true;
                     if (item->action == WAL_ACT_REMOVE) {
                         // Immediately deleted & purged doc have no real
-                        // presence on-disk. wal_find must return SUCCESS
+                        // presence on-disk. find() must return success
                         // here to indicate that the doc was deleted to
-                        // prevent main index lookup. Also, it must set the
-                        // offset to BLK_NOT_FOUND to ensure that caller
-                        // does NOT attempt to fetch the doc OR its
-                        // metadata from file.
-                        *offset = BLK_NOT_FOUND;
+                        // prevent main index lookup. Also, it must return
+                        // BLK_NOT_FOUND to ensure that caller does NOT
+                        // attempt to fetch the doc OR its metadata from file.
+                        offset = BLK_NOT_FOUND;
                     }
                 }
                 seq_shard_guard.unlock();
-                return FDB_RESULT_SUCCESS;
+                return offset;
             }
         }
         seq_shard_guard.unlock();
     }
 
-    return FDB_RESULT_KEY_NOT_FOUND;
+    return std::unexpected(FDB_RESULT_KEY_NOT_FOUND);
 }
 
-static fdb_status _wal_snap_find(SnapHandle* shandle,
-                                 fdb_doc* doc,
-                                 uint64_t* offset);
+static std::expected<uint64_t, fdb_status> _wal_snap_find(SnapHandle* shandle,
+                                                          fdb_doc* doc);
 
-fdb_status Wal::find(Transaction* txn,
-                     KeyCmpInfo* cmp_info,
-                     SnapHandle* shandle,
-                     fdb_doc* doc,
-                     uint64_t* offset) {
+std::expected<uint64_t, fdb_status> Wal::find(Transaction* txn,
+                                              KeyCmpInfo* cmp_info,
+                                              SnapHandle* shandle,
+                                              fdb_doc* doc) {
     if (shandle) {
         if (shandle->is_persisted_snapshot) {
-            return _wal_snap_find(shandle, doc, offset);
+            return _wal_snap_find(shandle, doc);
         }
     }
-    return find_impl(txn, 0, cmp_info, shandle, doc, offset);
+    return find_impl(txn, 0, cmp_info, shandle, doc);
 }
 
-fdb_status Wal::find_kv_id(Transaction* txn,
-                           fdb_kvs_id_t kv_id,
-                           KeyCmpInfo* cmp_info,
-                           SnapHandle* shandle,
-                           fdb_doc* doc,
-                           uint64_t* offset) {
+std::expected<uint64_t, fdb_status> Wal::find_kv_id(Transaction* txn,
+                                                    fdb_kvs_id_t kv_id,
+                                                    KeyCmpInfo* cmp_info,
+                                                    SnapHandle* shandle,
+                                                    fdb_doc* doc) {
     if (shandle) {
         if (shandle->is_persisted_snapshot) {
-            return _wal_snap_find(shandle, doc, offset);
+            return _wal_snap_find(shandle, doc);
         }
     }
-    return find_impl(txn, kv_id, cmp_info, shandle, doc, offset);
+    return find_impl(txn, kv_id, cmp_info, shandle, doc);
 }
 
 // Pre-condition: writer lock (filemgr mutex) must be held for this call
@@ -1502,14 +1496,13 @@ void SnapHandle::copy_from_wal(FileMgr& file, bool is_multi_kv) {
     }
 }
 
-static fdb_status _wal_snap_find(SnapHandle* shandle,
-                                 fdb_doc* doc,
-                                 uint64_t* offset) {
+static std::expected<uint64_t, fdb_status> _wal_snap_find(SnapHandle* shandle,
+                                                          fdb_doc* doc) {
     WalItem query, *item;
     AvlNode* node;
     if (doc->seqnum == SEQNUM_NOT_USED || (doc->key && doc->keylen > 0)) {
         if (!shandle->key_tree.root) {
-            return FDB_RESULT_KEY_NOT_FOUND;
+            return std::unexpected(FDB_RESULT_KEY_NOT_FOUND);
         }
         WalItemHeader query_hdr;
         query.header = &query_hdr;
@@ -1519,41 +1512,41 @@ static fdb_status _wal_snap_find(SnapHandle* shandle,
         node = avl_search(&shandle->key_tree, &query.avl_keysnap,
                           _snap_cmp_bykey);
         if (!node) {
-            return FDB_RESULT_KEY_NOT_FOUND;
+            return std::unexpected(FDB_RESULT_KEY_NOT_FOUND);
         }
         item = _get_entry(node, WalItem, avl_keysnap);
-        *offset = item->offset;
+        uint64_t offset = item->offset;
         if (item->action == WAL_ACT_INSERT) {
             doc->deleted = false;
         } else {
             doc->deleted = true;
             if (item->action == WAL_ACT_REMOVE) {
-                *offset = BLK_NOT_FOUND;
+                offset = BLK_NOT_FOUND;
             }
         }
         doc->seqnum = item->seqnum;
-        return FDB_RESULT_SUCCESS;
+        return offset;
     }
     if (shandle->seq_tree.root) {
         // search by sequence number
         query.seqnum = doc->seqnum;
         node = avl_search(&shandle->seq_tree, &query.avl_seq, _wal_cmp_byseq);
         if (!node) {
-            return FDB_RESULT_KEY_NOT_FOUND;
+            return std::unexpected(FDB_RESULT_KEY_NOT_FOUND);
         }
         item = _get_entry(node, WalItem, avl_seq);
-        *offset = item->offset;
+        uint64_t offset = item->offset;
         if (item->action == WAL_ACT_INSERT) {
             doc->deleted = false;
         } else {
             doc->deleted = true;
             if (item->action == WAL_ACT_REMOVE) {
-                *offset = BLK_NOT_FOUND;
+                offset = BLK_NOT_FOUND;
             }
         }
-        return FDB_RESULT_SUCCESS;
+        return offset;
     }
-    return FDB_RESULT_KEY_NOT_FOUND;
+    return std::unexpected(FDB_RESULT_KEY_NOT_FOUND);
 }
 
 void SnapHandle::release() {

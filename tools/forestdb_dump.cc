@@ -98,7 +98,6 @@ void print_doc(fdb_kvs_handle* db,
     uint8_t is_wal_entry;
     void *key;
     keylen_t keylen;
-    fdb_status wr;
     fdb_doc fdoc;
     DocioObject doc;
     KeyCmpInfo cmp_info;
@@ -140,9 +139,9 @@ void print_doc(fdb_kvs_handle* db,
     cmp_info.kvs = db->kvs;
     fdoc.key = doc.key;
     fdoc.keylen = doc.length.keylen;
-    wr = db->file->wal->find(
-            &db->file->global_txn, &cmp_info, db->shandle, &fdoc, &offset);
-    is_wal_entry = (wr == FDB_RESULT_SUCCESS)?(1):(0);
+    auto wal_res = db->file->wal->find(
+            &db->file->global_txn, &cmp_info, db->shandle, &fdoc);
+    is_wal_entry = wal_res.has_value() ? 1 : 0;
     printf("    Indexed by %s\n", (is_wal_entry)?("WAL"):("the main index"));
     printf("    Length: %d (key), %d (metadata), %d (body)\n",
            keylen, doc.length.metalen, doc.length.bodylen);
