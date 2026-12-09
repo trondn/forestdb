@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <shared_mutex>
 #include <type_traits>
@@ -51,9 +52,7 @@ static std::mutex freelist_lock; // protects freelist
 static const size_t MAX_VICTIM_SELECTIONS = 5;
 
 // file structure list
-static size_t num_files;
-static size_t file_array_capacity;
-static FnameDicItem** file_list;
+static std::vector<FnameDicItem*> file_list;
 static List file_zombies;
 // Reader-Writer lock for the file list.
 static std::shared_mutex filelist_lock;
@@ -123,7 +122,7 @@ static_assert(std::is_standard_layout_v<FnameDicItem>,
 #define BCACHE_IMMUTABLE (0x2)
 #define BCACHE_FREE (0x4)
 
-static void* buffercache_addr = nullptr;
+static std::unique_ptr<uint8_t[]> buffercache_addr;
 
 struct BcacheItem {
     // BID
@@ -239,6 +238,7 @@ FnameDicItem* _bcache_get_victim() {
         std::shared_lock<std::shared_mutex> guard(filelist_lock);
         // Pick the victim that has the smallest access timestamp
         // among files randomly selected.
+        const size_t num_files = file_list.size();
         num_attempts = num_files / 10 + 1;
         if (num_attempts > MAX_VICTIM_SELECTIONS) {
             num_attempts = MAX_VICTIM_SELECTIONS;
@@ -247,7 +247,7 @@ FnameDicItem* _bcache_get_victim() {
                 ++num_attempts;
             }
         }
-        for (size_t i = 0; i < num_attempts && num_files; ++i) {
+        for (size_t i = 0; i < num_attempts && !file_list.empty(); ++i) {
             victim_idx = rand() % num_files;
             victim_timestamp = file_list[victim_idx]->access_timestamp.load(
                     std::memory_order_relaxed);
@@ -768,12 +768,7 @@ static FnameDicItem* _fname_create(FileMgr* file) {
 
     {
         std::scoped_lock guard(filelist_lock);
-        if (num_files == file_array_capacity) {
-            file_array_capacity *= 2;
-            file_list = (FnameDicItem**)realloc(
-                    file_list, file_array_capacity * sizeof(FnameDicItem*));
-        }
-        file_list[num_files++] = fname_new;
+        file_list.push_back(fname_new);
     }
 
     return fname_new;
@@ -785,21 +780,11 @@ static bool _fname_try_free(FnameDicItem* fname) {
     {
         std::scoped_lock guard(filelist_lock);
         // Remove from the file list array
-        bool found = false;
-        for (size_t i = 0; i < num_files; ++i) {
-            if (file_list[i] == fname) {
-                found = true;
-            }
-            if (found && (i+1 < num_files)) {
-                file_list[i] = file_list[i+1];
-            }
-        }
-        if (!found) {
+        auto it = std::find(file_list.begin(), file_list.end(), fname);
+        if (it == file_list.end()) {
             return false;
         }
-
-        file_list[num_files - 1] = nullptr;
-        --num_files;
+        file_list.erase(it);
         if (fname->ref_count.load() != 0) {
             // This item is a victim by another thread's _bcache_evict()
             list_push_front(&file_zombies, &fname->le);
@@ -1285,13 +1270,11 @@ void bcache_init(int nblock, int blocksize)
 
     freelist_count = 0;
 
-    num_files = 0;
-    file_array_capacity = 4096; // Initial capacity of file list array.
-    file_list =
-            (FnameDicItem**)calloc(file_array_capacity, sizeof(FnameDicItem*));
+    file_list.clear();
     // Allocate entire buffer cache memory
-    block_ptr = (uint8_t *)malloc((uint64_t)bcache_blocksize * nblock);
-    buffercache_addr = block_ptr;
+    buffercache_addr = std::make_unique_for_overwrite<uint8_t[]>(
+            static_cast<size_t>(bcache_blocksize) * nblock);
+    block_ptr = buffercache_addr.get();
 
     for (i=0;i<nblock;++i){
         item = (BcacheItem*)malloc(sizeof(BcacheItem));
@@ -1383,12 +1366,13 @@ void bcache_shutdown()
             e = list_remove(&file_zombies, e);
             _fname_free(fname);
         }
-        // Free the file list array
-        free(file_list);
+        // Clear the file list array
+        file_list.clear();
+        file_list.shrink_to_fit();
     }
 
     // Free entire buffercache memory
-    free(buffercache_addr);
+    buffercache_addr.reset();
 
     {
         std::scoped_lock guard(bcache_lock);
