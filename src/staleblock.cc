@@ -21,6 +21,8 @@
 #include <stdlib.h>
 
 #include <fmt/format.h>
+#include <algorithm>
+#include <map>
 #include <vector>
 
 #include "btreeblock.h"
@@ -34,20 +36,6 @@
 
 static bool compress_inmem_stale_info = true;
 
-static int _inmem_stale_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    StaleInfoCommit *aa, *bb;
-    aa = _get_entry(a, StaleInfoCommit, avl);
-    bb = _get_entry(b, StaleInfoCommit, avl);
-
-    if (aa->revnum < bb->revnum) {
-        return -1;
-    }
-    if (aa->revnum > bb->revnum) {
-        return 1;
-    }
-    return 0;
-}
-
 static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
                                      filemgr_header_revnum_t revnum,
                                      DocioObject* doc,
@@ -56,20 +44,10 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
     int ret;
     size_t buflen = 0;
     FileMgr* file = handle->file;
-    AvlNode* a;
-    StaleInfoCommit *item, query;
 
     // search using revnum first
-    query.revnum = revnum;
-    a = avl_search(&file->stale_info_tree, &query.avl, _inmem_stale_cmp);
-    if (a) {
-        // already exist
-        item = _get_entry(a, StaleInfoCommit, avl);
-    } else {
-        // not exist .. create a new one and insert into tree
-        item = new StaleInfoCommit{};
-        item->revnum = revnum;
-        avl_insert(&file->stale_info_tree, &item->avl, _inmem_stale_cmp);
+    auto [it, inserted] = file->stale_info_tree.try_emplace(revnum);
+    if (inserted) {
         file->stale_info_tree_loaded.store(true, std::memory_order_relaxed);
     }
 
@@ -93,10 +71,8 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
                         ret,
                         revnum,
                         doc_offset);
-                if (!a) {
-                    // 'item' is allocated in this function call.
-                    avl_remove(&file->stale_info_tree, &item->avl);
-                    delete item;
+                if (inserted) {
+                    file->stale_info_tree.erase(it);
                 }
                 return;
             }
@@ -118,7 +94,7 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
     entry.comp_ctxlen = buflen;
     entry.doclen = _fdb_get_docsize(doc->length);
     entry.offset = doc_offset;
-    item->doc_list.push_back(std::move(entry));
+    it->second.push_back(std::move(entry));
 }
 
 void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
@@ -226,9 +202,6 @@ void fdb_gather_stale_blocks(
      */
 
     if (auto* stale_list = handle->file->get_stale_list()) {
-        AvlNode* a;
-        StaleData* item;
-
         r = kvs_stat_get(handle->file, 0, &stat);
         handle->bhandle->nlivenodes = stat.nlivenodes;
         handle->bhandle->ndeltanodes = stat.nlivenodes;
@@ -270,15 +243,12 @@ void fdb_gather_stale_blocks(
 
             if (first_loop && from_mergetree) {
                 // gather from mergetree
-                a = avl_first(&handle->file->mergetree);
-                while (a) {
-                    item = _get_entry(a, StaleData, avl);
-
+                for (const auto& [pos, len] : handle->file->mergetree) {
                     if (handle->staletree) {
                         count++;
 
-                        _pos = _endian_encode(item->pos);
-                        _len = _endian_encode(item->len);
+                        _pos = _endian_encode(pos);
+                        _len = _endian_encode(len);
 
                         if (offset + sizeof(_pos) + sizeof(_len) >=
                             buf.size()) {
@@ -289,28 +259,28 @@ void fdb_gather_stale_blocks(
                         memcpy(buf.data() + offset, &_len, sizeof(_len));
                         offset += sizeof(_len);
                     }
-
-
                     // If 'from_mergetree' flag is set, it means that this
-                    // function is called at the end of fdb_get_reusable_block(),
-                    // and those items are remaining (non-reusable) regions after
-                    // picking up reusable blocks from 'mergetree'.
+                    // function is called at the end of
+                    // fdb_get_reusable_block(), and those items are remaining
+                    // (non-reusable) regions after picking up reusable blocks
+                    // from 'mergetree'.
 
                     // In the previous implementation, those items are converted
-                    // and stored as a system document. The document is re-read in
-                    // the next block reclaim, and then we reconstruct 'mergetree'
-                    // from the document; this is unnecessary duplicated overhead.
+                    // and stored as a system document. The document is re-read
+                    // in the next block reclaim, and then we reconstruct
+                    // 'mergetree' from the document; this is unnecessary
+                    // duplicated overhead.
 
                     // As an optimization, we can simply keep those items in
-                    // 'mergetree' and use them in the next block reclaim, without
-                    // reading the corresponding system document; this also reduces
-                    // the commit latency much. Instead, to minimize memory
-                    // consumption, we don't need to maintain in-memory copy of the
-                    // system doc corresponding to the remaining items in the
-                    // 'mergetree', that will be created below.
+                    // 'mergetree' and use them in the next block reclaim,
+                    // without reading the corresponding system document; this
+                    // also reduces the commit latency much. Instead, to
+                    // minimize memory consumption, we don't need to maintain
+                    // in-memory copy of the system doc corresponding to the
+                    // remaining items in the 'mergetree', that will be created
+                    // below.
 
                     // do not remove the item
-                    a = avl_next(&item->avl);
                 }
             } else {
                 // gather from stale_list
@@ -412,76 +382,42 @@ void fdb_gather_stale_blocks(
     }
 }
 
-static int _reusable_offset_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    StaleData *aa, *bb;
-    aa = _get_entry(a, StaleData, avl);
-    bb = _get_entry(b, StaleData, avl);
-    return _CMP_U64(aa->pos, bb->pos);
-}
-
-static void _insert_n_merge(AvlTree* tree,
+static void _insert_n_merge(std::map<uint64_t, uint32_t>& tree,
                             uint64_t item_pos,
                             uint32_t item_len) {
-    StaleData query, *item;
-    AvlNode* avl;
-
-    // retrieve the tree first
-    query.pos = item_pos;
-    avl = avl_search(tree, &query.avl, _reusable_offset_cmp);
-    if (avl) {
-        // same offset already exists
-        item = _get_entry(avl, StaleData, avl);
-        // choose longer length
-        if (item->len < item_len) {
-            item->len = item_len;
-        }
-    } else {
-        // does not exist .. create a new item
-        item = (StaleData*)calloc(1, sizeof(StaleData));
-        item->pos = item_pos;
-        item->len = item_len;
-        avl_insert(tree, &item->avl, _reusable_offset_cmp);
+    auto [it, inserted] = tree.emplace(item_pos, item_len);
+    if (!inserted) {
+        // same offset already exists .. choose longer length
+        it->second = std::max(it->second, item_len);
     }
 
-    // check prev/next item to see if they can be merged
-    AvlNode *p_avl, *n_avl;
-    StaleData *p_item, *n_item;
-    p_avl = avl_prev(&item->avl);
-    if (p_avl) {
-        p_item = _get_entry(p_avl, StaleData, avl);
-        if (p_item->pos + p_item->len >= item->pos) {
-
-            if (p_item->pos + p_item->len >= item->pos + item->len) {
-                // 'item' is included in p_item .. simply remove it
-                // (do nothing)
-            } else {
-                // overlapping (or consecutive) .. merge two items
-                p_item->len += item->len +
-                               (item->pos - p_item->pos - p_item->len);
+    // Check prev/next item to see if they can be merged.
+    if (it != tree.begin()) {
+        auto p_it = std::prev(it);
+        if (p_it->first + p_it->second >= it->first) {
+            // If 'it' is included in 'p_it', simply remove it. Otherwise
+            // the items are overlapping (or consecutive) .. merge them.
+            if (p_it->first + p_it->second < it->first + it->second) {
+                p_it->second +=
+                        it->second + (it->first - p_it->first - p_it->second);
             }
             // remove current item
-            avl_remove(tree, &item->avl);
-            free(item);
-            item = p_item;
+            tree.erase(it);
+            it = p_it;
         }
     }
 
-    n_avl = avl_next(&item->avl);
-    if (n_avl) {
-        n_item = _get_entry(n_avl, StaleData, avl);
-        if (item->pos + item->len >= n_item->pos) {
-
-            if (item->pos + item->len >= n_item->pos + n_item->len) {
-                // 'n_item' is included in 'item' .. simply remove it
-                // (do nothing)
-            } else {
-                // overlapping (or consecutive) .. merge two items
-                item->len += n_item->len +
-                             (n_item->pos - item->pos - item->len);
+    auto n_it = std::next(it);
+    if (n_it != tree.end()) {
+        if (it->first + it->second >= n_it->first) {
+            // If 'n_it' is included in 'it', simply remove it. Otherwise
+            // the items are overlapping (or consecutive) .. merge them.
+            if (it->first + it->second < n_it->first + n_it->second) {
+                it->second +=
+                        n_it->second + (n_it->first - it->first - it->second);
             }
             // remove next item
-            avl_remove(tree, &n_item->avl);
-            free(n_item);
+            tree.erase(n_it);
         }
     }
 }
@@ -491,7 +427,7 @@ static void _insert_n_merge(AvlTree* tree,
 // on-disk stale-block-tree). After fetching, insert those regions
 // into 'mergetree'.
 static void _fetch_stale_info_doc(void* ctx,
-                                  AvlTree* mergetree,
+                                  std::map<uint64_t, uint32_t>& mergetree,
                                   uint64_t& prev_offset_out,
                                   uint64_t& prev_hdr_out) {
     uint32_t i, count, _count, item_len;
@@ -550,9 +486,7 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
     bid_t prev_hdr = BLK_NOT_FOUND;
     bool stale_tree_scan = true;
     DocioObject doc;
-    AvlTree* mergetree = &handle->file->mergetree;
-    AvlNode* avl;
-    StaleData* item;
+    auto& mergetree = handle->file->mergetree;
     KvsStat stat;
 
     revnum_upto = stale_header.revnum;
@@ -571,11 +505,9 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
         e_last = std::prev(stale_list->end());
     }
 
-    avl = avl_first(&handle->file->stale_info_tree);
-    if (avl) {
+    if (!handle->file->stale_info_tree.empty()) {
         // if in-memory stale info exists
         std::vector<uint8_t> uncomp_buf;
-        StaleInfoCommit* commit;
 
         stale_tree_scan = false;
 
@@ -583,12 +515,10 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
             uncomp_buf.resize(128 * 1024); // 128 KB by default;
         }
 
-        while (avl) {
-            commit = _get_entry(avl, StaleInfoCommit, avl);
-            avl = avl_next(avl);
-
+        auto tree_it = handle->file->stale_info_tree.begin();
+        while (tree_it != handle->file->stale_info_tree.end()) {
             prev_revnum = revnum;
-            revnum = commit->revnum;
+            revnum = tree_it->first;
             if (revnum > revnum_upto) {
                 revnum = prev_revnum;
                 break;
@@ -596,10 +526,10 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
 
             revnum_array.push_back(revnum);
 
-            avl_remove(&handle->file->stale_info_tree, &commit->avl);
-            std::unique_ptr<StaleInfoCommit> commit_owner(commit);
+            auto doc_list = std::move(tree_it->second);
+            tree_it = handle->file->stale_info_tree.erase(tree_it);
 
-            for (const auto& entry : commit->doc_list) {
+            for (const auto& entry : doc_list) {
                 if (!entry.ctx.empty()) {
                     if (compress_inmem_stale_info) {
                         // uncompression
@@ -738,10 +668,10 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
 
     blocks_arr = (ReusableBlock*)calloc(max_blocks, sizeof(ReusableBlock));
 
-    avl = avl_first(mergetree);
-    while (avl) {
-        item = _get_entry(avl, StaleData, avl);
-        avl = avl_next(avl);
+    auto it = mergetree.begin();
+    while (it != mergetree.end()) {
+        const uint64_t pos = it->first;
+        const uint32_t len = it->second;
 
         // A stale region can be represented as follows:
         //
@@ -753,12 +683,13 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
         // Only segment 'B' and 'C' can be reusable, and the other segments
         // (i.e., 'A' and 'D') should be re-inserted into stale-block tree.
 
-        if (item->len < blocksize) {
+        if (len < blocksize) {
             // whole region is smaller than a block .. skip this item
             //       |    block    |  ...
             //  -----+---+-----+---+-------
             //   ... |   |/////|   |  ...
             //  -----+---+-----+---+-------
+            ++it;
             continue;
         }
 
@@ -769,23 +700,24 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
         //  -----+----+------------+------------+--------+----
         //            ^
         //            item_pos
-        if (item->pos % blocksize) {
-            front_margin = blocksize - item->pos % blocksize;
+        if (pos % blocksize) {
+            front_margin = blocksize - pos % blocksize;
         } else {
             front_margin = 0;
         }
-        item_pos = item->pos + front_margin;
-        item_len = item->len - front_margin;
+        item_pos = pos + front_margin;
+        item_len = len - front_margin;
 
         if (item_len < blocksize) {
             // Remaining length is smaller than a block. This means that there
-            // is no reusable block in this region (even though the region size is
-            // bigger than a block size) .. skip this item.
+            // is no reusable block in this region (even though the region size
+            // is bigger than a block size) .. skip this item.
             //
             //       |   block x   |  block x+1  | ...
             //  -----+------+------+-------+-----+----
             //   ... |      |//////|///////|     | ...
             //  -----+------+------+-------+-----+----
+            ++it;
             continue;
         }
 
@@ -801,24 +733,21 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
 
         if (front_margin) {
             // adjust the existing item to indicate 'A' in above example
-            item->len = front_margin;
+            it->second = front_margin;
+            ++it;
         } else {
             // exactly aligned .. remove this item
-            avl_remove(mergetree, &item->avl);
-            free(item);
+            it = mergetree.erase(it);
         }
 
-        uint32_t remaining_len;
-        remaining_len = item_len % blocksize;
+        uint32_t remaining_len = item_len % blocksize;
         if (remaining_len) {
             // add a new item for the remaining region ('D' in above example)
-            StaleData* new_item;
-            new_item = (StaleData*)calloc(1, sizeof(StaleData));
-            new_item->pos = (blocks_arr[n_blocks-1].bid + blocks_arr[n_blocks-1].count)
-                            * blocksize;
-            new_item->len = remaining_len;
-            avl_insert(mergetree, &new_item->avl, _reusable_offset_cmp);
-            avl = avl_next(&new_item->avl);
+            const uint64_t new_pos = (blocks_arr[n_blocks - 1].bid +
+                                      blocks_arr[n_blocks - 1].count) *
+                                     blocksize;
+            auto new_it = mergetree.emplace(new_pos, remaining_len).first;
+            it = std::next(new_it);
         }
     }
 
@@ -842,8 +771,6 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
 {
     BTreeResult br;
     filemgr_header_revnum_t i, _revnum;
-    AvlNode* avl;
-    StaleInfoCommit *commit, query;
 
     if (handle->rollback_revnum == 0) {
         return;
@@ -859,19 +786,9 @@ void fdb_rollback_stale_blocks(fdb_kvs_handle *handle,
     }
 
     // also remove from in-memory stale-tree
-    query.revnum = handle->rollback_revnum;
-    avl = avl_search(&handle->file->stale_info_tree,
-                   &query.avl, _inmem_stale_cmp);
-    if (!avl) {
-        avl = avl_search_greater(&handle->file->stale_info_tree,
-                               &query.avl, _inmem_stale_cmp);
-    }
-    while (avl) {
-        commit = _get_entry(avl, StaleInfoCommit, avl);
-        avl = avl_next(avl);
-
-        avl_remove(&handle->file->stale_info_tree, &commit->avl);
-        delete commit;
-    }
+    auto it =
+            handle->file->stale_info_tree.lower_bound(handle->rollback_revnum);
+    handle->file->stale_info_tree.erase(it,
+                                        handle->file->stale_info_tree.end());
 }
 

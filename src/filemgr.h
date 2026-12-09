@@ -26,6 +26,7 @@
 #include <expected>
 #include <limits>
 #include <list>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -856,9 +857,10 @@ struct FileMgr {
     std::unique_ptr<std::list<StaleData>> stale_list;
     // in-memory clone of system docs for reusable block info
     // (they are pointed to by stale-block-tree)
-    AvlTree stale_info_tree{};
-    // temporary tree for merging stale regions
-    AvlTree mergetree{};
+    std::map<filemgr_header_revnum_t, std::vector<StaleInfoEntry>>
+            stale_info_tree;
+    // temporary tree for merging stale regions (pos -> len)
+    std::map<uint64_t, uint32_t> mergetree;
     std::atomic<bool> stale_info_tree_loaded{false};
 
     // in-memory index for a set of dirty index block updates
