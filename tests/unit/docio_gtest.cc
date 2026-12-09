@@ -105,8 +105,9 @@ TEST_F(DocioTest, Basic) {
     doc.length.bodylen = 190;
     handle.append_doc(&doc, 0);
 
-    keylen_t keylen = 0;
-    handle.read_doc_key(81, &keylen, keybuf.data());
+    auto key_res = handle.read_doc_key(
+            81, {reinterpret_cast<uint8_t*>(keybuf.data()), keybuf.size()});
+    (void)key_res;
 
     file->commit(true, nullptr);
     file->close(true, nullptr, nullptr);
@@ -149,8 +150,9 @@ TEST_F(DocioTest, ActualStaleRegions) {
     std::fill_n(bodybuf.begin(), 1000, 'x');
     bodybuf[1000] = '\0';
     doc.length.bodylen = 1001;
-    const uint64_t offset = handle.append_doc(&doc, 0);
-    ASSERT_NE(BLK_NOT_FOUND, offset);
+    auto app_res = handle.append_doc(&doc, 0);
+    ASSERT_TRUE(app_res.has_value());
+    const uint64_t offset = *app_res;
 
     // Only the regions covering 'length' bytes from 'offset' are returned,
     // so any length up to the size of the document can be used.

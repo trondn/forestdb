@@ -490,7 +490,6 @@ start:
         // get next key from hb-trie (or idtree)
         DocioObject _doc;
         // Move Main index Cursor backward...
-        int64_t _offset;
         do {
             hr = iterator->hbtrie_iterator->prev(
                     key, &iterator->_keylen, (void*)&iterator->_offset);
@@ -507,9 +506,9 @@ start:
             }
             // deletion check
             memset(&_doc, 0x0, sizeof(DocioObject));
-            _offset =
+            auto read_res =
                     dhandle->read_doc_key_meta(iterator->_offset, &_doc, true);
-            if (_offset <= 0) { // read fail
+            if (!read_res || *read_res == 0) { // read fail
                 continue; // get prev doc
             }
             if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
@@ -657,7 +656,6 @@ start:
         // get next key from hb-trie (or idtree)
         DocioObject _doc;
         // Move Main index Cursor forward...
-        int64_t _offset;
         do {
             hr = iterator->hbtrie_iterator->next(
                     key, &iterator->_keylen, (void*)&iterator->_offset);
@@ -673,9 +671,9 @@ start:
             }
             // deletion check
             memset(&_doc, 0x0, sizeof(DocioObject));
-            _offset =
+            auto read_res =
                     dhandle->read_doc_key_meta(iterator->_offset, &_doc, true);
-            if (_offset <= 0) { // read fail
+            if (!read_res || *read_res == 0) { // read fail
                 continue; // get next doc
             }
             if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
@@ -822,7 +820,6 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     int size_chunk = iterator->handle->config.chunksize;
     uint8_t *seek_key_kv;
     std::vector<uint8_t> seek_key_kv_storage;
-    int64_t _offset;
     size_t seek_keylen_kv;
     bool skip_wal = false, fetch_next = true, fetch_wal = true;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
@@ -939,9 +936,9 @@ fetch_hbtrie:
                    hr == HBTrieResult::HBTRIE_RESULT_SUCCESS && fetch_next) {
                 fetch_next = false;
                 memset(&_doc, 0x0, sizeof(DocioObject));
-                _offset = iterator->handle->dhandle->read_doc_key_meta(
+                auto read_res = iterator->handle->dhandle->read_doc_key_meta(
                         iterator->_offset, &_doc, true);
-                if (_offset <= 0) { // read fail
+                if (!read_res || *read_res == 0) { // read fail
                     fetch_next = true; // get next
                 } else if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
                     free(_doc.key);
@@ -997,9 +994,9 @@ fetch_hbtrie:
                    hr == HBTrieResult::HBTRIE_RESULT_SUCCESS && fetch_next) {
                 fetch_next = false;
                 memset(&_doc, 0x0, sizeof(DocioObject));
-                _offset = iterator->handle->dhandle->read_doc_key_meta(
+                auto read_res = iterator->handle->dhandle->read_doc_key_meta(
                         iterator->_offset, &_doc, true);
-                if (_offset <= 0) { // read fail
+                if (!read_res || *read_res == 0) { // read fail
                     fetch_next = true; // get prev
                 } else if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
                     free(_doc.key);
@@ -1705,10 +1702,11 @@ start_seq:
         _doc.meta = nullptr;
         _doc.body = nullptr;
 
-        int64_t _offset = dhandle->read_doc_key_meta(offset, &_doc, true);
-        if (_offset <= 0) {
-            return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
+        auto read_res = dhandle->read_doc_key_meta(offset, &_doc, true);
+        if (!read_res || *read_res == 0) {
+            return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
+        uint64_t wal_offset = *read_res;
         if (_doc.length.flag & DOCIO_DELETED &&
             (iterator->opt & FDB_ITR_NO_DELETES)) {
             free(_doc.key);
@@ -1724,7 +1722,7 @@ start_seq:
                     &iterator->handle->shandle->cmp_info,
                     iterator->handle->shandle,
                     &doc_kv,
-                    (uint64_t*)&_offset) == FDB_RESULT_SUCCESS &&
+                    &wal_offset) == FDB_RESULT_SUCCESS &&
             iterator->start_seqnum <= doc_kv.seqnum &&
             doc_kv.seqnum <= iterator->end_seqnum) {
             free(_doc.key);
@@ -1747,17 +1745,16 @@ start_seq:
             free(_doc.meta);
             goto start_seq;
         } else { // If present in HB-trie ensure it's seqnum is in range
-            int64_t hbdoc_offset;
             _hbdoc.key = _doc.key;
             _hbdoc.meta = nullptr;
             hboffset = _endian_decode(hboffset);
-            hbdoc_offset = iterator->handle->dhandle->read_doc_key_meta(
+            auto hbdoc_res = iterator->handle->dhandle->read_doc_key_meta(
                     hboffset, &_hbdoc, true);
-            if (hbdoc_offset <= 0) {
+            if (!hbdoc_res || *hbdoc_res == 0) {
                 free(_doc.key);
                 free(_doc.meta);
-                return hbdoc_offset < 0 ? (fdb_status)hbdoc_offset
-                                        : FDB_RESULT_KEY_NOT_FOUND;
+                return !hbdoc_res ? hbdoc_res.error()
+                                  : FDB_RESULT_KEY_NOT_FOUND;
             }
 
             if (_doc.seqnum < _hbdoc.seqnum &&
@@ -1902,10 +1899,11 @@ start_seq:
         _doc.body = nullptr;
 
         fdb_doc doc_kv;
-        int64_t _offset = dhandle->read_doc_key_meta(offset, &_doc, true);
-        if (_offset <= 0) {
-            return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
+        auto read_res = dhandle->read_doc_key_meta(offset, &_doc, true);
+        if (!read_res || *read_res == 0) {
+            return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
+        uint64_t wal_offset = *read_res;
         if (_doc.length.flag & DOCIO_DELETED && (iterator->opt & FDB_ITR_NO_DELETES)) {
             free(_doc.key);
             free(_doc.meta);
@@ -1919,7 +1917,7 @@ start_seq:
                     &iterator->handle->shandle->cmp_info,
                     iterator->handle->shandle,
                     &doc_kv,
-                    (uint64_t*)&_offset) == FDB_RESULT_SUCCESS &&
+                    &wal_offset) == FDB_RESULT_SUCCESS &&
             iterator->start_seqnum <= doc_kv.seqnum &&
             doc_kv.seqnum <= iterator->end_seqnum) {
             free(_doc.key);
@@ -1942,17 +1940,16 @@ start_seq:
             free(_doc.meta);
             goto start_seq;
         } else { // If present in HB-trie ensure it's seqnum is in range
-            int64_t hbdoc_offset;
             _hbdoc.key = _doc.key;
             _hbdoc.meta = nullptr;
             hboffset = _endian_decode(hboffset);
-            hbdoc_offset = iterator->handle->dhandle->read_doc_key_meta(
+            auto hbdoc_res = iterator->handle->dhandle->read_doc_key_meta(
                     hboffset, &_hbdoc, true);
-            if (hbdoc_offset <= 0) {
+            if (!hbdoc_res || *hbdoc_res == 0) {
                 free(_doc.key);
                 free(_doc.meta);
-                return hbdoc_offset < 0 ? (fdb_status)hbdoc_offset
-                                        : FDB_RESULT_KEY_NOT_FOUND;
+                return !hbdoc_res ? hbdoc_res.error()
+                                  : FDB_RESULT_KEY_NOT_FOUND;
             }
             if (_doc.seqnum < _hbdoc.seqnum &&
                 _hbdoc.seqnum <= iterator->end_seqnum) {
@@ -2113,10 +2110,10 @@ static fdb_status fdb_iterator_get_impl(fdb_iterator* iterator, fdb_doc** doc) {
         alloced_body = _doc.body ? false : true;
     }
 
-    int64_t _offset = dhandle->read_doc(offset, &_doc, true);
-    if (_offset <= 0) {
+    auto read_res = dhandle->read_doc(offset, &_doc, true);
+    if (!read_res || *read_res == 0) {
         iterator->handle->release_busy();
-        return _offset < 0 ? (fdb_status) _offset : FDB_RESULT_KEY_NOT_FOUND;
+        return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
     }
     if (_doc.length.flag & DOCIO_DELETED &&
         (iterator->opt & FDB_ITR_NO_DELETES)) {
@@ -2182,7 +2179,6 @@ static fdb_status fdb_iterator_get_metaonly_impl(fdb_iterator* iterator,
     DocioObject _doc;
     fdb_status ret = FDB_RESULT_SUCCESS;
     uint64_t offset;
-    int64_t _offset;
     DocioHandle* dhandle;
     size_t size_chunk = iterator->handle->config.chunksize;
     bool alloced_key, alloced_meta;
@@ -2219,10 +2215,10 @@ static fdb_status fdb_iterator_get_metaonly_impl(fdb_iterator* iterator,
         alloced_meta = _doc.meta ? false : true;
     }
 
-    _offset = dhandle->read_doc_key_meta(offset, &_doc, true);
-    if (_offset <= 0) {
+    auto read_res = dhandle->read_doc_key_meta(offset, &_doc, true);
+    if (!read_res || *read_res == 0) {
         iterator->handle->release_busy();
-        return _offset < 0 ? (fdb_status)_offset : FDB_RESULT_KEY_NOT_FOUND;
+        return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
     }
     if (_doc.length.flag & DOCIO_DELETED &&
             (iterator->opt & FDB_ITR_NO_DELETES)) {

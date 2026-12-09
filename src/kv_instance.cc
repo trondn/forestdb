@@ -950,7 +950,6 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
     static constexpr char doc_key[] = "KV_header";
     uint64_t kv_info_offset, prev_offset;
     DocioObject doc;
-    DocioLength doc_len;
     FileMgr* file = handle->file;
     DocioHandle* dhandle = handle->dhandle;
 
@@ -966,13 +965,13 @@ uint64_t fdb_kvs_header_append(fdb_kvs_handle *handle)
     doc.length.metalen = 0;
     doc.length.bodylen = data.size();
     doc.seqnum = 0;
-    kv_info_offset = dhandle->append_doc_system(&doc);
+    auto app_res = dhandle->append_doc_system(&doc);
+    kv_info_offset = app_res.value_or(BLK_NOT_FOUND);
 
     if (prev_offset != BLK_NOT_FOUND) {
-        if (handle->dhandle->read_doc_length(&doc_len, prev_offset) ==
-            FDB_RESULT_SUCCESS) {
+        if (auto len_res = handle->dhandle->read_doc_length(prev_offset)) {
             // mark stale
-            handle->file->mark_stale(prev_offset, _fdb_get_docsize(doc_len));
+            handle->file->mark_stale(prev_offset, _fdb_get_docsize(*len_res));
         }
     }
 
@@ -984,15 +983,14 @@ void fdb_kvs_header_read(KvsHeader* kv_header,
                          uint64_t kv_info_offset,
                          uint64_t version,
                          bool only_seq_nums) {
-    int64_t offset;
     DocioObject doc;
 
     memset(&doc, 0, sizeof(DocioObject));
-    offset = dhandle->read_doc(kv_info_offset, &doc, true);
+    auto read_res = dhandle->read_doc(kv_info_offset, &doc, true);
 
-    if (offset <= 0) {
+    if (!read_res || *read_res == 0) {
         fdb_log(dhandle->get_log_callback(),
-                (fdb_status)offset,
+                !read_res ? read_res.error() : FDB_RESULT_READ_FAIL,
                 "Failed to read a KV header with the offset {} from a database "
                 "file '{}'",
                 kv_info_offset,
@@ -1056,19 +1054,17 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
                          &compacted_filename,
                          nullptr);
 
-        int64_t doc_offset;
         KvsHeader* kv_header;
         DocioObject doc;
 
         _fdb_kvs_header_create(&kv_header);
         memset(&doc, 0, sizeof(DocioObject));
-        doc_offset = handle->dhandle->read_doc(kv_info_offset, &doc, true);
+        auto read_res = handle->dhandle->read_doc(kv_info_offset, &doc, true);
 
-        if (doc_offset <= 0) {
+        if (!read_res || *read_res == 0) {
             // fail
             _fdb_kvs_header_free(kv_header);
             return 0;
-
         }
         _fdb_kvs_header_import(
                 kv_header, doc.body, doc.length.bodylen, version, false);

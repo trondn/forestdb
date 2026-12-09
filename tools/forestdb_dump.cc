@@ -96,7 +96,6 @@ void print_doc(fdb_kvs_handle* db,
                uint64_t offset,
                DumpOption* opt) {
     uint8_t is_wal_entry;
-    int64_t _offset;
     void *key;
     keylen_t keylen;
     fdb_status wr;
@@ -106,14 +105,14 @@ void print_doc(fdb_kvs_handle* db,
 
     memset(&doc, 0, sizeof(DocioObject));
 
-    _offset = db->dhandle->read_doc(offset, &doc, true);
-    if (_offset <= 0) {
+    auto read_res = db->dhandle->read_doc(offset, &doc, true);
+    if (!read_res || *read_res == 0) {
         return;
     }
     if (doc.length.flag & DOCIO_TXN_COMMITTED) {
         offset = doc.doc_offset;
-        _offset = db->dhandle->read_doc(offset, &doc, true);
-        if (_offset <= 0) {
+        read_res = db->dhandle->read_doc(offset, &doc, true);
+        if (!read_res || *read_res == 0) {
             return;
         }
     }

@@ -100,7 +100,6 @@ static void fdb_add_inmem_stale_info(fdb_kvs_handle* handle,
 void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
 {
     uint8_t keybuf[64];
-    int64_t ret;
     bid_t offset, _offset, prev_offset;
     filemgr_header_revnum_t revnum, _revnum;
     BTreeIterator bit;
@@ -135,11 +134,11 @@ void fdb_load_inmem_stale_info(fdb_kvs_handle *handle)
             // pre-allocated buffer for key
             doc.key = (void*)keybuf;
 
-            ret = handle->dhandle->read_doc(offset, &doc, true);
-            if (ret <= 0) {
+            auto read_res = handle->dhandle->read_doc(offset, &doc, true);
+            if (!read_res || *read_res == 0) {
                 // read fail .. escape
                 fdb_log(nullptr,
-                        (fdb_status)ret,
+                        !read_res ? read_res.error() : FDB_RESULT_READ_FAIL,
                         "Error in reading a stale region info document from a "
                         "database file '{}': revnum {}, offset {}\n",
                         file->filename.c_str(),
@@ -328,7 +327,8 @@ void fdb_gather_stale_blocks(
                 doc.length.metalen = 0;
                 doc.length.bodylen = offset;
                 doc.seqnum = 0;
-                doc_offset = handle->dhandle->append_doc_system(&doc);
+                auto app_res = handle->dhandle->append_doc_system(&doc);
+                doc_offset = app_res.value_or(BLK_NOT_FOUND);
 
                 // insert into stale-block tree
                 _doc_offset = _endian_encode(doc_offset);
@@ -612,7 +612,8 @@ ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
                 // pre-allocated buffer for key
                 doc.key = (void*)keybuf;
 
-                if (handle->dhandle->read_doc(offset, &doc, true) <= 0) {
+                auto read_res = handle->dhandle->read_doc(offset, &doc, true);
+                if (!read_res || *read_res == 0) {
                     // read fail .. escape
                     offset = BLK_NOT_FOUND;
                     continue;
