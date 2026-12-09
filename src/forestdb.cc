@@ -295,7 +295,6 @@ void fdb_dummy_log_callback(int err_code, const char *err_msg, void *ctx_data)
     (void)err_code;
     (void)err_msg;
     (void)ctx_data;
-    return;
 }
 
 inline void _fdb_restore_wal(fdb_kvs_handle* handle,
@@ -1603,9 +1602,7 @@ static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
     // seqtrie and seqtree share storage; which one is used depends on the
     // KV instance mode
     if (handle->kvs) {
-        if (handle->seqtrie) {
-            delete handle->seqtrie;
-        }
+        delete handle->seqtrie;
     } else if (handle->seqtree) {
         free(handle->seqtree->get_kv_ops());
         free(handle->seqtree);

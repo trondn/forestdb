@@ -1056,7 +1056,7 @@ HBTrieResult HBTrieIterator::next_value_only(void* value_buf) {
 
     hr = next_impl(btreeit_list.begin(),
                    nullptr,
-                   0,
+                   nullptr,
                    value_buf,
                    HBTRIE_PREFIX_MATCH_ONLY);
     if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
