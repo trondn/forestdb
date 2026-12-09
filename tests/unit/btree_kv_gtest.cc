@@ -126,8 +126,8 @@ TEST_P(BtreeKvTest, InitVar) {
     // initialized
     std::vector<uint8_t> key_storage(ksize);
     std::vector<uint8_t> value_storage(vsize);
-    tree.ksize = ksize;
-    tree.vsize = vsize;
+    tree.set_ksize(ksize);
+    tree.set_vsize(vsize);
     kv_ops->init_kv_var(&tree, key_storage.data(), value_storage.data());
     EXPECT_EQ(0, key_storage[0]);
     EXPECT_EQ(0, value_storage[0]);
@@ -321,16 +321,16 @@ TEST_P(BtreeKvTest, SetKey) {
     BTree tree{};
     std::string src = "srckey";
     std::vector<char> dst(src.size());
-    tree.ksize = src.size();
+    tree.set_ksize(src.size());
     kv_ops->set_key(&tree, dst.data(), src.data());
-    EXPECT_EQ(0, std::memcmp(dst.data(), src.data(), tree.ksize));
+    EXPECT_EQ(0, std::memcmp(dst.data(), src.data(), tree.get_ksize()));
 }
 
 TEST_P(BtreeKvTest, SetValue) {
     uint64_t value_dst = 0;
     uint64_t value_src = 100;
     BTree tree{};
-    tree.vsize = sizeof(value_dst);
+    tree.set_vsize(sizeof(value_dst));
 
     // set_value() takes (tree, dst, src)
     kv_ops->set_value(&tree, &value_dst, &value_src);
@@ -382,13 +382,14 @@ TEST_P(BtreeKvTest, GetKvSize) {
     BTree tree{};
     int value = 1;
     std::string key = "teststring";
-    tree.ksize = key.size();
-    tree.vsize = sizeof(value);
+    tree.set_ksize(key.size());
+    tree.set_vsize(sizeof(value));
 
     EXPECT_EQ(key.size() + sizeof(value),
               kv_ops->get_kv_size(&tree, key.data(), &value));
     // NULL key
-    EXPECT_EQ(size_t{tree.vsize}, kv_ops->get_kv_size(&tree, nullptr, &value));
+    EXPECT_EQ(size_t{tree.get_vsize()},
+              kv_ops->get_kv_size(&tree, nullptr, &value));
     // NULL value
     EXPECT_EQ(key.size(), kv_ops->get_kv_size(&tree, key.data(), nullptr));
     // NULL key and value

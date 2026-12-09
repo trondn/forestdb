@@ -248,7 +248,7 @@ TEST(BtreeStrKvTest, InitVar) {
     // initialized
     std::vector<uint8_t> key_storage(ksize, 0xff);
     std::vector<uint8_t> value_storage(vsize, 0xff);
-    tree.vsize = vsize;
+    tree.set_vsize(vsize);
     kv_ops->init_kv_var(&tree, key_storage.data(), value_storage.data());
     EXPECT_EQ(0, key_storage[0]);
     EXPECT_EQ(0, value_storage[0]);
@@ -567,7 +567,7 @@ TEST(BtreeStrKvTest, SetStrValue) {
     uint64_t v_dst = 0;
     uint64_t v_src = 100;
     BTree tree{};
-    tree.vsize = sizeof(v_dst);
+    tree.set_vsize(sizeof(v_dst));
     KvOpsPtr kv_ops(btree_str_kv_get_kb64_vb64(nullptr));
     ASSERT_NE(nullptr, kv_ops);
 
@@ -639,18 +639,18 @@ TEST(BtreeStrKvTest, GetStrKvSize) {
     BTreeKVOps* kv_ops = init_ops(kv_ops_storage);
     BTree tree{};
     int value = 1;
-    tree.vsize = sizeof(value);
+    tree.set_vsize(sizeof(value));
     std::string str = "teststring";
     const size_t str_len = str.size() + 1;
     KeySlot key(construct_key(str.c_str(), str_len));
 
     // get/verify size of kv string
     size_t size = kv_ops->get_kv_size(&tree, key.addr(), &value);
-    EXPECT_EQ(str_len + sizeof(key_len_t) + tree.vsize, size);
+    EXPECT_EQ(str_len + sizeof(key_len_t) + tree.get_vsize(), size);
 
     // verify with NULL key
     size = kv_ops->get_kv_size(&tree, nullptr, &value);
-    EXPECT_EQ(size_t{tree.vsize}, size);
+    EXPECT_EQ(size_t{tree.get_vsize()}, size);
 
     // verify with NULL value
     size = kv_ops->get_kv_size(&tree, key.addr(), nullptr);
@@ -792,7 +792,7 @@ TEST(BtreeStrKvTest, FreeKvVar) {
     BTreeKVOps* kv_ops = init_ops(kv_ops_storage);
     BTree tree{};
     int value = 1;
-    tree.vsize = sizeof(value);
+    tree.set_vsize(sizeof(value));
     std::string str = "teststring";
     KeySlot key(construct_key(str.c_str(), str.size() + 1));
 

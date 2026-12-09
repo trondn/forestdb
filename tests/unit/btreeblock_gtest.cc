@@ -154,7 +154,7 @@ TEST_F(BtreeBlockTest, Basic) {
                          btreeblk_get_ops(),
                          btree_kv_get_ku64_vu64(),
                          nodesize,
-                         btree.root_bid);
+                         btree.get_root_bid());
     btree2.print_node(print_btree);
 
     btree_handle.reset();
@@ -380,8 +380,8 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                0x0,
                {meta_buf.data(), 120});
-    EXPECT_TRUE(is_subblock(btree.root_bid));
-    subbid2bid(btree.root_bid, &subblock_no, &subblock_idx, &bid);
+    EXPECT_TRUE(is_subblock(btree.get_root_bid()));
+    subbid2bid(btree.get_root_bid(), &subblock_no, &subblock_idx, &bid);
     EXPECT_EQ(1U, subblock_no);
     bhandle.reset();
 
@@ -394,8 +394,8 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                0x0,
                {meta_buf.data(), 250});
-    EXPECT_TRUE(is_subblock(btree.root_bid));
-    subbid2bid(btree.root_bid, &subblock_no, &subblock_idx, &bid);
+    EXPECT_TRUE(is_subblock(btree.get_root_bid()));
+    subbid2bid(btree.get_root_bid(), &subblock_no, &subblock_idx, &bid);
     EXPECT_EQ(2U, subblock_no);
     bhandle.reset();
 
@@ -408,8 +408,8 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                0x0,
                {meta_buf.data(), 510});
-    EXPECT_TRUE(is_subblock(btree.root_bid));
-    subbid2bid(btree.root_bid, &subblock_no, &subblock_idx, &bid);
+    EXPECT_TRUE(is_subblock(btree.get_root_bid()));
+    subbid2bid(btree.get_root_bid(), &subblock_no, &subblock_idx, &bid);
     EXPECT_EQ(3U, subblock_no);
     bhandle.reset();
 
@@ -422,8 +422,8 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                0x0,
                {meta_buf.data(), 1020});
-    EXPECT_TRUE(is_subblock(btree.root_bid));
-    subbid2bid(btree.root_bid, &subblock_no, &subblock_idx, &bid);
+    EXPECT_TRUE(is_subblock(btree.get_root_bid()));
+    subbid2bid(btree.get_root_bid(), &subblock_no, &subblock_idx, &bid);
     EXPECT_EQ(4U, subblock_no);
     bhandle.reset();
 
@@ -436,7 +436,7 @@ TEST_F(BtreeBlockTest, Subblock) {
                sizeof(uint64_t),
                0x0,
                {meta_buf.data(), 2040});
-    EXPECT_FALSE(is_subblock(btree.root_bid));
+    EXPECT_FALSE(is_subblock(btree.get_root_bid()));
     bhandle.reset();
 
     bhandle.init(file, blocksize);
