@@ -36,16 +36,21 @@
 #include <vector>
 
 // lexicographically compares two variable-length binary streams
-static int _fdb_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
-{
-    if (keylen1 == keylen2) {
-        return memcmp(key1, key2, keylen1);
-    }
+static int _fdb_keycmp(void* key1, size_t keylen1, void* key2, size_t keylen2) {
     size_t len = std::min(keylen1, keylen2);
-    int cmp = memcmp(key1, key2, len);
-    if (cmp != 0)
-        return cmp;
-    return ((int)keylen1 - (int)keylen2);
+    if (len > 0) {
+        int cmp = std::memcmp(key1, key2, len);
+        if (cmp != 0) {
+            return cmp;
+        }
+    }
+    if (keylen1 < keylen2) {
+        return -1;
+    }
+    if (keylen1 > keylen2) {
+        return 1;
+    }
+    return 0;
 }
 
 static int _fdb_key_cmp(fdb_iterator *iterator, void *key1, size_t keylen1,
