@@ -44,7 +44,7 @@
 #endif
 
 // NBUCKET must be power of 2
-#define NBUCKET (1024)
+enum { NBUCKET = (1024) };
 
 // global static variables
 /**

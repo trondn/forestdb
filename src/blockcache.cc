@@ -37,9 +37,7 @@
 // global lock (protects fnamedic and the creation of a file's cache)
 static std::mutex bcache_lock;
 
-#define BCACHE_DIRTY (0x1)
-#define BCACHE_IMMUTABLE (0x2)
-#define BCACHE_FREE (0x4)
+enum { BCACHE_DIRTY = (0x1), BCACHE_IMMUTABLE = (0x2), BCACHE_FREE = (0x4) };
 
 struct BcacheItem {
     // BID

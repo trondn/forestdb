@@ -44,7 +44,7 @@
 #include <thread>
 #include <vector>
 
-#define COMPACTOR_META_VERSION (1)
+enum { COMPACTOR_META_VERSION = (1) };
 #define MAX_FNAMELEN (FDB_MAX_FILENAME_LEN)
 
 /**

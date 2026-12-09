@@ -26,7 +26,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#define HBTRIE_EOK (0xF0)
+enum { HBTRIE_EOK = (0xF0) };
 
 #define CHUNK_FLAG (0x8000)
 struct HBTrieMeta {
@@ -371,8 +371,7 @@ HBTrieResult HBTrieIterator::last() {
 }
 
 // recursive function
-#define HBTRIE_PREFIX_MATCH_ONLY (0x1)
-#define HBTRIE_PARTIAL_MATCH (0x2)
+enum { HBTRIE_PREFIX_MATCH_ONLY = (0x1), HBTRIE_PARTIAL_MATCH = (0x2) };
 HBTrieResult HBTrieIterator::prev_impl(
         std::list<HBTrieIteratorItem>::iterator item_it,
         void* key_buf,
@@ -1583,7 +1582,7 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
 }
 
 // suppose that VALUE and OLDVALUE_OUT are based on the same endian in hb+trie
-#define HBTRIE_PARTIAL_UPDATE (0x1)
+enum { HBTRIE_PARTIAL_UPDATE = (0x1) };
 HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                                  void* value,
                                  void* oldvalue_out,

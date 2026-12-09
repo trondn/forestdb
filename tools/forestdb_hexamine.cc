@@ -19,7 +19,9 @@
 #include <chrono>
 #include <thread>
 
-#define MAX_FILE_SIZE 1610612736 // 1.5 GB
+enum {
+    MAX_FILE_SIZE = 1610612736 // 1.5 GB
+};
 /**
  * How to Use this tool to examine forestdb files with help of gdb
  * ---------------------------------------------------------------
@@ -85,7 +87,7 @@ enum blk_type {
     DOC_BLK = 0xdd
 };
 
-#define BLK_SIZE 4096
+enum { BLK_SIZE = 4096 };
 #pragma pack(1)
 
 struct dblock {
