@@ -7,6 +7,8 @@
 
 #include "system_resource_stats.h"
 
+#include <fstream>
+
 #if defined(_WIN32)
 #include <Windows.h>
 #else
@@ -34,8 +36,18 @@ int64_t get_memory_size() {
     }
     return 0; /* Failed? */
 #else
-    return (int64_t)sysconf( _SC_PHYS_PAGES )
-           * (int64_t)sysconf( _SC_PAGESIZE );
+    auto ram_size = static_cast<int64_t>(sysconf(_SC_PHYS_PAGES)) *
+                    static_cast<int64_t>(sysconf(_SC_PAGESIZE));
+#if defined(__linux__)
+    /* handle the control group case if needed */
+    std::ifstream mem_limit_file("/sys/fs/cgroup/memory/memory.limit_in_bytes");
+    uint64_t mem_limit_size = 0;
+    if (mem_limit_file >> mem_limit_size && ram_size > 0 &&
+        mem_limit_size < static_cast<uint64_t>(ram_size)) {
+        ram_size = static_cast<int64_t>(mem_limit_size);
+    }
+#endif /* __linux__ */
+    return ram_size;
 #endif
 }
 

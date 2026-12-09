@@ -717,23 +717,7 @@ static fdb_status fdb_init_locked(const fdb_config& config) {
 
     CompactorConfig c_config;
     FileMgrConfig f_config{};
-    auto ram_size = (double)get_memory_size();
-
-#if defined(__linux__)
-    /* handle the control group case if needed */
-    uint64_t mem_limit_size = 0;
-    FILE* mem_limit_file;
-    char cgroup_file[] = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
-
-    mem_limit_file = fopen(cgroup_file, "r");
-    if (mem_limit_file) {
-        if (fscanf(mem_limit_file, "%" _F64, &mem_limit_size) == 1 &&
-            ram_size > mem_limit_size) {
-            ram_size = mem_limit_size;
-        }
-        fclose(mem_limit_file);
-    }
-#endif /* __linux__ */
+    const double ram_size = get_memory_size();
 
     if (ram_size * BCACHE_MEMORY_THRESHOLD < (double)config.buffercache_size) {
         return FDB_RESULT_TOO_BIG_BUFFER_CACHE;
