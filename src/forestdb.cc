@@ -42,6 +42,7 @@
 #include "compactor.h"
 #include "configuration.h"
 #include "docio.h"
+#include "exception_barrier.h"
 #include "fdb_internal.h"
 #include "filemgr.h"
 #include "filemgr_ops.h"
@@ -763,9 +764,7 @@ static fdb_status fdb_init_locked(const fdb_config& config) {
     return FDB_RESULT_SUCCESS;
 }
 
-LIBFDB_API
-fdb_status fdb_init(fdb_config *config)
-{
+static fdb_status fdb_init_impl(fdb_config* config) {
     fdb_config _config;
 
     if (config) {
@@ -785,20 +784,34 @@ fdb_status fdb_init(fdb_config *config)
 }
 
 LIBFDB_API
-fdb_config fdb_get_default_config(void) {
+fdb_status fdb_init(fdb_config* config) {
+    return fdb_catch_exceptions([&]() { return fdb_init_impl(config); });
+}
+
+static fdb_config fdb_get_default_config_impl(void) {
     return get_default_config();
 }
 
 LIBFDB_API
-fdb_kvs_config fdb_get_default_kvs_config(void) {
+fdb_config fdb_get_default_config(void) {
+    return fdb_catch_exceptions_with_fallback(
+            fdb_config{}, [&]() { return fdb_get_default_config_impl(); });
+}
+
+static fdb_kvs_config fdb_get_default_kvs_config_impl(void) {
     return get_default_kvs_config();
 }
 
 LIBFDB_API
-fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
-                    const char *filename,
-                    fdb_config *fconfig)
-{
+fdb_kvs_config fdb_get_default_kvs_config(void) {
+    return fdb_catch_exceptions_with_fallback(fdb_kvs_config{}, [&]() {
+        return fdb_get_default_kvs_config_impl();
+    });
+}
+
+static fdb_status fdb_open_impl(fdb_file_handle** ptr_fhandle,
+                                const char* filename,
+                                fdb_config* fconfig) {
     fdb_config config;
     LATENCY_STAT_START();
 
@@ -840,13 +853,19 @@ fdb_status fdb_open(fdb_file_handle **ptr_fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
-                               const char *filename,
-                               fdb_config *fconfig,
-                               size_t num_functions,
-                               char **kvs_names,
-                               fdb_custom_cmp_variable *functions)
-{
+fdb_status fdb_open(fdb_file_handle** ptr_fhandle,
+                    const char* filename,
+                    fdb_config* fconfig) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_open_impl(ptr_fhandle, filename, fconfig); });
+}
+
+static fdb_status fdb_open_custom_cmp_impl(fdb_file_handle** ptr_fhandle,
+                                           const char* filename,
+                                           fdb_config* fconfig,
+                                           size_t num_functions,
+                                           char** kvs_names,
+                                           fdb_custom_cmp_variable* functions) {
     fdb_config config;
 
     if (fconfig) {
@@ -894,6 +913,23 @@ fdb_status fdb_open_custom_cmp(fdb_file_handle **ptr_fhandle,
     return fs;
 }
 
+LIBFDB_API
+fdb_status fdb_open_custom_cmp(fdb_file_handle** ptr_fhandle,
+                               const char* filename,
+                               fdb_config* fconfig,
+                               size_t num_functions,
+                               char** kvs_names,
+                               fdb_custom_cmp_variable* functions) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_open_custom_cmp_impl(ptr_fhandle,
+                                        filename,
+                                        fconfig,
+                                        num_functions,
+                                        kvs_names,
+                                        functions);
+    });
+}
+
 std::expected<fdb_file_handle*, fdb_status> fdb_open_for_compactor(
         const char* filename,
         fdb_config* fconfig,
@@ -918,11 +954,9 @@ std::expected<fdb_file_handle*, fdb_status> fdb_open_for_compactor(
     return fhandle.release();
 }
 
-LIBFDB_API
-fdb_status fdb_snapshot_open(fdb_kvs_handle *handle_in,
-                             fdb_kvs_handle **ptr_handle, fdb_seqnum_t seqnum)
-{
-
+static fdb_status fdb_snapshot_open_impl(fdb_kvs_handle* handle_in,
+                                         fdb_kvs_handle** ptr_handle,
+                                         fdb_seqnum_t seqnum) {
     if (!handle_in || !ptr_handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -1118,12 +1152,19 @@ fdb_snapshot_open_start:
     return fs;
 }
 
+LIBFDB_API
+fdb_status fdb_snapshot_open(fdb_kvs_handle* handle_in,
+                             fdb_kvs_handle** ptr_handle,
+                             fdb_seqnum_t seqnum) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_snapshot_open_impl(handle_in, ptr_handle, seqnum);
+    });
+}
+
 static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in);
 
-LIBFDB_API
-fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
-{
-
+static fdb_status fdb_rollback_impl(fdb_kvs_handle** handle_ptr,
+                                    fdb_seqnum_t seqnum) {
     fdb_config config;
     fdb_kvs_handle *handle_in, *handle;
     fdb_status fs;
@@ -1249,10 +1290,13 @@ fdb_status fdb_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
 }
 
 LIBFDB_API
-fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
-                            fdb_snapshot_marker_t marker)
-{
+fdb_status fdb_rollback(fdb_kvs_handle** handle_ptr, fdb_seqnum_t seqnum) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_rollback_impl(handle_ptr, seqnum); });
+}
 
+static fdb_status fdb_rollback_all_impl(fdb_file_handle* fhandle,
+                                        fdb_snapshot_marker_t marker) {
     fdb_config config;
     fdb_kvs_handle *super_handle;
     fdb_kvs_handle rhandle{};
@@ -1379,6 +1423,13 @@ fdb_status fdb_rollback_all(fdb_file_handle *fhandle,
     }
 
     return fs;
+}
+
+LIBFDB_API
+fdb_status fdb_rollback_all(fdb_file_handle* fhandle,
+                            fdb_snapshot_marker_t marker) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_rollback_all_impl(fhandle, marker); });
 }
 
 static void _fdb_init_file_config(const fdb_config* config,
@@ -2299,11 +2350,9 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     return status;
 }
 
-LIBFDB_API
-fdb_status fdb_set_log_callback(fdb_kvs_handle *handle,
-                                fdb_log_callback log_callback,
-                                void *ctx_data)
-{
+static fdb_status fdb_set_log_callback_impl(fdb_kvs_handle* handle,
+                                            fdb_log_callback log_callback,
+                                            void* ctx_data) {
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -2314,16 +2363,32 @@ fdb_status fdb_set_log_callback(fdb_kvs_handle *handle,
 }
 
 LIBFDB_API
-void fdb_set_fatal_error_callback(fdb_fatal_error_callback err_callback)
-{
+fdb_status fdb_set_log_callback(fdb_kvs_handle* handle,
+                                fdb_log_callback log_callback,
+                                void* ctx_data) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_set_log_callback_impl(handle, log_callback, ctx_data);
+    });
+}
+
+static void fdb_set_fatal_error_callback_impl(
+        fdb_fatal_error_callback err_callback) {
     fatal_error_callback = err_callback;
 }
 
 LIBFDB_API
-fdb_status fdb_doc_create(fdb_doc **doc, const void *key, size_t keylen,
-                          const void *meta, size_t metalen,
-                          const void *body, size_t bodylen)
-{
+void fdb_set_fatal_error_callback(fdb_fatal_error_callback err_callback) {
+    fdb_catch_exceptions_void(
+            [&]() { fdb_set_fatal_error_callback_impl(err_callback); });
+}
+
+static fdb_status fdb_doc_create_impl(fdb_doc** doc,
+                                      const void* key,
+                                      size_t keylen,
+                                      const void* meta,
+                                      size_t metalen,
+                                      const void* body,
+                                      size_t bodylen) {
     if (doc == nullptr || keylen > FDB_MAX_KEYLEN ||
         metalen > FDB_MAX_METALEN || bodylen > FDB_MAX_BODYLEN) {
         return FDB_RESULT_INVALID_ARGS;
@@ -2376,10 +2441,24 @@ fdb_status fdb_doc_create(fdb_doc **doc, const void *key, size_t keylen,
 }
 
 LIBFDB_API
-fdb_status fdb_doc_update(fdb_doc **doc,
-                          const void *meta, size_t metalen,
-                          const void *body, size_t bodylen)
-{
+fdb_status fdb_doc_create(fdb_doc** doc,
+                          const void* key,
+                          size_t keylen,
+                          const void* meta,
+                          size_t metalen,
+                          const void* body,
+                          size_t bodylen) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_doc_create_impl(
+                doc, key, keylen, meta, metalen, body, bodylen);
+    });
+}
+
+static fdb_status fdb_doc_update_impl(fdb_doc** doc,
+                                      const void* meta,
+                                      size_t metalen,
+                                      const void* body,
+                                      size_t bodylen) {
     if (doc == nullptr || metalen > FDB_MAX_METALEN ||
         bodylen > FDB_MAX_BODYLEN) {
         return FDB_RESULT_INVALID_ARGS;
@@ -2417,9 +2496,17 @@ fdb_status fdb_doc_update(fdb_doc **doc,
 }
 
 LIBFDB_API
-void fdb_doc_set_seqnum(fdb_doc *doc,
-                        const fdb_seqnum_t seqnum)
-{
+fdb_status fdb_doc_update(fdb_doc** doc,
+                          const void* meta,
+                          size_t metalen,
+                          const void* body,
+                          size_t bodylen) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_doc_update_impl(doc, meta, metalen, body, bodylen);
+    });
+}
+
+static void fdb_doc_set_seqnum_impl(fdb_doc* doc, const fdb_seqnum_t seqnum) {
     if (doc) {
         doc->seqnum = seqnum;
         if (seqnum != SEQNUM_NOT_USED) {
@@ -2430,10 +2517,13 @@ void fdb_doc_set_seqnum(fdb_doc *doc,
     }
 }
 
-// doc MUST BE allocated by malloc
 LIBFDB_API
-fdb_status fdb_doc_free(fdb_doc *doc)
-{
+void fdb_doc_set_seqnum(fdb_doc* doc, const fdb_seqnum_t seqnum) {
+    fdb_catch_exceptions_void([&]() { fdb_doc_set_seqnum_impl(doc, seqnum); });
+}
+
+// doc MUST BE allocated by malloc
+static fdb_status fdb_doc_free_impl(fdb_doc* doc) {
     if (doc) {
         free(doc->key);
         free(doc->meta);
@@ -2441,6 +2531,11 @@ fdb_status fdb_doc_free(fdb_doc *doc)
         free(doc);
     }
     return FDB_RESULT_SUCCESS;
+}
+
+LIBFDB_API
+fdb_status fdb_doc_free(fdb_doc* doc) {
+    return fdb_catch_exceptions([&]() { return fdb_doc_free_impl(doc); });
 }
 
 inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
@@ -3062,9 +3157,7 @@ static void _fdb_release_dirty_root(fdb_kvs_handle *handle)
     }
 }
 
-LIBFDB_API
-fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
-{
+static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     uint64_t offset;
     int64_t _offset;
     DocioObject _doc;
@@ -3205,10 +3298,13 @@ fdb_status fdb_get(fdb_kvs_handle *handle, fdb_doc *doc)
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
-// search document metadata using key
 LIBFDB_API
-fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
-{
+fdb_status fdb_get(fdb_kvs_handle* handle, fdb_doc* doc) {
+    return fdb_catch_exceptions([&]() { return fdb_get_impl(handle, doc); });
+}
+
+// search document metadata using key
+static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     uint64_t offset;
     DocioObject _doc;
     DocioHandle* dhandle;
@@ -3339,10 +3435,14 @@ fdb_status fdb_get_metaonly(fdb_kvs_handle *handle, fdb_doc *doc)
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
-// search document using sequence number
 LIBFDB_API
-fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
-{
+fdb_status fdb_get_metaonly(fdb_kvs_handle* handle, fdb_doc* doc) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_metaonly_impl(handle, doc); });
+}
+
+// search document using sequence number
+static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     uint64_t offset;
     int64_t _offset;
     DocioObject _doc;
@@ -3503,10 +3603,15 @@ fdb_status fdb_get_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
-// search document metadata using sequence number
 LIBFDB_API
-fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
-{
+fdb_status fdb_get_byseq(fdb_kvs_handle* handle, fdb_doc* doc) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_byseq_impl(handle, doc); });
+}
+
+// search document metadata using sequence number
+static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
+                                              fdb_doc* doc) {
     uint64_t offset;
     DocioObject _doc;
     DocioHandle* dhandle;
@@ -3655,6 +3760,12 @@ fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle *handle, fdb_doc *doc)
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
+LIBFDB_API
+fdb_status fdb_get_metaonly_byseq(fdb_kvs_handle* handle, fdb_doc* doc) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_metaonly_byseq_impl(handle, doc); });
+}
+
 static uint8_t equal_docs(fdb_doc* doc, DocioObject* _doc) {
     uint8_t rv = 1;
     // Compare a seq num if seq tree is enabled.
@@ -3686,9 +3797,7 @@ inline void _remove_kv_id(fdb_kvs_handle* handle, DocioObject* doc) {
 }
 
 // Retrieve a doc's metadata and body with a given doc offset in the database file.
-LIBFDB_API
-fdb_status fdb_get_byoffset(fdb_kvs_handle *handle, fdb_doc *doc)
-{
+static fdb_status fdb_get_byoffset_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -3771,13 +3880,17 @@ fdb_status fdb_get_byoffset(fdb_kvs_handle *handle, fdb_doc *doc)
     return FDB_RESULT_SUCCESS;
 }
 
+LIBFDB_API
+fdb_status fdb_get_byoffset(fdb_kvs_handle* handle, fdb_doc* doc) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_byoffset_impl(handle, doc); });
+}
+
 inline uint64_t _fdb_get_wal_threshold(fdb_kvs_handle* handle) {
     return handle->config.wal_threshold;
 }
 
-LIBFDB_API
-fdb_status fdb_set(fdb_kvs_handle *handle, fdb_doc *doc)
-{
+static fdb_status fdb_set_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -4038,8 +4151,11 @@ fdb_set_start:
 }
 
 LIBFDB_API
-fdb_status fdb_del(fdb_kvs_handle *handle, fdb_doc *doc)
-{
+fdb_status fdb_set(fdb_kvs_handle* handle, fdb_doc* doc) {
+    return fdb_catch_exceptions([&]() { return fdb_set_impl(handle, doc); });
+}
+
+static fdb_status fdb_del_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     if (!handle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -4072,6 +4188,11 @@ fdb_status fdb_del(fdb_kvs_handle *handle, fdb_doc *doc)
     handle->op_stats->num_dels.fetch_add(1, std::memory_order_relaxed);
 
     return fdb_set(handle, &_doc);
+}
+
+LIBFDB_API
+fdb_status fdb_del(fdb_kvs_handle* handle, fdb_doc* doc) {
+    return fdb_catch_exceptions([&]() { return fdb_del_impl(handle, doc); });
 }
 
 static uint64_t _fdb_export_header_flags(fdb_kvs_handle *handle)
@@ -4280,15 +4401,20 @@ static char* _fdb_redirect_header(FileMgr* old_file,
     return old_compact_filename_len ? old_filename : nullptr;
 }
 
-LIBFDB_API
-fdb_status fdb_commit(fdb_file_handle *fhandle, fdb_commit_opt_t opt)
-{
+static fdb_status fdb_commit_impl(fdb_file_handle* fhandle,
+                                  fdb_commit_opt_t opt) {
     if (!fhandle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
 
     return _fdb_commit(fhandle->root, opt,
             !(fhandle->root->config.durability_opt & FDB_DRB_ASYNC));
+}
+
+LIBFDB_API
+fdb_status fdb_commit(fdb_file_handle* fhandle, fdb_commit_opt_t opt) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_commit_impl(fhandle, opt); });
 }
 
 fdb_status _fdb_commit(fdb_kvs_handle *handle,
@@ -7255,17 +7381,19 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
     return fs;
 }
 
-LIBFDB_API
-fdb_status fdb_compact(fdb_file_handle *fhandle,
-                       const char *new_filename)
-{
+static fdb_status fdb_compact_impl(fdb_file_handle* fhandle,
+                                   const char* new_filename) {
     return _fdb_compact(fhandle, new_filename, BLK_NOT_FOUND);
 }
 
 LIBFDB_API
-fdb_status fdb_compact_with_cow(fdb_file_handle *fhandle,
-                                const char *new_filename)
-{
+fdb_status fdb_compact(fdb_file_handle* fhandle, const char* new_filename) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_compact_impl(fhandle, new_filename); });
+}
+
+static fdb_status fdb_compact_with_cow_impl(fdb_file_handle* fhandle,
+                                            const char* new_filename) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7274,18 +7402,30 @@ fdb_status fdb_compact_with_cow(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_compact_upto(fdb_file_handle *fhandle,
-                            const char *new_filename,
-                            fdb_snapshot_marker_t marker)
-{
+fdb_status fdb_compact_with_cow(fdb_file_handle* fhandle,
+                                const char* new_filename) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_compact_with_cow_impl(fhandle, new_filename); });
+}
+
+static fdb_status fdb_compact_upto_impl(fdb_file_handle* fhandle,
+                                        const char* new_filename,
+                                        fdb_snapshot_marker_t marker) {
     return _fdb_compact(fhandle, new_filename, marker);
 }
 
 LIBFDB_API
-fdb_status fdb_compact_upto_with_cow(fdb_file_handle *fhandle,
-                                  const char *new_filename,
-                                  fdb_snapshot_marker_t marker)
-{
+fdb_status fdb_compact_upto(fdb_file_handle* fhandle,
+                            const char* new_filename,
+                            fdb_snapshot_marker_t marker) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_compact_upto_impl(fhandle, new_filename, marker);
+    });
+}
+
+static fdb_status fdb_compact_upto_with_cow_impl(fdb_file_handle* fhandle,
+                                                 const char* new_filename,
+                                                 fdb_snapshot_marker_t marker) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7294,9 +7434,16 @@ fdb_status fdb_compact_upto_with_cow(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_rekey(fdb_file_handle *fhandle,
-                     fdb_encryption_key new_key)
-{
+fdb_status fdb_compact_upto_with_cow(fdb_file_handle* fhandle,
+                                     const char* new_filename,
+                                     fdb_snapshot_marker_t marker) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_compact_upto_with_cow_impl(fhandle, new_filename, marker);
+    });
+}
+
+static fdb_status fdb_rekey_impl(fdb_file_handle* fhandle,
+                                 fdb_encryption_key new_key) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7308,10 +7455,14 @@ fdb_status fdb_rekey(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
-                                      fdb_compaction_mode_t mode,
-                                      size_t new_threshold)
-{
+fdb_status fdb_rekey(fdb_file_handle* fhandle, fdb_encryption_key new_key) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_rekey_impl(fhandle, new_key); });
+}
+
+static fdb_status fdb_switch_compaction_mode_impl(fdb_file_handle* fhandle,
+                                                  fdb_compaction_mode_t mode,
+                                                  size_t new_threshold) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7400,9 +7551,16 @@ fdb_status fdb_switch_compaction_mode(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_set_daemon_compaction_interval(fdb_file_handle *fhandle,
-                                              size_t interval)
-{
+fdb_status fdb_switch_compaction_mode(fdb_file_handle* fhandle,
+                                      fdb_compaction_mode_t mode,
+                                      size_t new_threshold) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_switch_compaction_mode_impl(fhandle, mode, new_threshold);
+    });
+}
+
+static fdb_status fdb_set_daemon_compaction_interval_impl(
+        fdb_file_handle* fhandle, size_t interval) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7417,8 +7575,14 @@ fdb_status fdb_set_daemon_compaction_interval(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_close(fdb_file_handle *fhandle)
-{
+fdb_status fdb_set_daemon_compaction_interval(fdb_file_handle* fhandle,
+                                              size_t interval) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_set_daemon_compaction_interval_impl(fhandle, interval);
+    });
+}
+
+static fdb_status fdb_close_impl(fdb_file_handle* fhandle) {
     if (!fhandle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7448,6 +7612,11 @@ fdb_status fdb_close(fdb_file_handle *fhandle)
         fhandle->root->file->fhandle_add(fhandle);
     }
     return fs;
+}
+
+LIBFDB_API
+fdb_status fdb_close(fdb_file_handle* fhandle) {
+    return fdb_catch_exceptions([&]() { return fdb_close_impl(fhandle); });
 }
 
 fdb_status _fdb_close_root(fdb_kvs_handle *handle)
@@ -7520,8 +7689,8 @@ fdb_status _fdb_close(fdb_kvs_handle *handle)
     return fs;
 }
 
-LIBFDB_API
-fdb_status fdb_destroy(const char* filename, fdb_config* fdbconfig) {
+static fdb_status fdb_destroy_impl(const char* filename,
+                                   fdb_config* fdbconfig) {
     fdb_config config;
     FileMgrConfig fconfig;
     fdb_status status = FDB_RESULT_SUCCESS;
@@ -7575,10 +7744,14 @@ fdb_status fdb_destroy(const char* filename, fdb_config* fdbconfig) {
 }
 
 LIBFDB_API
-fdb_status fdb_get_latency_stats(fdb_file_handle *fhandle,
-                                 fdb_latency_stat *stat,
-                                 fdb_latency_stat_type type)
-{
+fdb_status fdb_destroy(const char* filename, fdb_config* fdbconfig) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_destroy_impl(filename, fdbconfig); });
+}
+
+static fdb_status fdb_get_latency_stats_impl(fdb_file_handle* fhandle,
+                                             fdb_latency_stat* stat,
+                                             fdb_latency_stat_type type) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -7597,15 +7770,26 @@ fdb_status fdb_get_latency_stats(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-const char *fdb_latency_stat_name(fdb_latency_stat_type type)
-{
+fdb_status fdb_get_latency_stats(fdb_file_handle* fhandle,
+                                 fdb_latency_stat* stat,
+                                 fdb_latency_stat_type type) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_latency_stats_impl(fhandle, stat, type); });
+}
+
+static const char* fdb_latency_stat_name_impl(fdb_latency_stat_type type) {
     return filemgr_latency_stat_name(type);
 }
 
-// roughly estimate the space occupied db handle HANDLE
 LIBFDB_API
-size_t fdb_estimate_space_used(fdb_file_handle *fhandle)
-{
+const char* fdb_latency_stat_name(fdb_latency_stat_type type) {
+    return fdb_catch_exceptions_with_fallback(
+            static_cast<const char*>(nullptr),
+            [&]() { return fdb_latency_stat_name_impl(type); });
+}
+
+// roughly estimate the space occupied db handle HANDLE
+static size_t fdb_estimate_space_used_impl(fdb_file_handle* fhandle) {
     size_t ret = 0;
     size_t datasize;
     size_t nlivenodes;
@@ -7634,9 +7818,13 @@ size_t fdb_estimate_space_used(fdb_file_handle *fhandle)
 }
 
 LIBFDB_API
-size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
-                                    fdb_snapshot_marker_t marker)
-{
+size_t fdb_estimate_space_used(fdb_file_handle* fhandle) {
+    return fdb_catch_exceptions_with_fallback(
+            size_t{0}, [&]() { return fdb_estimate_space_used_impl(fhandle); });
+}
+
+static size_t fdb_estimate_space_used_from_impl(fdb_file_handle* fhandle,
+                                                fdb_snapshot_marker_t marker) {
     size_t ret = 0;
     fdb_kvs_handle *handle;
     FileMgr* file;
@@ -7741,8 +7929,15 @@ size_t fdb_estimate_space_used_from(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
-{
+size_t fdb_estimate_space_used_from(fdb_file_handle* fhandle,
+                                    fdb_snapshot_marker_t marker) {
+    return fdb_catch_exceptions_with_fallback(size_t{0}, [&]() {
+        return fdb_estimate_space_used_from_impl(fhandle, marker);
+    });
+}
+
+static fdb_status fdb_get_file_info_impl(fdb_file_handle* fhandle,
+                                         fdb_file_info* info) {
     uint64_t ndocs, ndeletes;
     fdb_kvs_handle *handle;
 
@@ -7814,10 +8009,15 @@ fdb_status fdb_get_file_info(fdb_file_handle *fhandle, fdb_file_info *info)
 }
 
 LIBFDB_API
-fdb_status fdb_get_all_snap_markers(fdb_file_handle *fhandle,
-                                    fdb_snapshot_info_t **markers_out,
-                                    uint64_t *num_markers)
-{
+fdb_status fdb_get_file_info(fdb_file_handle* fhandle, fdb_file_info* info) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_get_file_info_impl(fhandle, info); });
+}
+
+static fdb_status fdb_get_all_snap_markers_impl(
+        fdb_file_handle* fhandle,
+        fdb_snapshot_info_t** markers_out,
+        uint64_t* num_markers) {
     fdb_kvs_handle *handle;
     bid_t hdr_bid;
     size_t header_len;
@@ -7977,7 +8177,16 @@ fdb_status fdb_get_all_snap_markers(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_free_snap_markers(fdb_snapshot_info_t *markers, uint64_t size) {
+fdb_status fdb_get_all_snap_markers(fdb_file_handle* fhandle,
+                                    fdb_snapshot_info_t** markers_out,
+                                    uint64_t* num_markers) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_get_all_snap_markers_impl(fhandle, markers_out, num_markers);
+    });
+}
+
+static fdb_status fdb_free_snap_markers_impl(fdb_snapshot_info_t* markers,
+                                             uint64_t size) {
     uint64_t i;
     int64_t kvs_idx;
     if (!markers || !size) {
@@ -7997,7 +8206,12 @@ fdb_status fdb_free_snap_markers(fdb_snapshot_info_t *markers, uint64_t size) {
 }
 
 LIBFDB_API
-size_t fdb_get_buffer_cache_used() {
+fdb_status fdb_free_snap_markers(fdb_snapshot_info_t* markers, uint64_t size) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_free_snap_markers_impl(markers, size); });
+}
+
+static size_t fdb_get_buffer_cache_used_impl() {
     if (!fdb_initialized) {
         return 0;
     }
@@ -8006,8 +8220,12 @@ size_t fdb_get_buffer_cache_used() {
 }
 
 LIBFDB_API
-fdb_status fdb_cancel_compaction(fdb_file_handle *fhandle)
-{
+size_t fdb_get_buffer_cache_used() {
+    return fdb_catch_exceptions_with_fallback(
+            size_t{0}, [&]() { return fdb_get_buffer_cache_used_impl(); });
+}
+
+static fdb_status fdb_cancel_compaction_impl(fdb_file_handle* fhandle) {
     if (!fhandle) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -8032,10 +8250,15 @@ fdb_status fdb_cancel_compaction(fdb_file_handle *fhandle)
 }
 
 LIBFDB_API
-fdb_status fdb_set_block_reusing_params(fdb_file_handle *fhandle,
-                                        size_t block_reusing_threshold,
-                                        size_t num_keeping_headers)
-{
+fdb_status fdb_cancel_compaction(fdb_file_handle* fhandle) {
+    return fdb_catch_exceptions(
+            [&]() { return fdb_cancel_compaction_impl(fhandle); });
+}
+
+static fdb_status fdb_set_block_reusing_params_impl(
+        fdb_file_handle* fhandle,
+        size_t block_reusing_threshold,
+        size_t num_keeping_headers) {
     if (!fhandle || !fhandle->root) {
         return FDB_RESULT_INVALID_HANDLE;
     }
@@ -8048,8 +8271,16 @@ fdb_status fdb_set_block_reusing_params(fdb_file_handle *fhandle,
 }
 
 LIBFDB_API
-fdb_status fdb_shutdown()
-{
+fdb_status fdb_set_block_reusing_params(fdb_file_handle* fhandle,
+                                        size_t block_reusing_threshold,
+                                        size_t num_keeping_headers) {
+    return fdb_catch_exceptions([&]() {
+        return fdb_set_block_reusing_params_impl(
+                fhandle, block_reusing_threshold, num_keeping_headers);
+    });
+}
+
+static fdb_status fdb_shutdown_impl() {
     fdb_status ret = FDB_RESULT_SUCCESS;
     {
         std::scoped_lock guard(initial_lock);
@@ -8069,18 +8300,33 @@ fdb_status fdb_shutdown()
 }
 
 LIBFDB_API
-const char* fdb_get_lib_version()
-{
+fdb_status fdb_shutdown() {
+    return fdb_catch_exceptions([&]() { return fdb_shutdown_impl(); });
+}
+
+static const char* fdb_get_lib_version_impl() {
     return FORESTDB_VERSION;
 }
 
 LIBFDB_API
-const char* fdb_get_file_version(fdb_file_handle *fhandle)
-{
+const char* fdb_get_lib_version() {
+    return fdb_catch_exceptions_with_fallback(
+            static_cast<const char*>("unknown"),
+            [&]() { return fdb_get_lib_version_impl(); });
+}
+
+static const char* fdb_get_file_version_impl(fdb_file_handle* fhandle) {
     if (!fhandle || !fhandle->root) {
         return "Error: file not opened yet!!!";
     }
     return ver_get_version_string(fhandle->root->file->version);
+}
+
+LIBFDB_API
+const char* fdb_get_file_version(fdb_file_handle* fhandle) {
+    return fdb_catch_exceptions_with_fallback(
+            static_cast<const char*>("unknown"),
+            [&]() { return fdb_get_file_version_impl(fhandle); });
 }
 
 #ifndef __APPLE__
@@ -8088,9 +8334,8 @@ const char* fdb_get_file_version(fdb_file_handle *fhandle)
 #include <map>
 #endif
 
-LIBFDB_API
-int fdb_validate_files(const size_t num_filenames,
-                       const char** filenames) {
+static int fdb_validate_files_impl(const size_t num_filenames,
+                                   const char** filenames) {
     fdb_status s;
     fdb_file_handle* fhandle;
     fdb_config config;
@@ -8153,4 +8398,11 @@ int fdb_validate_files(const size_t num_filenames,
     }
 
     return valid_file_number;
+}
+
+LIBFDB_API
+int fdb_validate_files(const size_t num_filenames, const char** filenames) {
+    return fdb_catch_exceptions_with_fallback(-1, [&]() {
+        return fdb_validate_files_impl(num_filenames, filenames);
+    });
 }
