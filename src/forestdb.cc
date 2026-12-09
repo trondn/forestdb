@@ -3024,42 +3024,6 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
     return fstatus;
 }
 
-static void _fdb_sync_dirty_root(fdb_kvs_handle *handle)
-{
-    bid_t dirty_idtree_root = BLK_NOT_FOUND;
-    bid_t dirty_seqtree_root = BLK_NOT_FOUND;
-
-    if (handle->shandle) {
-        // skip snapshot
-        return;
-    }
-
-    FileMgrDirtyUpdateNode* dirty_update;
-    dirty_update = handle->file->dirty_update_get_latest();
-    handle->bhandle->set_dirty_update(dirty_update);
-
-    if (dirty_update) {
-        handle->file->dirty_update_get_root(
-                dirty_update, &dirty_idtree_root, &dirty_seqtree_root);
-        _fdb_import_dirty_root(handle, dirty_idtree_root, dirty_seqtree_root);
-        handle->bhandle->discard_blocks();
-    }
-
-    return;
-}
-
-static void _fdb_release_dirty_root(fdb_kvs_handle *handle)
-{
-    if (!handle->shandle) {
-        FileMgrDirtyUpdateNode* dirty_update;
-        dirty_update = handle->bhandle->get_dirty_update();
-        if (dirty_update) {
-            handle->file->dirty_update_close_node(dirty_update);
-            handle->bhandle->clear_dirty_update();
-        }
-    }
-}
-
 static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     uint64_t offset;
     DocioObject _doc;
@@ -3130,7 +3094,7 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     handle->op_stats->num_gets.fetch_add(1, std::memory_order_relaxed);
 
     if (wr == FDB_RESULT_KEY_NOT_FOUND) {
-        _fdb_sync_dirty_root(handle);
+        DirtyRootGuard dirty_root(*handle);
 
         if (handle->kvs) {
             hr = handle->trie->find(
@@ -3154,7 +3118,7 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         handle->bhandle->end();
         offset = _endian_decode(offset);
 
-        _fdb_release_dirty_root(handle);
+        dirty_root.release();
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
@@ -3283,7 +3247,7 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     handle->op_stats->num_gets.fetch_add(1, std::memory_order_relaxed);
 
     if (wr == FDB_RESULT_KEY_NOT_FOUND) {
-        _fdb_sync_dirty_root(handle);
+        DirtyRootGuard dirty_root(*handle);
 
         if (handle->kvs) {
             hr = handle->trie->find(
@@ -3307,7 +3271,7 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         handle->bhandle->end();
         offset = _endian_decode(offset);
 
-        _fdb_release_dirty_root(handle);
+        dirty_root.release();
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
@@ -3426,7 +3390,7 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     handle->op_stats->num_gets.fetch_add(1, std::memory_order_relaxed);
 
     if (wr == FDB_RESULT_KEY_NOT_FOUND) {
-        _fdb_sync_dirty_root(handle);
+        DirtyRootGuard dirty_root(*handle);
 
         _seqnum = _endian_encode(doc->seqnum);
         if (handle->kvs) {
@@ -3459,7 +3423,7 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         handle->bhandle->end();
         offset = _endian_decode(offset);
 
-        _fdb_release_dirty_root(handle);
+        dirty_root.release();
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||
@@ -3599,7 +3563,7 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
     handle->op_stats->num_gets.fetch_add(1, std::memory_order_relaxed);
 
     if (wr == FDB_RESULT_KEY_NOT_FOUND) {
-        _fdb_sync_dirty_root(handle);
+        DirtyRootGuard dirty_root(*handle);
 
         _seqnum = _endian_encode(doc->seqnum);
         if (handle->kvs) {
@@ -3632,7 +3596,7 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
         handle->bhandle->end();
         offset = _endian_decode(offset);
 
-        _fdb_release_dirty_root(handle);
+        dirty_root.release();
     }
 
     if ((wr == FDB_RESULT_SUCCESS && offset != BLK_NOT_FOUND) ||

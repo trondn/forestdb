@@ -19,10 +19,13 @@
 #include <memory>
 #include <stdexcept>
 
+#include "btreeblock.h"
 #include "filemgr.h"
 #include "filemgr_ops.h"
+#include "hbtrie.h"
 #include "state_guards.h"
 #include "test_fs.h"
+#include "wal.h"
 
 namespace {
 
@@ -211,6 +214,96 @@ TEST_F(FileStateGuardTest, RollbackFlagGuard) {
             },
             std::runtime_error);
     EXPECT_FALSE(file->is_rollback_on());
+}
+
+/** Fixture providing a handle on a file with a dirty update node. */
+class DirtyRootGuardTest : public FileStateGuardTest {
+protected:
+    void SetUp() override {
+        FileStateGuardTest::SetUp();
+        bhandle = BTreeBlkHandle::create(file, file->blocksize);
+        handle = std::make_unique<fdb_kvs_handle>();
+        handle->file = file;
+        handle->bhandle = bhandle.get();
+        handle->trie = &trie;
+        handle->config.seqtree_opt = FDB_SEQTREE_NOT_USE;
+        trie.set_root_bid(committed_root);
+
+        node = file->dirty_update_new_node();
+        file->dirty_update_set_root(node, dirty_root, BLK_NOT_FOUND);
+        file->dirty_update_set_immutable(nullptr, node);
+    }
+
+    void TearDown() override {
+        handle.reset();
+        bhandle.reset();
+        FileStateGuardTest::TearDown();
+    }
+
+    /** Verify that the guard took the reference and imported the root. */
+    void expect_held() {
+        EXPECT_EQ(1u, node->ref_count.load());
+        EXPECT_EQ(node, bhandle->get_dirty_update());
+        EXPECT_EQ(dirty_root, trie.get_root_bid());
+    }
+
+    /** Verify that the reference was dropped. */
+    void expect_released() {
+        EXPECT_EQ(0u, node->ref_count.load());
+        EXPECT_EQ(nullptr, bhandle->get_dirty_update());
+    }
+
+    static constexpr bid_t committed_root = 7;
+    static constexpr bid_t dirty_root = 42;
+    std::unique_ptr<BTreeBlkHandle> bhandle;
+    HBTrie trie;
+    std::unique_ptr<fdb_kvs_handle> handle;
+    FileMgrDirtyUpdateNode* node = nullptr;
+};
+
+TEST_F(DirtyRootGuardTest, ReleasesOnScopeExit) {
+    {
+        DirtyRootGuard dirty_root_guard(*handle);
+        expect_held();
+    }
+    expect_released();
+}
+
+TEST_F(DirtyRootGuardTest, ReleasesOnException) {
+    EXPECT_THROW(
+            {
+                DirtyRootGuard dirty_root_guard(*handle);
+                expect_held();
+                throw_error();
+            },
+            std::runtime_error);
+    expect_released();
+}
+
+TEST_F(DirtyRootGuardTest, ExplicitReleaseOnlyReleasesOnce) {
+    {
+        DirtyRootGuard dirty_root_guard(*handle);
+        dirty_root_guard.release();
+        expect_released();
+        // Somebody else takes a reference; leaving the scope must not drop
+        // it on their behalf.
+        ASSERT_EQ(node, file->dirty_update_get_latest());
+    }
+    EXPECT_EQ(1u, node->ref_count.load());
+    file->dirty_update_close_node(node);
+}
+
+TEST_F(DirtyRootGuardTest, SkipsSnapshotHandles) {
+    SnapHandle shandle{};
+    handle->shandle = &shandle;
+    {
+        DirtyRootGuard dirty_root_guard(*handle);
+        EXPECT_EQ(0u, node->ref_count.load());
+        EXPECT_EQ(nullptr, bhandle->get_dirty_update());
+        EXPECT_EQ(committed_root, trie.get_root_bid());
+    }
+    EXPECT_EQ(0u, node->ref_count.load());
+    handle->shandle = nullptr;
 }
 
 } // namespace
