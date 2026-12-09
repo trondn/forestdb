@@ -28,8 +28,8 @@
 #include "avltree.h"
 #include "hash.h"
 #include "internal_types.h"
+#include "intrusive.h"
 #include "libforestdb/fdb_errors.h"
-#include "list.h"
 #include <atomic>
 
 class DocioHandle;
@@ -46,20 +46,50 @@ enum class WalInsertBy : uint8_t {
     WAL_INS_COMPACT_PHASE2 // compactor in delta phase (catchup, uncommitted)
 };
 
+struct WalItemHeader;
+struct SnapHandle;
+
+#define WAL_ITEM_COMMITTED (0x01)
+#define WAL_ITEM_FLUSH_READY (0x02)
+#define WAL_ITEM_MULTI_KV_INS_MODE (0x04)
+#define WAL_ITEM_FLUSHED_OUT (0x08)
+struct WalItem {
+    IntrusiveListHook<WalItem> list_elem; // for wal_item_header's 'items'
+    IntrusiveAvlHook<WalItem> avl_seq; // used for indexing by sequence number
+    WalItemHeader* header;
+    Transaction* txn;
+    uint64_t txn_id; // used to track closed transactions
+    SnapHandle* shandle; // Pointer into wal_snapshot_tree for KV Store
+    wal_item_action action;
+    std::atomic<uint8_t> flag;
+    uint32_t doc_size;
+    uint64_t offset;
+    fdb_seqnum_t seqnum;
+    uint64_t old_offset;
+    union { // for offset-based sorting for WAL flush
+        IntrusiveListHook<WalItem> list_elem_txn{}; // for transaction
+        IntrusiveAvlHook<WalItem> avl_flush;
+        IntrusiveListHook<WalItem> list_elem_flush;
+        IntrusiveAvlHook<WalItem>
+                avl_keysnap; // for durable snapshot unique key lookup
+    };
+};
+
+struct WalTxnItems {
+    IntrusiveList<WalItem, &WalItem::list_elem_txn> list;
+};
+
 struct WalItemHeader {
-    AvlNode avl_key;
-    void *key;
+    IntrusiveAvlHook<WalItemHeader> avl_key;
+    void* key;
     uint16_t keylen;
     uint8_t chunksize;
-    List items;
+    IntrusiveList<WalItem, &WalItem::list_elem> items;
 };
 
 typedef uint64_t wal_snapid_t;
 struct SnapHandle {
-    SnapHandle() {
-        avl_init(&key_tree, nullptr);
-        avl_init(&seq_tree, nullptr);
-    }
+    SnapHandle() = default;
     ~SnapHandle();
     SnapHandle(const SnapHandle&) = delete;
     SnapHandle& operator=(const SnapHandle&) = delete;
@@ -125,7 +155,7 @@ struct SnapHandle {
     /**
      * Link to the tree of snapshots indexed by (kvs_id, snap_id) pair.
      */
-    AvlNode avl_id{};
+    IntrusiveAvlHook<SnapHandle> avl_id{};
     /**
      * Unique KV Store ID (keep as second member).
      */
@@ -176,39 +206,11 @@ struct SnapHandle {
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by key range
      */
-    AvlTree key_tree{};
+    IntrusiveAvlTree<WalItem, &WalItem::avl_keysnap> key_tree{};
     /**
      * AVL tree to store unflushed WAL entries of a snapshot by sequence number
      */
-    AvlTree seq_tree{};
-};
-
-static_assert(std::is_standard_layout_v<SnapHandle>,
-              "_get_entry() requires snap_handle to be standard layout");
-
-#define WAL_ITEM_COMMITTED (0x01)
-#define WAL_ITEM_FLUSH_READY (0x02)
-#define WAL_ITEM_MULTI_KV_INS_MODE (0x04)
-#define WAL_ITEM_FLUSHED_OUT (0x08)
-struct WalItem {
-    ListElem list_elem; // for wal_item_header's 'items'
-    AvlNode avl_seq; // used for indexing by sequence number
-    WalItemHeader* header;
-    Transaction* txn;
-    uint64_t txn_id; // used to track closed transactions
-    SnapHandle* shandle; // Pointer into wal_snapshot_tree for KV Store
-    wal_item_action action;
-    std::atomic<uint8_t> flag;
-    uint32_t doc_size;
-    uint64_t offset;
-    fdb_seqnum_t seqnum;
-    uint64_t old_offset;
-    union { // for offset-based sorting for WAL flush
-        ListElem list_elem_txn; // for transaction
-        AvlNode avl_flush;
-        ListElem list_elem_flush;
-        AvlNode avl_keysnap; // for durable snapshot unique key lookup
-    };
+    IntrusiveAvlTree<WalItem, &WalItem::avl_seq> seq_tree{};
 };
 
 typedef fdb_status wal_flush_func(fdb_kvs_handle* handle,
@@ -249,13 +251,17 @@ enum class WalDirtyStatus : uint8_t {
     Pending,
 };
 
+template <typename T, IntrusiveAvlHook<T> T::* Hook>
 struct WalShard {
-    AvlTree _map{};
+    IntrusiveAvlTree<T, Hook> _map{};
     // protects _map
     std::mutex mutex;
 };
 
-union WalFlushItems;
+using WalKeyShard = WalShard<WalItemHeader, &WalItemHeader::avl_key>;
+using WalSeqShard = WalShard<WalItem, &WalItem::avl_seq>;
+
+struct WalFlushItems;
 
 /** How an item update changes the WAL statistics of a KV store. */
 enum class WalUpdateType {
@@ -351,13 +357,13 @@ struct Wal {
     std::atomic<uint64_t> datasize; // total data size in WAL (uint64_t)
     WalDirtyStatus wal_dirty;
     // tree of all 'wal_item_header' (keys) in shard
-    std::vector<WalShard> key_shards;
+    std::vector<WalKeyShard> key_shards;
     // indexes 'wal_item's seq num in WAL shard (empty if the sequence tree
     // isn't used)
-    std::vector<WalShard> seq_shards;
+    std::vector<WalSeqShard> seq_shards;
     size_t num_shards;
     // Global shared WAL Snapshot Data
-    AvlTree wal_snapshot_tree;
+    IntrusiveAvlTree<SnapHandle, &SnapHandle::avl_id> wal_snapshot_tree;
     // protects the transaction list and the snapshot tree
     std::mutex mutex;
 
@@ -378,7 +384,7 @@ private:
                                                   fdb_doc* doc);
     void free_item(WalItem* item);
     void release_item(size_t shard_num, fdb_kvs_id_t kv_id, WalItem* item);
-    ListElem* release_items(size_t shard_num, WalItem* item);
+    WalItem* release_items(size_t shard_num, WalItem* item);
     void snap_mark_flushed();
     fdb_status flush_impl(fdb_kvs_handle* handle,
                           wal_flush_func* flush_func,
@@ -393,7 +399,8 @@ private:
 };
 
 struct WalCursor {
-    AvlNode avl_merge; // avl node for merge sort across all shards
+    IntrusiveAvlHook<WalCursor>
+            avl_merge; // avl node for merge sort across all shards
     WalItem* item; // pointer to the shared WAL snapshot item
     WalItem* first_item; // first key/seqnum item in snapshot of shard
     WalItem* last_item; // last key/seqnum item in snapshot of shard
@@ -488,7 +495,8 @@ private:
     WalItem* last_byseq();
 
     SnapHandle* shandle = nullptr; // Pointer to KVS snapshot handle.
-    WalShard* map_shards = nullptr; // pointer to the shared WAL key/seq shards
+    WalKeyShard* key_shards = nullptr;
+    WalSeqShard* seq_shards = nullptr;
     size_t num_shards = 0; // number of shards in the global shared WAL key/seq
     bool by_key =
             false; // if not set means iteration is by sequence number range
@@ -496,13 +504,23 @@ private:
     IteratorDirection direction =
             IteratorDirection::None; // forward/backward/none to
                                      // avoid grabbing all locks
-    AvlTree merge_tree{}; // AVL tree to perform merge-sort over cursors
-    AvlNode* cursor_pos = nullptr; // points to shard that returns current item
+    IntrusiveAvlTree<WalCursor, &WalCursor::avl_merge>
+            merge_tree{}; // AVL tree to perform merge-sort over cursors
+    WalCursor* cursor_pos =
+            nullptr; // points to shard that returns current item
+    WalItem* snap_cursor_pos = nullptr; // cursor for persisted snapshot trees
     WalItem* item_prev = nullptr; // points to previous iterator item returned
     std::vector<WalCursor> cursors; // cursor to item from each shard's tree
 };
 
-union WalFlushItems {
-    AvlTree tree; // if WAL items are to be sorted by offset
-    List list; // if WAL items need not be sorted
+struct WalFlushItems {
+    bool sorted = false;
+    union {
+        IntrusiveAvlTree<WalItem, &WalItem::avl_flush>
+                tree; // if WAL items are to be sorted by offset
+        IntrusiveList<WalItem, &WalItem::list_elem_flush>
+                list; // if WAL items need not be sorted
+    };
+    WalFlushItems() : list{} {
+    }
 };

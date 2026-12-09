@@ -857,8 +857,7 @@ std::expected<FileMgr*, fdb_status> FileMgr::open(
         file->global_txn.prev_hdr_bid = BLK_NOT_FOUND;
     }
     file->global_txn.prev_revnum = 0;
-    file->global_txn.items = new List{};
-    list_init(file->global_txn.items);
+    file->global_txn.items = std::make_unique<WalTxnItems>();
 
     FileMgr* raw_file = file.get();
     open_files.emplace(raw_file->filename, std::move(file));
