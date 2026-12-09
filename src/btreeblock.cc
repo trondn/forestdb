@@ -204,10 +204,10 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
         if (block->bid == filebid) {
             block->age = 0;
             if (subblock) {
-                return (uint8_t*)block->addr + (nodesize)*offset +
-                       sb[sb_arg].sb_size * idx;
+                return (uint8_t*)block->addr + ((nodesize)*offset) +
+                       (sb[sb_arg].sb_size * idx);
             }
-            return (uint8_t*)block->addr + (nodesize)*offset;
+            return (uint8_t*)block->addr + ((nodesize)*offset);
         }
     }
 
@@ -218,10 +218,10 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
         if (block->bid == filebid && block->pos >= (nodesize)*offset) {
             block->age = 0;
             if (subblock) {
-                return (uint8_t*)block->addr + (nodesize)*offset +
-                       sb[sb_arg].sb_size * idx;
+                return (uint8_t*)block->addr + ((nodesize)*offset) +
+                       (sb[sb_arg].sb_size * idx);
             }
-            return (uint8_t*)block->addr + (nodesize)*offset;
+            return (uint8_t*)block->addr + ((nodesize)*offset);
         }
     }
 
@@ -266,10 +266,10 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
     read_list.push_front(*block);
 
     if (subblock) {
-        return (uint8_t*)block->addr + (nodesize)*offset +
-               sb[sb_arg].sb_size * idx;
+        return (uint8_t*)block->addr + ((nodesize)*offset) +
+               (sb[sb_arg].sb_size * idx);
     }
-    return (uint8_t*)block->addr + (nodesize)*offset;
+    return (uint8_t*)block->addr + ((nodesize)*offset);
 }
 
 void* BTreeBlkHandle::read(bid_t bid) {
@@ -350,15 +350,15 @@ void* BTreeBlkHandle::move(bid_t bid, bid_t* new_bid) {
     set_dirty(sb[sb_arg].bid);
 
     // move
-    memcpy((uint8_t*)new_addr + sb[sb_arg].sb_size * new_idx,
-           (uint8_t*)old_addr + sb[sb_arg].sb_size * idx,
+    memcpy((uint8_t*)new_addr + (sb[sb_arg].sb_size * new_idx),
+           (uint8_t*)old_addr + (sb[sb_arg].sb_size * idx),
            sb[sb_arg].sb_size);
 
     // Also mark the target (old) subblock as stale
     add_stale_block((_bid * nodesize) + (idx * sb[sb_arg].sb_size),
                     sb[sb_arg].sb_size);
 
-    return (uint8_t*)new_addr + sb[sb_arg].sb_size * new_idx;
+    return (uint8_t*)new_addr + (sb[sb_arg].sb_size * new_idx);
 }
 
 // LCOV_EXCL_START
@@ -492,7 +492,7 @@ void* BTreeBlkHandle::alloc_sub(bid_t* bid) {
                     bid2subbid(sb[0].bid, 0, i, bid);
                     addr = read_impl(sb[0].bid, 0);
                     set_dirty(sb[0].bid);
-                    return (void*)((uint8_t*)addr + sb[0].sb_size * i);
+                    return (void*)((uint8_t*)addr + (sb[0].sb_size * i));
                 }
             }
         } else {
@@ -514,7 +514,7 @@ void* BTreeBlkHandle::alloc_sub(bid_t* bid) {
     i = 0;
     sb[0].bitmap[i] = 1;
     bid2subbid(sb[0].bid, 0, i, bid);
-    return (void*)((uint8_t*)addr + sb[0].sb_size * i);
+    return (void*)((uint8_t*)addr + (sb[0].sb_size * i));
 }
 
 void* BTreeBlkHandle::enlarge_node(bid_t old_bid,
@@ -584,7 +584,7 @@ void* BTreeBlkHandle::enlarge_node(bid_t old_bid,
             if (src_idx > 0 || dst_addr != src_addr) {
                 // move node to the beginning of the block
                 memmove(dst_addr,
-                        (uint8_t*)src_addr + sb[src_sb].sb_size * src_idx,
+                        (uint8_t*)src_addr + (sb[src_sb].sb_size * src_idx),
                         sb[src_sb].sb_size);
             }
             if (dst_sb > 0) {
@@ -607,15 +607,15 @@ void* BTreeBlkHandle::enlarge_node(bid_t old_bid,
             if (dst_sb > 0) {
                 // case 2-1: enlarged block will be also a subblock
                 dst_addr = alloc_impl(&sb[dst_sb].bid, dst_sb);
-                memcpy((uint8_t*)dst_addr + sb[dst_sb].sb_size * dst_idx,
-                       (uint8_t*)src_addr + sb[src_sb].sb_size * src_idx,
+                memcpy((uint8_t*)dst_addr + (sb[dst_sb].sb_size * dst_idx),
+                       (uint8_t*)src_addr + (sb[src_sb].sb_size * src_idx),
                        sb[src_sb].sb_size);
                 sb[dst_sb].bitmap[dst_idx] = 1;
             } else {
                 // case 2-2: enlarged block will be a regular block
                 dst_addr = alloc(new_bid);
                 memcpy((uint8_t*)dst_addr,
-                       (uint8_t*)src_addr + sb[src_sb].sb_size * src_idx,
+                       (uint8_t*)src_addr + (sb[src_sb].sb_size * src_idx),
                        sb[src_sb].sb_size);
             }
 
@@ -654,8 +654,8 @@ void* BTreeBlkHandle::enlarge_node(bid_t old_bid,
             dst_idx = 0;
         }
 
-        memcpy((uint8_t*)dst_addr + sb[dst_sb].sb_size * dst_idx,
-               (uint8_t*)src_addr + sb[src_sb].sb_size * src_idx,
+        memcpy((uint8_t*)dst_addr + (sb[dst_sb].sb_size * dst_idx),
+               (uint8_t*)src_addr + (sb[src_sb].sb_size * src_idx),
                sb[src_sb].sb_size);
         sb[dst_sb].bitmap[dst_idx] = 1;
 
@@ -677,7 +677,7 @@ void* BTreeBlkHandle::enlarge_node(bid_t old_bid,
     if (dst_sb > 0) {
         // sub block
         bid2subbid(sb[dst_sb].bid, dst_sb, dst_idx, new_bid);
-        return (uint8_t*)dst_addr + sb[dst_sb].sb_size * dst_idx;
+        return (uint8_t*)dst_addr + (sb[dst_sb].sb_size * dst_idx);
     }
     // whole block
     return dst_addr;

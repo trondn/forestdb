@@ -372,7 +372,7 @@ static size_t _get_fast_str_data_size(BNode* node,
     if (key_arr && value_arr && len > 0) {
         // there are KV pairs to be inserted
         for (i=0;i<len;++i){
-            memcpy(&key_ptr, (uint8_t*)key_arr + ksize*i, ksize);
+            memcpy(&key_ptr, (uint8_t*)key_arr + (ksize * i), ksize);
             memcpy(&_keylen, key_ptr, sizeof(key_len_t));
             keylen = _endian_decode(_keylen);
             size += sizeof(key_len_t) + keylen + vsize;
@@ -436,7 +436,7 @@ inline void _get_fast_str_nth_idx(BNode* node,
                                   idx_t num,
                                   idx_t den,
                                   idx_t* idx) {
-    size_t rem = node->nentry - (int)(node->nentry / den) * den;
+    size_t rem = node->nentry - ((int)(node->nentry / den) * den);
     *idx = (int)(node->nentry / den) * num + ((num < rem)?(num):(rem));
 }
 

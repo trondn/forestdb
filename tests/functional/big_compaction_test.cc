@@ -145,7 +145,7 @@ static void *_writer_thread(void *voidargs)
            args->docid_high);
 
     for (int j = args->docid_high - 1; j >= args->docid_low; --j) {
-        unsigned int rand_keylen = 1 + rand() % MAX_KEY_LEN;
+        unsigned int rand_keylen = 1 + (rand() % MAX_KEY_LEN);
         test_format_buf(bigKeyBuf, "{:>{}}", j, rand_keylen);
         test_format_buf(bigBodyBuf, "{:>{}}", j, BODY_LEN);
         doc.keylen = rand_keylen + 1;

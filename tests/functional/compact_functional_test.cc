@@ -1449,7 +1449,7 @@ void compact_upto_test(bool multi_kv)
         for (r = 0; (uint64_t)r < num_markers; ++r) {
             TEST_CHK(markers[r].num_kvs_markers == 1);
             TEST_CHK(markers[r].kvs_markers[0].seqnum ==
-                     (fdb_seqnum_t)(n - r*5));
+                     (fdb_seqnum_t)(n - (r * 5)));
         }
         r = 1; // Test compacting upto sequence number 15
         test_format_buf(compact_filename, "compact_test_compact{}", r);
@@ -1467,8 +1467,8 @@ void compact_upto_test(bool multi_kv)
         for (r = 0; r < num_kvs; ++r) {
             TEST_CHK(markers[r].num_kvs_markers == num_kvs);
             for (i = 0; i < num_kvs; ++i) {
-                TEST_CHK(markers[r].kvs_markers[i].seqnum
-                         == (fdb_seqnum_t)(n - r*5));
+                TEST_CHK(markers[r].kvs_markers[i].seqnum ==
+                         (fdb_seqnum_t)(n - (r * 5)));
                 snprintf(kv_name, sizeof(kv_name), "kv%d", i);
                 TEST_CMP(markers[r].kvs_markers[i].kv_store_name, kv_name, 3);
             }
@@ -4347,7 +4347,7 @@ void compaction_cancellation_test(compaction_test_mode mode)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
 
-        status = fdb_rollback(&kvs, n/2 + 1);
+        status = fdb_rollback(&kvs, (n / 2) + 1);
         if (status != FDB_RESULT_SUCCESS) {
             // if compactor thread is done before reaching this line,
             // rollback may fail.

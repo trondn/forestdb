@@ -708,7 +708,7 @@ void corrupted_superblock_bitmap_size_test() {
         TEST_CHK(ops.pread(fd,
                            &revnum,
                            sizeof(revnum),
-                           sb_no * blocksize + sizeof(uint64_t))
+                           (sb_no * blocksize) + sizeof(uint64_t))
                          .value() == sizeof(revnum));
         revnum = _endian_decode(revnum);
         if (revnum > latest_revnum) {
@@ -721,7 +721,7 @@ void corrupted_superblock_bitmap_size_test() {
     TEST_CHK(ops.pwrite(fd,
                         &garbage,
                         sizeof(garbage),
-                        latest_sb * blocksize + bmp_size_offset)
+                        (latest_sb * blocksize) + bmp_size_offset)
                      .value() == sizeof(garbage));
     TEST_CHK(ops.close(fd));
 
@@ -826,7 +826,7 @@ void compaction_failure_hangs_rollback_test()
     // The above compaction failure should not result in rollback hanging..
     // MB-21953: Rollback hangs infinitely in decaying_usleep due to compaction
     // failure above which does not reset the file status to NORMAL
-    status = fdb_rollback(&db, n/2 + 1);
+    status = fdb_rollback(&db, (n / 2) + 1);
     TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
 
     fdb_close(dbfile);

@@ -44,7 +44,7 @@ int HBTrie::get_nchunk_raw(size_t rawkeylen) {
 }
 
 int HBTrie::get_nchunk(void* key, int keylen) {
-    return (keylen - 1) / chunksize + 1;
+    return ((keylen - 1) / chunksize) + 1;
 }
 
 int HBTrie::reform_key(std::span<const uint8_t> rawkey, void* outkey) {
@@ -77,11 +77,13 @@ int HBTrie::reform_key(std::span<const uint8_t> rawkey, void* outkey) {
     if (rsize < csize) {
         // zero-fill rest space
         i = nchunk - 2;
-        memset((uint8_t*)outkey + (i*csize) + rsize, 0x0, 2*csize - rsize);
+        memset((uint8_t*)outkey + (i * csize) + rsize,
+               0x0,
+               (2 * csize) - rsize);
     } else {
         // zero-fill the last chunk
         i = nchunk - 1;
-        memset((uint8_t*)outkey + i * csize, 0x0, csize);
+        memset((uint8_t*)outkey + (i * csize), 0x0, csize);
     }
 
     // assign rsize at the end of the outkey
@@ -272,8 +274,8 @@ int HBTrie::find_diff_chunk(void* key1,
                             int end_chunk) {
     int i;
     for (i=start_chunk; i < end_chunk; ++i) {
-        if (memcmp((uint8_t*)key1 + chunksize * i,
-                   (uint8_t*)key2 + chunksize * i,
+        if (memcmp((uint8_t*)key1 + (chunksize * i),
+                   (uint8_t*)key2 + (chunksize * i),
                    chunksize)) {
             return i;
         }
@@ -794,7 +796,7 @@ HBTrieResult HBTrieIterator::next_impl(
         if (flag & HBTRIE_PARTIAL_MATCH) {
             // in partial match mode, we don't read actual doc key,
             // and just store & return indexed part of key.
-            memcpy(curkey.data() + item->chunkno * trie_arg->chunksize,
+            memcpy(curkey.data() + (item->chunkno * trie_arg->chunksize),
                    k,
                    trie_arg->chunksize);
         }
@@ -1083,7 +1085,7 @@ void HBTrie::btree_cascaded_update(std::list<BtreeListItem>& btreelist,
             _bid = _endian_encode(bid_new);
             set_msb((void*)&_bid);
             parent_it->btree.insert(
-                    (uint8_t*)key + parent_it->chunkno * chunksize,
+                    (uint8_t*)key + (parent_it->chunkno * chunksize),
                     (void*)&_bid);
         }
         child_it = parent_it;
@@ -1195,7 +1197,7 @@ HBTrieResult HBTrie::find_impl(void* key,
             // prefix comparison (find the first different chunk)
             int diffchunkno = find_diff_chunk(
                     hbmeta.prefix,
-                    (uint8_t*)key + chunksize * (prevchunkno + 1),
+                    (uint8_t*)key + (chunksize * (prevchunkno + 1)),
                     0,
                     curchunkno - (prevchunkno + 1));
             if (diffchunkno < curchunkno - (prevchunkno+1)) {
@@ -1415,15 +1417,15 @@ HBTrieResult HBTrie::remove_impl(std::span<const uint8_t> rawkey,
                 uint8_t* k = k_storage.data();
                 _set_leaf_key(
                         k,
-                        {key + btreeitem->chunkno * chunksize,
-                         static_cast<size_t>(rawkeylen -
-                                             btreeitem->chunkno * chunksize)});
+                        {key + (btreeitem->chunkno * chunksize),
+                         static_cast<size_t>(rawkeylen - (btreeitem->chunkno *
+                                                          chunksize))});
                 br = btreeitem->btree.remove(k);
                 _free_leaf_key(k);
             } else if (btreeitem) {
                 // normal b-tree
                 br = btreeitem->btree.remove(key +
-                                             chunksize * btreeitem->chunkno);
+                                             (chunksize * btreeitem->chunkno));
             }
             if (br == BTreeResult::BTREE_RESULT_FAIL) {
                 r = HBTrieResult::HBTRIE_RESULT_FAIL;
@@ -1723,7 +1725,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
             // prefix comparison (find the first different chunk)
             int diffchunkno =
                     find_diff_chunk(hbmeta.prefix,
-                                    key + chunksize * (prevchunkno + 1),
+                                    key + (chunksize * (prevchunkno + 1)),
                                     0,
                                     curchunkno - (prevchunkno + 1));
             if (diffchunkno < curchunkno - (prevchunkno+1)) {
@@ -1744,7 +1746,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                     uint8_t* new_prefix = new_prefix_storage.data();
                     memcpy(new_prefix,
                            (uint8_t*)hbmeta.prefix +
-                                   chunksize * (diffchunkno + 1),
+                                   (chunksize * (diffchunkno + 1)),
                            new_prefixlen);
                     store_meta(&meta_size,
                                curchunkno,
@@ -1830,10 +1832,10 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
         chunk = key + curchunkno * chunksize;
         if (cpt_node) {
             // leaf b-tree
-            _set_leaf_key(
-                    k,
-                    {static_cast<const uint8_t*>(chunk),
-                     static_cast<size_t>(rawkeylen - curchunkno * chunksize)});
+            _set_leaf_key(k,
+                          {static_cast<const uint8_t*>(chunk),
+                           static_cast<size_t>(rawkeylen -
+                                               (curchunkno * chunksize))});
             r = btreeitem->btree.find(k, btree_value);
             _free_leaf_key(k);
         } else {
@@ -1853,7 +1855,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                 _set_leaf_key(k,
                               {static_cast<const uint8_t*>(chunk),
                                static_cast<size_t>(rawkeylen -
-                                                   curchunkno * chunksize)});
+                                                   (curchunkno * chunksize))});
                 r = btreeitem->btree.insert(k, value);
                 if (r == BTreeResult::BTREE_RESULT_FAIL) {
                     _free_leaf_key(k);
@@ -1974,12 +1976,12 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                 _set_leaf_key(k,
                               {static_cast<const uint8_t*>(chunk),
                                static_cast<size_t>(rawkeylen -
-                                                   curchunkno * chunksize)});
+                                                   (curchunkno * chunksize))});
                 _set_leaf_key(k_doc,
                               {static_cast<const uint8_t*>(docrawkey) +
-                                       curchunkno * chunksize,
+                                       (curchunkno * chunksize),
                                static_cast<size_t>(docrawkeylen -
-                                                   curchunkno * chunksize)});
+                                                   (curchunkno * chunksize))});
                 if (btree_leaf_kv_ops->cmp(k, k_doc, aux) == 0) {
                     // same key
                     diffchunkno = minchunkno;
@@ -2013,7 +2015,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                 _set_leaf_key(k,
                               {static_cast<const uint8_t*>(chunk),
                                static_cast<size_t>(rawkeylen -
-                                                   curchunkno * chunksize)});
+                                                   (curchunkno * chunksize))});
                 r = btreeitem->btree.insert(k, value);
                 _free_leaf_key(k);
             } else {
@@ -2041,7 +2043,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
             store_meta(&meta_size,
                        midchunkno,
                        opt,
-                       key + chunksize * (curchunkno + 1),
+                       key + (chunksize * (curchunkno + 1)),
                        (midchunkno - (curchunkno + 1)) * chunksize,
                        nullptr,
                        buf);
@@ -2121,7 +2123,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
             store_meta(&meta_size,
                        newchunkno,
                        opt,
-                       key + chunksize * (curchunkno + 1),
+                       key + (chunksize * (curchunkno + 1)),
                        (newchunkno - (curchunkno + 1)) * chunksize,
                        value_short,
                        buf);
@@ -2149,7 +2151,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                 _set_leaf_key(k,
                               {static_cast<const uint8_t*>(chunk_new),
                                static_cast<size_t>(rawkeylen_long -
-                                                   newchunkno * chunksize)});
+                                                   (newchunkno * chunksize))});
                 r = btreeitem_new->btree.insert(k, value_long);
                 if (r == BTreeResult::BTREE_RESULT_FAIL) {
                     ret_result = HBTrieResult::HBTRIE_RESULT_FAIL;
@@ -2169,7 +2171,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
             store_meta(&meta_size,
                        newchunkno,
                        opt,
-                       key + chunksize * (curchunkno + 1),
+                       key + (chunksize * (curchunkno + 1)),
                        (newchunkno - (curchunkno + 1)) * chunksize,
                        nullptr,
                        buf);
@@ -2195,7 +2197,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                 _set_leaf_key(k,
                               {static_cast<const uint8_t*>(chunk_new),
                                static_cast<size_t>(rawkeylen -
-                                                   newchunkno * chunksize)});
+                                                   (newchunkno * chunksize))});
                 r = btreeitem_new->btree.insert(k, value);
                 _free_leaf_key(k);
             } else {
@@ -2212,7 +2214,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                 _set_leaf_key(k,
                               {static_cast<const uint8_t*>(chunk_new),
                                static_cast<size_t>(docrawkeylen -
-                                                   newchunkno * chunksize)});
+                                                   (newchunkno * chunksize))});
                 r = btreeitem_new->btree.insert(k, btree_value);
                 _free_leaf_key(k);
             } else {

@@ -38,8 +38,7 @@ void gen_random(char *s, const int len) {
 }
 
 void gen_person(person_t *p){
-
-    int klen = rand() % MAXKEY_LEN - 1;
+    int klen = (rand() % MAXKEY_LEN) - 1;
     if(klen<=MAXITR_LEN){
         klen=MAXITR_LEN+1;
     }
