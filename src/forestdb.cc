@@ -25,6 +25,7 @@
 #include <chrono>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -51,6 +52,7 @@
 #include "kvs_stat.h"
 #include "libforestdb/forestdb.h"
 #include "staleblock.h"
+#include "state_guards.h"
 #include "system_resource_stats.h"
 #include "time_utils.h"
 #include "timing.h"
@@ -352,9 +354,14 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     dummy_cb.callback = fdb_dummy_log_callback;
     dummy_cb.ctx_data = nullptr;
     handle->dhandle->set_log_callback(&dummy_cb);
+    // Restore the logging callback when leaving this function (also when an
+    // exception is thrown), as dummy_cb is a local variable.
+    ScopeExit restore_log_callback(
+            [&]() { handle->dhandle->set_log_callback(log_callback); });
 
+    WriterLockGuard writer_lock;
     if (!handle->shandle) {
-        file->lock_writer();
+        writer_lock.lock(*file);
     }
     cmp_info.kvs_config = handle->kvs_config;
     cmp_info.kvs = handle->kvs;
@@ -571,9 +578,8 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     // wal commit
     if (!handle->shandle) {
         file->wal->commit(&file->global_txn, &handle->log_callback);
-        file->unlock_writer();
+        writer_lock.unlock();
     }
-    handle->dhandle->set_log_callback(log_callback);
 }
 
 inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
@@ -608,11 +614,11 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
         FileMgr* old_file = handle->file;
         // If new file has a recorded old_filename then it means that
         // compaction has completed successfully. Mark self for deletion
-        new_file->lock_writer();
+        WriterLockGuard new_file_lock(*new_file);
 
         status = handle->bhandle->end();
         if (status != FDB_RESULT_SUCCESS) {
-            new_file->unlock_writer();
+            new_file_lock.unlock();
             _fdb_close(&new_db);
             fdb_kvs_info_free(&new_db);
             return status;
@@ -650,7 +656,7 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
         }
         handle->staletree = new_db.staletree;
 
-        new_file->unlock_writer();
+        new_file_lock.unlock();
         if (new_db.kvs) {
             fdb_kvs_info_free(&new_db);
         }
@@ -1201,6 +1207,8 @@ static fdb_status fdb_rollback_impl(fdb_kvs_handle** handle_ptr,
     if (!handle_in->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle_in);
+    std::optional<RollbackFlagGuard> rollback_flag;
 
     // If the file was compacted (possibly through another file handle, or
     // while waiting below), move the handle to the new file and start over
@@ -1210,26 +1218,26 @@ static fdb_status fdb_rollback_impl(fdb_kvs_handle** handle_ptr,
     do {
         auto reopened = fdb_check_file_reopen(handle_in);
         if (!reopened) {
-            handle_in->release_busy();
+            busy_guard.release();
             return reopened.error();
         }
         FileMgr* file = handle_in->file;
-        file->lock_writer();
-        file->set_rollback(1); // disallow writes operations
+        WriterLockGuard writer_lock(*file);
+        rollback_flag.emplace(*file); // disallow writes operations
         // If compaction is running, wait until it is aborted.
         // TODO: Find a better way of waiting for the compaction abortion.
         unsigned int sleep_time = 10000; // 10 ms.
         fstatus = file->get_file_status();
         while (fstatus == file_status_t::FILE_COMPACT_OLD) {
-            file->unlock_writer();
+            writer_lock.unlock();
             decaying_usleep(&sleep_time, 1000000);
-            file->lock_writer();
+            writer_lock.lock(*file);
             fstatus = file->get_file_status();
         }
         if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
-            file->set_rollback(0);
+            rollback_flag.reset();
         }
-        file->unlock_writer();
+        writer_lock.unlock();
     } while (fstatus == file_status_t::FILE_REMOVED_PENDING);
 
     fdb_sync_db_header(handle_in);
@@ -1238,8 +1246,8 @@ static fdb_status fdb_rollback_impl(fdb_kvs_handle** handle_ptr,
     // requested snapshot marker, it means the snapshot is not yet visible
     // even via the current fdb_kvs_handle
     if (seqnum > handle_in->seqnum) {
-        handle_in->file->set_rollback(0); // allow mutations
-        handle_in->release_busy();
+        rollback_flag.reset(); // allow mutations
+        busy_guard.release();
         return FDB_RESULT_NO_DB_INSTANCE;
     }
 
@@ -1259,18 +1267,21 @@ static fdb_status fdb_rollback_impl(fdb_kvs_handle** handle_ptr,
                        &config);
     }
 
-    handle_in->file->set_rollback(0); // allow mutations
+    rollback_flag.reset(); // allow mutations
     if (fs == FDB_RESULT_SUCCESS) {
         // rollback the file's sequence number
-        handle_in->file->lock_writer();
-        old_seqnum = handle_in->file->get_seqnum();
-        handle_in->file->set_seqnum(seqnum);
-        handle_in->file->unlock_writer();
+        {
+            WriterLockGuard writer_lock(*handle_in->file);
+            old_seqnum = handle_in->file->get_seqnum();
+            handle_in->file->set_seqnum(seqnum);
+        }
 
         fs = _fdb_commit(handle, FDB_COMMIT_MANUAL_WAL_FLUSH,
                 !(handle_in->config.durability_opt & FDB_DRB_ASYNC));
         if (fs == FDB_RESULT_SUCCESS) {
-            // Close, unlink and free the caller's rollback handle.
+            // Close, unlink and free the caller's rollback handle (which is
+            // still marked busy).
+            busy_guard.dismiss();
             _fdb_kvs_close(handle_in);
             delete handle_in;
             // Link the newly opened handle into the file handle's list
@@ -1281,13 +1292,14 @@ static fdb_status fdb_rollback_impl(fdb_kvs_handle** handle_ptr,
             *handle_ptr = handle_owner.release();
         } else {
             // cancel the rolling-back of the sequence number
-            handle_in->file->lock_writer();
-            handle_in->file->set_seqnum(old_seqnum);
-            handle_in->file->unlock_writer();
-            handle_in->release_busy();
+            {
+                WriterLockGuard writer_lock(*handle_in->file);
+                handle_in->file->set_seqnum(old_seqnum);
+            }
+            busy_guard.release();
         }
     } else {
-        handle_in->release_busy();
+        busy_guard.release();
     }
 
     return fs;
@@ -1338,23 +1350,24 @@ static fdb_status fdb_rollback_all_impl(fdb_file_handle* fhandle,
                        super_handle->file->filename.c_str());
     }
 
-    super_handle->file->lock_writer();
-    super_handle->file->set_rollback(1); // disallow writes operations
+    WriterLockGuard writer_lock(*super_handle->file);
+    // disallow writes operations
+    RollbackFlagGuard rollback_flag(*super_handle->file);
     // If compaction is running, wait until it is aborted.
     // TODO: Find a better way of waiting for the compaction abortion.
     unsigned int sleep_time = 10000; // 10 ms.
     file_status_t fstatus = super_handle->file->get_file_status();
     while (fstatus == file_status_t::FILE_COMPACT_OLD) {
-        super_handle->file->unlock_writer();
+        writer_lock.unlock();
         decaying_usleep(&sleep_time, 1000000);
-        super_handle->file->lock_writer();
+        writer_lock.lock(*super_handle->file);
         fstatus = super_handle->file->get_file_status();
     }
     if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
-        super_handle->file->unlock_writer();
+        writer_lock.unlock();
         fdb_check_file_reopen(super_handle);
     } else {
-        super_handle->file->unlock_writer();
+        writer_lock.unlock();
     }
 
     fdb_sync_db_header(super_handle);
@@ -1383,15 +1396,14 @@ static fdb_status fdb_rollback_all_impl(fdb_file_handle* fhandle,
     // (if the open failed the handle has no document handle, and the KV
     // header is restored from the super handle below)
     if (fs == FDB_RESULT_SUCCESS && handle->config.multi_kv_instances) {
-        handle->file->lock_writer();
+        WriterLockGuard kv_header_lock(*handle->file);
         fdb_kvs_header_create(handle->file);
         fdb_kvs_header_read(handle->file->kv_header, handle->dhandle,
                             handle->kv_info_offset,
                             handle->file->version, false);
-        handle->file->unlock_writer();
     }
 
-    file->set_rollback(0); // allow mutations
+    rollback_flag.clear(); // allow mutations
     handle->shandle = nullptr; // just a dummy handle never allocated
 
     if (fs == FDB_RESULT_SUCCESS) {
@@ -1403,10 +1415,11 @@ static fdb_status fdb_rollback_all_impl(fdb_file_handle* fhandle,
                          0);
 
         // rollback the file's sequence number
-        file->lock_writer();
-        old_seqnum = file->get_seqnum();
-        file->set_seqnum(handle->seqnum);
-        file->unlock_writer();
+        {
+            WriterLockGuard seqnum_lock(*file);
+            old_seqnum = file->get_seqnum();
+            file->set_seqnum(handle->seqnum);
+        }
 
         fs = _fdb_commit(handle, FDB_COMMIT_NORMAL,
                          !(handle->config.durability_opt & FDB_DRB_ASYNC));
@@ -1414,9 +1427,8 @@ static fdb_status fdb_rollback_all_impl(fdb_file_handle* fhandle,
             _fdb_close(super_handle);
             super_handle->shallow_copy_from(*handle);
         } else {
-            file->lock_writer();
+            WriterLockGuard seqnum_lock(*file);
             file->set_seqnum(old_seqnum);
-            file->unlock_writer();
         }
     } else { // Rollback failed, restore KV header
         fdb_kvs_header_create(file);
@@ -2078,7 +2090,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     handle->kv_info_offset = kv_info_offset;
     if (handle->config.multi_kv_instances && !handle->shandle) {
         // multi KV instance mode
-        handle->file->lock_writer();
+        WriterLockGuard kv_header_lock(*handle->file);
         if (kv_info_offset == BLK_NOT_FOUND) {
             // there is no KV header .. create & initialize
             fdb_kvs_header_create(handle->file);
@@ -2091,7 +2103,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
             fdb_kvs_header_read(handle->file->kv_header, handle->dhandle,
                                 kv_info_offset, version, false);
         }
-        handle->file->unlock_writer();
+        kv_header_lock.unlock();
 
         // validation check for key order of all KV stores
         if (handle == handle->fhandle->root) {
@@ -3074,6 +3086,7 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle);
 
     doc_kv = *doc;
 
@@ -3124,7 +3137,7 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
                     {static_cast<const uint8_t*>(doc_kv.key), doc_kv.keylen},
                     (void*)&offset);
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
-                handle->release_busy();
+                busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
@@ -3133,7 +3146,7 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
                     {static_cast<const uint8_t*>(doc->key), doc->keylen},
                     (void*)&offset);
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
-                handle->release_busy();
+                busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
@@ -3160,20 +3173,20 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         _doc.body = doc->body;
 
         if (wr == FDB_RESULT_SUCCESS && doc->deleted) {
-            handle->release_busy();
+            busy_guard.release();
             return FDB_RESULT_KEY_NOT_FOUND;
         }
 
         auto read_res = dhandle->read_doc(offset, &_doc, true);
         if (!read_res || *read_res == 0) {
-            handle->release_busy();
+            busy_guard.release();
             return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
 
         if (_doc.length.keylen != doc_kv.keylen ||
             _doc.length.flag & DOCIO_DELETED) {
             free_docio_object(&_doc, 0, alloced_meta, alloced_body);
-            handle->release_busy();
+            busy_guard.release();
             return FDB_RESULT_KEY_NOT_FOUND;
         }
 
@@ -3187,11 +3200,11 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         doc->offset = offset;
 
         LATENCY_STAT_END(handle->file, FDB_LATENCY_GETS);
-        handle->release_busy();
+        busy_guard.release();
         return FDB_RESULT_SUCCESS;
     }
 
-    handle->release_busy();
+    busy_guard.release();
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
@@ -3229,6 +3242,7 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle);
 
     std::vector<uint8_t> kv_key;
     if (handle->kvs) {
@@ -3276,7 +3290,7 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
                     {static_cast<const uint8_t*>(doc_kv.key), doc_kv.keylen},
                     (void*)&offset);
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
-                handle->release_busy();
+                busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
@@ -3285,7 +3299,7 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
                     {static_cast<const uint8_t*>(doc->key), doc->keylen},
                     (void*)&offset);
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
-                handle->release_busy();
+                busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
@@ -3311,13 +3325,13 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
 
         auto meta_res = dhandle->read_doc_key_meta(offset, &_doc, true);
         if (!meta_res || *meta_res == 0) {
-            handle->release_busy();
+            busy_guard.release();
             return !meta_res ? meta_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
 
         if (_doc.length.keylen != doc_kv.keylen) {
             free_docio_object(&_doc, 0, alloced_meta, 0);
-            handle->release_busy();
+            busy_guard.release();
             return FDB_RESULT_KEY_NOT_FOUND;
         }
 
@@ -3331,11 +3345,11 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         doc->offset = offset;
 
         LATENCY_STAT_END(handle->file, FDB_LATENCY_GETS);
-        handle->release_busy();
+        busy_guard.release();
         return FDB_RESULT_SUCCESS;
     }
 
-    handle->release_busy();
+    busy_guard.release();
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
@@ -3374,6 +3388,7 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle);
 
     if (!handle->shandle) {
         fdb_check_file_reopen(handle);
@@ -3431,7 +3446,7 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
                     {kv_seqnum, static_cast<size_t>(size_id + size_seq)},
                     (void*)&offset);
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
-                handle->release_busy();
+                busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
@@ -3464,18 +3479,18 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         _doc.body = doc->body;
 
         if (wr == FDB_RESULT_SUCCESS && doc->deleted) {
-            handle->release_busy();
+            busy_guard.release();
             return FDB_RESULT_KEY_NOT_FOUND;
         }
 
         auto read_res = dhandle->read_doc(offset, &_doc, true);
         if (!read_res || *read_res == 0) {
-            handle->release_busy();
+            busy_guard.release();
             return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
 
         if (_doc.length.flag & DOCIO_DELETED) {
-            handle->release_busy();
+            busy_guard.release();
             free_docio_object(&_doc, alloc_key, alloc_meta, alloc_body);
             return FDB_RESULT_KEY_NOT_FOUND;
         }
@@ -3503,12 +3518,12 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         doc->size_ondisk = _fdb_get_docsize(_doc.length);
         doc->offset = offset;
 
-        handle->release_busy();
+        busy_guard.release();
         LATENCY_STAT_END(handle->file, FDB_LATENCY_GETS);
         return FDB_RESULT_SUCCESS;
     }
 
-    handle->release_busy();
+    busy_guard.release();
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
@@ -3547,6 +3562,7 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
     if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle);
 
     if (!handle->shandle) {
         fdb_check_file_reopen(handle);
@@ -3603,7 +3619,7 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
                     {kv_seqnum, static_cast<size_t>(size_id + size_seq)},
                     (void*)&offset);
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
-                handle->release_busy();
+                busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
                 return FDB_RECOVERABLE_ERR;
             }
@@ -3636,12 +3652,12 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
 
         auto meta_res = dhandle->read_doc_key_meta(offset, &_doc, true);
         if (!meta_res || *meta_res == 0) {
-            handle->release_busy();
+            busy_guard.release();
             return !meta_res ? meta_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
         if (doc->seqnum != _doc.seqnum) {
             free_docio_object(&_doc, alloc_key, alloc_meta, false);
-            handle->release_busy();
+            busy_guard.release();
             return FDB_RESULT_KEY_NOT_FOUND;
         }
 
@@ -3667,11 +3683,11 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
         doc->size_ondisk = _fdb_get_docsize(_doc.length);
         doc->offset = offset;
 
-        handle->release_busy();
+        busy_guard.release();
         return FDB_RESULT_SUCCESS;
     }
 
-    handle->release_busy();
+    busy_guard.release();
     return FDB_RESULT_KEY_NOT_FOUND;
 }
 
@@ -3731,6 +3747,7 @@ static fdb_status fdb_get_byoffset_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle);
 
     handle->op_stats->num_gets.fetch_add(1, std::memory_order_relaxed);
     memset(&_doc, 0, sizeof(DocioObject));
@@ -3738,14 +3755,14 @@ static fdb_status fdb_get_byoffset_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     auto read_res = handle->dhandle->read_doc(offset, &_doc, true);
     if (!read_res || *read_res == 0 || !_doc.key ||
         (_doc.length.flag & DOCIO_TXN_COMMITTED)) {
-        handle->release_busy();
+        busy_guard.release();
         return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
     }
     if (handle->kvs) {
         fdb_kvs_id_t kv_id;
         buf2kvid(handle->config.chunksize, _doc.key, &kv_id);
         if (kv_id != handle->kvs->id) {
-            handle->release_busy();
+            busy_guard.release();
             free_docio_object(&_doc, 1, 1, 1);
             return FDB_RESULT_KEY_NOT_FOUND;
         }
@@ -3753,7 +3770,7 @@ static fdb_status fdb_get_byoffset_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     }
     if (!equal_docs(doc, &_doc)) {
         free_docio_object(&_doc, 1, 1, 1);
-        handle->release_busy();
+        busy_guard.release();
         return FDB_RESULT_KEY_NOT_FOUND;
     }
 
@@ -3788,11 +3805,11 @@ static fdb_status fdb_get_byoffset_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     }
 
     if (_doc.length.flag & DOCIO_DELETED) {
-        handle->release_busy();
+        busy_guard.release();
         return FDB_RESULT_KEY_NOT_FOUND;
     }
 
-    handle->release_busy();
+    busy_guard.release();
     return FDB_RESULT_SUCCESS;
 }
 
@@ -3842,6 +3859,7 @@ static fdb_status fdb_set_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle);
 
     _doc.length.keylen = doc->keylen;
     _doc.length.metalen = doc->metalen;
@@ -3870,6 +3888,7 @@ static fdb_status fdb_set_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         }
     }
 
+    WriterLockGuard writer_lock;
 fdb_set_start:
     fdb_check_file_reopen(handle);
 
@@ -3882,12 +3901,12 @@ fdb_set_start:
     cmp_info.kvs_config = handle->kvs_config;
     cmp_info.kvs = handle->kvs;
 
-    handle->file->lock_writer();
+    writer_lock.lock(*handle->file);
     fdb_sync_db_header(handle);
 
     if (handle->file->is_rollback_on()) {
-        handle->file->unlock_writer();
-        handle->release_busy();
+        writer_lock.unlock();
+        busy_guard.release();
         return FDB_RESULT_FAIL_BY_ROLLBACK;
     }
 
@@ -3898,7 +3917,7 @@ fdb_set_start:
     if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         // we must not write into this file
         // file status was changed by other thread .. start over
-        file->unlock_writer();
+        writer_lock.unlock();
         goto fdb_set_start;
     }
 
@@ -3946,8 +3965,8 @@ fdb_set_start:
 
     auto app_res = dhandle->append_doc(&_doc, doc->deleted);
     if (!app_res) {
-        file->unlock_writer();
-        handle->release_busy();
+        writer_lock.unlock();
+        busy_guard.release();
         return FDB_RESULT_WRITE_FAIL;
     }
     offset = *app_res;
@@ -4010,8 +4029,8 @@ fdb_set_start:
             // commit only for non-transactional WAL entries
             wr = file->wal->commit(&file->global_txn, &handle->log_callback);
             if (wr != FDB_RESULT_SUCCESS) {
-                file->unlock_writer();
-                handle->release_busy();
+                writer_lock.unlock();
+                busy_guard.release();
                 return wr;
             }
 
@@ -4031,8 +4050,8 @@ fdb_set_start:
                 handle->bhandle->clear_dirty_update();
                 handle->file->dirty_update_close_node(prev_node);
                 handle->file->dirty_update_remove_node(new_node);
-                file->unlock_writer();
-                handle->release_busy();
+                writer_lock.unlock();
+                busy_guard.release();
                 return wr;
             }
 
@@ -4050,7 +4069,7 @@ fdb_set_start:
         }
     }
 
-    file->unlock_writer();
+    writer_lock.unlock();
 
     LATENCY_STAT_END(file, FDB_LATENCY_SETS);
 
@@ -4059,11 +4078,11 @@ fdb_set_start:
     }
 
     if (wal_flushed && handle->config.auto_commit) {
-        handle->release_busy();
+        busy_guard.release();
         return _fdb_commit(handle->fhandle->root, FDB_COMMIT_NORMAL,
                            false); // asynchronous commit only
     }
-    handle->release_busy();
+    busy_guard.release();
     return FDB_RESULT_SUCCESS;
 }
 
@@ -4366,15 +4385,17 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
     if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle);
+    WriterLockGuard writer_lock;
 
 fdb_commit_start:
     fdb_check_file_reopen(handle);
-    handle->file->lock_writer();
+    writer_lock.lock(*handle->file);
     fdb_sync_db_header(handle);
 
     if (handle->file->is_rollback_on()) {
-        handle->file->unlock_writer();
-        handle->release_busy();
+        writer_lock.unlock();
+        busy_guard.release();
         return FDB_RESULT_FAIL_BY_ROLLBACK;
     }
 
@@ -4382,14 +4403,14 @@ fdb_commit_start:
     if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         // we must not commit this file
         // file status was changed by other thread .. start over
-        handle->file->unlock_writer();
+        writer_lock.unlock();
         goto fdb_commit_start;
     }
 
     fs = handle->bhandle->end();
     if (fs != FDB_RESULT_SUCCESS) {
-        handle->file->unlock_writer();
-        handle->release_busy();
+        writer_lock.unlock();
+        busy_guard.release();
         return fs;
     }
 
@@ -4422,8 +4443,8 @@ fdb_commit_start:
             handle->bhandle->clear_dirty_update();
             handle->file->dirty_update_close_node(prev_node);
             handle->file->dirty_update_remove_node(new_node);
-            handle->file->unlock_writer();
-            handle->release_busy();
+            writer_lock.unlock();
+            busy_guard.release();
             return wr;
         }
         handle->file->wal->set_dirty_status(WalDirtyStatus::Clean);
@@ -4496,8 +4517,8 @@ fdb_commit_start:
                 if (block_reclaimed) {
                     fs = sb_bmp_append_doc(handle);
                     if (fs != FDB_RESULT_SUCCESS) {
-                        handle->file->unlock_writer();
-                        handle->release_busy();
+                        writer_lock.unlock();
+                        busy_guard.release();
                         return fs;
                     }
                 }
@@ -4508,8 +4529,8 @@ fdb_commit_start:
                 if (block_reclaimed) {
                     fs = sb_rsv_append_doc(handle);
                     if (fs != FDB_RESULT_SUCCESS) {
-                        handle->file->unlock_writer();
-                        handle->release_busy();
+                        writer_lock.unlock();
+                        busy_guard.release();
                         return fs;
                     }
                 }
@@ -4542,17 +4563,20 @@ fdb_commit_start:
     handle->bhandle->reset_subblock_info();
 
     handle->dirty_updates = false;
-    handle->file->unlock_writer();
+    writer_lock.unlock();
 
     LATENCY_STAT_END(handle->file, FDB_LATENCY_COMMITS);
     handle->op_stats->num_commits.fetch_add(1, std::memory_order_relaxed);
-    handle->release_busy();
+    busy_guard.release();
     return fs;
 }
 
-static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
-                                                 FileMgr* old_file,
-                                                 FileMgr* new_file) {
+static fdb_status _fdb_commit_and_remove_pending(
+        fdb_kvs_handle* handle,
+        FileMgr* old_file,
+        FileMgr* new_file,
+        WriterLockGuard& old_file_lock,
+        WriterLockGuard& new_file_lock) {
     // Note: new_file == handle->file
 
     bool wal_flushed = false;
@@ -4624,9 +4648,9 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
     status = new_file->commit(!(handle->config.durability_opt & FDB_DRB_ASYNC),
                               &handle->log_callback);
     if (status != FDB_RESULT_SUCCESS) {
-        old_file->unlock_writer();
+        old_file_lock.unlock();
         old_file->close(0, handle->filename.c_str(), &handle->log_callback);
-        new_file->unlock_writer();
+        new_file_lock.unlock();
         return status;
     }
 
@@ -4663,7 +4687,7 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
     // referring the file.
     old_file->remove_pending(new_file, &handle->log_callback);
     // This mutex was acquired by the caller (i.e., _fdb_compact_file()).
-    old_file->unlock_writer();
+    old_file_lock.unlock();
 
     // After compaction is done, we don't need to maintain
     // fhandle list in superblock.
@@ -4675,21 +4699,22 @@ static fdb_status _fdb_commit_and_remove_pending(fdb_kvs_handle* handle,
 
     handle->bhandle->reset_subblock_info();
 
-    new_file->unlock_writer();
+    new_file_lock.unlock();
 
     handle->op_stats->num_compacts.fetch_add(1, std::memory_order_relaxed);
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_COMPLETE) {
-        handle->release_busy();
-        handle->config.compaction_cb(handle->fhandle,
-                                     FDB_CS_COMPLETE,
-                                     nullptr,
-                                     nullptr,
-                                     BLK_NOT_FOUND,
-                                     BLK_NOT_FOUND,
-                                     handle->config.compaction_cb_ctx);
-        handle->try_acquire_busy();
+        {
+            HandleBusyReleaser busy_released(*handle);
+            handle->config.compaction_cb(handle->fhandle,
+                                         FDB_CS_COMPLETE,
+                                         nullptr,
+                                         nullptr,
+                                         BLK_NOT_FOUND,
+                                         BLK_NOT_FOUND,
+                                         handle->config.compaction_cb_ctx);
+        }
     }
     return status;
 }
@@ -4867,12 +4892,17 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                                    wal_doc.key, &key_offset);
                     wal_doc.keylen -= key_offset;
                     wal_doc.key = (void *)((uint8_t*)wal_doc.key + key_offset);
-                    handle->release_busy();
-                    decision = handle->config.compaction_cb(
-                               handle->fhandle, FDB_CS_MOVE_DOC,
-                               kvs_name, &wal_doc, offset, BLK_NOT_FOUND,
-                               handle->config.compaction_cb_ctx);
-                    handle->try_acquire_busy();
+                    {
+                        HandleBusyReleaser busy_released(*handle);
+                        decision = handle->config.compaction_cb(
+                                handle->fhandle,
+                                FDB_CS_MOVE_DOC,
+                                kvs_name,
+                                &wal_doc,
+                                offset,
+                                BLK_NOT_FOUND,
+                                handle->config.compaction_cb_ctx);
+                    }
                     wal_doc.key = (void *)((uint8_t*)wal_doc.key - key_offset);
                     wal_doc.keylen += key_offset;
                 } else {
@@ -5075,15 +5105,16 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_BEGIN) {
-        handle->release_busy();
-        handle->config.compaction_cb(handle->fhandle,
-                                     FDB_CS_BEGIN,
-                                     nullptr,
-                                     nullptr,
-                                     0,
-                                     0,
-                                     handle->config.compaction_cb_ctx);
-        handle->try_acquire_busy();
+        {
+            HandleBusyReleaser busy_released(*handle);
+            handle->config.compaction_cb(handle->fhandle,
+                                         FDB_CS_BEGIN,
+                                         nullptr,
+                                         nullptr,
+                                         0,
+                                         0,
+                                         handle->config.compaction_cb_ctx);
+        }
     }
 
     cur_timestamp = _fdb_get_timestamp();
@@ -5229,14 +5260,17 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                         wal_doc.keylen -= key_offset;
                         wal_doc.key = (void *)((uint8_t*)wal_doc.key
                                     + key_offset);
-                        handle->release_busy();
-                        decision = handle->config.compaction_cb(
-                                   handle->fhandle, FDB_CS_MOVE_DOC,
-                                   kvs_name, &wal_doc,
-                                   offset_array[start_idx + j],
-                                   BLK_NOT_FOUND,
-                                   handle->config.compaction_cb_ctx);
-                        handle->try_acquire_busy();
+                        {
+                            HandleBusyReleaser busy_released(*handle);
+                            decision = handle->config.compaction_cb(
+                                    handle->fhandle,
+                                    FDB_CS_MOVE_DOC,
+                                    kvs_name,
+                                    &wal_doc,
+                                    offset_array[start_idx + j],
+                                    BLK_NOT_FOUND,
+                                    handle->config.compaction_cb_ctx);
+                        }
                         wal_doc.key = (void *)((uint8_t*)wal_doc.key
                                     - key_offset);
                         wal_doc.keylen += key_offset;
@@ -5280,16 +5314,17 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 
                 if (handle->config.compaction_cb &&
                     handle->config.compaction_cb_mask & FDB_CS_BATCH_MOVE) {
-                    handle->release_busy();
-                    handle->config.compaction_cb(
-                            handle->fhandle,
-                            FDB_CS_BATCH_MOVE,
-                            nullptr,
-                            nullptr,
-                            old_offset,
-                            new_offset,
-                            handle->config.compaction_cb_ctx);
-                    handle->try_acquire_busy();
+                    {
+                        HandleBusyReleaser busy_released(*handle);
+                        handle->config.compaction_cb(
+                                handle->fhandle,
+                                FDB_CS_BATCH_MOVE,
+                                nullptr,
+                                nullptr,
+                                old_offset,
+                                new_offset,
+                                handle->config.compaction_cb_ctx);
+                    }
                 }
 
                 // === flush WAL entries by compactor ===
@@ -5330,16 +5365,17 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 
                     if (handle->config.compaction_cb &&
                         handle->config.compaction_cb_mask & FDB_CS_FLUSH_WAL) {
-                        handle->release_busy();
-                        handle->config.compaction_cb(
-                                handle->fhandle,
-                                FDB_CS_FLUSH_WAL,
-                                nullptr,
-                                nullptr,
-                                old_offset,
-                                new_offset,
-                                handle->config.compaction_cb_ctx);
-                        handle->try_acquire_busy();
+                        {
+                            HandleBusyReleaser busy_released(*handle);
+                            handle->config.compaction_cb(
+                                    handle->fhandle,
+                                    FDB_CS_FLUSH_WAL,
+                                    nullptr,
+                                    nullptr,
+                                    old_offset,
+                                    new_offset,
+                                    handle->config.compaction_cb_ctx);
+                        }
                     }
                 }
 
@@ -5377,15 +5413,16 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_END) {
-        handle->release_busy();
-        handle->config.compaction_cb(handle->fhandle,
-                                     FDB_CS_END,
-                                     nullptr,
-                                     nullptr,
-                                     old_offset,
-                                     new_offset,
-                                     handle->config.compaction_cb_ctx);
-        handle->try_acquire_busy();
+        {
+            HandleBusyReleaser busy_released(*handle);
+            handle->config.compaction_cb(handle->fhandle,
+                                         FDB_CS_END,
+                                         nullptr,
+                                         nullptr,
+                                         old_offset,
+                                         new_offset,
+                                         handle->config.compaction_cb_ctx);
+        }
     }
 
     return fs;
@@ -5851,6 +5888,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
                                       uint64_t* old_offset_array,
                                       uint64_t n_buf,
                                       bool got_lock,
+                                      WriterLockGuard& old_file_lock,
                                       size_t* prob,
                                       uint64_t delay_us,
                                       bool compact_upto) {
@@ -5879,23 +5917,28 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
         if (handle->config.compaction_cb &&
             handle->config.compaction_cb_mask & FDB_CS_MOVE_DOC) {
             if (got_lock) {
-                handle->file->unlock_writer();
+                old_file_lock.unlock();
             }
             size_t key_offset;
             const char *kvs_name = _fdb_kvs_extract_name_off(handle,
                                                 wal_doc.key, &key_offset);
             wal_doc.keylen -= key_offset;
             wal_doc.key = (void *)((uint8_t*)wal_doc.key + key_offset);
-            handle->release_busy();
-            decision = handle->config.compaction_cb(
-                       handle->fhandle, FDB_CS_MOVE_DOC,
-                       kvs_name, &wal_doc, old_offset_array[i],
-                       BLK_NOT_FOUND, handle->config.compaction_cb_ctx);
-            handle->try_acquire_busy();
+            {
+                HandleBusyReleaser busy_released(*handle);
+                decision = handle->config.compaction_cb(
+                        handle->fhandle,
+                        FDB_CS_MOVE_DOC,
+                        kvs_name,
+                        &wal_doc,
+                        old_offset_array[i],
+                        BLK_NOT_FOUND,
+                        handle->config.compaction_cb_ctx);
+            }
             wal_doc.key = (void *)((uint8_t*)wal_doc.key - key_offset);
             wal_doc.keylen += key_offset;
             if (got_lock) {
-                handle->file->lock_writer();
+                old_file_lock.lock(*handle->file);
             }
         } else {
             if (!deleted || (cur_timestamp < doc[i].timestamp +
@@ -5966,15 +6009,16 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_FLUSH_WAL) {
-        handle->release_busy();
-        handle->config.compaction_cb(handle->fhandle,
-                                     FDB_CS_FLUSH_WAL,
-                                     nullptr,
-                                     nullptr,
-                                     old_offset_array[i],
-                                     doc_offset,
-                                     handle->config.compaction_cb_ctx);
-        handle->try_acquire_busy();
+        {
+            HandleBusyReleaser busy_released(*handle);
+            handle->config.compaction_cb(handle->fhandle,
+                                         FDB_CS_FLUSH_WAL,
+                                         nullptr,
+                                         nullptr,
+                                         old_offset_array[i],
+                                         doc_offset,
+                                         handle->config.compaction_cb_ctx);
+        }
     }
 }
 
@@ -5990,6 +6034,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                           bid_t end_hdr,
                                           bool compact_upto,
                                           bool got_lock,
+                                          WriterLockGuard& old_file_lock,
                                           bool last_loop,
                                           size_t* prob) {
     uint64_t offset, offset_end;
@@ -6013,15 +6058,16 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_BEGIN) {
-        handle->release_busy();
-        handle->config.compaction_cb(handle->fhandle,
-                                     FDB_CS_BEGIN,
-                                     nullptr,
-                                     nullptr,
-                                     0,
-                                     0,
-                                     handle->config.compaction_cb_ctx);
-        handle->try_acquire_busy();
+        {
+            HandleBusyReleaser busy_released(*handle);
+            handle->config.compaction_cb(handle->fhandle,
+                                         FDB_CS_BEGIN,
+                                         nullptr,
+                                         nullptr,
+                                         0,
+                                         0,
+                                         handle->config.compaction_cb_ctx);
+        }
     }
 
     // Temporarily disable log callback function
@@ -6177,6 +6223,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                               old_offset_array.data(),
                                               c,
                                               got_lock,
+                                              old_file_lock,
                                               prob,
                                               delay_us,
                                               compact_upto);
@@ -6385,6 +6432,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                                                       old_offset_array.data(),
                                                       c,
                                                       got_lock,
+                                                      old_file_lock,
                                                       prob,
                                                       delay_us,
                                                       compact_upto);
@@ -6468,6 +6516,7 @@ move_delta_next_loop:
                                   old_offset_array.data(),
                                   c,
                                   got_lock,
+                                  old_file_lock,
                                   prob,
                                   delay_us,
                                   compact_upto);
@@ -6484,15 +6533,16 @@ move_delta_next_loop:
 
     if (handle->config.compaction_cb &&
         handle->config.compaction_cb_mask & FDB_CS_END) {
-        handle->release_busy();
-        handle->config.compaction_cb(handle->fhandle,
-                                     FDB_CS_END,
-                                     nullptr,
-                                     nullptr,
-                                     old_offset,
-                                     new_offset,
-                                     handle->config.compaction_cb_ctx);
-        handle->try_acquire_busy();
+        {
+            HandleBusyReleaser busy_released(*handle);
+            handle->config.compaction_cb(handle->fhandle,
+                                         FDB_CS_END,
+                                         nullptr,
+                                         nullptr,
+                                         old_offset,
+                                         new_offset,
+                                         handle->config.compaction_cb_ctx);
+        }
     }
 
     handle->dhandle->set_log_callback(log_callback);
@@ -6551,7 +6601,7 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
 static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
                                      FileMgr* new_file,
                                      bool cleanup_cache,
-                                     bool got_lock,
+                                     WriterLockGuard* new_file_lock,
                                      BTreeBlkHandle* new_bhandle,
                                      DocioHandle* new_dhandle,
                                      HBTrie* new_trie,
@@ -6564,8 +6614,8 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
     new_file->clear_file_linkage();
     new_file->set_compaction_state(nullptr,
                                    file_status_t::FILE_REMOVED_PENDING);
-    if (got_lock) {
-        new_file->unlock_writer();
+    if (new_file_lock) {
+        new_file_lock->unlock();
     }
     new_file->fhandle_remove(handle->fhandle);
     new_file->close(
@@ -6724,7 +6774,6 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                                   &fconfig,
                                   &handle->log_callback);
     if (!reopened) { // LCOV_EXCL_START
-        handle->file->unlock_writer();
         delete new_trie;
         delete handle->seqtrie;
         return reopened.error();
@@ -6751,6 +6800,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              HBTrie* new_seqtrie,
                              BTree* new_seqtree,
                              BTree* new_staletree,
+                             WriterLockGuard& old_file_lock,
+                             WriterLockGuard& new_file_lock,
                              bid_t marker_bid);
 
 fdb_status fdb_compact_file(fdb_file_handle* fhandle,
@@ -6768,11 +6819,11 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     LATENCY_STAT_START();
 
     // prevent update to the target file
-    handle->file->lock_writer();
+    WriterLockGuard old_file_lock(*handle->file);
 
     status = _fdb_compact_file_checks(handle, new_filename);
     if (status != FDB_RESULT_SUCCESS) {
-        handle->file->unlock_writer();
+        old_file_lock.unlock();
         return status;
     }
 
@@ -6789,7 +6840,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                                 &fconfig,
                                 &handle->log_callback);
     if (!opened) {
-        handle->file->unlock_writer();
+        old_file_lock.unlock();
         return opened.error();
     }
 
@@ -6799,7 +6850,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 
     new_file->set_in_place_compaction(in_place_compaction);
     // prevent update to the new_file
-    new_file->lock_writer();
+    WriterLockGuard new_file_lock(*new_file);
 
     // create new hb-trie and related handles
     auto created_bhandle = BTreeBlkHandle::create(
@@ -6809,7 +6860,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                                 handle->config.compress_document_body,
                                 &handle->log_callback);
     if (!created_dhandle) {
-        new_file->unlock_writer();
+        new_file_lock.unlock();
         return created_dhandle.error();
     }
     auto* new_bhandle = created_bhandle.release();
@@ -6892,6 +6943,8 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                                new_seqtrie,
                                new_seqtree,
                                new_staletree,
+                               old_file_lock,
+                               new_file_lock,
                                marker_bid);
     LATENCY_STAT_END(fhandle->root->file, FDB_LATENCY_COMPACTS);
 
@@ -6906,6 +6959,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                              HBTrie* new_seqtrie,
                              BTree* new_seqtree,
                              BTree* new_staletree,
+                             WriterLockGuard& old_file_lock,
+                             WriterLockGuard& new_file_lock,
                              bid_t marker_bid) {
     WalFlushItems flush_items;
     FileMgr* old_file;
@@ -6975,11 +7030,18 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     handle->file->wal->release_flushed_items(&flush_items);
     if (fs != FDB_RESULT_SUCCESS) {
         handle->file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
-        handle->file->unlock_writer();
-        new_file->unlock_writer();
-        _fdb_cleanup_compact_err(handle, new_file, true, true, new_bhandle,
-                                 new_dhandle, new_trie, new_seqtrie,
-                                 new_seqtree, new_staletree);
+        old_file_lock.unlock();
+        new_file_lock.unlock();
+        _fdb_cleanup_compact_err(handle,
+                                 new_file,
+                                 true,
+                                 &new_file_lock,
+                                 new_bhandle,
+                                 new_dhandle,
+                                 new_trie,
+                                 new_seqtrie,
+                                 new_seqtree,
+                                 new_staletree);
         return fs;
     }
 
@@ -7001,8 +7063,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
 
     // Mark new file as newly compacted
     new_file->update_file_status(file_status_t::FILE_COMPACT_NEW);
-    handle->file->unlock_writer();
-    new_file->unlock_writer();
+    old_file_lock.unlock();
+    new_file_lock.unlock();
 
     // now compactor & another writer can be interleaved
     // probability variable for blocking writer thread
@@ -7044,9 +7106,16 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         handle->file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
 
         new_bhandle->reset_subblock_info();
-        _fdb_cleanup_compact_err(handle, new_file, true, false, new_bhandle,
-                                 new_dhandle, new_trie, new_seqtrie,
-                                 new_seqtree, new_staletree);
+        _fdb_cleanup_compact_err(handle,
+                                 new_file,
+                                 true,
+                                 nullptr,
+                                 new_bhandle,
+                                 new_dhandle,
+                                 new_trie,
+                                 new_seqtrie,
+                                 new_seqtree,
+                                 new_staletree);
 
         return fs;
     }
@@ -7084,7 +7153,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
             // latest commit. They also should be moved.
             // But at this time, we should grab the old file's lock to prevent
             // any additional updates on it.
-            handle->file->lock_writer();
+            old_file_lock.lock(*handle->file);
             got_lock = true;
 
             bid_t last_bid;
@@ -7110,6 +7179,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                                      cur_hdr,
                                      compact_upto,
                                      got_lock,
+                                     old_file_lock,
                                      escape,
                                      &prob);
         if (fs != FDB_RESULT_SUCCESS) {
@@ -7117,12 +7187,19 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
                                                file_status_t::FILE_NORMAL);
 
             if (got_lock) {
-                handle->file->unlock_writer();
+                old_file_lock.unlock();
             }
             new_bhandle->reset_subblock_info();
-            _fdb_cleanup_compact_err(handle, new_file, true, false,
-                                     new_bhandle, new_dhandle, new_trie,
-                                     new_seqtrie, new_seqtree, new_staletree);
+            _fdb_cleanup_compact_err(handle,
+                                     new_file,
+                                     true,
+                                     nullptr,
+                                     new_bhandle,
+                                     new_dhandle,
+                                     new_trie,
+                                     new_seqtrie,
+                                     new_seqtree,
+                                     new_staletree);
 
             return fs;
         }
@@ -7132,7 +7209,7 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
         }
     } while (last_hdr < cur_hdr);
 
-    new_file->lock_writer();
+    new_file_lock.lock(*new_file);
 
     // As we moved uncommitted non-transactional WAL items,
     // commit & flush those items. Now WAL contains only uncommitted
@@ -7188,12 +7265,19 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     fs = handle->file->commit(false, &handle->log_callback);
     if (fs != FDB_RESULT_SUCCESS) {
         handle->file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
-        handle->file->unlock_writer();
-        new_file->unlock_writer();
+        old_file_lock.unlock();
+        new_file_lock.unlock();
         new_bhandle->reset_subblock_info();
-        _fdb_cleanup_compact_err(handle, new_file, true, false, new_bhandle,
-                                 new_dhandle, new_trie, new_seqtrie,
-                                 new_seqtree, new_staletree);
+        _fdb_cleanup_compact_err(handle,
+                                 new_file,
+                                 true,
+                                 nullptr,
+                                 new_bhandle,
+                                 new_dhandle,
+                                 new_trie,
+                                 new_seqtrie,
+                                 new_seqtree,
+                                 new_staletree);
         return fs;
     }
 
@@ -7240,7 +7324,8 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
     // 2) set remove pending flag of the old file
     // 3) close the old file
     // Note that both old_file's lock and new_file's lock are still acquired.
-    fs = _fdb_commit_and_remove_pending(handle, old_file, new_file);
+    fs = _fdb_commit_and_remove_pending(
+            handle, old_file, new_file, old_file_lock, new_file_lock);
     if (fs != FDB_RESULT_SUCCESS) {
         old_file->set_compaction_state(nullptr, file_status_t::FILE_NORMAL);
     }
@@ -7262,6 +7347,7 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
     if (!handle->try_acquire_busy()) {
         return FDB_RESULT_HANDLE_BUSY;
     }
+    HandleBusyGuard busy_guard(*handle);
 
     if (handle->config.compaction_mode == FDB_COMPACTION_MANUAL) {
         // manual compaction
@@ -7278,19 +7364,21 @@ static fdb_status _fdb_compact(fdb_file_handle* fhandle,
         // set compaction flag
         ret = Compactor::instance().switch_compaction_flag(handle->file, true);
         if (!ret) {
-            handle->release_busy();
+            busy_guard.release();
             // the file is already being compacted by other thread
             return FDB_RESULT_FILE_IS_BUSY;
         }
+        // clear compaction flag when leaving this scope (the file handle
+        // refers to the new file after a successful compaction)
+        ScopeExit clear_compaction_flag([handle]() {
+            Compactor::instance().switch_compaction_flag(handle->file, false);
+        });
         // get next filename
         nextfile = compactor_get_next_filename(handle->file->filename.c_str());
         fs = fdb_compact_file(
                 fhandle, nextfile.c_str(), in_place_compaction, (bid_t)marker);
-        // clear compaction flag
-        ret = Compactor::instance().switch_compaction_flag(handle->file, false);
-        (void)ret;
     }
-    handle->release_busy();
+    busy_guard.release();
     return fs;
 }
 
@@ -8146,21 +8234,25 @@ static fdb_status fdb_cancel_compaction_impl(fdb_file_handle* fhandle) {
     }
 
     fdb_kvs_handle *super_handle = fhandle->root;
+    FileMgr* file = super_handle->file;
 
-    super_handle->file->lock_writer();
-    super_handle->file->set_cancel_compaction(true);
+    WriterLockGuard writer_lock(*file);
+    file->set_cancel_compaction(true);
+    ScopeExit clear_cancel_flag(
+            [file]() { file->set_cancel_compaction(false); });
 
     // TODO: Find a better way of cacncelling the ongoing compaction task.
     unsigned int sleep_time = 10000; // 10 ms.
-    file_status_t fstatus = super_handle->file->get_file_status();
+    file_status_t fstatus = file->get_file_status();
     while (fstatus == file_status_t::FILE_COMPACT_OLD) {
-        super_handle->file->unlock_writer();
+        writer_lock.unlock();
         decaying_usleep(&sleep_time, 1000000);
-        super_handle->file->lock_writer();
-        fstatus = super_handle->file->get_file_status();
+        writer_lock.lock(*file);
+        fstatus = file->get_file_status();
     }
-    super_handle->file->set_cancel_compaction(false);
-    super_handle->file->unlock_writer();
+    clear_cancel_flag.dismiss();
+    file->set_cancel_compaction(false);
+    writer_lock.unlock();
     return FDB_RESULT_SUCCESS;
 }
 
