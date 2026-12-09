@@ -73,16 +73,10 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
                                        fdb_kvs_id_t kv_id)
 {
     FileMgr* file = fhandle->root->file;
-    AvlNode* a;
-    FileMgrFhandleIdxNode* fhandle_node;
-    fdb_file_handle *file_handle;
 
     std::scoped_lock fhandle_idx_guard(file->fhandle_idx_lock);
-    a = avl_first(&file->fhandle_idx);
-    while (a) {
-        fhandle_node = _get_entry(a, FileMgrFhandleIdxNode, avl);
-        a = avl_next(a);
-        file_handle = (fdb_file_handle *) fhandle_node->fhandle;
+    for (void* raw_fhandle : file->fhandle_idx) {
+        auto* file_handle = static_cast<fdb_file_handle*>(raw_fhandle);
         std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
         for (fdb_kvs_handle* opened_handle : file_handle->handles) {
             if ((opened_handle->kvs && opened_handle->kvs->id == kv_id) ||
@@ -1947,16 +1941,10 @@ bool _fdb_kvs_is_busy(fdb_file_handle *fhandle)
 {
     bool ret = false;
     FileMgr* file = fhandle->root->file;
-    AvlNode* a;
-    FileMgrFhandleIdxNode* fhandle_node;
-    fdb_file_handle *file_handle;
 
     std::scoped_lock fhandle_idx_guard(file->fhandle_idx_lock);
-    a = avl_first(&file->fhandle_idx);
-    while (a) {
-        fhandle_node = _get_entry(a, FileMgrFhandleIdxNode, avl);
-        a = avl_next(a);
-        file_handle = (fdb_file_handle *) fhandle_node->fhandle;
+    for (void* raw_fhandle : file->fhandle_idx) {
+        auto* file_handle = static_cast<fdb_file_handle*>(raw_fhandle);
         std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
         if (!file_handle->handles.empty()) {
             ret = true;
@@ -2470,8 +2458,6 @@ StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
     filemgr_header_revnum_t cur_revnum;
     fdb_file_handle* fhandle = nullptr;
     StaleHeaderInfo ret;
-    AvlNode* a;
-    FileMgrFhandleIdxNode* fhandle_node;
 
     memset(hdr_buf, 0, handle->config.blocksize*sizeof(uint8_t));
     ret.revnum = cur_revnum = handle->fhandle->root->cur_header_revnum;
@@ -2481,12 +2467,8 @@ StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
             handle->file->fhandle_idx_lock);
 
     // check all opened file handles
-    a = avl_first(&handle->file->fhandle_idx);
-    while (a) {
-        fhandle_node = _get_entry(a, FileMgrFhandleIdxNode, avl);
-        a = avl_next(a);
-
-        fhandle = (fdb_file_handle*)fhandle_node->fhandle;
+    for (void* raw_fhandle : handle->file->fhandle_idx) {
+        fhandle = static_cast<fdb_file_handle*>(raw_fhandle);
         std::unique_lock<std::mutex> fhandle_guard(fhandle->mutex);
         // check all opened KVS handles belonging to the file handle
         for (fdb_kvs_handle* opened_handle : fhandle->handles) {

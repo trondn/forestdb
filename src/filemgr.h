@@ -875,7 +875,7 @@ struct FileMgr {
     /**
      * Index for fdb_file_handle belonging to the same filemgr handle.
      */
-    AvlTree fhandle_idx{};
+    std::unordered_set<void*> fhandle_idx;
     /**
      * Protects the file handle index.
      */
@@ -940,20 +940,6 @@ int compare_directory_paths(const char* file1, const char* file2);
  * @param stat The type of the latency stat to be named.
  */
 const char *filemgr_latency_stat_name(fdb_latency_stat_type stat);
-
-/**
- * The node structure of fhandle index.
- */
-struct FileMgrFhandleIdxNode {
-    /**
-     * Void pointer to file handle.
-     */
-    void *fhandle;
-    /**
-     * AVL tree element.
-     */
-    AvlNode avl;
-};
 
 /**
  * Increase the reference counter for the given dirty update entry.
