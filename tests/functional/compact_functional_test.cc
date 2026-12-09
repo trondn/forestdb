@@ -2501,6 +2501,101 @@ void auto_compaction_with_custom_cmp_function()
     TEST_RESULT("auto compaction with custom comparison function");
 }
 
+/**
+ * Verify that a failed daemon compaction doesn't leave the file marked as
+ * being compacted: the compactor thread must retry (and complete) the
+ * compaction once the cause of the failure is gone.
+ */
+void auto_compaction_retry_after_failure_test() {
+    TEST_INIT();
+
+    int i, n = 10000;
+    char keybuf[256], bodybuf[256];
+    uint64_t max_filesize = 0;
+    fdb_file_handle* file;
+    fdb_kvs_handle* db;
+    fdb_status status;
+    fdb_config config;
+    fdb_kvs_config kvs_config;
+    fdb_file_info file_info;
+
+    remove_files_with_prefix("compact_test");
+
+    config = fdb_get_default_config();
+    config.wal_threshold = 4096;
+    config.compaction_mode = FDB_COMPACTION_AUTO;
+    config.compactor_sleep_duration = 1;
+    config.compaction_threshold = 10;
+    status = fdb_open(&file, "compact_test", &config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    kvs_config = fdb_get_default_kvs_config();
+    status = fdb_kvs_open_default(file, &db, &kvs_config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    // Make the daemon compaction fail by making the (per test run)
+    // directory read-only, so the new file can't be created.
+    namespace fs = std::filesystem;
+    const auto writable_perms = fs::status(".").permissions();
+    fs::permissions(".",
+                    fs::perms::owner_write | fs::perms::group_write |
+                            fs::perms::others_write,
+                    fs::perm_options::remove);
+    if (FILE* probe = fopen("compact_test_probe", "w")) {
+        // Running with privileges which ignore the permissions (root)
+        fclose(probe);
+        fs::permissions(".", writable_perms);
+        fs::remove("compact_test_probe");
+        fdb_kvs_close(db);
+        fdb_close(file);
+        fdb_shutdown();
+        printf("skipping: can't make the directory read-only\n");
+        return;
+    }
+
+    // initial load, then update everything to make the file fragmented
+    for (int round = 0; round < 2; ++round) {
+        for (i = 0; i < n; i++) {
+            test_format_buf(keybuf, "key{:06d}", i);
+            test_format_buf(bodybuf, "body{:06d}", i);
+            status = fdb_set_kv(
+                    db, keybuf, strlen(keybuf), bodybuf, strlen(bodybuf));
+            TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        }
+        status = fdb_commit(file, FDB_COMMIT_NORMAL);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    }
+    status = fdb_get_file_info(file, &file_info);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    max_filesize = file_info.file_size;
+
+    // The compactor thread checks the files every 15 seconds; give it time
+    // to attempt (and fail) the compaction.
+    printf("wait for the daemon compaction to fail...\n");
+    sleep(20);
+    status = fdb_get_file_info(file, &file_info);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    TEST_CHK_EQ(max_filesize, file_info.file_size);
+
+    // Remove the obstacle: the next attempt must succeed.
+    fs::permissions(".", writable_perms);
+    printf("wait for daemon compaction completion...\n");
+    bool compacted = false;
+    for (int attempt = 0; attempt < 40 && !compacted; ++attempt) {
+        sleep(1);
+        status = fdb_get_file_info(file, &file_info);
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+        compacted = file_info.file_size < max_filesize;
+    }
+    TEST_CHK(compacted);
+
+    status = fdb_close(file);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_shutdown();
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    TEST_RESULT("auto compaction retry after failure");
+}
+
 struct cb_upt_args {
     fdb_file_handle *file;
     fdb_kvs_handle *handle;
@@ -4591,6 +4686,7 @@ int main(){
     compaction_with_concurrent_update_test();
     snapshot_of_last_commit_during_compaction_test();
     auto_compaction_with_custom_cmp_function();
+    auto_compaction_retry_after_failure_test();
     compaction_daemon_test(20);
     auto_compaction_with_concurrent_insert_test(20);
     compaction_cancellation_test(COMPACTION_CANCEL_MODE);

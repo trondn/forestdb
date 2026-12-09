@@ -369,15 +369,37 @@ void Compactor::run() {
                     compact_fhandle = fhandle;
                     const std::string new_filename =
                             compactor_get_next_filename(filename.c_str());
-                    fdb_compact_file(
+                    fs = fdb_compact_file(
                             fhandle, new_filename.c_str(), false, (bid_t)-1);
                     compact_fhandle = nullptr;
                     fdb_close(fhandle);
+                    if (fs != FDB_RESULT_SUCCESS) {
+                        // As a workaround for MB-17009, log to stderr instead
+                        // of calling the log callback until c->cgo->go
+                        // callback trace issue is resolved.
+                        fdb_log(nullptr,
+                                fs,
+                                "Error status code: {}, Failed to compact the "
+                                "file '{}' by auto daemon compaction.",
+                                fs,
+                                vfilename);
+                    }
 
                     guard.lock();
-                    // Search the next file for compaction. The element was
-                    // renamed to new_filename (which invalidates 'it'), so
-                    // continue from there.
+                    if (fs != FDB_RESULT_SUCCESS) {
+                        // A successful compaction clears the flags in
+                        // switch_file(). After a failure they must be cleared
+                        // here, or the file would never be compacted (nor
+                        // deregistered) again. Wait for another compaction
+                        // interval before retrying.
+                        elem->daemon_compact_in_progress = false;
+                        elem->compaction_flag = false;
+                        elem->last_compaction_timestamp =
+                                std::chrono::steady_clock::now();
+                    }
+                    // Search the next file for compaction. After a successful
+                    // compaction the element was renamed to new_filename
+                    // (which invalidates 'it'), so continue from there.
                     it = openfiles.lower_bound(new_filename);
                 } else {
                     fs = opened.error();
