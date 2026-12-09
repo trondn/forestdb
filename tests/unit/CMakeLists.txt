@@ -48,3 +48,10 @@ forestdb_add_test(forestdb_unit_tests)
 cb_add_test_executable(c_api_compile_test c_api_compile_test.c)
 target_link_libraries(c_api_compile_test forestdb)
 add_test(NAME c_api_compile_test COMMAND c_api_compile_test)
+
+cb_add_test_executable(golden_compat_test golden_compat_gtest.cc)
+target_compile_definitions(golden_compat_test
+                           PRIVATE
+                           FORESTDB_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
+target_link_libraries(golden_compat_test forestdb GTest::gtest)
+forestdb_add_test(golden_compat_test)
