@@ -16,8 +16,9 @@
 
 /**
  * Scoped guards for the state the engine sets and clears by hand around its
- * operations: the busy flag of a KV store handle, the writer lock of a file
- * and the rollback flag of a file.
+ * operations: the busy flag of a KV store handle, the writer lock of a file,
+ * the rollback flag of a file and the reference to the file's latest dirty
+ * B+tree roots.
  *
  * Each guard releases what it holds when it goes out of scope, so the state
  * is also released when an exception unwinds through the function (and is
@@ -28,6 +29,8 @@
 
 #pragma once
 
+#include "btreeblock.h"
+#include "fdb_internal.h"
 #include "filemgr.h"
 #include "internal_types.h"
 
@@ -201,6 +204,76 @@ public:
 
 private:
     FileMgr* file;
+};
+
+/**
+ * Makes a KV store handle see the latest dirty (flushed from the WAL but not
+ * yet committed) B+tree roots of its file while it searches the indexes, and
+ * owns the reference to the dirty update node this takes. The reference must
+ * be dropped, as the file only frees dirty update nodes nobody refers to.
+ * Snapshot handles don't use dirty roots, so the guard does nothing for them.
+ */
+class DirtyRootGuard {
+public:
+    /**
+     * Take a reference to the latest dirty update node of the handle's file,
+     * attach it to the handle's block handle and import its roots into the
+     * handle's ID and sequence indexes.
+     *
+     * @param handle_arg The (non-snapshot) handle about to search its indexes.
+     */
+    explicit DirtyRootGuard(fdb_kvs_handle& handle_arg) : handle(&handle_arg) {
+        if (handle->shandle) {
+            return;
+        }
+        FileMgrDirtyUpdateNode* dirty_update =
+                handle->file->dirty_update_get_latest();
+        handle->bhandle->set_dirty_update(dirty_update);
+        held = true;
+        if (dirty_update) {
+            try {
+                bid_t dirty_idtree_root = BLK_NOT_FOUND;
+                bid_t dirty_seqtree_root = BLK_NOT_FOUND;
+                handle->file->dirty_update_get_root(
+                        dirty_update, &dirty_idtree_root, &dirty_seqtree_root);
+                _fdb_import_dirty_root(
+                        handle, dirty_idtree_root, dirty_seqtree_root);
+                handle->bhandle->discard_blocks();
+            } catch (...) {
+                // The destructor doesn't run if the constructor throws.
+                release();
+                throw;
+            }
+        }
+    }
+
+    DirtyRootGuard(const DirtyRootGuard&) = delete;
+    DirtyRootGuard& operator=(const DirtyRootGuard&) = delete;
+
+    ~DirtyRootGuard() {
+        release();
+    }
+
+    /**
+     * Drop the reference to the dirty update node and detach it from the
+     * handle's block handle (does nothing if already released).
+     */
+    void release() noexcept {
+        if (!held) {
+            return;
+        }
+        held = false;
+        FileMgrDirtyUpdateNode* dirty_update =
+                handle->bhandle->get_dirty_update();
+        if (dirty_update) {
+            handle->file->dirty_update_close_node(dirty_update);
+            handle->bhandle->clear_dirty_update();
+        }
+    }
+
+private:
+    fdb_kvs_handle* handle;
+    bool held = false;
 };
 
 /**
