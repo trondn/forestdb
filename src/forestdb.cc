@@ -3214,11 +3214,14 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     wal_file = handle->file;
     dhandle = handle->dhandle;
 
-    if (handle->kvs) {
-        wr = wal_file->wal->find(
-                txn, &cmp_info, handle->shandle, &doc_kv, &offset);
-    } else {
-        wr = wal_file->wal->find(txn, &cmp_info, handle->shandle, doc, &offset);
+    auto wal_res =
+            handle->kvs
+                    ? wal_file->wal->find(
+                              txn, &cmp_info, handle->shandle, &doc_kv)
+                    : wal_file->wal->find(txn, &cmp_info, handle->shandle, doc);
+    wr = wal_res ? FDB_RESULT_SUCCESS : wal_res.error();
+    if (wal_res) {
+        offset = *wal_res;
     }
 
     if (!handle->shandle) {
@@ -3360,11 +3363,14 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     wal_file = handle->file;
     dhandle = handle->dhandle;
 
-    if (handle->kvs) {
-        wr = wal_file->wal->find(
-                txn, &cmp_info, handle->shandle, &doc_kv, &offset);
-    } else {
-        wr = wal_file->wal->find(txn, &cmp_info, handle->shandle, doc, &offset);
+    auto wal_res =
+            handle->kvs
+                    ? wal_file->wal->find(
+                              txn, &cmp_info, handle->shandle, &doc_kv)
+                    : wal_file->wal->find(txn, &cmp_info, handle->shandle, doc);
+    wr = wal_res ? FDB_RESULT_SUCCESS : wal_res.error();
+    if (wal_res) {
+        offset = *wal_res;
     }
 
     if (!handle->shandle) {
@@ -3491,11 +3497,16 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     // prevent searching by key in WAL if 'doc' is not empty
     size_t key_len = doc->keylen;
     doc->keylen = 0;
-    if (handle->kvs) {
-        wr = wal_file->wal->find_kv_id(
-                txn, handle->kvs->id, &cmp_info, handle->shandle, doc, &offset);
-    } else {
-        wr = wal_file->wal->find(txn, &cmp_info, handle->shandle, doc, &offset);
+    auto wal_res = handle->kvs ? wal_file->wal->find_kv_id(txn,
+                                                           handle->kvs->id,
+                                                           &cmp_info,
+                                                           handle->shandle,
+                                                           doc)
+                               : wal_file->wal->find(
+                                         txn, &cmp_info, handle->shandle, doc);
+    wr = wal_res ? FDB_RESULT_SUCCESS : wal_res.error();
+    if (wal_res) {
+        offset = *wal_res;
     }
 
     doc->keylen = key_len;
@@ -3658,11 +3669,16 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
     // prevent searching by key in WAL if 'doc' is not empty
     size_t key_len = doc->keylen;
     doc->keylen = 0;
-    if (handle->kvs) {
-        wr = wal_file->wal->find_kv_id(
-                txn, handle->kvs->id, &cmp_info, handle->shandle, doc, &offset);
-    } else {
-        wr = wal_file->wal->find(txn, &cmp_info, handle->shandle, doc, &offset);
+    auto wal_res = handle->kvs ? wal_file->wal->find_kv_id(txn,
+                                                           handle->kvs->id,
+                                                           &cmp_info,
+                                                           handle->shandle,
+                                                           doc)
+                               : wal_file->wal->find(
+                                         txn, &cmp_info, handle->shandle, doc);
+    wr = wal_res ? FDB_RESULT_SUCCESS : wal_res.error();
+    if (wal_res) {
+        offset = *wal_res;
     }
     doc->keylen = key_len;
     if (!handle->shandle) {

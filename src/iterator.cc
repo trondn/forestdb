@@ -1726,7 +1726,6 @@ start_seq:
         if (!read_res || *read_res == 0) {
             return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
-        uint64_t wal_offset = *read_res;
         if (_doc.length.flag & DOCIO_DELETED &&
             (iterator->opt & FDB_ITR_NO_DELETES)) {
             free(_doc.key);
@@ -1737,13 +1736,12 @@ start_seq:
         doc_kv.key = _doc.key;
         doc_kv.keylen = _doc.length.keylen;
         doc_kv.seqnum = SEQNUM_NOT_USED;
-        if (iterator->handle->file->wal->find(
-                    iterator->handle->shandle->snap_txn,
-                    &iterator->handle->shandle->cmp_info,
-                    iterator->handle->shandle,
-                    &doc_kv,
-                    &wal_offset) == FDB_RESULT_SUCCESS &&
-            iterator->start_seqnum <= doc_kv.seqnum &&
+        auto wal_res = iterator->handle->file->wal->find(
+                iterator->handle->shandle->snap_txn,
+                &iterator->handle->shandle->cmp_info,
+                iterator->handle->shandle,
+                &doc_kv);
+        if (wal_res && iterator->start_seqnum <= doc_kv.seqnum &&
             doc_kv.seqnum <= iterator->end_seqnum) {
             free(_doc.key);
             free(_doc.meta);
@@ -1923,7 +1921,6 @@ start_seq:
         if (!read_res || *read_res == 0) {
             return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
-        uint64_t wal_offset = *read_res;
         if (_doc.length.flag & DOCIO_DELETED && (iterator->opt & FDB_ITR_NO_DELETES)) {
             free(_doc.key);
             free(_doc.meta);
@@ -1932,13 +1929,12 @@ start_seq:
         doc_kv.key = _doc.key;
         doc_kv.keylen = _doc.length.keylen;
         doc_kv.seqnum = SEQNUM_NOT_USED; // search by key not seqnum
-        if (iterator->handle->file->wal->find(
-                    iterator->handle->shandle->snap_txn,
-                    &iterator->handle->shandle->cmp_info,
-                    iterator->handle->shandle,
-                    &doc_kv,
-                    &wal_offset) == FDB_RESULT_SUCCESS &&
-            iterator->start_seqnum <= doc_kv.seqnum &&
+        auto wal_res = iterator->handle->file->wal->find(
+                iterator->handle->shandle->snap_txn,
+                &iterator->handle->shandle->cmp_info,
+                iterator->handle->shandle,
+                &doc_kv);
+        if (wal_res && iterator->start_seqnum <= doc_kv.seqnum &&
             doc_kv.seqnum <= iterator->end_seqnum) {
             free(_doc.key);
             free(_doc.meta);
