@@ -436,7 +436,7 @@ struct _fdb_kvs_handle {
     /**
      * Virtual filename (DB instance filename given by users).
      */
-    char* filename = nullptr;
+    std::string filename;
     /**
      * Atomic flag to detect if handles are being shared among threads.
      */
