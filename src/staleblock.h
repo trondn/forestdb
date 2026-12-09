@@ -56,11 +56,6 @@ struct ReusableBlock {
     bid_t count;
 };
 
-struct ReusableBlockList {
-    size_t n_blocks;
-    ReusableBlock* blocks;
-};
-
 struct StaleHeaderInfo {
     filemgr_header_revnum_t revnum;
     bid_t bid;
@@ -76,8 +71,8 @@ struct StaleHeaderInfo {
  *        than that of 'stale_header' are gathered and merged for block reusing.
  * @return List of reusable blocks.
  */
-ReusableBlockList fdb_get_reusable_block(fdb_kvs_handle* handle,
-                                         StaleHeaderInfo stale_header);
+std::vector<ReusableBlock> fdb_get_reusable_block(fdb_kvs_handle* handle,
+                                                  StaleHeaderInfo stale_header);
 
 /**
  * Load all system documents pointed to by stale tree into memory.

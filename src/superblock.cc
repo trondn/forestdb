@@ -548,12 +548,8 @@ SbDecision sb_check_block_reusing(fdb_kvs_handle* handle)
     return SbDecision::None;
 }
 
-bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
-{
-    size_t i;
-    uint64_t num_blocks, bmp_size_byte;
+bool sb_reclaim_reusable_blocks(fdb_kvs_handle* handle) {
     StaleHeaderInfo sheader;
-    ReusableBlockList blist;
     Superblock* sb = handle->file->sb;
 
     // should flush all dirty blocks in cache
@@ -565,17 +561,16 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
     }
 
     // get reusable block list
-    blist = fdb_get_reusable_block(handle, sheader);
-    if (blist.n_blocks == 0) {
-        free(blist.blocks);
+    auto blocks = fdb_get_reusable_block(handle, sheader);
+    if (blocks.empty()) {
         return false;
     }
 
     // update superblock's bitmap
     uint8_t *new_bmp = nullptr, *old_bmp = nullptr;
-    num_blocks = handle->file->get_pos() / handle->file->blocksize;
+    uint64_t num_blocks = handle->file->get_pos() / handle->file->blocksize;
     // 8 bitmaps per byte
-    bmp_size_byte = (num_blocks+7) / 8;
+    uint64_t bmp_size_byte = (num_blocks + 7) / 8;
     fdb_assert(num_blocks >= SB_DEFAULT_NUM_SUPERBLOCKS,
                num_blocks, SB_DEFAULT_NUM_SUPERBLOCKS);
     new_bmp = (uint8_t*)calloc(1, bmp_size_byte);
@@ -583,16 +578,15 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
     // free pre-existing bmp index
     sb->bmp_idx.clear();
 
-    for (i=0; i<blist.n_blocks; ++i) {
-        sb_bmp_set(new_bmp, blist.blocks[i].bid, blist.blocks[i].count);
-        if (i == 0 && sb->cur_alloc_bid.load() == BLK_NOT_FOUND) {
-            sb->cur_alloc_bid.store(blist.blocks[i].bid);
+    for (size_t idx = 0; idx < blocks.size(); ++idx) {
+        sb_bmp_set(new_bmp, blocks[idx].bid, blocks[idx].count);
+        if (idx == 0 && sb->cur_alloc_bid.load() == BLK_NOT_FOUND) {
+            sb->cur_alloc_bid.store(blocks[idx].bid);
         }
-        sb->num_free_blocks += blist.blocks[i].count;
+        sb->num_free_blocks += blocks[idx].count;
         // add info for supplementary bmp index
-        _add_bmp_idx(sb->bmp_idx, blist.blocks[i].bid, blist.blocks[i].count);
+        _add_bmp_idx(sb->bmp_idx, blocks[idx].bid, blocks[idx].count);
     }
-    free(blist.blocks);
 
     sb_bmp_change_begin(sb);
     old_bmp = sb->bmp.load(std::memory_order_relaxed);
@@ -608,12 +602,8 @@ bool sb_reclaim_reusable_blocks(fdb_kvs_handle *handle)
     return true;
 }
 
-bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
-{
-    size_t i;
-    uint64_t num_blocks, bmp_size_byte;
+bool sb_reserve_next_reusable_blocks(fdb_kvs_handle* handle) {
     StaleHeaderInfo sheader;
-    ReusableBlockList blist;
     Superblock* sb = handle->file->sb;
 
     if (sb->rsv_bmp) {
@@ -627,15 +617,14 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
     }
 
     // get reusable block list
-    blist = fdb_get_reusable_block(handle, sheader);
-    if (blist.n_blocks == 0) {
-        free(blist.blocks);
+    auto blocks = fdb_get_reusable_block(handle, sheader);
+    if (blocks.empty()) {
         return false;
     }
 
     // calculate bitmap size
-    num_blocks = handle->file->get_pos() / handle->file->blocksize;
-    bmp_size_byte = (num_blocks+7) / 8;
+    uint64_t num_blocks = handle->file->get_pos() / handle->file->blocksize;
+    uint64_t bmp_size_byte = (num_blocks + 7) / 8;
     if (num_blocks) {
         auto rsv_owned = std::make_unique<SbRsvBmp>();
         rsv_owned->bmp = (uint8_t*)calloc(1, bmp_size_byte);
@@ -647,16 +636,14 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
         rsv_owned->bmp_idx.clear();
         rsv_owned->bmp_size = num_blocks;
 
-        for (i=0; i<blist.n_blocks; ++i) {
-            sb_bmp_set(
-                    rsv_owned->bmp, blist.blocks[i].bid, blist.blocks[i].count);
-            if (i == 0 && rsv_owned->cur_alloc_bid == BLK_NOT_FOUND) {
-                rsv_owned->cur_alloc_bid = blist.blocks[i].bid;
+        for (size_t idx = 0; idx < blocks.size(); ++idx) {
+            sb_bmp_set(rsv_owned->bmp, blocks[idx].bid, blocks[idx].count);
+            if (idx == 0 && rsv_owned->cur_alloc_bid == BLK_NOT_FOUND) {
+                rsv_owned->cur_alloc_bid = blocks[idx].bid;
             }
-            rsv_owned->num_free_blocks += blist.blocks[i].count;
-            _add_bmp_idx(rsv_owned->bmp_idx,
-                         blist.blocks[i].bid,
-                         blist.blocks[i].count);
+            rsv_owned->num_free_blocks += blocks[idx].count;
+            _add_bmp_idx(
+                    rsv_owned->bmp_idx, blocks[idx].bid, blocks[idx].count);
         }
 
         rsv_owned->min_live_hdr_revnum = sheader.revnum;
@@ -664,7 +651,6 @@ bool sb_reserve_next_reusable_blocks(fdb_kvs_handle *handle)
         rsv_owned->bmp_revnum = sb->bmp_revnum.load() + 1;
         sb->rsv_bmp = std::move(rsv_owned);
     }
-    free(blist.blocks);
 
     return true;
 }
