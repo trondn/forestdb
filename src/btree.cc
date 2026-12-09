@@ -150,7 +150,7 @@ BNode* BTree::init_node(bid_t bid,
                         void* addr,
                         bnode_flag_t flag,
                         uint16_t level,
-                        BTreeMeta* meta) {
+                        std::span<const uint8_t> meta) {
     BNode* node;
     void *node_addr;
     metasize_t _size;
@@ -163,15 +163,15 @@ BNode* BTree::init_node(bid_t bid,
     node->level = level;
     node->flag = flag;
 
-    if ((flag & BNODE_MASK_METADATA) && meta) {
-        _size = _endian_encode(meta->size);
+    if ((flag & BNODE_MASK_METADATA) && !meta.empty()) {
+        _size = _endian_encode(static_cast<metasize_t>(meta.size()));
         memcpy((uint8_t*)node_addr + sizeof(BNode), &_size, sizeof(metasize_t));
         memcpy((uint8_t*)node_addr + sizeof(BNode) + sizeof(metasize_t),
-               meta->data,
-               meta->size);
+               meta.data(),
+               meta.size());
         node->data = (uint8_t*)node_addr + sizeof(BNode) + sizeof(metasize_t) +
-                     _metasize_align(meta->size);
-    }else{
+                     _metasize_align(meta.size());
+    } else {
         node->data = (uint8_t*)node_addr + sizeof(BNode);
     }
 
@@ -203,7 +203,7 @@ size_t BTree::get_nsplitnode(bid_t bid, BNode* node, size_t size) {
     return nnode;
 }
 
-metasize_t BTree::read_meta(void* buf) {
+metasize_t BTree::read_meta(std::span<uint8_t> buf) {
     void *addr;
     void *ptr;
     metasize_t size;
@@ -215,7 +215,8 @@ metasize_t BTree::read_meta(void* buf) {
         ptr = ((uint8_t*)node) + sizeof(BNode);
         memcpy(&size, (uint8_t *)ptr, sizeof(metasize_t));
         size = _endian_decode(size);
-        memcpy(buf, (uint8_t *)ptr + sizeof(metasize_t), size);
+        fdb_assert(size <= buf.size(), size, buf.size());
+        memcpy(buf.data(), (uint8_t*)ptr + sizeof(metasize_t), size);
     } else {
         size = 0;
     }
@@ -223,7 +224,7 @@ metasize_t BTree::read_meta(void* buf) {
     return size;
 }
 
-void BTree::update_meta(BTreeMeta* meta) {
+void BTree::update_meta(std::span<const uint8_t> meta) {
     void *addr;
     void *ptr;
     metasize_t metasize, _metasize;
@@ -241,23 +242,18 @@ void BTree::update_meta(BTreeMeta* meta) {
         old_metasize = _endian_decode(old_metasize);
     }
 
-    if (meta) {
-        metasize = meta->size;
+    if (!meta.empty()) {
+        metasize = static_cast<metasize_t>(meta.size());
 
         // new meta size cannot be larger than old meta size
         fdb_assert(metasize <= old_metasize, metasize, old_metasize);
         (void)metasize;
 
         // overwrite
-        if (meta->size > 0) {
-            _metasize = _endian_encode(metasize);
-            memcpy(ptr, &_metasize, sizeof(metasize_t));
-            memcpy((uint8_t *)ptr + sizeof(metasize_t), meta->data, metasize);
-            node->flag |= BNODE_MASK_METADATA;
-        }else{
-            // clear the flag
-            node->flag &= ~BNODE_MASK_METADATA;
-        }
+        _metasize = _endian_encode(metasize);
+        memcpy(ptr, &_metasize, sizeof(metasize_t));
+        memcpy((uint8_t*)ptr + sizeof(metasize_t), meta.data(), metasize);
+        node->flag |= BNODE_MASK_METADATA;
         // move kv-pairs (only if meta size is changed)
         if (_metasize_align(metasize) < _metasize_align(old_metasize)){
             memmove((uint8_t*)ptr + sizeof(metasize_t) +
@@ -268,7 +264,7 @@ void BTree::update_meta(BTreeMeta* meta) {
                          _metasize_align(metasize));
         }
 
-    }else {
+    } else {
         if (node->flag & BNODE_MASK_METADATA) {
             // existing metadata is removed
             memmove(ptr,
@@ -322,7 +318,7 @@ BTreeResult BTree::init(BTreeBlkHandle* blk_handle_arg,
                         uint8_t ksize_arg,
                         uint8_t vsize_arg,
                         bnode_flag_t flag,
-                        BTreeMeta* meta) {
+                        std::span<const uint8_t> meta) {
     void *addr;
     size_t min_nodesize = 0;
 
@@ -334,9 +330,9 @@ BTreeResult BTree::init(BTreeBlkHandle* blk_handle_arg,
     blksize = nodesize;
     ksize = ksize_arg;
     vsize = vsize_arg;
-    if (meta) {
+    if (!meta.empty()) {
         root_flag |= BNODE_MASK_METADATA;
-        min_nodesize = sizeof(BNode) + _metasize_align(meta->size) +
+        min_nodesize = sizeof(BNode) + _metasize_align(meta.size()) +
                        sizeof(metasize_t) + BLK_MARKER_SIZE;
     } else {
         min_nodesize = sizeof(BNode) + BLK_MARKER_SIZE;
@@ -350,7 +346,7 @@ BTreeResult BTree::init(BTreeBlkHandle* blk_handle_arg,
     // create the first root node
     if (blk_ops->blk_alloc_sub && blk_ops->blk_enlarge_node) {
         addr = blk_ops->blk_alloc_sub(blk_handle, &root_bid);
-        if (meta) {
+        if (!meta.empty()) {
             // check if the initial node size including metadata is
             // larger than the subblock size
             size_t subblock_size;
@@ -726,7 +722,7 @@ int BTree::split_node(void* key,
     new_node[0] = node[i];
     for (j=1; j<nnode;++j){
         addr = blk_ops->blk_alloc(blk_handle, &new_bid[j]);
-        new_node[j] = init_node(new_bid[j], addr, 0x0, node[i]->level, nullptr);
+        new_node[j] = init_node(new_bid[j], addr, 0x0, node[i]->level, {});
     }
 
     // calculate # entry
@@ -793,24 +789,25 @@ int BTree::split_node(void* key,
         bid_t new_root_bid;
         BNode* new_root;
         std::vector<uint8_t> buf_storage(blksize);
-        uint8_t* buf = buf_storage.data();
-        BTreeMeta meta;
 
-        meta.size = read_meta(buf);
-        meta.data = buf;
+        metasize_t meta_size = read_meta(buf_storage);
         // remove metadata section of existing node
         // (this node is not root anymore)
-        update_meta(nullptr);
+        update_meta({});
 
         height++;
 
         addr = blk_ops->blk_alloc(blk_handle, &new_root_bid);
-        if (meta.size > 0)
+        if (meta_size > 0) {
+            new_root = init_node(new_root_bid,
+                                 addr,
+                                 root_flag,
+                                 node[i]->level + 1,
+                                 {buf_storage.data(), meta_size});
+        } else {
             new_root = init_node(
-                    new_root_bid, addr, root_flag, node[i]->level + 1, &meta);
-        else
-            new_root = init_node(
-                    new_root_bid, addr, root_flag, node[i]->level + 1, nullptr);
+                    new_root_bid, addr, root_flag, node[i]->level + 1, {});
+        }
 
         // clear old root node flag
         node[i]->flag &= ~BNODE_MASK_ROOT;
@@ -1226,11 +1223,9 @@ BTreeResult BTree::remove(void* key) {
 
                     // allocate new block for new root node
                     std::vector<uint8_t> buf_storage(blksize);
-                    uint8_t* buf = buf_storage.data();
                     uint32_t nodesize = 0, new_rootsize = 0;
                     bid_t child_bid, new_root_bid;
                     BNode *new_root, *child;
-                    BTreeMeta meta;
 
                     // read the child node
                     kv_ops->get_kv(node[i], 0, k, v);
@@ -1243,11 +1238,11 @@ BTreeResult BTree::remove(void* key) {
                     nodesize -= BLK_MARKER_SIZE;
 
                     // estimate the new root node size including metadata
-                    meta.size = read_meta(buf);
-                    meta.data = buf;
+                    metasize_t meta_size = read_meta(buf_storage);
 
-                    if (meta.size) {
-                        new_rootsize += _metasize_align(meta.size) + sizeof(metasize_t);
+                    if (meta_size) {
+                        new_rootsize +=
+                                _metasize_align(meta_size) + sizeof(metasize_t);
                     }
                     new_rootsize += kv_ops->get_data_size(
                             child, nullptr, nullptr, nullptr, 0);
@@ -1259,7 +1254,11 @@ BTreeResult BTree::remove(void* key) {
 
                         // allocate a new node with the given meta
                         addr = blk_ops->blk_alloc(blk_handle, &new_root_bid);
-                        init_node(new_root_bid, addr, root_flag, height, &meta);
+                        init_node(new_root_bid,
+                                  addr,
+                                  root_flag,
+                                  height,
+                                  {buf_storage.data(), meta_size});
                         new_root = _fetch_bnode(addr, height);
 
                         // copy all entries

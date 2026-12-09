@@ -2187,7 +2187,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                                       sizeof(fdb_seqnum_t),
                                       OFFSET_SIZE,
                                       0x0,
-                                      nullptr);
+                                      {});
             }else{
                 if (handle->seqtree->init_from_bid(handle->bhandle,
                                                    handle->btreeblkops,
@@ -2223,7 +2223,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                                     sizeof(filemgr_header_revnum_t),
                                     OFFSET_SIZE,
                                     0x0,
-                                    nullptr);
+                                    {});
          }else{
              if (handle->staletree->init_from_bid(handle->bhandle,
                                                   handle->btreeblkops,
@@ -5650,7 +5650,7 @@ static fdb_status _fdb_compact_reset_kvs_roots(fdb_kvs_handle* new_handle,
                                    seqtree->ksize,
                                    seqtree->vsize,
                                    0x0,
-                                   nullptr);
+                                   {});
             } else {
                 br = seqtree->init_from_bid(new_handle->bhandle,
                                             seqtree->blk_ops,
@@ -6667,7 +6667,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                               old_seqtree->ksize,
                               old_seqtree->vsize,
                               0x0,
-                              nullptr);
+                              {});
         }
     }
 
@@ -6694,7 +6694,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                             old_staletree->ksize,
                             old_staletree->vsize,
                             0x0,
-                            nullptr);
+                            {});
     }
 
     // Switch over to the empty index structs in handle
@@ -6849,7 +6849,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                               old_seqtree->ksize,
                               old_seqtree->vsize,
                               0x0,
-                              nullptr);
+                              {});
         }
     }
 
@@ -6873,7 +6873,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                             sizeof(filemgr_header_revnum_t),
                             OFFSET_SIZE,
                             0x0,
-                            nullptr);
+                            {});
     } else {
         new_staletree = nullptr;
     }
