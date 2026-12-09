@@ -21,34 +21,9 @@
 #include <random>
 #include <string>
 
-#include "common.h"
-#include "hash.h"
 #include "hash_functions.h"
 
 namespace {
-
-/** Hash table entry used by the tests. */
-struct Item {
-    int val;
-    HashElem elem;
-};
-
-uint32_t item_hash(Hash* hash, HashElem* elem) {
-    const Item* item = _get_entry(elem, Item, elem);
-    return item->val % hash->nbuckets;
-}
-
-int item_cmp(HashElem* lhs, HashElem* rhs) {
-    const Item* left = _get_entry(lhs, Item, elem);
-    const Item* right = _get_entry(rhs, Item, elem);
-    if (left->val < right->val) {
-        return -1;
-    }
-    if (left->val > right->val) {
-        return 1;
-    }
-    return 0;
-}
 
 /** Run hash_djb2() on a std::string. */
 uint32_t djb2(std::string str) {
@@ -63,47 +38,6 @@ uint32_t djb2_last8(std::string str) {
 }
 
 } // namespace
-
-TEST(HashTest, InsertFindRemove) {
-    Hash hash;
-    std::array<Item, 16> items{};
-
-    hash_init(&hash, 4, item_hash, item_cmp);
-
-    for (int idx = 0; idx < 16; ++idx) {
-        items[idx].val = idx;
-        hash_insert(&hash, &items[idx].elem);
-    }
-
-    Item query{};
-    for (int idx = 0; idx < 16; ++idx) {
-        query.val = idx;
-        HashElem* found = hash_find(&hash, &query.elem);
-        ASSERT_NE(nullptr, found) << "key " << idx;
-        EXPECT_EQ(idx, _get_entry(found, Item, elem)->val);
-    }
-
-    // Remove the odd keys
-    for (int idx = 1; idx < 16; idx += 2) {
-        query.val = idx;
-        HashElem* removed = hash_remove(&hash, &query.elem);
-        ASSERT_NE(nullptr, removed) << "key " << idx;
-        EXPECT_EQ(idx, _get_entry(removed, Item, elem)->val);
-    }
-
-    for (int idx = 0; idx < 16; ++idx) {
-        query.val = idx;
-        HashElem* found = hash_find(&hash, &query.elem);
-        if (idx % 2 == 1) {
-            EXPECT_EQ(nullptr, found) << "key " << idx;
-        } else {
-            ASSERT_NE(nullptr, found) << "key " << idx;
-            EXPECT_EQ(idx, _get_entry(found, Item, elem)->val);
-        }
-    }
-
-    hash_free(&hash);
-}
 
 TEST(HashTest, Djb2) {
     // The initial value is returned for empty input

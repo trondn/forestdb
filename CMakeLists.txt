@@ -84,7 +84,6 @@ endif ()
 # library).
 add_library(forestdb_objects OBJECT
             src/api_wrapper.cc
-            src/avltree.cc
             src/blockcache.cc
             src/btree.cc
             src/btree_kv.cc
@@ -99,13 +98,11 @@ add_library(forestdb_objects OBJECT
             src/filemgr.cc
             src/filemgr_ops.cc
             src/forestdb.cc
-            src/hash.cc
             src/hash_functions.cc
             src/hbtrie.cc
             src/iterator.cc
             src/kv_instance.cc
             src/kvs_stat.cc
-            src/list.cc
             src/staleblock.cc
             src/superblock.cc
             src/version.cc
