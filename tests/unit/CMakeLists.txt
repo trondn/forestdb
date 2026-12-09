@@ -1,31 +1,3 @@
-cb_add_test_executable(hbtrie_test
-               hbtrie_test.cc
-               ${ROOT_SRC}/avltree.cc
-               ${ROOT_SRC}/blockcache.cc
-               ${ROOT_SRC}/btree.cc
-               ${ROOT_SRC}/btree_kv.cc
-               ${ROOT_SRC}/btree_fast_str_kv.cc
-               ${ROOT_SRC}/btreeblock.cc
-               ${ROOT_SRC}/checksum.cc
-               ${ROOT_SRC}/docio.cc
-               ${ROOT_SRC}/filemgr.cc
-               ${ROOT_SRC}/kvs_stat.cc
-               ${ROOT_SRC}/filemgr_ops.cc
-               ${ROOT_SRC}/hash.cc
-               ${ROOT_SRC}/hash_functions.cc
-               ${ROOT_SRC}/hbtrie.cc
-               ${ROOT_SRC}/list.cc
-               ${ROOT_SRC}/wal.cc
-               ${ROOT_SRC}/version.cc
-               ${ROOT_UTILS}/crc32.cc
-               ${ROOT_UTILS}/debug.cc
-               ${ROOT_UTILS}/time_utils.cc)
-target_link_libraries(hbtrie_test forestdb_platform ${PTHREAD_LIB} ${LIBM}
-                      ${SNAPPY_LIBRARIES} ${DL_LIBRARIES})
-
-# add test target
-forestdb_add_test(hbtrie_test)
-
 if (NOT TARGET GTest::gtest)
     find_package(GTest REQUIRED CONFIG)
 endif()
@@ -40,10 +12,12 @@ cb_add_test_executable(forestdb_unit_tests
                        docio_gtest.cc
                        filemgr_gtest.cc
                        hash_gtest.cc
+                       hbtrie_gtest.cc
                        raii_utils_gtest.cc
                        ${ROOT_SRC}/avltree.cc
                        ${ROOT_SRC}/blockcache.cc
                        ${ROOT_SRC}/btree.cc
+                       ${ROOT_SRC}/btree_fast_str_kv.cc
                        ${ROOT_SRC}/btree_kv.cc
                        ${ROOT_SRC}/btree_str_kv.cc
                        ${ROOT_SRC}/btreeblock.cc
@@ -53,6 +27,7 @@ cb_add_test_executable(forestdb_unit_tests
                        ${ROOT_SRC}/filemgr_ops.cc
                        ${ROOT_SRC}/hash.cc
                        ${ROOT_SRC}/hash_functions.cc
+                       ${ROOT_SRC}/hbtrie.cc
                        ${ROOT_SRC}/kvs_stat.cc
                        ${ROOT_SRC}/list.cc
                        ${ROOT_SRC}/version.cc
