@@ -1373,8 +1373,6 @@ void FileMgr::remove_all_buffer_blocks() {
     }
 }
 
-void _free_fhandle_idx(AvlTree* idx);
-
 FileMgr::FileMgr() {
     dirty_update_init();
 }
@@ -1415,7 +1413,7 @@ FileMgr::~FileMgr() {
     dirty_update_free();
 
     // free fhandle idx
-    _free_fhandle_idx(&fhandle_idx);
+    fhandle_idx.clear();
 
     // free the stale block structures
     clear_stale_list();
@@ -2755,72 +2753,14 @@ void FileMgr::mark_stale(bid_t offset, size_t length) {
     }
 }
 
-inline int _fhandle_idx_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    uint64_t aaa, bbb;
-    FileMgrFhandleIdxNode *aa, *bb;
-    aa = _get_entry(a, FileMgrFhandleIdxNode, avl);
-    bb = _get_entry(b, FileMgrFhandleIdxNode, avl);
-    aaa = (uint64_t)aa->fhandle;
-    bbb = (uint64_t)bb->fhandle;
-
-    return _CMP_U64(aaa, bbb);
-}
-
-void _free_fhandle_idx(AvlTree* idx) {
-    AvlNode* a;
-    FileMgrFhandleIdxNode* item;
-
-    a = avl_first(idx);
-    while (a) {
-        item = _get_entry(a, FileMgrFhandleIdxNode, avl);
-        a = avl_next(a);
-        avl_remove(idx, &item->avl);
-        free(item);
-    }
-}
-
 bool FileMgr::fhandle_add(void* fhandle) {
-    bool ret;
-    FileMgrFhandleIdxNode *item, query;
-    AvlNode* a;
-
     std::scoped_lock fhandle_idx_guard(fhandle_idx_lock);
-
-    query.fhandle = fhandle;
-    a = avl_search(&fhandle_idx, &query.avl, _fhandle_idx_cmp);
-    if (!a) {
-        // not exist, create a node and insert
-        item = (FileMgrFhandleIdxNode*)calloc(1, sizeof(FileMgrFhandleIdxNode));
-        item->fhandle = fhandle;
-        avl_insert(&fhandle_idx, &item->avl, _fhandle_idx_cmp);
-        ret = true;
-    } else {
-        ret = false;
-    }
-
-    return ret;
+    return fhandle_idx.insert(fhandle).second;
 }
 
 bool FileMgr::fhandle_remove(void* fhandle) {
-    bool ret;
-    FileMgrFhandleIdxNode *item, query;
-    AvlNode* a;
-
     std::scoped_lock fhandle_idx_guard(fhandle_idx_lock);
-
-    query.fhandle = fhandle;
-    a = avl_search(&fhandle_idx, &query.avl, _fhandle_idx_cmp);
-    if (a) {
-        // exist, remove & free the item
-        item = _get_entry(a, FileMgrFhandleIdxNode, avl);
-        avl_remove(&fhandle_idx, &item->avl);
-        free(item);
-        ret = true;
-    } else {
-        ret = false;
-    }
-
-    return ret;
+    return fhandle_idx.erase(fhandle) > 0;
 }
 
 static void _filemgr_dirty_update_remove_node(FileMgr* file,
