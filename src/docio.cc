@@ -20,10 +20,10 @@
 #include "version.h"
 #include "wal.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <vector>
 
 std::expected<std::unique_ptr<DocioHandle>, fdb_status> DocioHandle::create(

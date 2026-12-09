@@ -22,12 +22,12 @@
 #include "libforestdb/fdb_errors.h"
 #include "raii_utils.h"
 
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <shared_mutex>

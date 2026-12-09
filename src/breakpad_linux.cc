@@ -17,8 +17,8 @@
 #include "breakpad.h"
 #include "client/linux/handler/exception_handler.h"
 
-#include <stdio.h>
-#include <stdlib.h>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 
 using namespace google_breakpad;

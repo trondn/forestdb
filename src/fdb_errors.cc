@@ -18,7 +18,7 @@
 #include "fdb_internal.h"
 #include "libforestdb/forestdb.h"
 
-#include <stdlib.h>
+#include <cstdlib>
 
 LIBFDB_API
 const char* fdb_error_msg(fdb_status err_code)

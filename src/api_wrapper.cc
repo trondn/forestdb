@@ -23,9 +23,9 @@
 #include "libforestdb/forestdb.h"
 
 #include <fcntl.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 LIBFDB_API
 fdb_status fdb_get_kv(fdb_kvs_handle *handle,

@@ -19,7 +19,7 @@
 #include "common.h"
 #include "filemgr_ops.h"
 
-#include <stdio.h>
+#include <cstdio>
 
 void _set_random_string(char *str, int len);
 

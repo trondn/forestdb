@@ -18,10 +18,10 @@
 #include "common.h"
 #include "fdb_internal.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 // blockpool helpers follow
 

@@ -20,18 +20,18 @@
 #include "libforestdb/forestdb.h"
 #include "test.h"
 
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
 #include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 
 #if !defined(WIN32) && !defined(_WIN32)
 #include <unistd.h>
-#include <errno.h>
+#include <cerrno>
 #endif
 
 void logCallbackFunc(int err_code,

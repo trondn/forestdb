@@ -21,9 +21,9 @@
 #include "time_utils.h"
 
 #include <fmt/format.h>
-#include <stdio.h>
-#include <time.h>
 #include <chrono>
+#include <cstdio>
+#include <ctime>
 #include <string>
 #include <type_traits>
 #include <utility>
