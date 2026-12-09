@@ -307,7 +307,7 @@ const uint32_t crc_lookup[8][256] =
 
 uint32_t crc32_8(const void* data, size_t len, uint32_t prev_value)
 {
-    uint32_t *cur = (uint32_t*) data;
+    auto* cur = (uint32_t*)data;
     uint32_t crc = ~prev_value;
 
     while (len >= 8) {
@@ -339,7 +339,7 @@ uint32_t crc32_8(const void* data, size_t len, uint32_t prev_value)
         len -= 8;
     }
 
-    unsigned char *cur_byte = (unsigned char*) cur;
+    auto* cur_byte = (unsigned char*)cur;
     while (len--)
         crc = (crc >> 8) ^ crc_lookup[0][(crc & 0xFF) ^ *cur_byte++];
 

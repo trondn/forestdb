@@ -1618,9 +1618,9 @@ bool FileMgr::is_fully_resident() {
     if (global_config.ncacheblock > 0) {
         //TODO: A better thing to do is to track number of document blocks
         // and only compare those with the cached document block count
-        double num_cached_blocks = (double)bcache_get_num_blocks(this);
+        auto num_cached_blocks = (double)bcache_get_num_blocks(this);
         uint64_t num_blocks = pos.load() / blocksize;
-        double num_fblocks = (double)num_blocks;
+        auto num_fblocks = (double)num_blocks;
         if (num_cached_blocks > num_fblocks * FILEMGR_RESIDENT_THRESHOLD) {
             ret = true;
         }
@@ -2511,12 +2511,12 @@ fdb_status FileMgr::destroy_file(
                 size_t new_fnamelen_off =
                         ver_get_new_filename_off(file->version);
                 size_t old_fnamelen_off = new_fnamelen_off + 2;
-                uint16_t* new_filename_len_ptr =
+                auto* new_filename_len_ptr =
                         (uint16_t*)((char*)file->header.data +
                                     new_fnamelen_off);
                 uint16_t new_filename_len =
                         _endian_decode(*new_filename_len_ptr);
-                uint16_t* old_filename_len_ptr =
+                auto* old_filename_len_ptr =
                         (uint16_t*)((char*)file->header.data +
                                     old_fnamelen_off);
                 uint16_t old_filename_len =

@@ -119,7 +119,7 @@ static void _construct_bmp_idx(std::set<uint64_t>& bmp_idx,
                                uint64_t bmp_size,
                                bid_t start_bid) {
     uint64_t i, node_idx;
-    uint64_t* bmp64 = (uint64_t*)bmp;
+    auto* bmp64 = (uint64_t*)bmp;
 
     if (start_bid == BLK_NOT_FOUND) {
         start_bid = 0;
@@ -1496,7 +1496,7 @@ fdb_status sb_read_latest(FileMgr* file,
                           ErrLogCallback* log_callback) {
     size_t i, max_sb_no = sconfig.num_sb;
     uint64_t max_revnum = 0;
-    uint64_t revnum_limit = (uint64_t)0xffffffffffffffff;
+    auto revnum_limit = (uint64_t)0xffffffffffffffff;
     fdb_status fs;
 
     if (file->sb) {

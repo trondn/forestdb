@@ -64,7 +64,7 @@ fdb_config get_default_config() {
     // Determine the number of WAL and buffer cache partitions by considering the
     // number of cores available in the host environment.
     int i = 0;
-    ssize_t num_cores = (ssize_t) get_num_cores();
+    auto num_cores = (ssize_t)get_num_cores();
     for (; prime_size_table[i] > 0 && prime_size_table[i] < num_cores; ++i) {
         // Finding the smallest prime number that is greater than the number of cores.
     }

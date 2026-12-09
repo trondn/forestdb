@@ -217,7 +217,7 @@ inline bool _shard_empty(BcacheShard* bshard) {
 
 FnameDicItem* _bcache_get_victim() {
     FnameDicItem* ret = nullptr;
-    uint64_t min_timestamp = (uint64_t) -1;
+    auto min_timestamp = (uint64_t)-1;
     uint64_t victim_timestamp;
     int victim_idx;
     size_t num_attempts;

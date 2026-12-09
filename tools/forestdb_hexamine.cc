@@ -129,7 +129,7 @@ struct dblock {
 };
 
 void decode_dblock(void *block) {
-    dblock *_db = (dblock *)block;
+    auto* _db = (dblock*)block;
     size_t subblock_no, idx;
     _db->trie_root_raw = _endian_decode(_db->trie_root_raw);
     _db->seqtree_root_raw =_endian_decode(_db->seqtree_root_raw);

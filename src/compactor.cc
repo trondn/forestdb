@@ -168,7 +168,7 @@ bool Compactor::OpenFile::is_pending_removal() const {
 
 Compactor& Compactor::instance() {
     // Intentionally leaked (see the class comment)
-    static Compactor* const compactor = new Compactor;
+    static auto* const compactor = new Compactor;
     return *compactor;
 }
 
