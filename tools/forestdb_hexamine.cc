@@ -89,7 +89,7 @@ enum blk_type {
 #define BLK_SIZE 4096
 #pragma pack(1)
 
-typedef struct DbHeader {
+struct dblock {
     uint64_t trie_root_raw;
     uint64_t seqtree_root_raw;
     uint64_t staletree_root_raw;
@@ -127,7 +127,7 @@ typedef struct DbHeader {
         void   *magic;
     };
     uint8_t marker;
-} dblock;
+};
 
 void decode_dblock(void *block) {
     dblock *_db = (dblock *)block;

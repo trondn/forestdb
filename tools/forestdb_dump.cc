@@ -34,10 +34,10 @@ void print_usage(void)
     "\n");
 }
 
-typedef enum  {
+enum scan_mode_t {
     SCAN_BY_KEY = 1,
     SCAN_BY_SEQ = 2,
-} scan_mode_t;
+};
 
 struct DumpOption {
     char *dump_file;

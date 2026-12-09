@@ -25,7 +25,7 @@
 #include <limits>
 #include <vector>
 
-typedef uint16_t key_len_t;
+using key_len_t = uint16_t;
 
 /*
 === node->data structure overview ===
