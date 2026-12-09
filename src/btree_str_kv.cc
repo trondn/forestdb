@@ -23,7 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 
-typedef uint16_t key_len_t;
+using key_len_t = uint16_t;
 
 /*
 n-byte  keylen    vsize   ...
