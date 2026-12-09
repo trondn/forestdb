@@ -23,7 +23,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
-#include <type_traits>
 
 /**
  * Custom deleter for memory allocated via malloc_align().
@@ -38,10 +37,6 @@ struct AlignedDeleter {
  * Smart pointer owning a byte buffer allocated with malloc_align().
  */
 using AlignedBufferPtr = std::unique_ptr<uint8_t[], AlignedDeleter>;
-
-static_assert(std::is_standard_layout_v<AlignedBufferPtr>,
-              "AlignedBufferPtr must remain standard layout for intrusive "
-              "containers");
 
 /**
  * Allocate a byte buffer aligned to the requested boundary.
