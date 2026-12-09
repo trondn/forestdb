@@ -1519,3 +1519,7 @@ bool DocioHandle::check_buffer(bid_t bid, uint64_t sb_bmp_revnum) {
     read_through_buffer(bid, true);
     return is_valid_read_buffer(sb_bmp_revnum);
 }
+
+std::span<const uint8_t> DocioHandle::get_read_buffer() const {
+    return {readbuffer.get(), file->blocksize};
+}

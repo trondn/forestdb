@@ -103,13 +103,15 @@ size_t _fdb_readkey_wrap(void *handle, uint64_t offset, void *buf)
             "file '{}' : FDB status {}, lastbid 0x{:x}, curblock 0x{:x}, "
             "curpos 0x{:x}\n",
             offset,
-            dhandle->file->filename.c_str(),
+            dhandle->get_file()->filename.c_str(),
             fs,
-            dhandle->lastbid,
-            dhandle->curblock,
-            dhandle->curpos);
-    dbg_print_buf(
-            dhandle->readbuffer.get(), dhandle->file->blocksize, true, 16);
+            dhandle->get_lastbid(),
+            dhandle->get_curblock(),
+            dhandle->get_curpos());
+    dbg_print_buf(const_cast<uint8_t*>(dhandle->get_read_buffer().data()),
+                  dhandle->get_file()->blocksize,
+                  true,
+                  16);
     return 0;
 }
 
@@ -130,7 +132,7 @@ size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf)
 
     size_id = sizeof(fdb_kvs_id_t);
     size_seq = sizeof(fdb_seqnum_t);
-    size_chunk = dhandle->file->config->chunksize;
+    size_chunk = dhandle->get_file()->config->chunksize;
     memset(&doc, 0, sizeof(DocioObject));
 
     offset = _endian_decode(offset);
@@ -347,10 +349,10 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     // TODO: Need to adapt DocioHandle::read_doc to separate false checksum
     // errors.
     ErrLogCallback dummy_cb;
-    log_callback = handle->dhandle->log_callback;
+    log_callback = handle->dhandle->get_log_callback();
     dummy_cb.callback = fdb_dummy_log_callback;
     dummy_cb.ctx_data = nullptr;
-    handle->dhandle->log_callback = &dummy_cb;
+    handle->dhandle->set_log_callback(&dummy_cb);
 
     if (!handle->shandle) {
         file->lock_writer();
@@ -569,7 +571,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
         file->wal->commit(&file->global_txn, &handle->log_callback);
         file->unlock_writer();
     }
-    handle->dhandle->log_callback = log_callback;
+    handle->dhandle->set_log_callback(log_callback);
 }
 
 inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
@@ -2716,7 +2718,7 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
     int64_t _offset;
     int64_t delta;
     DocioObject _doc;
-    FileMgr* file = handle->dhandle->file;
+    FileMgr* file = handle->dhandle->get_file();
 
     if (handle->kvs) {
         buf2kvid(handle->config.chunksize, item->header->key, &kv_id);
@@ -4822,8 +4824,8 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
 
     // TODO: Need to adapt DocioHandle::read_doc to separate false checksum
     // errors.
-    log_callback = handle->dhandle->log_callback;
-    handle->dhandle->log_callback = nullptr;
+    log_callback = handle->dhandle->get_log_callback();
+    handle->dhandle->set_log_callback(nullptr);
     cmp_info.kvs_config = handle->kvs_config;
     cmp_info.kvs = handle->kvs;
 
@@ -5041,7 +5043,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
         new_file->wal->release_flushed_items(&flush_items);
     }
 
-    handle->dhandle->log_callback = log_callback;
+    handle->dhandle->set_log_callback(log_callback);
     return fs;
 }
 
@@ -6102,8 +6104,8 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
     }
 
     // Temporarily disable log callback function
-    log_callback = handle->dhandle->log_callback;
-    handle->dhandle->log_callback = nullptr;
+    log_callback = handle->dhandle->get_log_callback();
+    handle->dhandle->set_log_callback(nullptr);
 
     const auto start_time = std::chrono::steady_clock::now();
 
@@ -6163,8 +6165,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
         if (!handle->dhandle->check_buffer(offset / blocksize,
                                            cur_bmp_revnum)) {
             if (compact_upto &&
-                FileMgr::is_commit_header(std::span<const uint8_t>(
-                        handle->dhandle->readbuffer.get(), blocksize))) {
+                FileMgr::is_commit_header(handle->dhandle->get_read_buffer())) {
                 // Read the KV sequence numbers from the old file's commit header
                 // and copy them into the new_file.
                 auto header = handle->file->fetch_header(
@@ -6326,7 +6327,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
             ErrLogCallback* original_cb;
             ErrLogCallback dummy_cb;
 
-            original_cb = handle->dhandle->log_callback;
+            original_cb = handle->dhandle->get_log_callback();
             dummy_cb.callback = fdb_dummy_log_callback;
             dummy_cb.ctx_data = nullptr;
 
@@ -6338,9 +6339,9 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                 if (first_doc_in_block) {
                     // if we read this doc block first time (offset 0),
                     // checksum error should be tolerable.
-                    handle->dhandle->log_callback = &dummy_cb;
+                    handle->dhandle->set_log_callback(&dummy_cb);
                 } else {
-                    handle->dhandle->log_callback = original_cb;
+                    handle->dhandle->set_log_callback(original_cb);
                 }
 
                 _offset = handle->dhandle->read_doc(offset, &doc[c], true);
@@ -6568,7 +6569,7 @@ move_delta_next_loop:
         handle->try_acquire_busy();
     }
 
-    handle->dhandle->log_callback = log_callback;
+    handle->dhandle->set_log_callback(log_callback);
 
     return fs;
 }
