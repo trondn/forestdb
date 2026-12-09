@@ -1107,10 +1107,11 @@ fdb_snapshot_open_start:
                 // in-memory snapshot
                 // Clone dirty root nodes from the source snapshot by incrementing
                 // their ref counters
-                handle->trie->root_bid = handle_in->trie->root_bid;
+                handle->trie->set_root_bid(handle_in->trie->get_root_bid());
                 if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
                     if (handle->kvs) {
-                        handle->seqtrie->root_bid = handle_in->seqtrie->root_bid;
+                        handle->seqtrie->set_root_bid(
+                                handle_in->seqtrie->get_root_bid());
                     } else {
                         handle->seqtree->set_root_bid(
                                 handle_in->seqtree->get_root_bid());
@@ -1516,7 +1517,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
             handle_out->config.chunksize,
             OFFSET_SIZE,
             handle_out->file->blocksize,
-            handle_in->trie->root_bid, // Source snapshot's trie root bid
+            handle_in->trie->get_root_bid(), // Source snapshot's trie root bid
             handle_out->bhandle,
             handle_out->btreeblkops,
             (void*)handle_out->dhandle,
@@ -1538,8 +1539,8 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
                     sizeof(fdb_kvs_id_t),
                     OFFSET_SIZE,
                     handle_out->file->blocksize,
-                    handle_in->seqtrie
-                            ->root_bid, // Source snapshot's seqtrie root bid
+                    handle_in->seqtrie->get_root_bid(), // Source snapshot's
+                                                        // seqtrie root bid
                     handle_out->bhandle,
                     handle_out->btreeblkops,
                     (void*)handle_out->dhandle,
@@ -2858,12 +2859,12 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
                 handle->bhandle->discard_blocks();
             }
 
-            handle->trie->root_bid = idtree_root;
+            handle->trie->set_root_bid(idtree_root);
 
             if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
                 if (new_seq_root != handle->seqtree->get_root_bid()) {
                     if (handle->config.multi_kv_instances) {
-                        handle->seqtrie->root_bid = new_seq_root;
+                        handle->seqtrie->set_root_bid(new_seq_root);
                     } else {
                         handle->seqtree->reinit_from_bid(new_seq_root);
                     }
@@ -4181,8 +4182,8 @@ uint64_t fdb_set_file_header(fdb_kvs_handle *handle, bool inc_revnum)
     cur_file = handle->file;
 
     // hb+trie or idtree root bid
-    _edn_safe_64 = _endian_encode(handle->trie->root_bid);
-    seq_memcpy(buf + offset, &_edn_safe_64, sizeof(handle->trie->root_bid), offset);
+    _edn_safe_64 = _endian_encode(handle->trie->get_root_bid());
+    seq_memcpy(buf + offset, &_edn_safe_64, sizeof(_edn_safe_64), offset);
 
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         // b+tree root bid
@@ -5643,7 +5644,7 @@ static fdb_status _fdb_compact_reset_kvs_roots(fdb_kvs_handle* new_handle,
                                                bid_t seq_root) {
     if (!new_handle->kvs) {
         // single KV store: the roots of the file's indexes
-        new_handle->trie->root_bid = trie_root;
+        new_handle->trie->set_root_bid(trie_root);
         if (new_handle->config.seqtree_opt == FDB_SEQTREE_USE) {
             BTree* seqtree = new_handle->seqtree;
             BTreeResult br;
@@ -5679,7 +5680,7 @@ static fdb_status _fdb_compact_reset_kvs_roots(fdb_kvs_handle* new_handle,
         HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
         if (root != BLK_NOT_FOUND) {
             HBTrie old_trie(*trie);
-            old_trie.root_bid = root;
+            old_trie.set_root_bid(root);
             hr = old_trie.find_partial({kv_id_buf.data(), keylen}, &sub_root);
         }
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
@@ -5698,8 +5699,8 @@ static fdb_status _fdb_compact_reset_kvs_roots(fdb_kvs_handle* new_handle,
         }
         return new_handle->bhandle->end();
     };
-    fdb_status fs =
-            replace(new_handle->trie, new_handle->trie->chunksize, trie_root);
+    fdb_status fs = replace(
+            new_handle->trie, new_handle->trie->get_chunksize(), trie_root);
     if (fs == FDB_RESULT_SUCCESS &&
         new_handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         fs = replace(new_handle->seqtrie, sizeof(fdb_kvs_id_t), seq_root);
@@ -6614,8 +6615,8 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     if (!new_trie) { // LCOV_EXCL_START
         return FDB_RESULT_ALLOC_FAIL;
     } // LCOV_EXCL_STOP
-    new_trie->init(handle->trie->chunksize,
-                   handle->trie->valuelen,
+    new_trie->init(handle->trie->get_chunksize(),
+                   handle->trie->get_valuelen(),
                    handle->file->blocksize,
                    BLK_NOT_FOUND,
                    new_bhandle.get(),
@@ -6625,9 +6626,9 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
 
     new_trie->set_leaf_cmp(_fdb_custom_cmp_wrap);
     // set aux
-    new_trie->flag = handle->trie->flag;
-    new_trie->leaf_height_limit = handle->trie->leaf_height_limit;
-    new_trie->map = handle->trie->map;
+    new_trie->set_flag(handle->trie->get_flag());
+    new_trie->set_leaf_height_limit(handle->trie->get_leaf_height_limit());
+    new_trie->set_map_function(handle->trie->get_map_function());
 
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         // if we use sequence number tree
@@ -6815,8 +6816,8 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
     auto* new_dhandle = created_dhandle->release();
 
     new_trie = new HBTrie();
-    new_trie->init(handle->trie->chunksize,
-                   handle->trie->valuelen,
+    new_trie->init(handle->trie->get_chunksize(),
+                   handle->trie->get_valuelen(),
                    new_file->blocksize,
                    BLK_NOT_FOUND,
                    new_bhandle,
@@ -6826,9 +6827,9 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 
     new_trie->set_leaf_cmp(_fdb_custom_cmp_wrap);
     // set aux
-    new_trie->flag = handle->trie->flag;
-    new_trie->leaf_height_limit = handle->trie->leaf_height_limit;
-    new_trie->map = handle->trie->map;
+    new_trie->set_flag(handle->trie->get_flag());
+    new_trie->set_leaf_height_limit(handle->trie->get_leaf_height_limit());
+    new_trie->set_map_function(handle->trie->get_map_function());
 
     if (handle->config.seqtree_opt == FDB_SEQTREE_USE) {
         // if we use sequence number tree

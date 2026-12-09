@@ -31,7 +31,7 @@
 #include "intrusive.h"
 #include "libforestdb/fdb_types.h"
 
-struct HBTrie;
+class HBTrie;
 class BTree;
 struct FileMgr;
 struct BTreeBlkHandle;

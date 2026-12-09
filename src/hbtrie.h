@@ -70,7 +70,8 @@ enum HBMetaOpt {
     HBMETA_LEAF,
 };
 
-struct HBTrie {
+class HBTrie {
+public:
     HBTrie() = default;
     ~HBTrie() = default;
     HBTrie(const HBTrie& other)
@@ -166,6 +167,43 @@ struct HBTrie {
      */
     int reform_key(std::span<const uint8_t> rawkey, void* outkey);
 
+    /** Return the size (in bytes) of a key chunk. */
+    uint8_t get_chunksize() const {
+        return chunksize;
+    }
+    /** Return the size (in bytes) of a value. */
+    uint8_t get_valuelen() const {
+        return valuelen;
+    }
+    /** Return the HB+trie flags (HBTRIE_FLAG_*). */
+    uint8_t get_flag() const {
+        return flag;
+    }
+    /** Return the height limit of the leaf B+trees. */
+    uint8_t get_leaf_height_limit() const {
+        return leaf_height_limit;
+    }
+    /** Return the block ID of the root node. */
+    bid_t get_root_bid() const {
+        return root_bid;
+    }
+    /** Set the block ID of the root node. */
+    void set_root_bid(bid_t bid) {
+        root_bid = bid;
+    }
+    /** Return the block handle used by the B+trees of the trie. */
+    BTreeBlkHandle* get_btreeblk_handle() const {
+        return btreeblk_handle;
+    }
+    /**
+     * Return the function which maps a key chunk to the custom compare
+     * function of its KV store (nullptr if not set).
+     */
+    hbtrie_cmp_map* get_map_function() const {
+        return map;
+    }
+
+private:
     uint8_t chunksize = 0;
     uint8_t valuelen = 0;
     uint8_t flag = 0;
@@ -186,7 +224,6 @@ struct HBTrie {
     BTreeCmpArgs cmp_args{};
     std::vector<uint8_t> last_map_chunk;
 
-private:
     int get_nchunk_raw(size_t rawkeylen);
     int get_nchunk(void* key, int keylen);
     int reform_key_reverse(void* key, int keylen);
