@@ -27,56 +27,57 @@
 #include <type_traits>
 #include <vector>
 
-#include "avltree.h"
 #include "blockcache.h"
 #include "common.h"
 #include "fdb_internal.h"
-#include "hash.h"
 #include "hash_functions.h"
+#include "intrusive.h"
 #include "libforestdb/fdb_errors.h"
-#include "list.h"
 #include "raii_utils.h"
 #include <atomic>
 
 // global lock (protects fnamedic and the creation of a file's cache)
 static std::mutex bcache_lock;
 
-// hash table for filename
-static Hash fnamedic;
+#define BCACHE_DIRTY (0x1)
+#define BCACHE_IMMUTABLE (0x2)
+#define BCACHE_FREE (0x4)
 
-// free block list
-static std::atomic<uint64_t> freelist_count(0);
-static List freelist;
-static std::mutex freelist_lock; // protects freelist
+struct BcacheItem {
+    // BID
+    bid_t bid;
+    // contents address
+    void* addr;
+    // hash elem for lookup hash table
+    IntrusiveHashHook<BcacheItem> hash_elem;
+    // list elem for {free, clean, dirty} lists
+    IntrusiveListHook<BcacheItem> list_elem;
+    // flag
+    std::atomic<uint8_t> flag;
+    // score
+    uint8_t score;
+};
 
-static const size_t MAX_VICTIM_SELECTIONS = 5;
+struct DirtyItem {
+    BcacheItem* item;
+    IntrusiveAvlHook<DirtyItem> avl;
+};
 
-// file structure list
-static std::vector<FnameDicItem*> file_list;
-static List file_zombies;
-// Reader-Writer lock for the file list.
-static std::shared_mutex filelist_lock;
-
-//static struct list cleanlist, dirtylist;
-//static uint64_t nfree, nclean, ndirty;
-static uint64_t bcache_nblock;
-
-static int bcache_blocksize;
-static size_t bcache_flush_unit;
+using BcacheList = IntrusiveList<BcacheItem, &BcacheItem::list_elem>;
+using DirtyTree = IntrusiveAvlTree<DirtyItem, &DirtyItem::avl>;
+using BcacheHash = IntrusiveHash<BcacheItem, &BcacheItem::hash_elem>;
 
 struct BcacheShard {
     // protects the shard's lists, trees and hash table
     std::mutex mutex;
     // list for clean blocks
-    List cleanlist;
+    BcacheList cleanlist;
     // tree for normal dirty blocks
-    AvlTree tree;
+    DirtyTree tree;
     // tree for index nodes
-    AvlTree tree_idx;
+    DirtyTree tree_idx;
     // hash table for block lookup
-    Hash hashtable;
-    // list elem for shard LRU
-    ListElem le;
+    BcacheHash hashtable;
 };
 
 struct FnameDicItem {
@@ -92,9 +93,9 @@ struct FnameDicItem {
     std::vector<BcacheShard> shards;
 
     // list elem for FILE_ZOMBIE
-    ListElem le;
+    IntrusiveListHook<FnameDicItem> le;
     // hash elem for FNAMEDIC
-    HashElem hash_elem;
+    IntrusiveHashHook<FnameDicItem> hash_elem;
 
     std::atomic<uint32_t> ref_count;
     std::atomic<uint64_t> nvictim;
@@ -103,6 +104,32 @@ struct FnameDicItem {
     std::atomic<uint64_t> access_timestamp;
     size_t num_shards;
 };
+
+using FnameZombieList = IntrusiveList<FnameDicItem, &FnameDicItem::le>;
+using FnameDictHash = IntrusiveHash<FnameDicItem, &FnameDicItem::hash_elem>;
+
+// hash table for filename
+static FnameDictHash fnamedic;
+
+// free block list
+static std::atomic<uint64_t> freelist_count(0);
+static BcacheList freelist;
+static std::mutex freelist_lock; // protects freelist
+
+static const size_t MAX_VICTIM_SELECTIONS = 5;
+
+// file structure list
+static std::vector<FnameDicItem*> file_list;
+static FnameZombieList file_zombies;
+// Reader-Writer lock for the file list.
+static std::shared_mutex filelist_lock;
+
+// static struct list cleanlist, dirtylist;
+// static uint64_t nfree, nclean, ndirty;
+static uint64_t bcache_nblock;
+
+static int bcache_blocksize;
+static size_t bcache_flush_unit;
 
 /**
  * Get the current time used for the access timestamp of a file. Only the
@@ -115,80 +142,44 @@ static uint64_t _bcache_now() {
             .count();
 }
 
-static_assert(std::is_standard_layout_v<FnameDicItem>,
-              "_get_entry() requires FnameDicItem to be standard layout");
-
-#define BCACHE_DIRTY (0x1)
-#define BCACHE_IMMUTABLE (0x2)
-#define BCACHE_FREE (0x4)
-
 static std::unique_ptr<uint8_t[]> buffercache_addr;
 
-struct BcacheItem {
-    // BID
-    bid_t bid;
-    // contents address
-    void *addr;
-    // hash elem for lookup hash table
-    HashElem hash_elem;
-    // list elem for {free, clean, dirty} lists
-    ListElem list_elem;
-    // flag
-    std::atomic<uint8_t> flag;
-    // score
-    uint8_t score;
-};
-
-struct DirtyItem {
-    BcacheItem* item;
-    AvlNode avl;
-};
-
-inline int _dirty_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    DirtyItem *aa, *bb;
-    aa = _get_entry(a, DirtyItem, avl);
-    bb = _get_entry(b, DirtyItem, avl);
-
-    return _CMP_U64(aa->item->bid, bb->item->bid);
+inline int _dirty_cmp(const DirtyItem& lhs, const DirtyItem& rhs) {
+    return _CMP_U64(lhs.item->bid, rhs.item->bid);
 }
 
-inline uint32_t _fname_hash(Hash* hash, HashElem* e) {
-    FnameDicItem* item;
-    item = _get_entry(e, FnameDicItem, hash_elem);
-    return item->hash % ((unsigned)(BCACHE_NDICBUCKET));
+inline size_t _fname_hash_item(const FnameDicItem& item) {
+    return item.hash % static_cast<size_t>(BCACHE_NDICBUCKET);
 }
 
-inline int _fname_cmp(HashElem* a, HashElem* b) {
-    size_t len;
-    FnameDicItem *aa, *bb;
-    aa = _get_entry(a, FnameDicItem, hash_elem);
-    bb = _get_entry(b, FnameDicItem, hash_elem);
-
-    if (aa->filename_len == bb->filename_len) {
-        return memcmp(aa->filename, bb->filename, aa->filename_len);
+inline int _fname_cmp(const FnameDicItem& lhs, const FnameDicItem& rhs) {
+    if (lhs.filename_len == rhs.filename_len) {
+        return memcmp(lhs.filename, rhs.filename, lhs.filename_len);
     }
-    len = std::min(aa->filename_len, bb->filename_len);
-    int cmp = memcmp(aa->filename, bb->filename, len);
-    if (cmp != 0)
+    const size_t len = std::min(lhs.filename_len, rhs.filename_len);
+    const int cmp = memcmp(lhs.filename, rhs.filename, len);
+    if (cmp != 0) {
         return cmp;
-    return (int)((int)aa->filename_len - (int)bb->filename_len);
+    }
+    return static_cast<int>(lhs.filename_len) -
+           static_cast<int>(rhs.filename_len);
 }
 
-inline uint32_t _bcache_hash(Hash* hash, HashElem* e) {
-    BcacheItem* item = _get_entry(e, BcacheItem, hash_elem);
-    return (item->bid) % ((uint32_t)BCACHE_NBUCKET);
+inline size_t _bcache_hash_item(const BcacheItem& item) {
+    return item.bid % static_cast<size_t>(BCACHE_NBUCKET);
 }
 
-inline int _bcache_cmp(HashElem* a, HashElem* b) {
-    BcacheItem *aa, *bb;
-    aa = _get_entry(a, BcacheItem, hash_elem);
-    bb = _get_entry(b, BcacheItem, hash_elem);
-
-    return _CMP_U64(aa->bid, bb->bid);
+inline size_t _bcache_hash_bid(bid_t bid) {
+    return bid % static_cast<size_t>(BCACHE_NBUCKET);
 }
 
-#define _list_empty(list) (list.head == nullptr)
-#define _tree_empty(tree) (tree.root == nullptr)
+inline int _bcache_cmp(const BcacheItem& lhs, const BcacheItem& rhs) {
+    return _CMP_U64(lhs.bid, rhs.bid);
+}
+
+inline int _bcache_cmp_bid(const BcacheItem& item, bid_t bid) {
+    return _CMP_U64(item.bid, bid);
+}
 
 static void _acquire_all_shard_locks(FnameDicItem* fname) {
     size_t i = 0;
@@ -209,9 +200,9 @@ static bool _file_empty(FnameDicItem* fname) {
     size_t i = 0;
     _acquire_all_shard_locks(fname);
     for (; i < fname->num_shards; ++i) {
-        if (!(_list_empty(fname->shards[i].cleanlist) &&
-              _tree_empty(fname->shards[i].tree) &&
-              _tree_empty(fname->shards[i].tree_idx))) {
+        if (!(fname->shards[i].cleanlist.empty() &&
+              fname->shards[i].tree.empty() &&
+              fname->shards[i].tree_idx.empty())) {
             empty = false;
             break;
         }
@@ -222,9 +213,8 @@ static bool _file_empty(FnameDicItem* fname) {
 
 inline bool _shard_empty(BcacheShard* bshard) {
     // Caller should grab the shard lock before calling this function.
-    return _list_empty(bshard->cleanlist) &&
-           _tree_empty(bshard->tree) &&
-           _tree_empty(bshard->tree_idx);
+    return bshard->cleanlist.empty() && bshard->tree.empty() &&
+           bshard->tree_idx.empty();
 }
 
 FnameDicItem* _bcache_get_victim() {
@@ -267,47 +257,35 @@ FnameDicItem* _bcache_get_victim() {
 }
 
 static BcacheItem* _bcache_alloc_freeblock() {
-    ListElem* e = nullptr;
-    BcacheItem* item;
-
-    {
-        std::scoped_lock guard(freelist_lock);
-        e = list_pop_front(&freelist);
-        if (e) {
-            freelist_count--;
-        }
+    std::scoped_lock guard(freelist_lock);
+    BcacheItem* item = freelist.pop_front();
+    if (item) {
+        freelist_count--;
     }
-
-    if (e) {
-        item = _get_entry(e, BcacheItem, list_elem);
-        return item;
-    }
-    return nullptr;
+    return item;
 }
 
 static void _bcache_release_freeblock(BcacheItem* item) {
     std::scoped_lock guard(freelist_lock);
     item->flag = BCACHE_FREE;
     item->score = 0;
-    list_push_front(&freelist, &item->list_elem);
+    freelist.push_front(*item);
     freelist_count++;
 }
 
 static FnameDicItem* _next_dead_fname_zombie(void) {
-    ListElem* e;
-    FnameDicItem* fname_item;
+    FnameDicItem* fname_item = nullptr;
     bool found = false;
     {
         std::scoped_lock guard(filelist_lock);
-        e = list_begin(&file_zombies);
-        while (e) {
-            fname_item = _get_entry(e, FnameDicItem, le);
+        fname_item = file_zombies.front();
+        while (fname_item) {
             if (fname_item->ref_count.load() == 0) {
-                list_remove(&file_zombies, e);
+                file_zombies.remove(*fname_item);
                 found = true;
                 break;
             }
-            e = list_next(e);
+            fname_item = FnameZombieList::next(fname_item);
         }
     }
     return found ? fname_item : nullptr;
@@ -325,15 +303,11 @@ static void _garbage_collect_zombie_fnames(void) {
 
 struct DirtyBid {
     bid_t bid;
-    AvlNode avl;
+    IntrusiveAvlHook<DirtyBid> avl;
 };
 
-inline int _dirty_bid_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    DirtyBid *aa, *bb;
-    aa = _get_entry(a, DirtyBid, avl);
-    bb = _get_entry(b, DirtyBid, avl);
-
-    return _CMP_U64(aa->bid, bb->bid);
+inline int _dirty_bid_cmp(const DirtyBid& lhs, const DirtyBid& rhs) {
+    return _CMP_U64(lhs.bid, rhs.bid);
 }
 
 static void _free_dirty_bids(DirtyBid** dirty_bids, size_t n) {
@@ -352,9 +326,9 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
                                       bool flush_all,
                                       bool immutables_only) {
     AlignedBufferPtr buf;
-    ListElem* prevhead = nullptr;
-    AvlTree* cur_tree = nullptr;
-    AvlNode* node = nullptr;
+    BcacheItem* prevhead = nullptr;
+    DirtyTree* cur_tree = nullptr;
+    DirtyItem* dirty_node = nullptr;
     DirtyBid* dbid = nullptr;
     uint64_t count = 0;
     bid_t start_bid = 0, prev_bid = 0;
@@ -363,7 +337,8 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
     fdb_status status = FDB_RESULT_SUCCESS;
     bool o_direct = false;
     bool data_block_completed = false;
-    AvlTree dirty_blocks; // Cross-shard dirty block list for sequential writes.
+    IntrusiveAvlTree<DirtyBid, &DirtyBid::avl>
+            dirty_blocks; // Cross-shard dirty block list for sequential writes.
 
     if (fname_item->curfile->config->flag & _ARCH_O_DIRECT) {
         o_direct = true;
@@ -378,15 +353,13 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
     prev_bid = start_bid = BLK_NOT_FOUND;
     count = 0;
 
-    avl_init(&dirty_blocks, nullptr);
-
     // Try to flush the dirty data blocks first and then index blocks.
     size_t i = 0;
     bool consecutive_blocks = true;
     std::vector<DirtyBid*> dirty_bids_storage(fname_item->num_shards);
     DirtyBid** dirty_bids = dirty_bids_storage.data();
     while (1) {
-        if (!(node = avl_first(&dirty_blocks))) {
+        if (!(dbid = dirty_blocks.first())) {
             for (i = 0; i < fname_item->num_shards; ++i) {
                 // (all the shard locks are already held if sync && o_direct)
                 std::unique_lock<std::mutex> scan_guard(
@@ -395,28 +368,26 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
                     scan_guard.lock();
                 }
                 if (!data_block_completed) {
-                    node = avl_first(&fname_item->shards[i].tree);
+                    dirty_node = fname_item->shards[i].tree.first();
                 } else {
-                    node = avl_first(&fname_item->shards[i].tree_idx);
+                    dirty_node = fname_item->shards[i].tree_idx.first();
                 }
-                if (node) {
-                    DirtyItem* ditem = _get_entry(node, DirtyItem, avl);
+                if (dirty_node) {
                     if (!immutables_only || // don't load mutable items
-                        ditem->item->flag & BCACHE_IMMUTABLE) {
+                        dirty_node->item->flag & BCACHE_IMMUTABLE) {
                         if (!dirty_bids[i]) {
                             dirty_bids[i] =
                                     (DirtyBid*)mempool_alloc(sizeof(DirtyBid));
                         }
-                        dirty_bids[i]->bid = ditem->item->bid;
-                        avl_insert(&dirty_blocks, &dirty_bids[i]->avl,
-                                   _dirty_bid_cmp);
+                        dirty_bids[i]->bid = dirty_node->item->bid;
+                        dirty_blocks.insert(*dirty_bids[i], _dirty_bid_cmp);
                     }
                 }
                 if (!(sync && o_direct)) {
                     scan_guard.unlock();
                 }
             }
-            if (!(node = avl_first(&dirty_blocks))) {
+            if (!(dbid = dirty_blocks.first())) {
                 if (!data_block_completed) {
                     data_block_completed = true;
                     if (count > 0 && !flush_all) {
@@ -431,8 +402,6 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
             }
         }
 
-        dbid = _get_entry(node, DirtyBid, avl);
-
         size_t shard_num = dbid->bid % fname_item->num_shards;
         // (all the shard locks are already held if sync && o_direct)
         std::unique_lock<std::mutex> shard_guard(
@@ -446,17 +415,10 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
             cur_tree = &fname_item->shards[shard_num].tree_idx;
         }
 
-        DirtyItem* dirty_block = nullptr;
-        bool item_exist = false;
-        node = avl_first(cur_tree);
-        if (node) {
-            dirty_block = _get_entry(node, DirtyItem, avl);
-            if (dbid->bid == dirty_block->item->bid) {
-                item_exist = true;
-            }
-        }
+        DirtyItem* dirty_block = cur_tree->first();
+        bool item_exist = dirty_block && dbid->bid == dirty_block->item->bid;
         // remove from the cross-shard dirty block list.
-        avl_remove(&dirty_blocks, &dbid->avl);
+        dirty_blocks.remove(dbid);
         if (!item_exist) {
             // The original first item in the shard dirty block list was removed.
             // Grab the next one from the cross-shard dirty block list.
@@ -493,19 +455,18 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
         ptr = dirty_block->item->addr;
         marker = *((uint8_t*)(ptr) + bcache_blocksize-1);
 
-        node = avl_next(node);
+        dirty_node = DirtyTree::next(dirty_block);
         // Get the next dirty block from the victim shard and insert it into
         // the cross-shard dirty block list.
-        if (node) {
-            DirtyItem* ditem = _get_entry(node, DirtyItem, avl);
-            if (!immutables_only || ditem->item->flag & BCACHE_IMMUTABLE) {
-                dbid->bid = ditem->item->bid;
-                avl_insert(&dirty_blocks, &dbid->avl, _dirty_bid_cmp);
+        if (dirty_node) {
+            if (!immutables_only || dirty_node->item->flag & BCACHE_IMMUTABLE) {
+                dbid->bid = dirty_node->item->bid;
+                dirty_blocks.insert(*dbid, _dirty_bid_cmp);
             }
         }
 
         // remove from the shard dirty block list.
-        avl_remove(cur_tree, &dirty_block->avl);
+        cur_tree->remove(dirty_block);
         if (dirty_block->item->flag & BCACHE_IMMUTABLE) {
             fname_item->nimmutable.fetch_sub(1);
             if (!(sync && o_direct)) {
@@ -565,10 +526,9 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
         dirty_block->item->flag &= ~(BCACHE_DIRTY);
         dirty_block->item->flag &= ~(BCACHE_IMMUTABLE);
         // move to the shard clean block list.
-        prevhead = fname_item->shards[shard_num].cleanlist.head;
+        prevhead = fname_item->shards[shard_num].cleanlist.front();
         (void)prevhead;
-        list_push_front(&fname_item->shards[shard_num].cleanlist,
-                        &dirty_block->item->list_elem);
+        fname_item->shards[shard_num].cleanlist.push_front(*dirty_block->item);
 
         fdb_assert(!(dirty_block->item->flag & BCACHE_FREE),
                    dirty_block->item->flag, BCACHE_FREE);
@@ -620,10 +580,9 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
 }
 
 // perform eviction
-static ListElem* _bcache_evict(FnameDicItem* curfile) {
+static BcacheItem* _bcache_evict(FnameDicItem* curfile) {
     size_t n_evict;
-    ListElem* e = nullptr;
-    BcacheItem* item;
+    BcacheItem* item = nullptr;
     FnameDicItem* victim = nullptr;
 
     // We don't need to grab the global buffer cache lock here because
@@ -665,8 +624,8 @@ static ListElem* _bcache_evict(FnameDicItem* curfile) {
                 shard_guard.unlock();
                 continue;
             }
-            e = list_pop_back(&bshard->cleanlist);
-            if(!e) {
+            item = bshard->cleanlist.pop_back();
+            if (!item) {
                 shard_guard.unlock();
                 // When the victim shard has no clean block, evict some dirty blocks
                 // from shards.
@@ -678,7 +637,6 @@ static ListElem* _bcache_evict(FnameDicItem* curfile) {
                 continue; // Select a victim shard again.
             }
 
-            item = _get_entry(e, BcacheItem, list_elem);
             // repeat until zero-score item is found
             if (item->score == 0) {
                 found_victim_shard = true;
@@ -686,7 +644,7 @@ static ListElem* _bcache_evict(FnameDicItem* curfile) {
             }
             // give second chance to the item
             item->score--;
-            list_push_front(&bshard->cleanlist, &item->list_elem);
+            bshard->cleanlist.push_front(*item);
             shard_guard.unlock();
         }
         if (!found_victim_shard) {
@@ -700,7 +658,7 @@ static ListElem* _bcache_evict(FnameDicItem* curfile) {
 
         victim->nitems.fetch_sub(1);
         // remove from hash and insert into freelist
-        hash_remove(&bshard->hashtable, &item->hash_elem);
+        bshard->hashtable.remove(*item, _bcache_hash_item);
         // add to freelist
         _bcache_release_freeblock(item);
         n_evict++;
@@ -713,7 +671,7 @@ static ListElem* _bcache_evict(FnameDicItem* curfile) {
     }
 
     victim->ref_count.fetch_sub(1);
-    return &item->list_elem;
+    return item;
 }
 
 static FnameDicItem* _fname_create(FileMgr* file) {
@@ -750,20 +708,12 @@ static FnameDicItem* _fname_create(FileMgr* file) {
     randomize();
 
     fname_new->shards = std::vector<BcacheShard>(fname_new->num_shards);
-    size_t i = 0;
-    for (; i < fname_new->num_shards; ++i) {
-        // initialize tree
-        avl_init(&fname_new->shards[i].tree, nullptr);
-        avl_init(&fname_new->shards[i].tree_idx, nullptr);
-        // initialize clean list
-        list_init(&fname_new->shards[i].cleanlist);
-        // initialize hash table
-        hash_init(&fname_new->shards[i].hashtable, BCACHE_NBUCKET,
-                  _bcache_hash, _bcache_cmp);
+    for (size_t idx = 0; idx < fname_new->num_shards; ++idx) {
+        fname_new->shards[idx].hashtable.init(BCACHE_NBUCKET);
     }
 
     // insert into fname dictionary
-    hash_insert(&fnamedic, &fname_new->hash_elem);
+    fnamedic.insert(*fname_new, _fname_hash_item, _fname_cmp);
     file->bcache.store(fname_new, std::memory_order_relaxed);
 
     {
@@ -787,7 +737,7 @@ static bool _fname_try_free(FnameDicItem* fname) {
         file_list.erase(it);
         if (fname->ref_count.load() != 0) {
             // This item is a victim by another thread's _bcache_evict()
-            list_push_front(&file_zombies, &fname->le);
+            file_zombies.push_front(*fname);
             ret = false; // Delay deletion
         }
     }
@@ -806,9 +756,8 @@ static void _fname_free(FnameDicItem* fname) {
     }
 
     // free hash
-    size_t i = 0;
-    for (; i < fname->num_shards; ++i) {
-        hash_free(&fname->shards[i].hashtable);
+    for (size_t idx = 0; idx < fname->num_shards; ++idx) {
+        fname->shards[idx].hashtable.clear();
     }
 
     free(fname->filename);
@@ -829,9 +778,7 @@ inline void _bcache_set_score(BcacheItem* item) {
 }
 
 int bcache_read(FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
-    HashElem* h;
     BcacheItem* item;
-    BcacheItem query;
     FnameDicItem* fname;
 
     // Note that we don't need to grab bcache_lock here as the block cache
@@ -840,9 +787,6 @@ int bcache_read(FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
     fname = file->bcache.load(std::memory_order_relaxed);
 
     if (fname) {
-        // file exists
-        // set query
-        query.bid = bid;
         // Update the access timestamp.
         fname->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
 
@@ -850,10 +794,10 @@ int bcache_read(FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
         std::scoped_lock shard_guard(fname->shards[shard_num].mutex);
 
         // search shard hash table
-        h = hash_find(&fname->shards[shard_num].hashtable, &query.hash_elem);
-        if (h) {
+        item = fname->shards[shard_num].hashtable.find(
+                bid, _bcache_hash_bid, _bcache_cmp_bid);
+        if (item) {
             // cache hit
-            item = _get_entry(h, BcacheItem, hash_elem);
             if (item->flag & BCACHE_FREE) {
                 return 0;
             }
@@ -861,10 +805,8 @@ int bcache_read(FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
             // move the item to the head of list if the block is clean
             // (don't care if the block is dirty)
             if (!(item->flag & BCACHE_DIRTY)) {
-                // TODO: Scanning the list would cause some overhead. We need to devise
-                // the better data structure to provide a fast lookup for the clean list.
-                list_remove(&fname->shards[shard_num].cleanlist, &item->list_elem);
-                list_push_front(&fname->shards[shard_num].cleanlist, &item->list_elem);
+                fname->shards[shard_num].cleanlist.remove(*item);
+                fname->shards[shard_num].cleanlist.push_front(*item);
             }
 
             memcpy(buf.data(), item->addr, bcache_blocksize);
@@ -880,9 +822,7 @@ int bcache_read(FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
 }
 
 bool bcache_invalidate_block(FileMgr* file, bid_t bid) {
-    HashElem* h;
     BcacheItem* item;
-    BcacheItem query;
     FnameDicItem* fname;
     bool ret = false;
 
@@ -892,9 +832,6 @@ bool bcache_invalidate_block(FileMgr* file, bid_t bid) {
     fname = file->bcache;
 
     if (fname) {
-        // file exists
-        // set query
-        query.bid = bid;
         // Update the access timestamp.
         fname->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
 
@@ -903,10 +840,10 @@ bool bcache_invalidate_block(FileMgr* file, bid_t bid) {
                 fname->shards[shard_num].mutex);
 
         // search BHASH
-        h = hash_find(&fname->shards[shard_num].hashtable, &query.hash_elem);
-        if (h) {
+        item = fname->shards[shard_num].hashtable.find(
+                bid, _bcache_hash_bid, _bcache_cmp_bid);
+        if (item) {
             // cache hit
-            item = _get_entry(h, BcacheItem, hash_elem);
             if (item->flag & BCACHE_FREE) {
                 shard_guard.unlock();
                 return false;
@@ -916,9 +853,10 @@ bool bcache_invalidate_block(FileMgr* file, bid_t bid) {
                 fname->nitems.fetch_sub(1);
                 // only for clean blocks
                 // remove from hash and insert into freelist
-                hash_remove(&fname->shards[shard_num].hashtable, &item->hash_elem);
+                fname->shards[shard_num].hashtable.remove(*item,
+                                                          _bcache_hash_item);
                 // remove from clean list
-                list_remove(&fname->shards[shard_num].cleanlist, &item->list_elem);
+                fname->shards[shard_num].cleanlist.remove(*item);
                 shard_guard.unlock();
 
                 // add to freelist
@@ -942,9 +880,7 @@ int bcache_write(FileMgr* file,
                  std::span<const uint8_t> buf,
                  bcache_dirty_t dirty,
                  bool final_write) {
-    HashElem* h = nullptr;
     BcacheItem* item;
-    BcacheItem query;
     FnameDicItem* fname_new;
 
     fname_new = file->bcache;
@@ -961,15 +897,14 @@ int bcache_write(FileMgr* file,
     fname_new->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
 
     size_t shard_num = bid % fname_new->num_shards;
-    // set query
-    query.bid = bid;
 
     std::unique_lock<std::mutex> shard_guard(
             fname_new->shards[shard_num].mutex);
 
     // search hash table
-    h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
-    if (h == nullptr) {
+    item = fname_new->shards[shard_num].hashtable.find(
+            bid, _bcache_hash_bid, _bcache_cmp_bid);
+    if (item == nullptr) {
         // cache miss
         // get a free block
         while ((item = _bcache_alloc_freeblock()) == nullptr) {
@@ -982,23 +917,22 @@ int bcache_write(FileMgr* file,
         }
 
         // re-search hash table
-        h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
-        if (h == nullptr) {
+        BcacheItem* existing = fname_new->shards[shard_num].hashtable.find(
+                bid, _bcache_hash_bid, _bcache_cmp_bid);
+        if (existing == nullptr) {
             // insert into hash table
             item->bid = bid;
             item->flag = BCACHE_FREE;
-            hash_insert(&fname_new->shards[shard_num].hashtable, &item->hash_elem);
-            h = &item->hash_elem;
+            fname_new->shards[shard_num].hashtable.insert(
+                    *item, _bcache_hash_item, _bcache_cmp);
         } else {
             // insert into freelist again
             _bcache_release_freeblock(item);
-            item = _get_entry(h, BcacheItem, hash_elem);
+            item = existing;
         }
-    } else {
-        item = _get_entry(h, BcacheItem, hash_elem);
     }
 
-    fdb_assert(h, h, nullptr);
+    fdb_assert(item, item, nullptr);
 
     if (item->flag & BCACHE_FREE) {
         fname_new->nitems.fetch_add(1);
@@ -1006,7 +940,7 @@ int bcache_write(FileMgr* file,
 
     // remove from the list if the block is in clean list
     if (!(item->flag & BCACHE_DIRTY) && !(item->flag & BCACHE_FREE)) {
-        list_remove(&fname_new->shards[shard_num].cleanlist, &item->list_elem);
+        fname_new->shards[shard_num].cleanlist.remove(*item);
     }
     item->flag &= ~BCACHE_FREE;
 
@@ -1025,14 +959,14 @@ int bcache_write(FileMgr* file,
             marker = buf[bcache_blocksize - 1];
             if (marker == BLK_MARKER_BNODE) {
                 // b-tree node
-                avl_insert(&fname_new->shards[shard_num].tree_idx, &ditem->avl, _dirty_cmp);
+                fname_new->shards[shard_num].tree_idx.insert(*ditem,
+                                                             _dirty_cmp);
             } else {
                 if (final_write) {
                     item->flag |= BCACHE_IMMUTABLE; // (fully written doc block)
                     fname_new->nimmutable.fetch_add(1);
                 }
-                avl_insert(&fname_new->shards[shard_num].tree, &ditem->avl,
-                           _dirty_cmp);
+                fname_new->shards[shard_num].tree.insert(*ditem, _dirty_cmp);
             }
         }
         item->flag |= BCACHE_DIRTY;
@@ -1040,7 +974,7 @@ int bcache_write(FileMgr* file,
         // CLEAN request
         // insert into clean list only when it was originally clean
         if (!(item->flag & BCACHE_DIRTY)) {
-            list_push_front(&fname_new->shards[shard_num].cleanlist, &item->list_elem);
+            fname_new->shards[shard_num].cleanlist.push_front(*item);
             item->flag &= ~(BCACHE_DIRTY);
         }
     }
@@ -1059,9 +993,7 @@ int bcache_write_partial(FileMgr* file,
                          size_t offset,
                          bool final_write) {
     const size_t len = buf.size();
-    HashElem* h;
     BcacheItem* item;
-    BcacheItem query;
     FnameDicItem* fname_new;
 
     fname_new = file->bcache;
@@ -1078,20 +1010,16 @@ int bcache_write_partial(FileMgr* file,
     fname_new->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
 
     size_t shard_num = bid % fname_new->num_shards;
-    // set query
-    query.bid = bid;
 
     std::scoped_lock shard_guard(fname_new->shards[shard_num].mutex);
 
     // search hash table
-    h = hash_find(&fname_new->shards[shard_num].hashtable, &query.hash_elem);
-    if (h == nullptr) {
+    item = fname_new->shards[shard_num].hashtable.find(
+            bid, _bcache_hash_bid, _bcache_cmp_bid);
+    if (item == nullptr) {
         // cache miss .. partial write fail .. return 0
         return 0;
-
     }
-    // cache hit .. get the block
-    item = _get_entry(h, BcacheItem, hash_elem);
 
     if (item->flag & BCACHE_FREE) {
         return 0;
@@ -1105,7 +1033,7 @@ int bcache_write_partial(FileMgr* file,
         DirtyItem* ditem;
 
         // remove from clean list
-        list_remove(&fname_new->shards[shard_num].cleanlist, &item->list_elem);
+        fname_new->shards[shard_num].cleanlist.remove(*item);
 
         ditem = (DirtyItem*)mempool_alloc(sizeof(DirtyItem));
         ditem->item = item;
@@ -1114,10 +1042,9 @@ int bcache_write_partial(FileMgr* file,
         marker = *((uint8_t*)item->addr + bcache_blocksize-1);
         if (marker == BLK_MARKER_BNODE ) {
             // b-tree node
-            avl_insert(&fname_new->shards[shard_num].tree_idx, &ditem->avl, _dirty_cmp);
+            fname_new->shards[shard_num].tree_idx.insert(*ditem, _dirty_cmp);
         } else {
-            avl_insert(&fname_new->shards[shard_num].tree, &ditem->avl,
-                       _dirty_cmp);
+            fname_new->shards[shard_num].tree.insert(*ditem, _dirty_cmp);
             if (final_write) {
                 item->flag |= BCACHE_IMMUTABLE; // (fully written doc block)
                 fname_new->nimmutable.fetch_add(1);
@@ -1171,7 +1098,6 @@ void bcache_remove_dirty_blocks(FileMgr* file) {
 
 // remove all clean blocks of the FILE
 void bcache_remove_clean_blocks(FileMgr* file) {
-    ListElem* e;
     BcacheItem* item;
     FnameDicItem* fname_item;
 
@@ -1186,15 +1112,17 @@ void bcache_remove_clean_blocks(FileMgr* file) {
         size_t i = 0;
         for (; i < fname_item->num_shards; ++i) {
             std::scoped_lock shard_guard(fname_item->shards[i].mutex);
-            e = list_begin(&fname_item->shards[i].cleanlist);
-            while(e){
-                item = _get_entry(e, BcacheItem, list_elem);
+            item = fname_item->shards[i].cleanlist.front();
+            while (item) {
                 // remove from clean list
-                e = list_remove(&fname_item->shards[i].cleanlist, e);
+                BcacheItem* next_item =
+                        fname_item->shards[i].cleanlist.remove(*item);
                 // remove from hash table
-                hash_remove(&fname_item->shards[i].hashtable, &item->hash_elem);
+                fname_item->shards[i].hashtable.remove(*item,
+                                                       _bcache_hash_item);
                 // insert into free list
                 _bcache_release_freeblock(item);
+                item = next_item;
             }
         }
     }
@@ -1221,7 +1149,7 @@ bool bcache_remove_file(FileMgr* file) {
         }
 
         // remove from fname dictionary hash table
-        hash_remove(&fnamedic, &fname_item->hash_elem);
+        fnamedic.remove(*fname_item, _fname_hash_item);
         guard.unlock();
 
         // We don't need to grab the file buffer cache's partition locks
@@ -1259,10 +1187,10 @@ void bcache_init(int nblock, int blocksize)
     uint8_t *block_ptr;
     const auto begin = std::chrono::steady_clock::now();
 
-    list_init(&freelist);
-    list_init(&file_zombies);
+    freelist.clear();
+    file_zombies.clear();
 
-    hash_init(&fnamedic, BCACHE_NDICBUCKET, _fname_hash, _fname_cmp);
+    fnamedic.init(BCACHE_NDICBUCKET);
 
     bcache_blocksize = blocksize;
     bcache_flush_unit = BCACHE_FLUSH_UNIT;
@@ -1285,7 +1213,7 @@ void bcache_init(int nblock, int blocksize)
         item->addr = block_ptr;
         block_ptr += bcache_blocksize;
 
-        list_push_front(&freelist, &item->list_elem);
+        freelist.push_front(*item);
         freelist_count++;
     }
 
@@ -1320,20 +1248,15 @@ uint64_t bcache_get_num_immutable(FileMgr* file) {
 }
 
 // LCOV_EXCL_START
-inline void _bcache_free_bcache_item(HashElem* h) {
-    BcacheItem* item = _get_entry(h, BcacheItem, hash_elem);
+inline void _bcache_free_bcache_item(BcacheItem* item) {
     free(item);
 }
 // LCOV_EXCL_STOP
 
 // LCOV_EXCL_START
-inline void _bcache_free_fnamedic(HashElem* h) {
-    size_t i = 0;
-    FnameDicItem* item;
-    item = _get_entry(h, FnameDicItem, hash_elem);
-
-    for (; i < item->num_shards; ++i) {
-        hash_free_active(&item->shards[i].hashtable, _bcache_free_bcache_item);
+inline void _bcache_free_fnamedic(FnameDicItem* item) {
+    for (size_t i = 0; i < item->num_shards; ++i) {
+        item->shards[i].hashtable.clear_and_dispose(_bcache_free_bcache_item);
     }
 
     free(item->filename);
@@ -1341,17 +1264,10 @@ inline void _bcache_free_fnamedic(HashElem* h) {
 }
 // LCOV_EXCL_STOP
 
-void bcache_shutdown()
-{
-    BcacheItem* item;
-    ListElem* e;
-
+void bcache_shutdown() {
     {
         std::scoped_lock guard(freelist_lock);
-        e = list_begin(&freelist);
-        while (e) {
-            item = _get_entry(e, BcacheItem, list_elem);
-            e = list_remove(&freelist, e);
+        while (BcacheItem* item = freelist.pop_front()) {
             freelist_count--;
             free(item);
         }
@@ -1360,10 +1276,7 @@ void bcache_shutdown()
     {
         std::scoped_lock guard(filelist_lock);
         // Force clean zombies if any
-        e = list_begin(&file_zombies);
-        while (e) {
-            FnameDicItem* fname = _get_entry(e, FnameDicItem, le);
-            e = list_remove(&file_zombies, e);
+        while (FnameDicItem* fname = file_zombies.pop_front()) {
             _fname_free(fname);
         }
         // Clear the file list array
@@ -1376,7 +1289,6 @@ void bcache_shutdown()
 
     {
         std::scoped_lock guard(bcache_lock);
-        hash_free_active(&fnamedic, _bcache_free_fnamedic);
+        fnamedic.clear_and_dispose(_bcache_free_fnamedic);
     }
 }
-
