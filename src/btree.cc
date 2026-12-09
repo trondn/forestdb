@@ -228,7 +228,7 @@ void BTree::update_meta(std::span<const uint8_t> meta) {
     void *addr;
     void *ptr;
     metasize_t metasize, _metasize;
-    metasize_t old_metasize = (metasize_t)(-1);
+    auto old_metasize = (metasize_t)(-1);
     BNode* node;
 
     // read root node

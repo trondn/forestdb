@@ -87,7 +87,7 @@ inline int _cmp_uint64_t_endian_safe(void* key1,
 }
 
 size_t _fdb_readkey_wrap(void* handle, uint64_t offset, void* buf) {
-    DocioHandle* dhandle = (DocioHandle*)handle;
+    auto* dhandle = (DocioHandle*)handle;
 
     offset = _endian_decode(offset);
     auto key_res = dhandle->read_doc_key(
@@ -126,7 +126,7 @@ size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf)
     int size_id, size_seq, size_chunk;
     fdb_seqnum_t _seqnum;
     DocioObject doc;
-    DocioHandle* dhandle = (DocioHandle*)handle;
+    auto* dhandle = (DocioHandle*)handle;
 
     size_id = sizeof(fdb_kvs_id_t);
     size_seq = sizeof(fdb_seqnum_t);
@@ -309,7 +309,7 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
     uint64_t filesize = handle->file->get_pos();
     uint64_t doc_scan_limit;
     uint64_t start_bmp_revnum, stop_bmp_revnum;
-    uint64_t cur_bmp_revnum = (uint64_t)-1;
+    auto cur_bmp_revnum = (uint64_t)-1;
     bid_t next_doc_block = BLK_NOT_FOUND;
     KeyCmpInfo cmp_info;
     ErrLogCallback* log_callback;
@@ -717,7 +717,7 @@ static fdb_status fdb_init_locked(const fdb_config& config) {
 
     CompactorConfig c_config;
     FileMgrConfig f_config{};
-    double ram_size = (double)get_memory_size();
+    auto ram_size = (double)get_memory_size();
 
 #if defined(__linux__)
     /* handle the control group case if needed */
@@ -1555,7 +1555,7 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
         } else {
             // single KV instance mode .. normal B+tree
-            BTreeKVOps* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
+            auto* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
             seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
 
@@ -2182,7 +2182,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
 
         } else {
             // single KV instance mode .. normal B+tree
-            BTreeKVOps* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
+            auto* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
             seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
 
@@ -2218,7 +2218,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     // this tree is independent to multi/single KVS mode option
     if (ver_staletree_support(handle->file->version)) {
         // normal B+tree
-        BTreeKVOps* stale_kv_ops = (BTreeKVOps*)calloc(1, sizeof(BTreeKVOps));
+        auto* stale_kv_ops = (BTreeKVOps*)calloc(1, sizeof(BTreeKVOps));
         stale_kv_ops = btree_kv_get_kb64_vb64(stale_kv_ops);
         stale_kv_ops->cmp = _cmp_uint64_t_endian_safe;
 
@@ -4707,7 +4707,7 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
     uint64_t filesize = handle->file->get_pos();
     uint64_t doc_scan_limit;
     uint64_t start_bmp_revnum, stop_bmp_revnum;
-    uint64_t cur_bmp_revnum = (uint64_t)-1;
+    auto cur_bmp_revnum = (uint64_t)-1;
     KeyCmpInfo cmp_info;
     fdb_compact_decision decision;
     ErrLogCallback* log_callback;
@@ -5934,7 +5934,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
         // the compactor can't catch up with the writer. This is a
         // short-term approach and we plan to address this issue without
         // sacrificing the writer's performance soon.
-        size_t rv = (size_t)random(100);
+        auto rv = (size_t)random(100);
         if (rv < *prob && delay_us) {
             // Set the sleep time for the normal writer
             // according to the current speed of compactor.
@@ -5996,7 +5996,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
     uint64_t file_limit = end_hdr * handle->file->blocksize;
     uint64_t doc_scan_limit;
     uint64_t start_bmp_revnum, stop_bmp_revnum;
-    uint64_t cur_bmp_revnum = (uint64_t)-1;
+    auto cur_bmp_revnum = (uint64_t)-1;
     size_t c;
     size_t blocksize = handle->file->config->blocksize;
     fdb_kvs_handle new_handle;
@@ -6648,7 +6648,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                               _fdb_readseq_wrap);
         } else {
             // single KV instance mode .. normal B+tree
-            BTreeKVOps* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
+            auto* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
             seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
             seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
             if (!seq_kv_ops) { // LCOV_EXCL_START
@@ -6677,7 +6677,7 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     }
 
     if (ver_staletree_support(ver_get_latest_magic())) {
-        BTreeKVOps* stale_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
+        auto* stale_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
         if (!stale_kv_ops) { // LCOV_EXCL_START
             delete new_trie;
             if (!handle->kvs && new_seqtree) {

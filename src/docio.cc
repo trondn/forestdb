@@ -757,7 +757,7 @@ std::expected<uint64_t, fdb_status> DocioHandle::read_length(
 
 std::expected<uint64_t, fdb_status> DocioHandle::read_doc_component(
         uint64_t offset, std::span<uint8_t> buf_out) {
-    const uint32_t len = static_cast<uint32_t>(buf_out.size());
+    const auto len = static_cast<uint32_t>(buf_out.size());
     uint32_t rest_len;
     size_t blocksize = file->blocksize;
     size_t real_blocksize = blocksize;
@@ -832,7 +832,7 @@ std::expected<uint64_t, fdb_status> DocioHandle::read_doc_component_comp(
         std::span<uint8_t> buf_out,
         std::span<uint8_t> comp_data_out) {
     int ret;
-    const uint32_t len = static_cast<uint32_t>(buf_out.size());
+    const auto len = static_cast<uint32_t>(buf_out.size());
     size_t uncomp_size;
 
     auto next_offset = read_doc_component(offset, comp_data_out);
