@@ -18,11 +18,8 @@
 #include "dump_common.h"
 #include "kvs_stat.h"
 
-int _kvs_cmp_name_fdb_dump(AvlNode* a, AvlNode* b, void* aux) {
-    KvsNode *aa, *bb;
-    aa = _get_entry(a, KvsNode, avl_name);
-    bb = _get_entry(b, KvsNode, avl_name);
-    return strcmp(aa->kvs_name, bb->kvs_name);
+int _kvs_cmp_name_fdb_dump(const KvsNode& aa, const KvsNode& bb) {
+    return strcmp(aa.kvs_name, bb.kvs_name);
 }
 
 void print_header(fdb_kvs_handle *db)
@@ -130,8 +127,7 @@ void print_header(fdb_kvs_handle *db)
             // multi KV instance mode
             uint64_t i;
             fdb_kvs_name_list name_list;
-            KvsNode *node, query;
-            AvlNode* a;
+            KvsNode query;
 
             ndocs = kvs_stat_get_sum(db->file, KvsStatAttr::NumDocs);
             ndeletes = kvs_stat_get_sum(db->file, KvsStatAttr::NumDeletes);
@@ -157,15 +153,13 @@ void print_header(fdb_kvs_handle *db)
             for (i=0; i<name_list.num_kvs_names; ++i){
                 if (strcmp(name_list.kvs_names[i], DEFAULT_KVS_NAME)) {
                     query.kvs_name = name_list.kvs_names[i];
-                    a = avl_search(db->file->kv_header->idx_name,
-                                   &query.avl_name,
-                                   _kvs_cmp_name_fdb_dump);
-                    if (!a) {
+                    KvsNode* node = db->file->kv_header->idx_name.search(
+                            query, _kvs_cmp_name_fdb_dump);
+                    if (!node) {
                         continue;
                     }
 
                     printf("      KV store name: %s\n", name_list.kvs_names[i]);
-                    node = _get_entry(a, KvsNode, avl_name);
                     seqnum = node->seqnum;
                     ndocs = node->stat.ndocs;
                     ndeletes = node->stat.ndeletes;

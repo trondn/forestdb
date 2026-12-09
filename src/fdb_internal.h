@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include "avltree.h"
 #include "btreeblock.h"
 #include "common.h"
 #include "docio.h"

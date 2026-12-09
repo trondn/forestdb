@@ -27,10 +27,9 @@
 #include <type_traits>
 #include <vector>
 
-#include "avltree.h"
 #include "common.h"
+#include "intrusive.h"
 #include "libforestdb/fdb_types.h"
-#include "list.h"
 
 struct HBTrie;
 struct BTree;
@@ -468,8 +467,6 @@ static_assert(offsetof(_fdb_kvs_handle, kvs) == offsetof(KeyCmpInfo, kvs),
 struct HBTrieIterator;
 struct WalItem;
 struct BTreeIterator;
-struct AvlTree;
-struct AvlNode;
 
 /**
  * ForestDB iterator cursor movement direction
@@ -633,45 +630,6 @@ struct Transaction {
     std::unique_ptr<WalTxnItems> items;
 };
 
-/* Global KV store header for each file
- */
-struct KvsHeader {
-    KvsHeader();
-    ~KvsHeader();
-    KvsHeader(const KvsHeader&) = delete;
-    KvsHeader& operator=(const KvsHeader&) = delete;
-
-    /**
-     * Monotonically increasing counter to generate KV store IDs.
-     */
-    fdb_kvs_id_t id_counter = 1;
-    /**
-     * The custom comparison function if set by user.
-     */
-    fdb_custom_cmp_variable default_kvs_cmp = nullptr;
-    /**
-     * A tree linking all KV stores in a file by their KV store name.
-     */
-    AvlTree* idx_name = nullptr;
-    /**
-     * A tree linking all KV stores in file by their ID.
-     */
-    AvlTree* idx_id = nullptr;
-    /**
-     * Boolean to determine if custom compare function for a KV store is set.
-     */
-    bool custom_cmp_enabled = false;
-    /**
-     * Number of KV store instances
-     */
-    size_t num_kv_stores = 0;
-    /**
-     * Protects the idx_name and idx_id trees above (and the KV stores'
-     * stats in them).
-     */
-    std::mutex mutex;
-};
-
 /** Mapping data for each KV store in DB file.
  * (global & most fields are persisted in the DB file)
  */
@@ -708,14 +666,51 @@ struct KvsNode {
     /**
      * Link to the global list of KV stores indexed by store name.
      */
-    AvlNode avl_name{};
+    IntrusiveAvlHook<KvsNode> avl_name{};
     /**
      * Link to the global list of KV stores indexed by store ID.
      */
-    AvlNode avl_id{};
+    IntrusiveAvlHook<KvsNode> avl_id{};
 };
-static_assert(std::is_standard_layout_v<KvsNode>,
-              "KvsNode must remain standard layout for _get_entry");
+
+/* Global KV store header for each file
+ */
+struct KvsHeader {
+    KvsHeader();
+    ~KvsHeader();
+    KvsHeader(const KvsHeader&) = delete;
+    KvsHeader& operator=(const KvsHeader&) = delete;
+
+    /**
+     * Monotonically increasing counter to generate KV store IDs.
+     */
+    fdb_kvs_id_t id_counter = 1;
+    /**
+     * The custom comparison function if set by user.
+     */
+    fdb_custom_cmp_variable default_kvs_cmp = nullptr;
+    /**
+     * A tree linking all KV stores in a file by their KV store name.
+     */
+    IntrusiveAvlTree<KvsNode, &KvsNode::avl_name> idx_name{};
+    /**
+     * A tree linking all KV stores in file by their ID.
+     */
+    IntrusiveAvlTree<KvsNode, &KvsNode::avl_id> idx_id{};
+    /**
+     * Boolean to determine if custom compare function for a KV store is set.
+     */
+    bool custom_cmp_enabled = false;
+    /**
+     * Number of KV store instances
+     */
+    size_t num_kv_stores = 0;
+    /**
+     * Protects the idx_name and idx_id trees above (and the KV stores'
+     * stats in them).
+     */
+    std::mutex mutex;
+};
 
 /**
  * Type of filename in use.

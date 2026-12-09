@@ -40,7 +40,6 @@
 #include "filemgr_ops.h"
 #include "hash_functions.h"
 #include "kvs_stat.h"
-#include "list.h"
 #include "raii_utils.h"
 #include "version.h"
 #include "wal.h"
@@ -1994,8 +1993,6 @@ fdb_status FileMgr::commit_bid(bid_t bid,
                                uint64_t bmp_revnum,
                                bool sync,
                                ErrLogCallback* log_callback) {
-    AvlNode* a;
-    KvsNode* node;
     bid_t prev_bid, _prev_bid;
     uint64_t _deltasize, _bmp_revnum;
     fdb_seqnum_t _seqnum;
@@ -2075,11 +2072,10 @@ fdb_status FileMgr::commit_bid(bid_t bid,
         // Reset in-memory delta size of the header for next commit...
         header.stat.deltasize = 0; // single kv store header
         if (kv_header) { // multi kv store stats
-            a = avl_first(kv_header->idx_id);
-            while (a) {
-                node = _get_entry(a, KvsNode, avl_id);
-                a = avl_next(&node->avl_id);
+            KvsNode* node = kv_header->idx_id.first();
+            while (node) {
                 node->stat.deltasize = 0;
+                node = IntrusiveAvlTree<KvsNode, &KvsNode::avl_id>::next(node);
             }
         }
 
@@ -3003,14 +2999,12 @@ fdb_status FileMgr::read_dirty(bid_t bid,
 
 fdb_seqnum_t _fdb_kvs_get_seqnum(KvsHeader* kv_header, fdb_kvs_id_t id) {
     fdb_seqnum_t seqnum;
-    KvsNode query, *node;
-    AvlNode* a;
+    KvsNode query;
 
     std::scoped_lock kv_header_guard(kv_header->mutex);
     query.id = id;
-    a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
-    if (a) {
-        node = _get_entry(a, KvsNode, avl_id);
+    KvsNode* node = kv_header->idx_id.search(query, kvs_stat_id_cmp);
+    if (node) {
         seqnum = node->seqnum;
     } else {
         // not existing KV ID.
@@ -3037,13 +3031,11 @@ KvsOpsStat* FileMgr::get_ops_stats(KvsInfo* kvs) {
         return &header.op_stat;
     }
     KvsHeader* kv_header = this->kv_header;
-    AvlNode* a;
-    KvsNode query, *node;
+    KvsNode query;
     std::scoped_lock kv_header_guard(kv_header->mutex);
     query.id = kvs->id;
-    a = avl_search(kv_header->idx_id, &query.avl_id, kvs_stat_id_cmp);
-    if (a) {
-        node = _get_entry(a, KvsNode, avl_id);
+    KvsNode* node = kv_header->idx_id.search(query, kvs_stat_id_cmp);
+    if (node) {
         stat = &node->op_stat;
     }
     return stat;

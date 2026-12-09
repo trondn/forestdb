@@ -19,7 +19,6 @@
 
 #include "internal_types.h"
 
-struct AvlNode;
 struct FileMgr;
 
 /**
@@ -36,7 +35,7 @@ struct FileMgr;
  * @return Negative, zero or positive if the ID of a is less than, equal to
  *         or greater than the ID of b.
  */
-int kvs_stat_id_cmp(AvlNode* a, AvlNode* b, void* aux);
+int kvs_stat_id_cmp(const KvsNode& aa, const KvsNode& bb);
 
 /**
  * Set the statistics of a KV store.
