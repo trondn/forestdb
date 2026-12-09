@@ -162,29 +162,7 @@ struct FileError {
     std::error_code error;
 };
 
-struct FileMgrDirtyUpdateNode {
-    // AVL-tree element
-    AvlNode avl;
-    // ID from the counter number
-    uint64_t id;
-    // flag indicating if this set of dirty blocks can be accessible.
-    bool immutable;
-    // flag indicating if this set of dirty blocks are already copied to newer
-    // node.
-    bool expired;
-    // number of threads (snapshots) accessing this dirty block set.
-    std::atomic<uint32_t> ref_count;
-    // dirty root node BID for ID tree
-    bid_t idtree_root;
-    // dirty root node BID for sequence tree
-    bid_t seqtree_root;
-    // index for dirty blocks
-    AvlTree dirty_blocks;
-};
-
 struct FileMgrDirtyUpdateBlock {
-    // AVL-tree element
-    AvlNode avl{};
     // contents of the block
     AlignedBufferPtr addr;
     // Block ID
@@ -193,9 +171,23 @@ struct FileMgrDirtyUpdateBlock {
     bool immutable = false;
 };
 
-static_assert(std::is_standard_layout_v<FileMgrDirtyUpdateBlock>,
-              "_get_entry() requires FileMgrDirtyUpdateBlock to be "
-              "standard layout");
+struct FileMgrDirtyUpdateNode {
+    // ID from the counter number
+    uint64_t id = 0;
+    // flag indicating if this set of dirty blocks can be accessible.
+    bool immutable = false;
+    // flag indicating if this set of dirty blocks are already copied to newer
+    // node.
+    bool expired = false;
+    // number of threads (snapshots) accessing this dirty block set.
+    std::atomic<uint32_t> ref_count{0};
+    // dirty root node BID for ID tree
+    bid_t idtree_root = BLK_NOT_FOUND;
+    // dirty root node BID for sequence tree
+    bid_t seqtree_root = BLK_NOT_FOUND;
+    // index for dirty blocks
+    std::map<bid_t, FileMgrDirtyUpdateBlock> dirty_blocks;
+};
 
 typedef fdb_status (*register_file_removal_func)(std::unique_ptr<FileMgr> file,
                                                  ErrLogCallback* log_callback);
@@ -864,7 +856,8 @@ struct FileMgr {
     std::atomic<bool> stale_info_tree_loaded{false};
 
     // in-memory index for a set of dirty index block updates
-    AvlTree dirty_update_idx{};
+    std::map<uint64_t, std::unique_ptr<FileMgrDirtyUpdateNode>>
+            dirty_update_idx;
     // counter for the set of dirty index updates
     std::atomic<uint64_t> dirty_update_counter{0};
     // latest dirty (immutable but not committed yet) update
