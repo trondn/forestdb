@@ -13,7 +13,7 @@ uint32_t hash_djb2(uint8_t *value, int len)
 {
     unsigned hash = 5381;
     while(len--){
-        hash = ((hash << 5) + hash) + *((uint8_t*)value + len);
+        hash = ((hash << 5) + hash) + *(value + len);
     }
     return hash;
 }
@@ -24,7 +24,7 @@ uint32_t hash_djb2_last8(uint8_t *value, int len)
     unsigned hash = 5381;
     c = min;
     while(c--){
-        hash = ((hash << 5) + hash) + *((uint8_t*)value + (len - min) + c);
+        hash = ((hash << 5) + hash) + *(value + (len - min) + c);
     }
     return hash;
 }

@@ -43,7 +43,7 @@ static int _multi_kv_test_keycmp(void *key1, size_t keylen1, void *key2, size_t 
         int cmp = memcmp(key1, key2, len);
         if (cmp != 0) return cmp;
         else {
-            return (int)((int)keylen1 - (int)keylen2);
+            return ((int)keylen1 - (int)keylen2);
         }
     }
 }

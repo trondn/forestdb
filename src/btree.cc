@@ -1320,7 +1320,7 @@ BTreeResult BTreeIterator::init(BTree* btree_arg, void* initial_key) {
     int i;
 
     btree = *btree_arg;
-    curkey = (void*)mempool_alloc(btree_arg->ksize);
+    curkey = mempool_alloc(btree_arg->ksize);
     if (btree_arg->kv_ops->init_kv_var) {
         btree_arg->kv_ops->init_kv_var(btree_arg, curkey, nullptr);
     }
@@ -1389,7 +1389,7 @@ BTreeResult BTreeIterator::prev_impl(void* key_buf,
         size_t blksize;
         addr_arg =
                 btree_arg->blk_ops->blk_read(btree_arg->blk_handle, bid[depth]);
-        addr[depth] = (void*)mempool_alloc(btree_arg->blksize);
+        addr[depth] = mempool_alloc(btree_arg->blksize);
         blksize = btree_arg->blk_ops->blk_get_size(btree_arg->blk_handle,
                                                    bid[depth]);
         memcpy(addr[depth], addr_arg, blksize);
@@ -1540,7 +1540,7 @@ BTreeResult BTreeIterator::next_impl(void* key_buf,
         size_t blksize;
         addr_arg =
                 btree_arg->blk_ops->blk_read(btree_arg->blk_handle, bid[depth]);
-        addr[depth] = (void*)mempool_alloc(btree_arg->blksize);
+        addr[depth] = mempool_alloc(btree_arg->blksize);
         blksize = btree_arg->blk_ops->blk_get_size(btree_arg->blk_handle,
                                                    bid[depth]);
         memcpy(addr[depth], addr_arg, blksize);

@@ -1096,11 +1096,11 @@ std::expected<uint64_t, fdb_status> DocioHandle::read_doc_key_meta(
     }
 
     if (doc->key == nullptr) {
-        doc->key = (void *)malloc(doc->length.keylen);
+        doc->key = malloc(doc->length.keylen);
         key_alloc = 1;
     }
     if (doc->meta == nullptr && doc->length.metalen) {
-        doc->meta = (void *)malloc(doc->length.metalen);
+        doc->meta = malloc(doc->length.metalen);
         meta_alloc = 1;
     }
 
@@ -1290,15 +1290,15 @@ std::expected<uint64_t, fdb_status> DocioHandle::read_doc(
     }
 
     if (doc->key == nullptr) {
-        doc->key = (void *)malloc(doc->length.keylen);
+        doc->key = malloc(doc->length.keylen);
         key_alloc = 1;
     }
     if (doc->meta == nullptr && doc->length.metalen) {
-        doc->meta = (void *)malloc(doc->length.metalen);
+        doc->meta = malloc(doc->length.metalen);
         meta_alloc = 1;
     }
     if (doc->body == nullptr && doc->length.bodylen) {
-        doc->body = (void *)malloc(doc->length.bodylen);
+        doc->body = malloc(doc->length.bodylen);
         body_alloc = 1;
     }
 

@@ -45,7 +45,7 @@ static int _fdb_keycmp(void *key1, size_t keylen1, void *key2, size_t keylen2)
     int cmp = memcmp(key1, key2, len);
     if (cmp != 0)
         return cmp;
-    return (int)((int)keylen1 - (int)keylen2);
+    return ((int)keylen1 - (int)keylen2);
 }
 
 static int _fdb_key_cmp(fdb_iterator *iterator, void *key1, size_t keylen1,
