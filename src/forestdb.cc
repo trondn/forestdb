@@ -50,7 +50,6 @@
 #include "internal_types.h"
 #include "kvs_stat.h"
 #include "libforestdb/forestdb.h"
-#include "list.h"
 #include "staleblock.h"
 #include "system_resource_stats.h"
 #include "time_utils.h"
