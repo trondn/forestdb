@@ -18,11 +18,11 @@
 #include "test.h"
 #include "timing.h"
 
-#include <assert.h>
 #include <libforestdb/forestdb.h>
-#include <stdio.h>
 #include <algorithm>
+#include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <iterator>
 #include <numeric>
 #include <string>

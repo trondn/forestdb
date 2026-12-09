@@ -21,10 +21,10 @@
 #include "internal_types.h"
 
 #include <fmt/format.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #define HBTRIE_EOK (0xF0)
 

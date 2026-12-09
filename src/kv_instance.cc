@@ -32,8 +32,8 @@
 #include "version.h"
 #include "wal.h"
 
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <vector>

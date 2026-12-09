@@ -3,10 +3,10 @@
 #include "fdb_internal.h"
 
 #include <fmt/format.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <string_view>
 #include <thread>
 

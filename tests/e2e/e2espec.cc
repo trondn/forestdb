@@ -17,9 +17,9 @@
 #include "e2espec.h"
 #include "test.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 void gen_random(char *s, const int len) {
     if (len < 1){

@@ -16,9 +16,9 @@
 
 #pragma once
 
-#include <assert.h>
-#include <stdint.h>
-#include <stdio.h>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>

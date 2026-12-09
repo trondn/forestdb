@@ -11,9 +11,9 @@
 #include "crc32.h"
 #include "arch.h"
 
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 
 /// look-up table, already declared above
 const uint32_t crc_lookup[8][256] =

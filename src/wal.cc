@@ -22,10 +22,10 @@
 #include "hash_functions.h"
 #include "kvs_stat.h"
 
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
 #include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
 
 Transaction::Transaction() = default;
 Transaction::~Transaction() = default;

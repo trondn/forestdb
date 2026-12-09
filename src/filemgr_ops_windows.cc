@@ -16,17 +16,17 @@
 
 #include "filemgr_ops.h"
 
-#include <errno.h>
 #include <fcntl.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <cerrno>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 
 #if defined(WIN32) || defined(_WIN32)
-#include <windows.h>
 #include <io.h>
+#include <windows.h>
 
 namespace {
 
