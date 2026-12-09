@@ -16,7 +16,6 @@ cb_add_test_executable(forestdb_unit_tests
                        hbtrie_gtest.cc
                        intrusive_gtest.cc
                        raii_utils_gtest.cc
-                       ${ROOT_SRC}/avltree.cc
                        ${ROOT_SRC}/blockcache.cc
                        ${ROOT_SRC}/btree.cc
                        ${ROOT_SRC}/btree_fast_str_kv.cc
@@ -27,11 +26,9 @@ cb_add_test_executable(forestdb_unit_tests
                        ${ROOT_SRC}/docio.cc
                        ${ROOT_SRC}/filemgr.cc
                        ${ROOT_SRC}/filemgr_ops.cc
-                       ${ROOT_SRC}/hash.cc
                        ${ROOT_SRC}/hash_functions.cc
                        ${ROOT_SRC}/hbtrie.cc
                        ${ROOT_SRC}/kvs_stat.cc
-                       ${ROOT_SRC}/list.cc
                        ${ROOT_SRC}/version.cc
                        ${ROOT_SRC}/wal.cc
                        ${ROOT_UTILS}/crc32.cc
