@@ -2763,58 +2763,25 @@ bool FileMgr::fhandle_remove(void* fhandle) {
     return fhandle_idx.erase(fhandle) > 0;
 }
 
-static void _filemgr_dirty_update_remove_node(FileMgr* file,
-                                              FileMgrDirtyUpdateNode* node);
-
 void FileMgr::dirty_update_init() {
-    avl_init(&dirty_update_idx, nullptr);
+    dirty_update_idx.clear();
     dirty_update_counter.store(0);
     latest_dirty_update = nullptr;
 }
 
 void FileMgr::dirty_update_free() {
-    AvlNode* a = avl_first(&dirty_update_idx);
-    FileMgrDirtyUpdateNode* node;
-
-    while (a) {
-        node = _get_entry(a, FileMgrDirtyUpdateNode, avl);
-        a = avl_next(a);
-        avl_remove(&dirty_update_idx, &node->avl);
-        _filemgr_dirty_update_remove_node(this, node);
-    }
-}
-
-inline int _dirty_update_idx_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    FileMgrDirtyUpdateNode *aa, *bb;
-    aa = _get_entry(a, FileMgrDirtyUpdateNode, avl);
-    bb = _get_entry(b, FileMgrDirtyUpdateNode, avl);
-
-    return _CMP_U64(aa->id, bb->id);
-}
-
-inline int _dirty_blocks_cmp(AvlNode* a, AvlNode* b, void* aux) {
-    FileMgrDirtyUpdateBlock *aa, *bb;
-    aa = _get_entry(a, FileMgrDirtyUpdateBlock, avl);
-    bb = _get_entry(b, FileMgrDirtyUpdateBlock, avl);
-
-    return _CMP_U64(aa->bid, bb->bid);
+    dirty_update_idx.clear();
 }
 
 FileMgrDirtyUpdateNode* FileMgr::dirty_update_new_node() {
-    FileMgrDirtyUpdateNode* node;
-
-    node = (FileMgrDirtyUpdateNode*)calloc(1, sizeof(FileMgrDirtyUpdateNode));
+    auto node = std::make_unique<FileMgrDirtyUpdateNode>();
     node->id = ++dirty_update_counter;
-    node->immutable = false; // currently being written
-    node->expired = false;
-    node->ref_count.store(0);
-    node->idtree_root = node->seqtree_root = BLK_NOT_FOUND;
-    avl_init(&node->dirty_blocks, nullptr);
+    FileMgrDirtyUpdateNode* raw = node.get();
 
     std::scoped_lock dirty_update_guard(dirty_update_lock);
-    avl_insert(&dirty_update_idx, &node->avl, _dirty_update_idx_cmp);
+    dirty_update_idx.emplace(raw->id, std::move(node));
 
-    return node;
+    return raw;
 }
 
 FileMgrDirtyUpdateNode* FileMgr::dirty_update_get_latest() {
@@ -2841,20 +2808,14 @@ void filemgr_dirty_update_inc_ref_count(FileMgrDirtyUpdateNode* node) {
 inline void filemgr_dirty_update_flush(FileMgr* file,
                                        FileMgrDirtyUpdateNode* node,
                                        ErrLogCallback* log_callback) {
-    AvlNode* a;
-    FileMgrDirtyUpdateBlock* block;
-
     if (!node) {
         return;
     }
 
     // Flush all dirty blocks belonging to this dirty update entry
-    a = avl_first(&node->dirty_blocks);
-    while (a) {
-        block = _get_entry(a, FileMgrDirtyUpdateBlock, avl);
-        a = avl_next(a);
-        if (file->is_writable(block->bid) && !block->immutable) {
-            file->write(block->bid, block->addr.get(), log_callback);
+    for (const auto& [bid, block] : node->dirty_blocks) {
+        if (file->is_writable(bid) && !block.immutable) {
+            file->write(bid, block.addr.get(), log_callback);
         }
     }
     node->expired = true;
@@ -2862,9 +2823,7 @@ inline void filemgr_dirty_update_flush(FileMgr* file,
 
 void FileMgr::dirty_update_commit(FileMgrDirtyUpdateNode* commit_node,
                                   ErrLogCallback* log_callback) {
-    AvlNode* a;
-    FileMgrDirtyUpdateNode* node;
-    std::vector<FileMgrDirtyUpdateNode*> remove_queue;
+    std::vector<std::unique_ptr<FileMgrDirtyUpdateNode>> remove_queue;
 
     // 1. write back all blocks in the given (committed) node
     // 2. remove all other immutable dirty update entries
@@ -2876,29 +2835,23 @@ void FileMgr::dirty_update_commit(FileMgrDirtyUpdateNode* commit_node,
         std::scoped_lock dirty_update_guard(dirty_update_lock);
         latest_dirty_update = nullptr;
 
-        a = avl_first(&dirty_update_idx);
-        while (a) {
-            node = _get_entry(a, FileMgrDirtyUpdateNode, avl);
-            a = avl_next(a);
-
+        for (auto it = dirty_update_idx.begin();
+             it != dirty_update_idx.end();) {
+            auto* node = it->second.get();
             if (node->immutable && node->ref_count.load() == 0) {
-                // detach from tree and insert into remove queue
-                avl_remove(&dirty_update_idx, &node->avl);
-                remove_queue.push_back(node);
+                // detach from map and insert into remove queue
+                remove_queue.push_back(std::move(it->second));
+                it = dirty_update_idx.erase(it);
+            } else {
+                ++it;
             }
         }
-    }
-
-    for (auto* remove_node : remove_queue) {
-        _filemgr_dirty_update_remove_node(this, remove_node);
     }
 }
 
 void FileMgr::dirty_update_set_immutable(FileMgrDirtyUpdateNode* prev_node,
                                          FileMgrDirtyUpdateNode* node) {
-    AvlNode* a;
-    FileMgrDirtyUpdateNode* cur_node;
-    std::vector<FileMgrDirtyUpdateNode*> remove_queue;
+    std::vector<std::unique_ptr<FileMgrDirtyUpdateNode>> remove_queue;
 
     if (!node) {
         return;
@@ -2910,59 +2863,44 @@ void FileMgr::dirty_update_set_immutable(FileMgrDirtyUpdateNode* prev_node,
     // absorb all blocks that exist in the previous dirty update
     // but not exist in the current dirty update
     if (prev_node) {
-        bool migration = false;
-        AvlNode *aa, *bb;
-        FileMgrDirtyUpdateBlock *block, *block_copy, query;
+        const bool migration =
+                prev_node->immutable && prev_node->ref_count.load() == 1;
 
-        if (prev_node->immutable && prev_node->ref_count.load() == 1) {
-            // only the current thread is referring this dirty update entry.
-            // we don't need to copy blocks; just migrate them directly.
-            migration = true;
-        }
-
-        if (prev_node->expired) {
-            // skip already copied node as its blocks are already in
-            // the new node or DB file
-            aa = nullptr;
-        } else {
-            aa = avl_first(&prev_node->dirty_blocks);
-        }
-
-        while (aa) {
-            block = _get_entry(aa, FileMgrDirtyUpdateBlock, avl);
-            aa = avl_next(aa);
-
-            if (block->immutable || !is_writable(block->bid)) {
-                // this block is already committed.
-                // it can happen when previous dirty update was flushed but
-                // was not closed as other handle was still referring it.
-
-                // ignore this block and set the flag to avoid future copy
-                // (is_writable() alone is not enough because a block
-                //  can become writable again due to circular block reuse).
-                block->immutable = true;
-                continue;
-            }
-
-            query.bid = block->bid;
-            bb = avl_search(&node->dirty_blocks, &query.avl, _dirty_blocks_cmp);
-            if (!bb) {
-                // not exist in the current dirty update .. copy (or move) it
-                if (migration) {
-                    // move
-                    avl_remove(&prev_node->dirty_blocks, &block->avl);
-                    block_copy = block;
-                } else {
-                    // copy
-                    block_copy = new FileMgrDirtyUpdateBlock();
-                    block_copy->addr = make_aligned_buffer(blocksize);
-                    block_copy->bid = block->bid;
-                    block_copy->immutable = block->immutable;
-                    memcpy(block_copy->addr.get(),
-                           block->addr.get(),
-                           blocksize);
+        if (!prev_node->expired) {
+            for (auto it = prev_node->dirty_blocks.begin();
+                 it != prev_node->dirty_blocks.end();) {
+                auto& block = it->second;
+                if (block.immutable || !is_writable(block.bid)) {
+                    // this block is already committed.
+                    // it can happen when previous dirty update was flushed but
+                    // was not closed as other handle was still referring it.
+                    //
+                    // ignore this block and set the flag to avoid future copy
+                    // (is_writable() alone is not enough because a block
+                    //  can become writable again due to circular block reuse).
+                    block.immutable = true;
+                    ++it;
+                    continue;
                 }
-                avl_insert(&node->dirty_blocks, &block_copy->avl, _dirty_blocks_cmp);
+
+                if (!node->dirty_blocks.contains(block.bid)) {
+                    if (migration) {
+                        // move node directly without copying buffer
+                        auto next_it = std::next(it);
+                        node->dirty_blocks.insert(
+                                prev_node->dirty_blocks.extract(it));
+                        it = next_it;
+                        continue;
+                    }
+                    FileMgrDirtyUpdateBlock block_copy;
+                    block_copy.addr = make_aligned_buffer(blocksize);
+                    block_copy.bid = block.bid;
+                    block_copy.immutable = block.immutable;
+                    memcpy(block_copy.addr.get(), block.addr.get(), blocksize);
+                    node->dirty_blocks.emplace(block_copy.bid,
+                                               std::move(block_copy));
+                }
+                ++it;
             }
         }
 
@@ -2975,59 +2913,37 @@ void FileMgr::dirty_update_set_immutable(FileMgrDirtyUpdateNode* prev_node,
 
     // remove all previous dirty updates whose ref_count == 0
     // (except for 'node')
-    a = avl_first(&dirty_update_idx);
-    while (a) {
-        cur_node = _get_entry(a, FileMgrDirtyUpdateNode, avl);
+    for (auto it = dirty_update_idx.begin(); it != dirty_update_idx.end();) {
+        auto* cur_node = it->second.get();
         if (cur_node == node) {
             break;
         }
-        a = avl_next(a);
-        if (cur_node->immutable && cur_node->ref_count.load() == 0 &&
-            cur_node != node) {
-            // detach from tree and insert into remove queue
-            avl_remove(&dirty_update_idx, &cur_node->avl);
-            remove_queue.push_back(cur_node);
+        if (cur_node->immutable && cur_node->ref_count.load() == 0) {
+            // detach from map and insert into remove queue
+            remove_queue.push_back(std::move(it->second));
+            it = dirty_update_idx.erase(it);
+        } else {
+            ++it;
         }
     }
 
     dirty_update_guard.unlock();
-
-    for (auto* remove_node : remove_queue) {
-        _filemgr_dirty_update_remove_node(this, remove_node);
-    }
-}
-
-static void _filemgr_dirty_update_remove_node(FileMgr* file,
-                                              FileMgrDirtyUpdateNode* node) {
-    AvlNode* a;
-    FileMgrDirtyUpdateBlock* block;
-
-    if (!node) {
-        return;
-    }
-
-    // free all dirty blocks belonging to this node
-    a = avl_first(&node->dirty_blocks);
-    while (a) {
-        block = _get_entry(a, FileMgrDirtyUpdateBlock, avl);
-        a = avl_next(a);
-        avl_remove(&node->dirty_blocks, &block->avl);
-        delete block;
-    }
-
-    free(node);
 }
 
 void FileMgr::dirty_update_remove_node(FileMgrDirtyUpdateNode* node) {
-    if (node == nullptr)
+    if (node == nullptr) {
         return;
-
-    {
-        std::scoped_lock dirty_update_guard(dirty_update_lock);
-        avl_remove(&dirty_update_idx, &node->avl);
     }
 
-    _filemgr_dirty_update_remove_node(this, node);
+    std::unique_ptr<FileMgrDirtyUpdateNode> removed;
+    {
+        std::scoped_lock dirty_update_guard(dirty_update_lock);
+        auto it = dirty_update_idx.find(node->id);
+        if (it != dirty_update_idx.end()) {
+            removed = std::move(it->second);
+            dirty_update_idx.erase(it);
+        }
+    }
 }
 
 void FileMgr::dirty_update_close_node(FileMgrDirtyUpdateNode* node) {
@@ -3044,24 +2960,15 @@ fdb_status FileMgr::write_dirty(bid_t bid,
                                 void* buf,
                                 FileMgrDirtyUpdateNode* node,
                                 ErrLogCallback* log_callback) {
-    AvlNode* a;
-    FileMgrDirtyUpdateBlock *block, query;
-
-    query.bid = bid;
-    a = avl_search(&node->dirty_blocks, &query.avl, _dirty_blocks_cmp);
-    if (a) {
-        // already exist .. overwrite
-        block = _get_entry(a, FileMgrDirtyUpdateBlock, avl);
-    } else {
+    auto& block = node->dirty_blocks[bid];
+    if (!block.addr) {
         // not exist .. create a new block for this update node
-        block = new FileMgrDirtyUpdateBlock();
-        block->addr = make_aligned_buffer(blocksize);
-        block->bid = bid;
-        block->immutable = false;
-        avl_insert(&node->dirty_blocks, &block->avl, _dirty_blocks_cmp);
+        block.addr = make_aligned_buffer(blocksize);
+        block.bid = bid;
+        block.immutable = false;
     }
 
-    memcpy(block->addr.get(), buf, blocksize);
+    memcpy(block.addr.get(), buf, blocksize);
     return FDB_RESULT_SUCCESS;
 }
 
@@ -3071,29 +2978,22 @@ fdb_status FileMgr::read_dirty(bid_t bid,
                                FileMgrDirtyUpdateNode* node_writer,
                                ErrLogCallback* log_callback,
                                bool read_on_cache_miss) {
-    AvlNode* a;
-    FileMgrDirtyUpdateBlock *block, query;
-
     if (node_writer) {
         // search the current (being written / mutable) dirty update first
-        query.bid = bid;
-        a = avl_search(&node_writer->dirty_blocks, &query.avl, _dirty_blocks_cmp);
-        if (a) {
+        auto it = node_writer->dirty_blocks.find(bid);
+        if (it != node_writer->dirty_blocks.end()) {
             // exist .. directly read the dirty block
-            block = _get_entry(a, FileMgrDirtyUpdateBlock, avl);
-            memcpy(buf, block->addr.get(), blocksize);
+            memcpy(buf, it->second.addr.get(), blocksize);
             return FDB_RESULT_SUCCESS;
         }
         // not exist .. search the latest immutable dirty update next
     }
 
     if (node_reader) {
-        query.bid = bid;
-        a = avl_search(&node_reader->dirty_blocks, &query.avl, _dirty_blocks_cmp);
-        if (a) {
+        auto it = node_reader->dirty_blocks.find(bid);
+        if (it != node_reader->dirty_blocks.end()) {
             // exist .. directly read the dirty block
-            block = _get_entry(a, FileMgrDirtyUpdateBlock, avl);
-            memcpy(buf, block->addr.get(), blocksize);
+            memcpy(buf, it->second.addr.get(), blocksize);
             return FDB_RESULT_SUCCESS;
         }
     }
