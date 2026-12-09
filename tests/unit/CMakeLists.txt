@@ -10,6 +10,7 @@ cb_add_test_executable(forestdb_unit_tests
                        btree_str_kv_gtest.cc
                        btreeblock_gtest.cc
                        docio_gtest.cc
+                       exception_barrier_gtest.cc
                        filemgr_gtest.cc
                        hash_gtest.cc
                        hbtrie_gtest.cc
