@@ -239,12 +239,13 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
     fdb_status status;
     if (dirty_update || dirty_update_writer) {
         // read from the given dirty update entry
-        status = file->read_dirty(block->bid,
-                                  block->addr,
-                                  dirty_update,
-                                  dirty_update_writer,
-                                  log_callback,
-                                  true);
+        status = file->read_dirty(
+                block->bid,
+                {static_cast<uint8_t*>(block->addr), file->blocksize},
+                dirty_update,
+                dirty_update_writer,
+                log_callback,
+                true);
     } else {
         // normal read
         status = file->read(
@@ -700,7 +701,10 @@ fdb_status BTreeBlkHandle::write_dirty_block(BTreeBlkBlock* block) {
     if (dirty_update_writer) {
         // dirty update is in-progress
         status = file->write_dirty(
-                block->bid, block->addr, dirty_update_writer, log_callback);
+                block->bid,
+                {static_cast<const uint8_t*>(block->addr), file->blocksize},
+                dirty_update_writer,
+                log_callback);
     } else {
         // normal write into file
         status = file->write(

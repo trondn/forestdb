@@ -2957,9 +2957,10 @@ void FileMgr::dirty_update_close_node(FileMgrDirtyUpdateNode* node) {
 }
 
 fdb_status FileMgr::write_dirty(bid_t bid,
-                                void* buf,
+                                std::span<const uint8_t> buf,
                                 FileMgrDirtyUpdateNode* node,
                                 ErrLogCallback* log_callback) {
+    fdb_assert(buf.size() >= blocksize, buf.size(), blocksize);
     auto& block = node->dirty_blocks[bid];
     if (!block.addr) {
         // not exist .. create a new block for this update node
@@ -2968,22 +2969,23 @@ fdb_status FileMgr::write_dirty(bid_t bid,
         block.immutable = false;
     }
 
-    memcpy(block.addr.get(), buf, blocksize);
+    memcpy(block.addr.get(), buf.data(), blocksize);
     return FDB_RESULT_SUCCESS;
 }
 
 fdb_status FileMgr::read_dirty(bid_t bid,
-                               void* buf,
+                               std::span<uint8_t> buf,
                                FileMgrDirtyUpdateNode* node_reader,
                                FileMgrDirtyUpdateNode* node_writer,
                                ErrLogCallback* log_callback,
                                bool read_on_cache_miss) {
+    fdb_assert(buf.size() >= blocksize, buf.size(), blocksize);
     if (node_writer) {
         // search the current (being written / mutable) dirty update first
         auto it = node_writer->dirty_blocks.find(bid);
         if (it != node_writer->dirty_blocks.end()) {
             // exist .. directly read the dirty block
-            memcpy(buf, it->second.addr.get(), blocksize);
+            memcpy(buf.data(), it->second.addr.get(), blocksize);
             return FDB_RESULT_SUCCESS;
         }
         // not exist .. search the latest immutable dirty update next
@@ -2993,16 +2995,13 @@ fdb_status FileMgr::read_dirty(bid_t bid,
         auto it = node_reader->dirty_blocks.find(bid);
         if (it != node_reader->dirty_blocks.end()) {
             // exist .. directly read the dirty block
-            memcpy(buf, it->second.addr.get(), blocksize);
+            memcpy(buf.data(), it->second.addr.get(), blocksize);
             return FDB_RESULT_SUCCESS;
         }
     }
 
     // not exist in both dirty update entries .. call read()
-    return read(bid,
-                {static_cast<uint8_t*>(buf), blocksize},
-                log_callback,
-                read_on_cache_miss);
+    return read(bid, buf, log_callback, read_on_cache_miss);
 }
 
 fdb_seqnum_t _fdb_kvs_get_seqnum(KvsHeader* kv_header, fdb_kvs_id_t id) {
