@@ -406,7 +406,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
         if (item == nullptr) {
             // not exist
             // create new item
-            item = (WalItem*)calloc(1, sizeof(WalItem));
+            item = new WalItem{};
 
             if (file->kv_header) { // multi KV instance mode
                 item->flag |= WAL_ITEM_MULTI_KV_INS_MODE;
@@ -471,8 +471,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
     } else {
         // not exist .. create new one
         // create new header and new item
-        header = (WalItemHeader*)malloc(sizeof(WalItemHeader));
-        header->items.clear();
+        header = new WalItemHeader{};
         header->chunksize = file->config->chunksize;
         header->keylen = keylen;
         header->key = malloc(header->keylen);
@@ -480,7 +479,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
 
         key_shards[shard_num]._map.insert(*header, cmp_bykey);
 
-        item = (WalItem*)malloc(sizeof(WalItem));
+        item = new WalItem{};
         // entries inserted by compactor is already committed
         if (caller == WalInsertBy::WAL_INS_COMPACT_PHASE1) {
             item->flag = WAL_ITEM_COMMITTED;
@@ -808,7 +807,7 @@ void Wal::free_item(WalItem* item) {
         wal_snapshot_tree.remove(shandle);
         delete shandle;
     }
-    free(item);
+    delete item;
 }
 
 fdb_status Wal::commit(Transaction* txn, ErrLogCallback* log_callback) {
@@ -988,7 +987,7 @@ WalItem* Wal::release_items(size_t shard_num, WalItem* item) {
         // free header and remove from key map
         key_shards[shard_num]._map.remove(header);
         free(header->key);
-        free(header);
+        delete header;
         prev_item = nullptr;
     }
     return prev_item;
@@ -1327,8 +1326,10 @@ void SnapHandle::insert(const fdb_doc& doc, uint64_t offset) {
     item = key_tree.search(query, snap_cmp_bykey);
 
     if (!item) {
-        item = (WalItem*)calloc(1, sizeof(WalItem));
-        item->header = (WalItemHeader*)malloc(sizeof(WalItemHeader));
+        // Don't leak the item if allocating the header throws
+        auto new_item = std::make_unique<WalItem>();
+        new_item->header = new WalItemHeader{};
+        item = new_item.release();
         item->header->key = doc.key;
         item->header->keylen = doc.keylen;
         item->seqnum = doc.seqnum;
@@ -1507,8 +1508,8 @@ void SnapHandle::release() {
                             item);
             key_tree.remove(item);
             free(item->header->key);
-            free(item->header);
-            free(item);
+            delete item->header;
+            delete item;
             item = next_item;
         }
         delete this;
@@ -2256,7 +2257,7 @@ fdb_status Wal::close_impl(WalDiscardType type,
                         }
                         num_flushable.fetch_sub(1);
                     }
-                    free(item);
+                    delete item;
                     size.fetch_sub(1);
                     item = next_item;
                 } else {
@@ -2273,7 +2274,7 @@ fdb_status Wal::close_impl(WalDiscardType type,
                 // free header and remove from key map
                 key_shards[i]._map.remove(header);
                 free(header->key);
-                free(header);
+                delete header;
             }
             header = next_header;
         }
