@@ -19,6 +19,7 @@
 #include "libforestdb/forestdb.h"
 #include "test.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
@@ -33,8 +34,31 @@
 #include <unistd.h>
 #endif
 
+/**
+ * Scale down a workload iteration count when running under a sanitizer
+ * (TSan, ASan, UBSan) so the test suite completes within CI timeouts while
+ * still exercising all code paths.
+ *
+ * @param count Base iteration count for non-sanitizer builds.
+ * @param divisor Factor to divide @p count by under sanitizers.
+ * @param min_count Minimum iteration count to preserve under sanitizers.
+ * @return Scaled iteration count.
+ */
+constexpr int scale_for_sanitizer(int count,
+                                  int divisor = 5,
+                                  int min_count = 1) {
+#if UNDER_SANITIZER
+    return std::max(min_count, count / divisor);
+#else
+    (void)divisor;
+    (void)min_count;
+    return count;
+#endif
+}
+
 void load_persons(storage_t *st) {
-    int i, n=100;
+    int i;
+    int n = scale_for_sanitizer(100, 4);
     person_t p;
 
     // store and index person docs
@@ -454,7 +478,8 @@ void *iterate_thread(void *args) {
     fdb_status status;
     person_t p;
 
-    for (i = 0; i < 50; i++) {
+    const int n_iters = scale_for_sanitizer(50);
+    for (i = 0; i < n_iters; i++) {
         fdb_kvs_open(dbfile, &all_docs, E2EKV_ALLDOCS,  &kvs_config);
 
         if ((i % 2) == 0) { //snapshot
@@ -536,7 +561,8 @@ void *compact_upto_thread(void *args) {
     fdb_config *fconfig = (fdb_config *)args;
     fdb_file_handle *dbfile;
     fdb_open(&dbfile, E2EDB_MAIN, fconfig);
-    for (i = 0; i < 10; ++i) {
+    const int n_compacts = scale_for_sanitizer(10, 2);
+    for (i = 0; i < n_compacts; ++i) {
         sleep(1);
         status = fdb_get_all_snap_markers(dbfile, &markers,
                                           &num_markers);
@@ -565,7 +591,7 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
     fdb_kvs_handle *snap_db;
     fdb_status status;
     std::thread tid;
-    n_checkpoints = n_checkpoints * LOAD_FACTOR;
+    n_checkpoints = scale_for_sanitizer(n_checkpoints * LOAD_FACTOR);
 
     // init
     rm_storage_fs();
@@ -579,6 +605,7 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
     // create compaction thread
     tid = std::thread(compact_thread, (void*)&fconfig);
 
+    const int n_inner = scale_for_sanitizer(100);
     // test
     for ( n = 0; n < n_checkpoints; ++n) {
 
@@ -586,7 +613,7 @@ void e2e_async_compact_pattern(int n_checkpoints, fdb_config fconfig,
         printf("checkpoint: %d\n", n);
 #endif
         load_persons(st);
-        for (i=0;i<100;++i) {
+        for (i = 0; i < n_inner; ++i) {
 #ifdef __DEBUG_E2E
             printf("\n\n----%d----\n", i);
 #endif
@@ -619,7 +646,7 @@ void e2e_kvs_index_pattern(int n_checkpoints, fdb_config fconfig,
     checkpoint_t verification_checkpoint;
     idx_prams_t index_params;
     fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
-    n_checkpoints = n_checkpoints * LOAD_FACTOR;
+    n_checkpoints = scale_for_sanitizer(n_checkpoints * LOAD_FACTOR);
 
     // init
     rm_storage_fs();
@@ -630,13 +657,14 @@ void e2e_kvs_index_pattern(int n_checkpoints, fdb_config fconfig,
     st = init_storage(&fconfig, &fconfig, &kvs_config,
                       &index_params, &verification_checkpoint, walflush);
 
+    const int n_inner = scale_for_sanitizer(100, 2);
     // test
     for (n = 0; n < n_checkpoints; ++n) {
 
         // checkpoint
         start_checkpoint(st);
 
-        for (i = 0; i < 100; ++i) {
+        for (i = 0; i < n_inner; ++i) {
 #ifdef __DEBUG_E2E
             printf("\n\n----%d----\n", i);
 #endif
@@ -736,11 +764,12 @@ void *writer_thread(void *args) {
 }
 
 void *seq_writer_thread(void *args) {
-
-    int j, i = 0, n=10000;
+    int j, i = 0;
+    int n = scale_for_sanitizer(10000, 10);
+    int n_outer = scale_for_sanitizer(10, 2);
     person_t p;
     storage_t *st = (storage_t *)args;
-    for (j = 0; j < 10; ++j) {
+    for (j = 0; j < n_outer; ++j) {
         for (i = 0; i < n; ++i) {
             gen_person(&p);
             p.age = i;
@@ -755,7 +784,8 @@ void *seq_writer_thread(void *args) {
 void *update_thread(void *args) {
     TEST_INIT();
 
-    int i = 0, n=100000;
+    int i = 0;
+    int n = scale_for_sanitizer(100000, 20);
     person_t p;
     fdb_kvs_handle *kv = (fdb_kvs_handle *)args;
 
@@ -811,14 +841,16 @@ void e2e_robust_pattern(fdb_config fconfig) {
     }
 
     // load init data
-    for (i = 0; i < 100; ++i) {
+    const int n_init = scale_for_sanitizer(100);
+    for (i = 0; i < n_init; ++i) {
         load_persons(st[0]);
     }
 
     c_tid = std::thread(compact_thread, (void*)&fconfig);
     i_tid = std::thread(iterate_thread, (void*)&fconfig);
 
-    for (int n = 0; n < 10; ++n) {
+    const int n_rounds = scale_for_sanitizer(10, 3);
+    for (int n = 0; n < n_rounds; ++n) {
         // start writer threads
         for (i = 0; i < n_writers - 1; ++i) {
             st[i]->verify_set = false;
@@ -883,7 +915,7 @@ void e2e_concurrent_scan_pattern(int n_checkpoints, int n_scanners, int n_writer
     std::vector<std::thread> tid_wr(n_writers);
     std::vector<fdb_kvs_handle*> scan_kv_storage(n_scanners);
     fdb_kvs_handle** scan_kv = scan_kv_storage.data();
-    n_checkpoints = n_checkpoints * LOAD_FACTOR;
+    n_checkpoints = scale_for_sanitizer(n_checkpoints * LOAD_FACTOR);
 
     // init
     rm_storage_fs();
@@ -902,7 +934,8 @@ void e2e_concurrent_scan_pattern(int n_checkpoints, int n_scanners, int n_writer
 
     // load init data
     start_checkpoint(st[0]);
-    for (i = 0; i < 100; ++i) {
+    const int n_init = scale_for_sanitizer(100);
+    for (i = 0; i < n_init; ++i) {
         load_persons(st[0]);
     }
     end_checkpoint(st[0]);
@@ -1119,9 +1152,10 @@ void e2e_scan_compact_upto_test() {
     tid = std::thread(compact_upto_thread, (void*)&fconfig);
 
     // test
+    const int n_inner = scale_for_sanitizer(100);
     for (n = 0; n < n_checkpoints; ++n) {
         load_persons(st);
-        for (i = 0; i < 100; ++i) {
+        for (i = 0; i < n_inner; ++i) {
             load_persons(st);
             e2e_fdb_commit(st->main, walflush);
             status = fdb_get_kvs_info(st->all_docs, &info);
@@ -1221,7 +1255,7 @@ void e2e_crash_recover_test(bool do_rollback) {
 
     bool walflush = true;
     int i, n;
-    int n_checkpoints =  2;
+    int n_checkpoints = scale_for_sanitizer(2, 2);
 
     rm_storage_fs();
     storage_t *st;
@@ -1243,7 +1277,8 @@ void e2e_crash_recover_test(bool do_rollback) {
     st = init_storage(&fconfig, &fconfig, &kvs_config,
                       &index_params, &verification_checkpoint, walflush);
 
-    for (i = 0; i < 100; ++i) {
+    const int n_init = scale_for_sanitizer(100);
+    for (i = 0; i < n_init; ++i) {
         load_persons(st);
         e2e_fdb_commit(st->main, true);
     }
@@ -1287,9 +1322,10 @@ void e2e_crash_recover_test(bool do_rollback) {
                       &index_params, &verification_checkpoint, walflush);
 
     // run verifiable workload
+    const int n_inner = scale_for_sanitizer(100);
     for (n = 0; n < n_checkpoints; ++n) {
         load_persons(st);
-        for (i = 0; i < 100; ++i) {
+        for (i = 0; i < n_inner; ++i) {
             load_persons(st);
             e2e_fdb_commit(st->main, walflush);
             status = fdb_get_kvs_info(st->all_docs, &info);
