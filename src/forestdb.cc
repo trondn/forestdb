@@ -31,6 +31,7 @@
 #include "hbtrie.h"
 #include "internal_types.h"
 #include "kvs_stat.h"
+#include "raii_utils.h"
 #include "staleblock.h"
 #include "state_guards.h"
 #include "system_resource_stats.h"
@@ -1652,7 +1653,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     uint64_t header_flags = 0;
     uint8_t header_buf[FDB_BLOCKSIZE];
     char* compacted_filename = nullptr;
-    char* prev_filename = nullptr;
+    MallocPtr<char> prev_filename;
     size_t header_len = 0;
     bool multi_kv_instances = config->multi_kv_instances;
     // set if handle->kvs is created by this function
@@ -1786,10 +1787,22 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
 
 
     if (header_len > 0) {
-        fdb_fetch_header(version, header_buf, &trie_root_bid, &seq_root_bid,
-                         &stale_root_bid, &ndocs, &ndeletes, &nlivenodes,
-                         &datasize, &last_wal_flush_hdr_bid, &kv_info_offset,
-                         &header_flags, &compacted_filename, &prev_filename);
+        char* raw_prev_filename = nullptr;
+        fdb_fetch_header(version,
+                         header_buf,
+                         &trie_root_bid,
+                         &seq_root_bid,
+                         &stale_root_bid,
+                         &ndocs,
+                         &ndeletes,
+                         &nlivenodes,
+                         &datasize,
+                         &last_wal_flush_hdr_bid,
+                         &kv_info_offset,
+                         &header_flags,
+                         &compacted_filename,
+                         &raw_prev_filename);
+        prev_filename.reset(raw_prev_filename);
         // use existing setting for seqtree_opt
         if (header_flags & FDB_FLAG_SEQTREE_USE) {
             seqtree_opt = FDB_SEQTREE_USE;
@@ -2004,7 +2017,6 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                     kvs_stat_get(handle->file, 0, &stat_ori);
                 }
 
-                free(prev_filename);
                 _fdb_open_abort(handle, created_kvs);
                 return FDB_RESULT_NO_DB_INSTANCE;
             }
@@ -2025,7 +2037,6 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 if (seqnum) {
                     // Database currently has a non-zero seq number,
                     // but the snapshot was requested with a seq number zero.
-                    free(prev_filename);
                     _fdb_open_abort(handle, created_kvs);
                     return FDB_RESULT_NO_DB_INSTANCE;
                 }
@@ -2090,7 +2101,6 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         if (handle == handle->fhandle->root) {
             fdb_status fs = fdb_kvs_cmp_check(handle);
             if (fs != FDB_RESULT_SUCCESS) { // cmp function mismatch
-                free(prev_filename);
                 _fdb_open_abort(handle, created_kvs);
                 return fs;
             }
@@ -2132,7 +2142,6 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 "Database open fails due to the error in retrieving the global "
                 "operational stats of KV store in a database file '{}'\n",
                 handle->file->filename.c_str());
-        free(prev_filename);
         _fdb_open_abort(handle, created_kvs);
         return FDB_RESULT_OPEN_FAIL;
     }
@@ -2190,7 +2199,6 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                                                    seq_root_bid) !=
                     BTreeResult::BTREE_RESULT_SUCCESS) {
                     _fdb_invalidate_dbheader(handle);
-                    free(prev_filename);
                     _fdb_open_abort(handle, created_kvs);
                     return FDB_RECOVERABLE_ERR;
                 }
@@ -2224,7 +2232,6 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                                                   stale_root_bid) !=
                  BTreeResult::BTREE_RESULT_SUCCESS) {
                  _fdb_invalidate_dbheader(handle);
-                 free(prev_filename);
                  _fdb_open_abort(handle, created_kvs);
                  return FDB_RECOVERABLE_ERR;
              }
@@ -2257,8 +2264,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         status = _fdb_recover_compaction(handle, compacted_filename);
         if (status == FDB_RESULT_FAIL_BY_COMPACTION) {
             // recovery would have unlinked the previous file
-            free(prev_filename);
-            prev_filename = nullptr;
+            prev_filename.reset();
         }
         // Either
         // 1. recovered the newly compacted file and deleted the old file or
@@ -2271,11 +2277,12 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
 
     if (prev_filename) {
         if (!handle->shandle &&
-            strcmp(prev_filename, handle->file->filename.c_str())) {
+            strcmp(prev_filename.get(), handle->file->filename.c_str())) {
             // record the old filename into the file handle of current file
             // and REMOVE old file on the first open
             // WARNING: snapshots must have been opened before this call
-            if (handle->file->update_file_linkage(prev_filename, nullptr)) {
+            if (handle->file->update_file_linkage(prev_filename.get(),
+                                                  nullptr)) {
                 // Open the old file with read-only mode.
                 // (Temporarily disable log callback at this time since
                 //  the old file might be already removed.)
@@ -2283,8 +2290,10 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
                 dummy_cb.callback = fdb_dummy_log_callback;
                 dummy_cb.ctx_data = nullptr;
                 fconfig.options = FILEMGR_READONLY;
-                auto old_file = FileMgr::open(
-                        prev_filename, handle->fileops, &fconfig, &dummy_cb);
+                auto old_file = FileMgr::open(prev_filename.get(),
+                                              handle->fileops,
+                                              &fconfig,
+                                              &dummy_cb);
                 if (old_file) {
                     (*old_file)->remove_pending(handle->file,
                                                 &handle->log_callback);
@@ -2297,7 +2306,7 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
         // we allocated a memory region for file->old_filename and
         // prev_filename would be copied to there,
         // so it is OK to free it here whatever the result is.
-        free(prev_filename);
+        prev_filename.reset();
     }
 
     status = handle->bhandle->end();
@@ -2829,19 +2838,26 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
             bid_t idtree_root;
             bid_t new_seq_root;
             bid_t new_stale_root;
-            char *compacted_filename;
-            char* prev_filename = nullptr;
+            char* compacted_filename;
 
             version = handle->file->version;
             handle->last_hdr_bid.store(hdr_bid);
             handle->cur_header_revnum = revnum;
 
-            fdb_fetch_header(version, header_buf, &idtree_root,
-                             &new_seq_root, &new_stale_root, &dummy64,
-                             &dummy64, &dummy64,
-                             &dummy64, &handle->last_wal_flush_hdr_bid,
-                             &handle->kv_info_offset, &header_flags,
-                             &compacted_filename, &prev_filename);
+            fdb_fetch_header(version,
+                             header_buf,
+                             &idtree_root,
+                             &new_seq_root,
+                             &new_stale_root,
+                             &dummy64,
+                             &dummy64,
+                             &dummy64,
+                             &dummy64,
+                             &handle->last_wal_flush_hdr_bid,
+                             &handle->kv_info_offset,
+                             &header_flags,
+                             &compacted_filename,
+                             nullptr);
 
             if (handle->dirty_updates) {
                 // discard all cached writable b+tree nodes
@@ -2865,10 +2881,6 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
                 handle->staletree->reinit_from_bid(new_stale_root);
             } else {
                 handle->staletree = nullptr;
-            }
-
-            if (prev_filename) {
-                free(prev_filename);
             }
 
             handle->dirty_updates = false;
