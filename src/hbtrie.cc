@@ -678,18 +678,28 @@ HBTrieResult HBTrieIterator::prev_impl(
     return HBTrieResult::HBTRIE_RESULT_FAIL;
 }
 
-HBTrieResult HBTrieIterator::prev(void* key_buf,
+HBTrieResult HBTrieIterator::prev(std::span<uint8_t> key_buf,
                                   size_t* keylen_arg,
-                                  void* value_buf) {
+                                  std::span<uint8_t> value_buf) {
     HBTrieResult hr;
+    fdb_assert(value_buf.size() >= trie.get_valuelen(),
+               value_buf.size(),
+               trie.get_valuelen());
 
     if (HBTRIE_ITR_IS_REV(this) && HBTRIE_ITR_IS_FAILED(this)) {
         return HBTrieResult::HBTRIE_RESULT_FAIL;
     }
 
-    hr = prev_impl(btreeit_list.begin(), key_buf, keylen_arg, value_buf, 0x0);
+    hr = prev_impl(btreeit_list.begin(),
+                   key_buf.data(),
+                   keylen_arg,
+                   value_buf.data(),
+                   0x0);
     HBTRIE_ITR_SET_REV(this);
     if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
+        // The key is copied (or read) into key_buf without a bound, so
+        // catch a too small buffer instead of silently corrupting memory.
+        fdb_assert(*keylen_arg <= key_buf.size(), *keylen_arg, key_buf.size());
         HBTRIE_ITR_CLR_FAILED(this);
         HBTRIE_ITR_SET_MOVED(this);
     } else {
@@ -1027,18 +1037,28 @@ HBTrieResult HBTrieIterator::next_impl(
     return hr;
 }
 
-HBTrieResult HBTrieIterator::next(void* key_buf,
+HBTrieResult HBTrieIterator::next(std::span<uint8_t> key_buf,
                                   size_t* keylen_arg,
-                                  void* value_buf) {
+                                  std::span<uint8_t> value_buf) {
     HBTrieResult hr;
+    fdb_assert(value_buf.size() >= trie.get_valuelen(),
+               value_buf.size(),
+               trie.get_valuelen());
 
     if (HBTRIE_ITR_IS_FWD(this) && HBTRIE_ITR_IS_FAILED(this)) {
         return HBTrieResult::HBTRIE_RESULT_FAIL;
     }
 
-    hr = next_impl(btreeit_list.begin(), key_buf, keylen_arg, value_buf, 0x0);
+    hr = next_impl(btreeit_list.begin(),
+                   key_buf.data(),
+                   keylen_arg,
+                   value_buf.data(),
+                   0x0);
     HBTRIE_ITR_SET_FWD(this);
     if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
+        // The key is copied (or read) into key_buf without a bound, so
+        // catch a too small buffer instead of silently corrupting memory.
+        fdb_assert(*keylen_arg <= key_buf.size(), *keylen_arg, key_buf.size());
         HBTRIE_ITR_CLR_FAILED(this);
         HBTRIE_ITR_SET_MOVED(this);
     } else {
@@ -1047,8 +1067,11 @@ HBTrieResult HBTrieIterator::next(void* key_buf,
     return hr;
 }
 
-HBTrieResult HBTrieIterator::next_value_only(void* value_buf) {
+HBTrieResult HBTrieIterator::next_value_only(std::span<uint8_t> value_buf) {
     HBTrieResult hr;
+    fdb_assert(value_buf.size() >= trie.get_valuelen(),
+               value_buf.size(),
+               trie.get_valuelen());
 
     if (curkey.empty())
         return HBTrieResult::HBTRIE_RESULT_FAIL;
@@ -1056,7 +1079,7 @@ HBTrieResult HBTrieIterator::next_value_only(void* value_buf) {
     hr = next_impl(btreeit_list.begin(),
                    nullptr,
                    nullptr,
-                   value_buf,
+                   value_buf.data(),
                    HBTRIE_PREFIX_MATCH_ONLY);
     if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         // this iterator reaches the end of hb-trie

@@ -59,6 +59,11 @@ std::span<uint8_t> as_writable_bytes(uint64_t& val) {
     return {reinterpret_cast<uint8_t*>(&val), sizeof(val)};
 }
 
+template <size_t N>
+std::span<uint8_t> as_writable_bytes(std::array<char, N>& buf) {
+    return {reinterpret_cast<uint8_t*>(buf.data()), buf.size()};
+}
+
 uint32_t set_doc(DocioObject* doc,
                  const char* key,
                  const char* meta,
@@ -239,7 +244,8 @@ TEST_F(HbTrieTest, Basic) {
     while (true) {
         size_t keylen = 0;
         uint64_t offset = 0;
-        const HBTrieResult res = iter.next(keybuf.data(), &keylen, &offset);
+        const HBTrieResult res = iter.next(
+                as_writable_bytes(keybuf), &keylen, as_writable_bytes(offset));
         if (res == HBTrieResult::HBTRIE_RESULT_FAIL) {
             break;
         }
@@ -351,7 +357,8 @@ TEST_F(HbTrieTest, SkewBasic) {
     std::printf("\n");
     HBTrieResult hr = iter.init(&trie);
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-        hr = iter.next(key_buf.data(), &keylen, &offset);
+        hr = iter.next(
+                as_writable_bytes(key_buf), &keylen, as_writable_bytes(offset));
         bhandle.end();
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             break;
@@ -366,7 +373,8 @@ TEST_F(HbTrieTest, SkewBasic) {
     format_buf(key_buf, "aaaaaaa_aaaaaaa_a");
     hr = iter.init(&trie, as_bytes(key_buf.data()));
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-        hr = iter.next(key_buf.data(), &keylen, &offset);
+        hr = iter.next(
+                as_writable_bytes(key_buf), &keylen, as_writable_bytes(offset));
         bhandle.end();
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             break;
@@ -424,7 +432,8 @@ TEST_F(HbTrieTest, SkewBasic) {
     std::printf("\n");
     hr = iter.init(&trie);
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-        hr = iter.next(key_buf.data(), &keylen, &offset);
+        hr = iter.next(
+                as_writable_bytes(key_buf), &keylen, as_writable_bytes(offset));
         bhandle.end();
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             break;
@@ -438,7 +447,7 @@ TEST_F(HbTrieTest, SkewBasic) {
     std::printf("\n");
     hr = iter.init(&trie);
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-        hr = iter.next_value_only(&offset);
+        hr = iter.next_value_only(as_writable_bytes(offset));
         bhandle.end();
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             break;
@@ -506,7 +515,8 @@ TEST_F(HbTrieTest, ReverseIterator) {
     size_t keylen = 0;
     int count = 0;
     hit.init(&trie);
-    while ((hr = hit.next(key.data(), &keylen, &val)) ==
+    while ((hr = hit.next(
+                    as_writable_bytes(key), &keylen, as_writable_bytes(val))) ==
            HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         bhandle.end();
         val = _endian_decode(val);
@@ -522,7 +532,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     count = 0;
     hit.init(&trie);
     while (true) {
-        hr = hit.prev(key.data(), &keylen, &val);
+        hr = hit.prev(as_writable_bytes(key), &keylen, as_writable_bytes(val));
         bhandle.end();
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             break;
@@ -538,7 +548,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     format_buf(key, "key{:06d}", num_keys * 2);
     hit.init(&trie, as_bytes(key.data()));
     while (true) {
-        hr = hit.prev(key.data(), &keylen, &val);
+        hr = hit.prev(as_writable_bytes(key), &keylen, as_writable_bytes(val));
         bhandle.end();
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             break;
@@ -557,7 +567,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     format_buf(key, "key{:06d}xx", num_keys / 2);
     hit.init(&trie, as_bytes(key.data()));
     while (true) {
-        hr = hit.prev(key.data(), &keylen, &val);
+        hr = hit.prev(as_writable_bytes(key), &keylen, as_writable_bytes(val));
         bhandle.end();
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             break;
@@ -576,7 +586,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     hit.init(&trie);
     for (int idx = 0; idx < 21; ++idx) {
         count++;
-        hr = hit.next(key.data(), &keylen, &val);
+        hr = hit.next(as_writable_bytes(key), &keylen, as_writable_bytes(val));
         EXPECT_NE(HBTrieResult::HBTRIE_RESULT_FAIL, hr);
         bhandle.end();
         val = _endian_decode(val);
@@ -586,7 +596,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     }
     for (int idx = 0; idx < 10; ++idx) {
         count--;
-        hr = hit.prev(key.data(), &keylen, &val);
+        hr = hit.prev(as_writable_bytes(key), &keylen, as_writable_bytes(val));
         EXPECT_NE(HBTrieResult::HBTRIE_RESULT_FAIL, hr);
         bhandle.end();
         val = _endian_decode(val);
@@ -596,7 +606,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
     }
     for (int idx = 0; idx < 19; ++idx) {
         count++;
-        hr = hit.next(key.data(), &keylen, &val);
+        hr = hit.next(as_writable_bytes(key), &keylen, as_writable_bytes(val));
         EXPECT_NE(HBTrieResult::HBTRIE_RESULT_FAIL, hr);
         bhandle.end();
         val = _endian_decode(val);
@@ -604,7 +614,7 @@ TEST_F(HbTrieTest, ReverseIterator) {
         EXPECT_EQ(0, std::memcmp(key.data(), key_temp.data(), keylen));
         EXPECT_EQ(static_cast<uint64_t>(count), val);
     }
-    hr = hit.next(key.data(), &keylen, &val);
+    hr = hit.next(as_writable_bytes(key), &keylen, as_writable_bytes(val));
     bhandle.end();
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_FAIL, hr);
     hit.reset();
