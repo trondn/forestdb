@@ -4,6 +4,7 @@ endif()
 
 cb_add_test_executable(forestdb_unit_tests
                        unit_test_main.cc
+                       adaptive_mutex_gtest.cc
                        bcache_gtest.cc
                        block_lock_table_gtest.cc
                        btree_kv_gtest.cc

@@ -15,6 +15,7 @@
  */
 
 #include "blockcache.h"
+#include "adaptive_mutex.h"
 #include "common.h"
 #include "fdb_internal.h"
 #include "hash_functions.h"
@@ -30,12 +31,15 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
-#include <shared_mutex>
 #include <type_traits>
 #include <vector>
 
+// The block cache's locks are AdaptiveMutexes (like the spinlocks of the
+// original code), as they are taken for every block read and write, with
+// very short critical sections.
+
 // global lock (protects fnamedic and the creation of a file's cache)
-static std::mutex bcache_lock;
+static AdaptiveMutex bcache_lock;
 
 enum { BCACHE_DIRTY = (0x1), BCACHE_IMMUTABLE = (0x2), BCACHE_FREE = (0x4) };
 
@@ -65,7 +69,7 @@ using BcacheHash = IntrusiveHash<BcacheItem, &BcacheItem::hash_elem>;
 
 struct BcacheShard {
     // protects the shard's lists, trees and hash table
-    std::mutex mutex;
+    AdaptiveMutex mutex;
     // list for clean blocks
     BcacheList cleanlist;
     // tree for normal dirty blocks
@@ -110,15 +114,17 @@ static FnameDictHash fnamedic;
 // free block list
 static std::atomic<uint64_t> freelist_count(0);
 static BcacheList freelist;
-static std::mutex freelist_lock; // protects freelist
+static AdaptiveMutex freelist_lock; // protects freelist
 
 static const size_t MAX_VICTIM_SELECTIONS = 5;
 
 // file structure list
 static std::vector<FnameDicItem*> file_list;
 static FnameZombieList file_zombies;
-// Reader-Writer lock for the file list.
-static std::shared_mutex filelist_lock;
+// Protects the file list. (Not a reader-writer lock: the readers only pick
+// an eviction victim, and std::shared_mutex serializes them internally
+// anyway with libc++.)
+static AdaptiveMutex filelist_lock;
 
 // static struct list cleanlist, dirtylist;
 // static uint64_t nfree, nclean, ndirty;
@@ -221,7 +227,7 @@ FnameDicItem* _bcache_get_victim() {
     size_t num_attempts;
 
     {
-        std::shared_lock<std::shared_mutex> guard(filelist_lock);
+        std::scoped_lock guard(filelist_lock);
         // Pick the victim that has the smallest access timestamp
         // among files randomly selected.
         const size_t num_files = file_list.size();
@@ -358,7 +364,7 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
         if (!(dbid = dirty_blocks.first())) {
             for (i = 0; i < fname_item->num_shards; ++i) {
                 // (all the shard locks are already held if sync && o_direct)
-                std::unique_lock<std::mutex> scan_guard(
+                std::unique_lock<AdaptiveMutex> scan_guard(
                         fname_item->shards[i].mutex, std::defer_lock);
                 if (!(sync && o_direct)) {
                     scan_guard.lock();
@@ -400,7 +406,7 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
 
         size_t shard_num = dbid->bid % fname_item->num_shards;
         // (all the shard locks are already held if sync && o_direct)
-        std::unique_lock<std::mutex> shard_guard(
+        std::unique_lock<AdaptiveMutex> shard_guard(
                 fname_item->shards[shard_num].mutex, std::defer_lock);
         if (!(sync && o_direct)) {
             shard_guard.lock();
@@ -617,12 +623,12 @@ static BcacheItem* _bcache_evict(FnameDicItem* curfile) {
         bool found_victim_shard = false;
         BcacheShard* bshard = nullptr;
         // the lock of the victim shard is held after the loop below
-        std::unique_lock<std::mutex> shard_guard;
+        std::unique_lock<AdaptiveMutex> shard_guard;
 
         for (size_t to_visit = num_shards; to_visit; --to_visit) {
             i = (i + 1) % num_shards; // Round robin over empty shards..
             bshard = &victim->shards[i];
-            shard_guard = std::unique_lock<std::mutex>(bshard->mutex);
+            shard_guard = std::unique_lock<AdaptiveMutex>(bshard->mutex);
             if (_shard_empty(bshard)) {
                 shard_guard.unlock();
                 continue;
@@ -839,7 +845,7 @@ bool bcache_invalidate_block(FileMgr* file, bid_t bid) {
         fname->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
 
         size_t shard_num = bid % fname->num_shards;
-        std::unique_lock<std::mutex> shard_guard(
+        std::unique_lock<AdaptiveMutex> shard_guard(
                 fname->shards[shard_num].mutex);
 
         // search BHASH
@@ -901,7 +907,7 @@ int bcache_write(FileMgr* file,
 
     size_t shard_num = bid % fname_new->num_shards;
 
-    std::unique_lock<std::mutex> shard_guard(
+    std::unique_lock<AdaptiveMutex> shard_guard(
             fname_new->shards[shard_num].mutex);
 
     // search hash table
@@ -1144,7 +1150,7 @@ bool bcache_remove_file(FileMgr* file) {
 
     if (fname_item) {
         // acquire lock
-        std::unique_lock<std::mutex> guard(bcache_lock);
+        std::unique_lock<AdaptiveMutex> guard(bcache_lock);
         // file must be empty
         if (!_file_empty(fname_item)) {
             guard.unlock();
