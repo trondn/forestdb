@@ -20,6 +20,7 @@
 #include "filemgr.h"
 #include "raii_utils.h"
 
+#include <cstdlib>
 #include <expected>
 #include <memory>
 #include <span>
@@ -241,3 +242,43 @@ void free_docio_object(DocioObject* doc,
                        uint8_t key_alloc,
                        uint8_t meta_alloc,
                        uint8_t body_alloc);
+
+/**
+ * RAII guard that frees the malloc-allocated key/meta/body buffers of an
+ * internal scratch DocioObject on scope exit.
+ */
+struct DocioScratchGuard {
+    DocioObject doc{};
+    bool owns_key = true;
+
+    explicit DocioScratchGuard(bool own_key = true) : owns_key(own_key) {
+    }
+    ~DocioScratchGuard() {
+        reset();
+    }
+    DocioScratchGuard(const DocioScratchGuard&) = delete;
+    DocioScratchGuard& operator=(const DocioScratchGuard&) = delete;
+
+    /**
+     * Hand the current doc.key over to a new owner (e.g. a WAL snapshot,
+     * see SnapHandle::insert) without freeing it.
+     *
+     * Only the current buffer is released; a key read into the guard
+     * later is still freed by reset() if the guard owns its keys.
+     */
+    void release_key() {
+        doc.key = nullptr;
+    }
+
+    /** Free owned key/meta/body buffers and reset them to nullptr. */
+    void reset() {
+        if (owns_key) {
+            free(doc.key);
+            doc.key = nullptr;
+        }
+        free(doc.meta);
+        doc.meta = nullptr;
+        free(doc.body);
+        doc.body = nullptr;
+    }
+};

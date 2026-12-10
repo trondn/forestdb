@@ -35,36 +35,6 @@
 #include <memory>
 #include <vector>
 
-namespace {
-/**
- * RAII guard that frees the malloc-allocated key/meta/body buffers of an
- * internal scratch DocioObject on scope exit.
- */
-struct DocioScratchGuard {
-    DocioObject doc{};
-    bool owns_key = true;
-
-    explicit DocioScratchGuard(bool own_key = true) : owns_key(own_key) {
-    }
-    ~DocioScratchGuard() {
-        reset();
-    }
-    DocioScratchGuard(const DocioScratchGuard&) = delete;
-    DocioScratchGuard& operator=(const DocioScratchGuard&) = delete;
-
-    void reset() {
-        if (owns_key) {
-            free(doc.key);
-            doc.key = nullptr;
-        }
-        free(doc.meta);
-        doc.meta = nullptr;
-        free(doc.body);
-        doc.body = nullptr;
-    }
-};
-} // namespace
-
 // lexicographically compares two variable-length binary streams
 static int _fdb_keycmp(void* key1, size_t keylen1, void* key2, size_t keylen2) {
     size_t len = std::min(keylen1, keylen2);
