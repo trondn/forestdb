@@ -601,7 +601,7 @@ fdb_status filemgr_does_file_exist(const char* filename) {
     if (!fd) {
         return to_fdb_status(fd.error(), FDB_RESULT_OPEN_FAIL);
     }
-    ops->close(*fd);
+    static_cast<void>(ops->close(*fd));
     return FDB_RESULT_SUCCESS;
 }
 
@@ -789,7 +789,7 @@ std::expected<FileMgr*, fdb_status> FileMgr::open(
                 to_fdb_status(eof.error(), FDB_RESULT_SEEK_FAIL);
         _log_errno_str(
                 log_callback, seek_status, "SEEK_END", filename, eof.error());
-        file->ops->close(file->fd);
+        static_cast<void>(file->ops->close(file->fd));
         return std::unexpected(seek_status);
     }
     const cs_off_t offset = *eof;
@@ -816,7 +816,7 @@ std::expected<FileMgr*, fdb_status> FileMgr::open(
             status != FDB_RESULT_SUCCESS) {
             _log_errno_str(
                     log_callback, status, "READ", file->filename.c_str());
-            file->ops->close(file->fd);
+            static_cast<void>(file->ops->close(file->fd));
             return std::unexpected(status);
         }
 
@@ -828,7 +828,7 @@ std::expected<FileMgr*, fdb_status> FileMgr::open(
             // we can tolerate this case.
         } else if (status != FDB_RESULT_SUCCESS) {
             _log_errno_str(log_callback, status, "READ", filename);
-            file->ops->close(file->fd);
+            static_cast<void>(file->ops->close(file->fd));
             return std::unexpected(status);
         }
 
@@ -2498,13 +2498,13 @@ fdb_status FileMgr::destroy_file(
 
             status = _filemgr_load_sb(file, nullptr);
             if (status != FDB_RESULT_SUCCESS) {
-                file->ops->close(file->fd);
+                static_cast<void>(file->ops->close(file->fd));
                 return status;
             }
 
             status = _filemgr_read_header(file, nullptr);
             if (status != FDB_RESULT_SUCCESS) {
-                file->ops->close(file->fd);
+                static_cast<void>(file->ops->close(file->fd));
                 return status;
             }
             if (file->header.data) {
@@ -2528,7 +2528,7 @@ fdb_status FileMgr::destroy_file(
                             old_filename, config, destroy_set);
                 }
             }
-            file->ops->close(file->fd);
+            static_cast<void>(file->ops->close(file->fd));
             if (status == FDB_RESULT_SUCCESS) {
                 if (filemgr_does_file_exist(filename) == FDB_RESULT_SUCCESS) {
                     if (remove(filename)) {
@@ -2714,7 +2714,7 @@ std::vector<StaleData> FileMgr::actual_stale_regions(bid_t offset,
     size_t cur_pos = offset % this->blocksize;
 
     while (remaining) {
-        StaleData region{.pos = (cur_bid * real_blocksize) + cur_pos};
+        StaleData region{.pos = (cur_bid * real_blocksize) + cur_pos, .len = 0};
 
         // subtract data size in the current block
         const size_t space_in_block = blocksize - cur_pos;

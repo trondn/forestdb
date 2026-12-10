@@ -53,8 +53,10 @@ TEST(IntrusiveTest, ListOperations) {
     EXPECT_EQ(nullptr, list.pop_front());
     EXPECT_EQ(nullptr, list.pop_back());
 
-    std::array<ListNode, 4> nodes{
-            {{.value = 1}, {.value = 2}, {.value = 3}, {.value = 4}}};
+    std::array<ListNode, 4> nodes{{{.value = 1, .hook = {}},
+                                   {.value = 2, .hook = {}},
+                                   {.value = 3, .hook = {}},
+                                   {.value = 4, .hook = {}}}};
     list.push_back(nodes[1]);
     list.push_front(nodes[0]);
     list.push_back(nodes[3]);
@@ -105,7 +107,7 @@ TEST(IntrusiveTest, AvlInsertSearchBoundsAndRemove) {
     }
 
     // Duplicate insert returns existing node.
-    AvlTestNode dup{.key = 10};
+    AvlTestNode dup{.key = 10, .hook = {}};
     EXPECT_EQ(10, tree.insert(dup, node_cmp)->key);
 
     // Verify in-order forward and reverse traversal.

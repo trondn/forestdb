@@ -206,7 +206,7 @@ TEST_F(HbTrieTest, Basic) {
                 uint64_t offset = 0;
                 std::memcpy(&offset, valuebuf.data(), 8);
                 offset = _endian_decode(offset);
-                dhandle.read_doc(offset, &doc, true);
+                ASSERT_TRUE(dhandle.read_doc(offset, &doc, true).has_value());
                 format_buf(meta, "metadata_{:03d}", idx);
                 format_buf(body, "body_{:03d}", idx);
                 EXPECT_EQ(0,
@@ -235,7 +235,7 @@ TEST_F(HbTrieTest, Basic) {
             break;
         }
         offset = _endian_decode(offset);
-        dhandle.read_doc(offset, &doc, true);
+        ASSERT_TRUE(dhandle.read_doc(offset, &doc, true).has_value());
         keybuf[keylen] = '\0';
     }
     iter.reset();

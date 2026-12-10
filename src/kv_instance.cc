@@ -1060,7 +1060,7 @@ static fdb_status fdb_get_kvs_seqnum_impl(fdb_kvs_handle* handle,
         // return MAX_SEQNUM instead of the file's sequence number
         *seqnum = handle->max_seqnum;
     } else {
-        fdb_check_file_reopen(handle);
+        static_cast<void>(fdb_check_file_reopen(handle));
         fdb_sync_db_header(handle);
 
         FileMgr* file;
@@ -1137,7 +1137,7 @@ static fdb_status _fdb_kvs_create(fdb_kvs_handle *root_handle,
 
     WriterLockGuard writer_lock;
 fdb_kvs_create_start:
-    fdb_check_file_reopen(root_handle);
+    static_cast<void>(fdb_check_file_reopen(root_handle));
     writer_lock.lock(*root_handle->file);
     fdb_sync_db_header(root_handle);
 
@@ -1455,7 +1455,7 @@ static fdb_status fdb_kvs_open_impl(fdb_file_handle* fhandle,
         config_local = get_default_kvs_config();
     }
 
-    fdb_check_file_reopen(root_handle);
+    static_cast<void>(fdb_check_file_reopen(root_handle));
     fdb_sync_db_header(root_handle);
 
     file = root_handle->file;
@@ -1731,7 +1731,7 @@ fdb_status _fdb_kvs_remove(fdb_file_handle *fhandle,
 
     WriterLockGuard writer_lock;
 fdb_kvs_remove_start:
-    fdb_check_file_reopen(root_handle);
+    static_cast<void>(fdb_check_file_reopen(root_handle));
     writer_lock.lock(*root_handle->file);
     fdb_sync_db_header(root_handle);
 
@@ -2171,7 +2171,7 @@ static fdb_status fdb_get_kvs_info_impl(fdb_kvs_handle* handle,
     HandleBusyGuard busy_guard(*handle);
 
     if (!handle->shandle) { // snapshot handle should be immutable
-        fdb_check_file_reopen(handle);
+        static_cast<void>(fdb_check_file_reopen(handle));
         fdb_sync_db_header(handle);
     }
 
@@ -2266,7 +2266,7 @@ static fdb_status fdb_get_kvs_ops_info_impl(fdb_kvs_handle* handle,
     // reader stats from the old file
     if (!handle->shandle) {
         // always get stats from the latest file
-        fdb_check_file_reopen(handle);
+        static_cast<void>(fdb_check_file_reopen(handle));
         fdb_sync_db_header(handle);
     }
 

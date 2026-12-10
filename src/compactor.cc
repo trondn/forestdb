@@ -540,7 +540,7 @@ void Compactor::shutdown() {
             // remove file if removal is pended. The file must be closed
             // first, as deleting the filemgr doesn't close it (and Windows
             // can't remove a file which is open).
-            elem->file->ops->close(elem->file->fd);
+            static_cast<void>(elem->file->ops->close(elem->file->fd));
             remove(elem->file->filename.c_str());
         }
     }
@@ -690,7 +690,7 @@ fdb_status Compactor::register_file_removing(std::unique_ptr<FileMgr> file,
             // pending). It is no longer in the filemgr open_files map, so
             // close and free it; otherwise it is leaked and its open fd
             // prevents the removal of the file on Windows.
-            file->ops->close(file->fd);
+            static_cast<void>(file->ops->close(file->fd));
             file->remove_all_buffer_blocks();
         }
     }

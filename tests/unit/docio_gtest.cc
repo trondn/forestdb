@@ -85,24 +85,24 @@ TEST_F(DocioTest, Basic) {
             "this_is_key",
             "this_is_metadata",
             "this_is_body_lawiefjaawleif");
-    handle.append_doc(&doc, 0);
+    ASSERT_TRUE(handle.append_doc(&doc, 0).has_value());
 
     set_doc(&doc, "this_is_key2", "this_is_metadata2", "hello_world");
-    handle.append_doc(&doc, 0);
+    ASSERT_TRUE(handle.append_doc(&doc, 0).has_value());
 
     set_doc(&doc, "key3", "a", "b");
-    handle.append_doc(&doc, 0);
+    ASSERT_TRUE(handle.append_doc(&doc, 0).has_value());
 
     set_doc(&doc, "key4", "a", "b");
-    handle.append_doc(&doc, 0);
+    ASSERT_TRUE(handle.append_doc(&doc, 0).has_value());
 
     set_doc(&doc, "key5", "a", "b");
-    handle.append_doc(&doc, 0);
+    ASSERT_TRUE(handle.append_doc(&doc, 0).has_value());
 
     doc.length.keylen = 1;
     doc.length.metalen = 1;
     doc.length.bodylen = 190;
-    handle.append_doc(&doc, 0);
+    ASSERT_TRUE(handle.append_doc(&doc, 0).has_value());
 
     auto key_res = handle.read_doc_key(
             81, {reinterpret_cast<uint8_t*>(keybuf.data()), keybuf.size()});
