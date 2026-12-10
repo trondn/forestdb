@@ -29,11 +29,10 @@
 #include <utility>
 
 /**
- * THREAD_SANITIZER is defined when the tests are built with
- * ThreadSanitizer, so tests which deliberately do things it reports can
- * be skipped. The Couchbase build defines it; detect it from the compiler
- * as well (GCC defines __SANITIZE_THREAD__, Clang has
- * __has_feature(thread_sanitizer)).
+ * THREAD_SANITIZER, ADDRESS_SANITIZER, and UNDEFINED_SANITIZER are defined
+ * when the tests are built with the corresponding sanitizer, so tests can
+ * skip deliberate violations or scale down heavy workloads. The Couchbase
+ * build defines them; detect them from the compiler as well.
  */
 #if !defined(THREAD_SANITIZER)
 #if defined(__SANITIZE_THREAD__)
@@ -43,6 +42,31 @@
 #define THREAD_SANITIZER
 #endif
 #endif
+#endif
+
+#if !defined(ADDRESS_SANITIZER)
+#if defined(__SANITIZE_ADDRESS__)
+#define ADDRESS_SANITIZER
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define ADDRESS_SANITIZER
+#endif
+#endif
+#endif
+
+#if !defined(UNDEFINED_SANITIZER)
+#if defined(__has_feature)
+#if __has_feature(undefined_behavior_sanitizer)
+#define UNDEFINED_SANITIZER
+#endif
+#endif
+#endif
+
+#if defined(THREAD_SANITIZER) || defined(ADDRESS_SANITIZER) || \
+        defined(UNDEFINED_SANITIZER)
+#define UNDER_SANITIZER 1
+#else
+#define UNDER_SANITIZER 0
 #endif
 
 namespace test_detail {
