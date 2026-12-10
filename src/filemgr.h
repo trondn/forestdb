@@ -614,7 +614,7 @@ struct FileMgr {
      * @return FDB_RESULT_SUCCESS on success.
      */
     fdb_status write_dirty(bid_t bid,
-                           void* buf,
+                           std::span<const uint8_t> buf,
                            FileMgrDirtyUpdateNode* node,
                            ErrLogCallback* log_callback);
 
@@ -635,7 +635,7 @@ struct FileMgr {
      * @return FDB_RESULT_SUCCESS on success.
      */
     fdb_status read_dirty(bid_t bid,
-                          void* buf,
+                          std::span<uint8_t> buf,
                           FileMgrDirtyUpdateNode* node_reader,
                           FileMgrDirtyUpdateNode* node_writer,
                           ErrLogCallback* log_callback,
