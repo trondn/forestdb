@@ -959,7 +959,7 @@ fdb_snapshot_open_start:
     // every attempt)
     SnapHandle dummy_shandle{};
     if (!handle_in->shandle) {
-        fdb_check_file_reopen(handle_in);
+        static_cast<void>(fdb_check_file_reopen(handle_in));
         fdb_sync_db_header(handle_in);
         file = handle_in->file;
 
@@ -1340,7 +1340,7 @@ static fdb_status fdb_rollback_all_impl(fdb_file_handle* fhandle,
     }
     if (fstatus == file_status_t::FILE_REMOVED_PENDING) {
         writer_lock.unlock();
-        fdb_check_file_reopen(super_handle);
+        static_cast<void>(fdb_check_file_reopen(super_handle));
     } else {
         writer_lock.unlock();
     }
@@ -3040,7 +3040,7 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     }
 
     if (!handle->shandle) {
-        fdb_check_file_reopen(handle);
+        static_cast<void>(fdb_check_file_reopen(handle));
         txn = &handle->file->global_txn;
     } else {
         txn = handle->shandle->snap_txn;
@@ -3194,7 +3194,7 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     }
 
     if (!handle->shandle) {
-        fdb_check_file_reopen(handle);
+        static_cast<void>(fdb_check_file_reopen(handle));
         txn = &handle->file->global_txn;
     } else {
         txn = handle->shandle->snap_txn;
@@ -3329,7 +3329,7 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
     HandleBusyGuard busy_guard(*handle);
 
     if (!handle->shandle) {
-        fdb_check_file_reopen(handle);
+        static_cast<void>(fdb_check_file_reopen(handle));
 
         txn = &handle->file->global_txn;
     } else {
@@ -3503,7 +3503,7 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
     HandleBusyGuard busy_guard(*handle);
 
     if (!handle->shandle) {
-        fdb_check_file_reopen(handle);
+        static_cast<void>(fdb_check_file_reopen(handle));
 
         txn = &handle->file->global_txn;
     } else {
@@ -3828,7 +3828,7 @@ static fdb_status fdb_set_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
 
     WriterLockGuard writer_lock;
 fdb_set_start:
-    fdb_check_file_reopen(handle);
+    static_cast<void>(fdb_check_file_reopen(handle));
 
     size_t throttling_delay = handle->file->get_throttling_delay();
     if (throttling_delay) {
@@ -4327,7 +4327,7 @@ fdb_status _fdb_commit(fdb_kvs_handle *handle,
     WriterLockGuard writer_lock;
 
 fdb_commit_start:
-    fdb_check_file_reopen(handle);
+    static_cast<void>(fdb_check_file_reopen(handle));
     writer_lock.lock(*handle->file);
     fdb_sync_db_header(handle);
 
@@ -6485,14 +6485,14 @@ fdb_status _fdb_compact_file_checks(fdb_kvs_handle *handle,
     // First of all, update the handle for the case
     // that compaction by other thread is already done
     // (REMOVED_PENDING status).
-    fdb_check_file_reopen(handle);
+    static_cast<void>(fdb_check_file_reopen(handle));
     fdb_sync_db_header(handle);
 
     // if the file is already compacted by other thread
     if (handle->file->get_file_status() != file_status_t::FILE_NORMAL ||
         !handle->file->new_filename.empty()) {
         // update handle and return
-        fdb_check_file_reopen(handle);
+        static_cast<void>(fdb_check_file_reopen(handle));
         fdb_sync_db_header(handle);
 
         return FDB_RESULT_COMPACTION_FAIL;
@@ -7732,7 +7732,7 @@ static size_t fdb_estimate_space_used_impl(fdb_file_handle* fhandle) {
 
     handle = fhandle->root;
 
-    fdb_check_file_reopen(handle);
+    static_cast<void>(fdb_check_file_reopen(handle));
     fdb_sync_db_header(handle);
 
     file = handle->file;
@@ -7783,7 +7783,7 @@ static size_t fdb_estimate_space_used_from_impl(fdb_file_handle* fhandle,
         return 0;
     }
 
-    fdb_check_file_reopen(handle);
+    static_cast<void>(fdb_check_file_reopen(handle));
     fdb_sync_db_header(handle);
 
     // Start loading from current header
@@ -7880,7 +7880,7 @@ static fdb_status fdb_get_file_info_impl(fdb_file_handle* fhandle,
     }
     handle = fhandle->root;
 
-    fdb_check_file_reopen(handle);
+    static_cast<void>(fdb_check_file_reopen(handle));
     fdb_sync_db_header(handle);
 
     if (handle->config.compaction_mode == FDB_COMPACTION_AUTO) {
@@ -7984,7 +7984,7 @@ static fdb_status fdb_get_all_snap_markers_impl(
         return FDB_RESULT_FILE_NOT_OPEN;
     }
 
-    fdb_check_file_reopen(handle);
+    static_cast<void>(fdb_check_file_reopen(handle));
     fdb_sync_db_header(handle);
 
     // There are as many DB headers in a file as the file's header revision num
