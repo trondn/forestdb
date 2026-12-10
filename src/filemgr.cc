@@ -381,6 +381,26 @@ uint64_t FileMgr::get_sb_bmp_revnum() {
     return 0;
 }
 
+/**
+ * Check that a DB header length read from disk is sane: the header must
+ * hold at least its CRC, and the revnum and seqnum stored after it must
+ * end before the trailer (length, magic and block marker) at the end of
+ * the block. A corrupt length would otherwise make us read and copy
+ * past the end of the block buffer.
+ *
+ * @param len the header length read from the block
+ * @param blocksize the size of the block
+ * @return true if the length fits in the block
+ */
+static bool is_valid_header_len(filemgr_header_len_t len, size_t blocksize) {
+    constexpr size_t after_header =
+            sizeof(filemgr_header_revnum_t) + sizeof(fdb_seqnum_t);
+    constexpr size_t trailer = BLK_MARKER_SIZE + sizeof(filemgr_magic_t) +
+                               sizeof(filemgr_header_len_t);
+    return len >= sizeof(uint32_t) &&
+           size_t{len} + after_header + trailer <= blocksize;
+}
+
 static fdb_status _filemgr_read_header(FileMgr* file,
                                        ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
@@ -454,15 +474,22 @@ static fdb_status _filemgr_read_header(FileMgr* file,
                        buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic),
                        sizeof(magic));
                 magic = _endian_decode(magic);
+                memcpy(&len,
+                       buf + file->blocksize - BLK_MARKER_SIZE - sizeof(magic) -
+                               sizeof(len),
+                       sizeof(len));
+                len = _endian_decode(len);
 
-                if (ver_is_valid_magic(magic)) {
-
-                    memcpy(&len,
-                           buf + file->blocksize - BLK_MARKER_SIZE -
-                           sizeof(magic) - sizeof(len),
-                           sizeof(len));
-                    len = _endian_decode(len);
-
+                if (ver_is_valid_magic(magic) &&
+                    !is_valid_header_len(len, file->blocksize)) {
+                    status = FDB_RESULT_FILE_CORRUPTION;
+                    fdb_log(log_callback,
+                            status,
+                            "Crash Detected: Invalid header length {} in a "
+                            "database file '{}'\n",
+                            len,
+                            file->filename.c_str());
+                } else if (ver_is_valid_magic(magic)) {
                     memcpy(&crc_file, buf + len - sizeof(crc), sizeof(crc));
                     crc_file = _endian_decode(crc_file);
 
@@ -990,6 +1017,16 @@ std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
            _buf + blocksize - BLK_MARKER_SIZE - sizeof(magic) - sizeof(hdr_len),
            sizeof(hdr_len));
     hdr_len = _endian_decode(hdr_len);
+    if (!is_valid_header_len(hdr_len, blocksize)) {
+        fdb_log(log_callback,
+                FDB_RESULT_FILE_CORRUPTION,
+                "Invalid length {} of the database header block id {} in a "
+                "database file '{}'",
+                hdr_len,
+                bid,
+                filename.c_str());
+        return std::unexpected(FDB_RESULT_FILE_CORRUPTION);
+    }
 
     if (!buf.empty()) {
         fdb_assert(buf.size() >= hdr_len, buf.size(), hdr_len);
@@ -1084,6 +1121,16 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
                            sizeof(hdr_len),
                    sizeof(hdr_len));
             hdr_len = _endian_decode(hdr_len);
+            if (!is_valid_header_len(hdr_len, blocksize)) {
+                fdb_log(log_callback,
+                        FDB_RESULT_FILE_CORRUPTION,
+                        "Invalid length {} of the database header block id "
+                        "{} in a database file '{}'",
+                        hdr_len,
+                        bid,
+                        filename.c_str());
+                break;
+            }
 
             memcpy(&_revnum, _buf + hdr_len,
                    sizeof(filemgr_header_revnum_t));
@@ -1156,6 +1203,17 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
                        sizeof(hdr_len),
                sizeof(hdr_len));
         hdr_len = _endian_decode(hdr_len);
+        if (!is_valid_header_len(hdr_len, blocksize)) {
+            // broken linked list
+            fdb_log(log_callback,
+                    FDB_RESULT_FILE_CORRUPTION,
+                    "Invalid length {} of the previous database header "
+                    "block id {} in a database file '{}'",
+                    hdr_len,
+                    bid,
+                    filename.c_str());
+            break;
+        }
 
         if (!buf.empty()) {
             fdb_assert(buf.size() >= hdr_len, buf.size(), hdr_len);
