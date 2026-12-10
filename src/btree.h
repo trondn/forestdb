@@ -8,6 +8,8 @@
 #include "common.h"
 #include "libforestdb/fdb_types.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -77,6 +79,16 @@ struct BTreeBlkOps {
 };
 
 class BTree;
+
+/**
+ * Upper bound of the key and value size of a b-tree, and of the chunk and
+ * value size of a trie (they are all stored in 8 bits), for the scratch
+ * buffers of a key or a value on the stack.
+ */
+constexpr size_t BTREE_MAX_KV_SIZE = 256;
+
+/** A scratch buffer for a b-tree key or value (or a trie chunk). */
+using BTreeKVBuffer = std::array<uint8_t, BTREE_MAX_KV_SIZE>;
 struct KVInsItem;
 typedef void btree_print_func(BTree* btree, void* key, void* value);
 
