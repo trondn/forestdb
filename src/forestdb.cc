@@ -6643,8 +6643,13 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                                   &fconfig,
                                   &handle->log_callback);
     if (!reopened) { // LCOV_EXCL_START
+        // Only free the index structures created above. The handle is
+        // discarded by the caller, and when they weren't replaced its
+        // members still point at handle_in's trees.
         delete new_trie;
-        delete handle->seqtrie;
+        delete new_seqtrie;
+        delete new_seqtree;
+        delete new_staletree;
         return reopened.error();
     } // LCOV_EXCL_STOP
     handle->bhandle = new_bhandle.release();
