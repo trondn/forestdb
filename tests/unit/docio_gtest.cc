@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 namespace {
 
@@ -236,6 +237,23 @@ TEST(DocioScratchGuardTest, BorrowedKeyIsNotFreed) {
         guard.reset();
         EXPECT_EQ(key_buffer.data(), guard.doc.key);
         EXPECT_EQ(nullptr, guard.doc.meta);
+    }
+}
+
+TEST(DocioBatchGuardTest, FreesEverySlot) {
+    std::vector<DocioObject> batch(4);
+    batch[0].key = malloc(8);
+    batch[1].meta = malloc(8);
+    batch[3].key = malloc(8);
+    batch[3].meta = malloc(8);
+    batch[3].body = malloc(8);
+    {
+        DocioBatchGuard guard(batch);
+    }
+    for (const auto& doc : batch) {
+        EXPECT_EQ(nullptr, doc.key);
+        EXPECT_EQ(nullptr, doc.meta);
+        EXPECT_EQ(nullptr, doc.body);
     }
 }
 
