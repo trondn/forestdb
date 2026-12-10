@@ -282,3 +282,21 @@ struct DocioScratchGuard {
         doc.body = nullptr;
     }
 };
+
+/**
+ * RAII guard that frees any remaining malloc-allocated buffers across a
+ * batch of DocioObject instances on scope exit.
+ */
+struct DocioBatchGuard {
+    std::span<DocioObject> docs;
+
+    explicit DocioBatchGuard(std::span<DocioObject> batch) : docs(batch) {
+    }
+    ~DocioBatchGuard() {
+        for (auto& item : docs) {
+            free_docio_object(&item, 1, 1, 1);
+        }
+    }
+    DocioBatchGuard(const DocioBatchGuard&) = delete;
+    DocioBatchGuard& operator=(const DocioBatchGuard&) = delete;
+};

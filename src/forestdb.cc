@@ -5212,10 +5212,7 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
                                 WalInsertBy::WAL_INS_COMPACT_PHASE1);
                         n_moved_docs++;
                     }
-                    free(doc[j].key);
-                    free(doc[j].meta);
-                    free(doc[j].body);
-                    doc[j].key = doc[j].meta = doc[j].body = nullptr;
+                    free_docio_object(&doc[j], 1, 1, 1);
                 }
 
                 if (handle->config.compaction_cb &&
@@ -5877,9 +5874,7 @@ inline void _fdb_append_batched_delta(fdb_kvs_handle* handle,
                                       WalInsertBy::WAL_INS_COMPACT_PHASE2);
 
         // free
-        free(doc[i].key);
-        free(doc[i].meta);
-        free(doc[i].body);
+        free_docio_object(&doc[i], 1, 1, 1);
     }
 
     if (!got_lock) {
@@ -6000,6 +5995,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
     std::map<fdb_kvs_id_t, fdb_seqnum_t> moved_seqnums;
 
     std::vector<DocioObject> doc(FDB_COMP_BATCHSIZE);
+    DocioBatchGuard doc_guard(doc);
     std::vector<uint64_t> old_offset_array(FDB_COMP_BATCHSIZE);
     c = old_offset = new_offset = sum_docsize = n_moved_docs = 0;
     offset = (begin_hdr+1) * blocksize;
@@ -6255,11 +6251,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                     if (ver_non_consecutive_doc(handle->file->version) &&
                         !first_doc_in_block) {
                         // Since MAGIC_002: should terminate the compaction.
-                        for (size_t i = 0; i <= c; ++i) {
-                            free(doc[i].key);
-                            free(doc[i].meta);
-                            free(doc[i].body);
-                        }
                         return read_res.error();
                     }
                     // MAGIC_000, 001: due to garbage (allocated but not
@@ -6293,11 +6284,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                             if (!committed_res ||
                                 *committed_res == 0) { // doc read error
                                 // Should terminate the compaction
-                                for (size_t i = 0; i <= c; ++i) {
-                                    free(doc[i].key);
-                                    free(doc[i].meta);
-                                    free(doc[i].body);
-                                }
                                 return !committed_res
                                                ? committed_res.error()
                                                : FDB_RESULT_KEY_NOT_FOUND;
@@ -6353,17 +6339,13 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
 
                     } else {
                         // dirty transaction doc OR system doc
-                        free(doc[c].key);
-                        free(doc[c].meta);
-                        free(doc[c].body);
+                        free_docio_object(&doc[c], 1, 1, 1);
                         offset = _offset;
                         // do not break.. read next doc
                     }
                 } else {
                     // not a normal document
-                    free(doc[c].key);
-                    free(doc[c].meta);
-                    free(doc[c].body);
+                    free_docio_object(&doc[c], 1, 1, 1);
                     offset = _offset;
                     break;
                 }
@@ -6383,11 +6365,6 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
             if (fs == FDB_RESULT_FAIL_BY_ROLLBACK ||
                 fs == FDB_RESULT_COMPACTION_CANCELLATION) {
                 // abort compaction
-                for (size_t i = 0; i < c; ++i) {
-                    free(doc[i].key);
-                    free(doc[i].meta);
-                    free(doc[i].body);
-                }
                 return fs;
             }
 
