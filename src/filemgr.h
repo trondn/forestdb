@@ -430,7 +430,7 @@ struct FileMgr {
      * @param num_blocks The number of blocks to write.
      * @param start_bid The block ID of the first block.
      */
-    std::expected<void, FileError> write_blocks(void* buf,
+    std::expected<void, FileError> write_blocks(std::span<const uint8_t> buf,
                                                 unsigned num_blocks,
                                                 bid_t start_bid);
 

@@ -343,13 +343,13 @@ static std::expected<void, FileError> filemgr_read_block(FileMgr* file,
     return {};
 }
 
-std::expected<void, FileError> FileMgr::write_blocks(void* buf,
-                                                     unsigned num_blocks,
-                                                     bid_t start_bid) {
+std::expected<void, FileError> FileMgr::write_blocks(
+        std::span<const uint8_t> buf, unsigned num_blocks, bid_t start_bid) {
     const size_t blocksize = this->blocksize;
     const cs_off_t offset = start_bid * blocksize;
     const size_t nbytes = num_blocks * blocksize;
-    auto nwritten = ops->pwrite(fd, buf, nbytes, offset);
+    fdb_assert(buf.size() >= nbytes, buf.size(), nbytes);
+    auto nwritten = ops->pwrite(fd, buf.data(), nbytes, offset);
     if (!nwritten) {
         return std::unexpected(FileError{
                 to_fdb_status(nwritten.error(), FDB_RESULT_WRITE_FAIL),
@@ -1609,7 +1609,7 @@ fdb_status FileMgr::invalidate_dbheader(bid_t bid,
     memcpy(buf + blocksize - BLK_MARKER_SIZE, marker, BLK_MARKER_SIZE);
 
     // write it back
-    auto written = write_blocks(buf, 1, bid);
+    auto written = write_blocks({buf, blocksize}, 1, bid);
     if (!written) {
         _log_errno_str(
                 log_callback, written.error(), "WRITE", filename.c_str());
@@ -2124,7 +2124,8 @@ fdb_status FileMgr::commit_bid(bid_t bid,
             bcache_invalidate_block(this, bid);
         }
 
-        auto written = write_blocks(buf, 1, bid);
+        auto written = write_blocks(
+                {static_cast<const uint8_t*>(buf), blocksize}, 1, bid);
         if (!written) {
             _log_errno_str(
                     log_callback, written.error(), "WRITE", filename.c_str());
