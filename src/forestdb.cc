@@ -82,6 +82,20 @@ inline int _cmp_uint64_t_endian_safe(void* key1, void* key2, BTreeCmpArgs*) {
     return _CMP_U64(_endian_decode(val1), _endian_decode(val2));
 }
 
+/**
+ * Return the shared BTreeKVOps table for 64-bit keys/values using
+ * endian-safe uint64_t key comparison (used by seqtree and staletree).
+ */
+static BTreeKVOps* _fdb_get_uint64_kv_ops() {
+    static BTreeKVOps kv_ops = []() {
+        BTreeKVOps ops{};
+        btree_kv_get_kb64_vb64(&ops);
+        ops.cmp = _cmp_uint64_t_endian_safe;
+        return ops;
+    }();
+    return &kv_ops;
+}
+
 size_t _fdb_readkey_wrap(void* handle, uint64_t offset, void* buf) {
     auto* dhandle = (DocioHandle*)handle;
 
@@ -634,16 +648,14 @@ inline fdb_status _fdb_recover_compaction(fdb_kvs_handle* handle,
                     handle->seqtrie = new_db.seqtrie;
                 }
             } else {
-                free(handle->seqtree->get_kv_ops());
-                free(handle->seqtree);
+                delete handle->seqtree;
                 if (new_db.config.seqtree_opt == FDB_SEQTREE_USE) {
                     handle->seqtree = new_db.seqtree;
                 }
             }
         }
         if (handle->staletree) {
-            free(handle->staletree->get_kv_ops());
-            free(handle->staletree);
+            delete handle->staletree;
         }
         handle->staletree = new_db.staletree;
 
@@ -1535,11 +1547,9 @@ fdb_status _fdb_clone_snapshot(fdb_kvs_handle *handle_in,
 
         } else {
             // single KV instance mode .. normal B+tree
-            auto* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
-            seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
-            seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
+            auto* seq_kv_ops = _fdb_get_uint64_kv_ops();
 
-            handle_out->seqtree = (BTree*)malloc(sizeof(BTree));
+            handle_out->seqtree = new BTree{};
             // Init the seq tree using the root bid of the source snapshot.
             handle_out->seqtree->init_from_bid(
                     handle_out->bhandle,
@@ -1584,14 +1594,12 @@ static void _fdb_free_handle_members(fdb_kvs_handle* handle) {
     if (handle->kvs) {
         delete handle->seqtrie;
     } else if (handle->seqtree) {
-        free(handle->seqtree->get_kv_ops());
-        free(handle->seqtree);
+        delete handle->seqtree;
     }
     handle->seqtree = nullptr;
 
     if (handle->staletree) {
-        free(handle->staletree->get_kv_ops());
-        free(handle->staletree);
+        delete handle->staletree;
         handle->staletree = nullptr;
     }
 
@@ -2162,11 +2170,9 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
 
         } else {
             // single KV instance mode .. normal B+tree
-            auto* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
-            seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
-            seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
+            auto* seq_kv_ops = _fdb_get_uint64_kv_ops();
 
-            handle->seqtree = (BTree*)malloc(sizeof(BTree));
+            handle->seqtree = new BTree{};
             if (seq_root_bid == BLK_NOT_FOUND) {
                 handle->seqtree->init(handle->bhandle,
                                       handle->btreeblkops,
@@ -2198,11 +2204,9 @@ fdb_status _fdb_open(fdb_kvs_handle* handle,
     // this tree is independent to multi/single KVS mode option
     if (ver_staletree_support(handle->file->version)) {
         // normal B+tree
-        auto* stale_kv_ops = (BTreeKVOps*)calloc(1, sizeof(BTreeKVOps));
-        stale_kv_ops = btree_kv_get_kb64_vb64(stale_kv_ops);
-        stale_kv_ops->cmp = _cmp_uint64_t_endian_safe;
+        auto* stale_kv_ops = _fdb_get_uint64_kv_ops();
 
-        handle->staletree = (BTree*)calloc(1, sizeof(BTree));
+        handle->staletree = new BTree{};
         if (stale_root_bid == BLK_NOT_FOUND) {
             handle->staletree->init(handle->bhandle,
                                     handle->btreeblkops,
@@ -6557,10 +6561,10 @@ static void _fdb_cleanup_compact_err(fdb_kvs_handle* handle,
         if (handle->kvs) {
             delete new_seqtrie;
         } else {
-            free(new_seqtree);
+            delete new_seqtree;
         }
     }
-    free(new_staletree);
+    delete new_staletree;
 }
 
 static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
@@ -6628,21 +6632,9 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
                               _fdb_readseq_wrap);
         } else {
             // single KV instance mode .. normal B+tree
-            auto* seq_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
-            seq_kv_ops = btree_kv_get_kb64_vb64(seq_kv_ops);
-            seq_kv_ops->cmp = _cmp_uint64_t_endian_safe;
-            if (!seq_kv_ops) { // LCOV_EXCL_START
-                delete new_trie;
-                return FDB_RESULT_ALLOC_FAIL;
-            } // LCOV_EXCL_STOP
+            auto* seq_kv_ops = _fdb_get_uint64_kv_ops();
 
-            new_seqtree = (BTree*)calloc(1, sizeof(BTree));
-            if (!new_seqtree) { // LCOV_EXCL_START
-                delete new_trie;
-                free(seq_kv_ops);
-                return FDB_RESULT_ALLOC_FAIL;
-            } // LCOV_EXCL_STOP
-
+            new_seqtree = new BTree{};
             old_seqtree = handle->seqtree;
 
             new_seqtree->init(new_bhandle.get(),
@@ -6657,20 +6649,10 @@ static fdb_status _fdb_reset(fdb_kvs_handle *handle, fdb_kvs_handle *handle_in)
     }
 
     if (ver_staletree_support(ver_get_latest_magic())) {
-        auto* stale_kv_ops = (BTreeKVOps*)malloc(sizeof(BTreeKVOps));
-        if (!stale_kv_ops) { // LCOV_EXCL_START
-            delete new_trie;
-            if (!handle->kvs && new_seqtree) {
-                free(new_seqtree->get_kv_ops());
-            }
-            return FDB_RESULT_ALLOC_FAIL;
-        } // LCOV_EXCL_STOP
-
-        stale_kv_ops = btree_kv_get_kb64_vb64(stale_kv_ops);
-        stale_kv_ops->cmp = _cmp_uint64_t_endian_safe;
+        auto* stale_kv_ops = _fdb_get_uint64_kv_ops();
 
         old_staletree = handle->staletree;
-        new_staletree = (BTree*)calloc(1, sizeof(BTree));
+        new_staletree = new BTree{};
 
         new_staletree->init(new_bhandle.get(),
                             old_staletree->get_blk_ops(),
@@ -6825,7 +6807,7 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
                               (void*)new_dhandle,
                               _fdb_readseq_wrap);
         } else {
-            new_seqtree = (BTree*)calloc(1, sizeof(BTree));
+            new_seqtree = new BTree{};
             old_seqtree = handle->seqtree;
 
             new_seqtree->init(new_bhandle,
@@ -6841,17 +6823,11 @@ fdb_status fdb_compact_file(fdb_file_handle* fhandle,
 
     // stale-block tree
     if (ver_staletree_support(ver_get_latest_magic())) {
-        BTreeKVOps* stale_kv_ops;
-        if (handle->staletree) {
-            stale_kv_ops = handle->staletree->get_kv_ops();
-        } else {
-            // this happens when the old file's version is older than MAGIC_002.
-            stale_kv_ops = (BTreeKVOps*)calloc(1, sizeof(BTreeKVOps));
-            stale_kv_ops = btree_kv_get_kb64_vb64(stale_kv_ops);
-            stale_kv_ops->cmp = _cmp_uint64_t_endian_safe;
-        }
+        BTreeKVOps* stale_kv_ops = handle->staletree
+                                           ? handle->staletree->get_kv_ops()
+                                           : _fdb_get_uint64_kv_ops();
 
-        new_staletree = (BTree*)calloc(1, sizeof(BTree));
+        new_staletree = new BTree{};
         new_staletree->init(new_bhandle,
                             handle->btreeblkops,
                             stale_kv_ops,
@@ -7231,14 +7207,12 @@ fdb_status _fdb_compact_file(fdb_kvs_handle* handle,
             delete handle->seqtrie;
             handle->seqtrie = new_seqtrie;
         } else {
-            free(handle->seqtree);
+            delete handle->seqtree;
             handle->seqtree = new_seqtree;
         }
     }
 
-    // we don't need to free 'staletree->kv_ops'
-    // as it is re-used by'new_staletree'.
-    free(handle->staletree);
+    delete handle->staletree;
     handle->staletree = new_staletree;
 
     // Update new_file's links
