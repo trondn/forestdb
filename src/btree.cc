@@ -7,6 +7,7 @@
 #include "common.h"
 
 #include <fmt/format.h>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -374,7 +375,7 @@ return: 1 (index# of the key '4')
 */
 idx_t BTree::find_entry(BNode* node, void* key) {
     idx_t start, end, middle, temp;
-    std::vector<uint8_t> k_storage(ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
     int cmp;
         idx_t *_map1[3] = {&end, &start, &start};
@@ -429,7 +430,7 @@ idx_t BTree::find_entry(BNode* node, void* key) {
 
 idx_t BTree::add_entry(BNode* node, void* key, void* value) {
     idx_t idx, idx_insert;
-    std::vector<uint8_t> k_storage(ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
 
     if (kv_ops->init_kv_var)
@@ -506,9 +507,9 @@ idx_t BTree::remove_entry(BNode* node, void* key) {
 
 void BTree::print_node_impl(int depth, bid_t bid, btree_print_func func) {
     int i;
-    std::vector<uint8_t> k_storage(ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(vsize);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     void *addr;
     bid_t _bid;
@@ -557,9 +558,9 @@ BTreeResult BTree::get_key_range(idx_t num,
                                  void* key_begin,
                                  void* key_end) {
     void *addr;
-    std::vector<uint8_t> k_storage(ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(vsize);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     idx_t idx_begin, idx_end, idx;
     bid_t bid;
@@ -625,9 +626,9 @@ BTreeResult BTree::get_key_range(idx_t num,
 
 BTreeResult BTree::find(void* key, void* value_buf) {
     void *addr;
-    std::vector<uint8_t> k_storage(ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(vsize);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     std::vector<idx_t> idx_storage(height);
     idx_t* idx = idx_storage.data();
@@ -872,9 +873,9 @@ int BTree::move_modified_node(void* key,
 BTreeResult BTree::insert(void* key, void* value) {
     void *addr;
     size_t nsplitnode = 1;
-    std::vector<uint8_t> k_storage(ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(vsize);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     // index# and block ID for each level
     std::vector<idx_t> idx_storage(height);
@@ -1097,13 +1098,13 @@ BTreeResult BTree::insert(void* key, void* value) {
 
 BTreeResult BTree::remove(void* key) {
     void *addr;
-    std::vector<uint8_t> k_storage(ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(vsize);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
-    std::vector<uint8_t> kk_storage(ksize);
+    BTreeKVBuffer kk_storage{};
     uint8_t* kk = kk_storage.data();
-    std::vector<uint8_t> vv_storage(vsize);
+    BTreeKVBuffer vv_storage{};
     uint8_t* vv = vv_storage.data();
     // index# and block ID for each level
     std::vector<idx_t> idx_storage(height);
@@ -1373,9 +1374,9 @@ BTreeResult BTreeIterator::prev_impl(void* key_buf,
     BTree* btree_arg;
     btree_arg = &btree;
     int i;
-    std::vector<uint8_t> k_storage(btree_arg->ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(btree_arg->vsize);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     void* addr_arg;
     BNode* node_arg;
@@ -1524,9 +1525,9 @@ BTreeResult BTreeIterator::next_impl(void* key_buf,
     BTree* btree_arg;
     btree_arg = &btree;
     int i;
-    std::vector<uint8_t> k_storage(btree_arg->ksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(btree_arg->vsize);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     void* addr_arg;
     BNode* node_arg;

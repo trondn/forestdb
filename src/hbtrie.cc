@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 enum { HBTRIE_EOK = (0xF0) };
 
@@ -318,22 +319,27 @@ HBTrieResult HBTrieIterator::init(HBTrie* trie_arg,
     // MUST NOT affect the original trie due to sharing the same memory segment
     trie.last_map_chunk.assign(trie.chunksize, 0xff);
 
-    curkey.resize(HBTRIE_MAX_KEYLEN);
+    if (!curkey) {
+        // Not zeroed (like the original malloc), as only the part of the
+        // 64 KiB buffer which is written is read
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays)
+        curkey = std::make_unique_for_overwrite<uint8_t[]>(HBTRIE_MAX_KEYLEN);
+    }
 
     if (!initial_key.empty()) {
-        keylen = trie_arg->reform_key(initial_key, curkey.data());
+        keylen = trie_arg->reform_key(initial_key, curkey.get());
         if ((int)keylen == -1) {
-            curkey.clear();
+            curkey.reset();
             return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
         }
         if (keylen >= HBTRIE_MAX_KEYLEN) {
-            curkey.clear();
+            curkey.reset();
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
-        memset(curkey.data() + keylen, 0, trie_arg->chunksize);
+        memset(curkey.get() + keylen, 0, trie_arg->chunksize);
     } else {
         keylen = 0;
-        memset(curkey.data(), 0, trie_arg->chunksize);
+        memset(curkey.get(), 0, trie_arg->chunksize);
     }
     btreeit_list.clear();
     flags = 0;
@@ -347,7 +353,7 @@ HBTrieResult HBTrieIterator::reset() {
     }
     btreeit_list.clear();
     trie.last_map_chunk.clear();
-    curkey.clear();
+    curkey.reset();
     return HBTrieResult::HBTRIE_RESULT_SUCCESS;
 }
 
@@ -359,9 +365,12 @@ HBTrieResult HBTrieIterator::last() {
     // MUST NOT affect the original trie due to sharing the same memory segment
     trie.last_map_chunk.assign(trie.chunksize, 0xff);
 
-    curkey.resize(HBTRIE_MAX_KEYLEN);
+    if (!curkey) {
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays)
+        curkey = std::make_unique_for_overwrite<uint8_t[]>(HBTRIE_MAX_KEYLEN);
+    }
     // init with the infinite (0xff..) key without reforming
-    memset(curkey.data(), 0xff, trie.chunksize);
+    memset(curkey.get(), 0xff, trie.chunksize);
     keylen = trie.chunksize;
 
     btreeit_list.clear();
@@ -389,9 +398,9 @@ HBTrieResult HBTrieIterator::prev_impl(
     // Buffer for the largest possible chunk (all 0xff), used as the start
     // key when moving to the previous B+tree.
     std::vector<uint8_t> largest_chunk;
-    std::vector<uint8_t> k_storage(trie_arg->chunksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(trie_arg->valuelen);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     bid_t bid;
     uint64_t offset;
@@ -402,7 +411,7 @@ HBTrieResult HBTrieIterator::prev_impl(
         if (trie.root_bid == BLK_NOT_FOUND)
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         // set current chunk (key for b-tree)
-        chunk = curkey.data();
+        chunk = curkey.get();
         // load b-tree
         btree.init_from_bid(trie_arg->btreeblk_handle,
                             trie_arg->btree_blk_ops,
@@ -450,7 +459,7 @@ HBTrieResult HBTrieIterator::prev_impl(
         if (item->leaf) {
             _free_leaf_key(k);
         } else {
-            chunk = curkey.data() + item->chunkno * trie_arg->chunksize;
+            chunk = curkey.get() + (item->chunkno * trie_arg->chunksize);
             if (item->btree_it.btree.get_kv_ops()->cmp(
                         k, chunk, item->btree_it.btree.get_aux()) != 0) {
                 // not exact match key .. the rest of string is not necessary anymore
@@ -493,17 +502,17 @@ HBTrieResult HBTrieIterator::prev_impl(
 
                 if (trie_arg->map) { // custom cmp functions exist
                     if (!memcmp(trie_arg->last_map_chunk.data(),
-                                curkey.data(),
+                                curkey.get(),
                                 trie_arg->chunksize)) {
                         // same custom function was used in the last call ..
                         // do nothing
                     } else {
                         // get cmp function corresponding to the key
-                        custom_cmp =
-                                trie_arg->map(curkey.data(), (void*)trie_arg);
+                        custom_cmp = trie_arg->map(
+                                curkey.get(), static_cast<void*>(trie_arg));
                         if (custom_cmp) {
                             memcpy(trie_arg->last_map_chunk.data(),
-                                   curkey.data(),
+                                   curkey.get(),
                                    trie_arg->chunksize);
                             // set aux for _fdb_custom_cmp_wrap()
                             trie_arg->cmp_args.custom_cmp = custom_cmp;
@@ -528,7 +537,8 @@ HBTrieResult HBTrieIterator::prev_impl(
             if ((unsigned)((item_new->chunkno + 1) * trie_arg->chunksize) <=
                 keylen) {
                 // happen only once for the first call (for each level of b-trees)
-                chunk = curkey.data() + item_new->chunkno * trie_arg->chunksize;
+                chunk = curkey.get() +
+                        (item_new->chunkno * trie_arg->chunksize);
                 if (item->chunkno+1 < item_new->chunkno) {
                     // skipped prefix exists
                     // Note: all skipped chunks should be compared using the default
@@ -539,7 +549,7 @@ HBTrieResult HBTrieIterator::prev_impl(
                                 trie_arg->chunksize * (i - (item->chunkno + 1));
                         offset_key = trie_arg->chunksize * i;
                         chunkcmp = trie_arg->btree_kv_ops->cmp(
-                                curkey.data() + offset_key,
+                                curkey.get() + offset_key,
                                 (uint8_t*)hbmeta.prefix + offset_meta,
                                 trie_arg->aux);
                         if (chunkcmp < 0) {
@@ -589,7 +599,7 @@ HBTrieResult HBTrieIterator::prev_impl(
             item_new = &(*item_new_it);
 
             if (item_new->leaf && chunk && trie_arg->chunksize > 0) {
-                std::vector<uint8_t> k_temp_storage(trie_arg->chunksize);
+                BTreeKVBuffer k_temp_storage{};
                 uint8_t* k_temp = k_temp_storage.data();
                 size_t _leaf_keylen, _leaf_keylen_raw = 0;
 
@@ -629,7 +639,7 @@ HBTrieResult HBTrieIterator::prev_impl(
                             trie_arg->doc_handle, offset, key_buf);
                     keylen = trie_arg->reform_key(
                             {static_cast<const uint8_t*>(key_buf), *keylen_arg},
-                            curkey.data());
+                            curkey.get());
                     if ((int)keylen == -1) {
                         mempool_free(bmeta_data);
                         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -665,7 +675,7 @@ HBTrieResult HBTrieIterator::prev_impl(
                         trie_arg->doc_handle, offset, key_buf);
                 keylen = trie_arg->reform_key(
                         {static_cast<const uint8_t*>(key_buf), *keylen_arg},
-                        curkey.data());
+                        curkey.get());
                 if ((int)keylen == -1) {
                     return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
@@ -723,9 +733,9 @@ HBTrieResult HBTrieIterator::next_impl(
     void* bmeta_data = nullptr;
     metasize_t bmeta_size = 0;
     void *chunk;
-    std::vector<uint8_t> k_storage(trie_arg->chunksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> v_storage(trie_arg->valuelen);
+    BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     bid_t bid;
     uint64_t offset;
@@ -736,7 +746,7 @@ HBTrieResult HBTrieIterator::next_impl(
         if (trie.root_bid == BLK_NOT_FOUND)
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         // set current chunk (key for b-tree)
-        chunk = curkey.data();
+        chunk = curkey.get();
         // load b-tree
         btree.init_from_bid(trie_arg->btreeblk_handle,
                             trie_arg->btree_blk_ops,
@@ -786,7 +796,7 @@ HBTrieResult HBTrieIterator::next_impl(
         if (item->leaf) {
             _free_leaf_key(k);
         } else {
-            chunk = curkey.data() + item->chunkno * trie_arg->chunksize;
+            chunk = curkey.get() + (item->chunkno * trie_arg->chunksize);
             if (item->btree_it.btree.get_kv_ops()->cmp(
                         k, chunk, item->btree_it.btree.get_aux()) != 0) {
                 // not exact match key .. the rest of string is not necessary anymore
@@ -805,7 +815,7 @@ HBTrieResult HBTrieIterator::next_impl(
         if (flag & HBTRIE_PARTIAL_MATCH) {
             // in partial match mode, we don't read actual doc key,
             // and just store & return indexed part of key.
-            memcpy(curkey.data() + (item->chunkno * trie_arg->chunksize),
+            memcpy(curkey.get() + (item->chunkno * trie_arg->chunksize),
                    k,
                    trie_arg->chunksize);
         }
@@ -837,17 +847,17 @@ HBTrieResult HBTrieIterator::next_impl(
 
                 if (trie_arg->map) { // custom cmp functions exist
                     if (!memcmp(trie_arg->last_map_chunk.data(),
-                                curkey.data(),
+                                curkey.get(),
                                 trie_arg->chunksize)) {
                         // same custom function was used in the last call ..
                         // do nothing
                     } else {
                         // get cmp function corresponding to the key
-                        custom_cmp =
-                                trie_arg->map(curkey.data(), (void*)trie_arg);
+                        custom_cmp = trie_arg->map(
+                                curkey.get(), static_cast<void*>(trie_arg));
                         if (custom_cmp) {
                             memcpy(trie_arg->last_map_chunk.data(),
-                                   curkey.data(),
+                                   curkey.get(),
                                    trie_arg->chunksize);
                             // set aux for _fdb_custom_cmp_wrap()
                             trie_arg->cmp_args.custom_cmp = custom_cmp;
@@ -872,7 +882,8 @@ HBTrieResult HBTrieIterator::next_impl(
             if ((unsigned)((item_new->chunkno + 1) * trie_arg->chunksize) <=
                 keylen) {
                 // happen only once for the first call (for each level of b-trees)
-                chunk = curkey.data() + item_new->chunkno * trie_arg->chunksize;
+                chunk = curkey.get() +
+                        (item_new->chunkno * trie_arg->chunksize);
                 if (item->chunkno+1 < item_new->chunkno) {
                     // skipped prefix exists
                     // Note: all skipped chunks should be compared using the default
@@ -883,7 +894,7 @@ HBTrieResult HBTrieIterator::next_impl(
                                 trie_arg->chunksize * (i - (item->chunkno + 1));
                         offset_key = trie_arg->chunksize * i;
                         chunkcmp = trie_arg->btree_kv_ops->cmp(
-                                curkey.data() + offset_key,
+                                curkey.get() + offset_key,
                                 (uint8_t*)hbmeta.prefix + offset_meta,
                                 trie_arg->aux);
                         if (chunkcmp < 0) {
@@ -920,7 +931,7 @@ HBTrieResult HBTrieIterator::next_impl(
             item_new = &(*item_new_it);
 
             if (item_new->leaf && chunk && trie_arg->chunksize > 0) {
-                std::vector<uint8_t> k_temp_storage(trie_arg->chunksize);
+                BTreeKVBuffer k_temp_storage{};
                 uint8_t* k_temp = k_temp_storage.data();
                 size_t _leaf_keylen, _leaf_keylen_raw = 0;
 
@@ -951,7 +962,7 @@ HBTrieResult HBTrieIterator::next_impl(
                             keylen) {
                     // Next chunk is the last chunk of the current iterator key
                     // (happens only on iterator_init(), it internally calls next()).
-                    std::vector<uint8_t> k_temp_storage(trie_arg->chunksize);
+                    BTreeKVBuffer k_temp_storage{};
                     uint8_t* k_temp = k_temp_storage.data();
                     k_temp[trie_arg->chunksize - 1] = trie_arg->chunksize;
                     if (!memcmp(k_temp, chunk, trie_arg->chunksize)) {
@@ -979,14 +990,14 @@ HBTrieResult HBTrieIterator::next_impl(
                 if (flag & HBTRIE_PARTIAL_MATCH) {
                     // return indexed key part only
                     *keylen_arg = (item->chunkno + 1) * trie_arg->chunksize;
-                    memcpy(key_buf, curkey.data(), *keylen_arg);
+                    memcpy(key_buf, curkey.get(), *keylen_arg);
                 } else if (!(flag & HBTRIE_PREFIX_MATCH_ONLY)) {
                     // read entire key from doc's meta
                     *keylen_arg = trie_arg->readkey(
                             trie_arg->doc_handle, offset, key_buf);
                     keylen = trie_arg->reform_key(
                             {static_cast<const uint8_t*>(key_buf), *keylen_arg},
-                            curkey.data());
+                            curkey.get());
                     if ((int)keylen == -1) {
                         mempool_free(bmeta_data);
                         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -1016,14 +1027,14 @@ HBTrieResult HBTrieIterator::next_impl(
             if (flag & HBTRIE_PARTIAL_MATCH) {
                 // return indexed key part only
                 *keylen_arg = (item->chunkno + 1) * trie_arg->chunksize;
-                memcpy(key_buf, curkey.data(), *keylen_arg);
+                memcpy(key_buf, curkey.get(), *keylen_arg);
             } else if (!(flag & HBTRIE_PREFIX_MATCH_ONLY)) {
                 // read entire key from doc's meta
                 *keylen_arg = trie_arg->readkey(
                         trie_arg->doc_handle, offset, key_buf);
                 keylen = trie_arg->reform_key(
                         {static_cast<const uint8_t*>(key_buf), *keylen_arg},
-                        curkey.data());
+                        curkey.get());
                 if ((int)keylen == -1) {
                     return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
@@ -1073,7 +1084,7 @@ HBTrieResult HBTrieIterator::next_value_only(std::span<uint8_t> value_buf) {
                value_buf.size(),
                trie.get_valuelen());
 
-    if (curkey.empty())
+    if (!curkey)
         return HBTrieResult::HBTRIE_RESULT_FAIL;
 
     hr = next_impl(btreeit_list.begin(),
@@ -1083,7 +1094,7 @@ HBTrieResult HBTrieIterator::next_value_only(std::span<uint8_t> value_buf) {
                    HBTRIE_PREFIX_MATCH_ONLY);
     if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         // this iterator reaches the end of hb-trie
-        curkey.clear();
+        curkey.reset();
     }
     return hr;
 }
@@ -1136,11 +1147,11 @@ HBTrieResult HBTrie::find_impl(void* key,
     HBTrieMeta hbmeta;
     metasize_t meta_size = 0;
     BtreeListItem* btreeitem = nullptr;
-    std::vector<uint8_t> k_storage(chunksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
-    std::vector<uint8_t> buf_storage(btree_nodesize);
+    std::span<uint8_t> buf_storage = get_node_buffer();
     uint8_t* buf = buf_storage.data();
-    std::vector<uint8_t> btree_value_storage(valuelen);
+    BTreeKVBuffer btree_value_storage{};
     uint8_t* btree_value = btree_value_storage.data();
     void* chunk = nullptr;
     fdb_custom_cmp_variable custom_cmp;
@@ -1342,8 +1353,7 @@ HBTrieResult HBTrie::find(std::span<const uint8_t> rawkey,
                           std::span<uint8_t> valuebuf) {
     fdb_assert(valuebuf.size() >= valuelen, valuebuf.size(), valuelen);
     int nchunk = get_nchunk_raw(rawkey.size());
-    std::vector<uint8_t> key_storage(nchunk * chunksize);
-    uint8_t* key = key_storage.data();
+    uint8_t* key = get_key_buffer(nchunk * chunksize);
     int keylen;
 
     keylen = reform_key(rawkey, key);
@@ -1357,8 +1367,7 @@ HBTrieResult HBTrie::find_offset(std::span<const uint8_t> rawkey,
                                  std::span<uint8_t> valuebuf) {
     fdb_assert(valuebuf.size() >= valuelen, valuebuf.size(), valuelen);
     int nchunk = get_nchunk_raw(rawkey.size());
-    std::vector<uint8_t> key_storage(nchunk * chunksize);
-    uint8_t* key = key_storage.data();
+    uint8_t* key = get_key_buffer(nchunk * chunksize);
     int keylen;
 
     keylen = reform_key(rawkey, key);
@@ -1373,8 +1382,7 @@ HBTrieResult HBTrie::find_partial(std::span<const uint8_t> rawkey,
                                   std::span<uint8_t> valuebuf) {
     fdb_assert(valuebuf.size() >= valuelen, valuebuf.size(), valuelen);
     int nchunk = get_nchunk_raw(rawkey.size());
-    std::vector<uint8_t> key_storage(nchunk * chunksize);
-    uint8_t* key = key_storage.data();
+    uint8_t* key = get_key_buffer(nchunk * chunksize);
     int keylen;
 
     keylen = reform_key(rawkey, key);
@@ -1390,9 +1398,8 @@ HBTrieResult HBTrie::remove_impl(std::span<const uint8_t> rawkey,
     int rawkeylen = static_cast<int>(rawkey.size());
     int nchunk = get_nchunk_raw(rawkey.size());
     int keylen;
-    std::vector<uint8_t> key_storage(nchunk * chunksize);
-    uint8_t* key = key_storage.data();
-    std::vector<uint8_t> valuebuf_storage(valuelen);
+    uint8_t* key = get_key_buffer(nchunk * chunksize);
+    BTreeKVBuffer valuebuf_storage{};
     uint8_t* valuebuf = valuebuf_storage.data();
     HBTrieResult r;
     BTreeResult br = BTreeResult::BTREE_RESULT_SUCCESS;
@@ -1417,7 +1424,7 @@ HBTrieResult HBTrie::remove_impl(std::span<const uint8_t> rawkey,
             HBTrieMeta hbmeta;
             metasize_t meta_size = 0;
             HBMetaOpt opt;
-            std::vector<uint8_t> buf_storage(btree_nodesize);
+            std::span<uint8_t> buf_storage = get_node_buffer();
             uint8_t* buf = buf_storage.data();
 
             meta_size = btreeitem->btree.read_meta(buf_storage);
@@ -1437,7 +1444,7 @@ HBTrieResult HBTrie::remove_impl(std::span<const uint8_t> rawkey,
         } else {
             if (btreeitem && btreeitem->leaf) {
                 // leaf b-tree
-                std::vector<uint8_t> k_storage(chunksize);
+                BTreeKVBuffer k_storage{};
                 uint8_t* k = k_storage.data();
                 _set_leaf_key(
                         k,
@@ -1486,11 +1493,13 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
     HBTrieMeta hbmeta;
     BTreeResult br;
     void *prefix = nullptr, *meta_value = nullptr;
-    std::vector<uint8_t> key_str_buf(HBTRIE_MAX_KEYLEN);
-    uint8_t* key_str = key_str_buf.data();
-    std::vector<uint8_t> key_buf_storage(chunksize);
+    // Not zeroed: the key is copied into it before it is used
+    auto key_str_buf = std::make_unique_for_overwrite<uint8_t[]>( // NOLINT
+            HBTRIE_MAX_KEYLEN);
+    uint8_t* key_str = key_str_buf.get();
+    BTreeKVBuffer key_buf_storage{};
     uint8_t* key_buf = key_buf_storage.data();
-    std::vector<uint8_t> value_buf_storage(valuelen);
+    BTreeKVBuffer value_buf_storage{};
     uint8_t* value_buf = value_buf_storage.data();
     std::vector<uint8_t> buf_storage(btree_nodesize);
     uint8_t* buf = buf_storage.data();
@@ -1608,6 +1617,20 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
 
 // suppose that VALUE and OLDVALUE_OUT are based on the same endian in hb+trie
 enum { HBTRIE_PARTIAL_UPDATE = (0x1) };
+std::span<uint8_t> HBTrie::get_node_buffer() {
+    if (node_scratch.size() != btree_nodesize) {
+        node_scratch.resize(btree_nodesize);
+    }
+    return node_scratch;
+}
+
+uint8_t* HBTrie::get_key_buffer(size_t size) {
+    if (key_scratch.size() < size) {
+        key_scratch.resize(size);
+    }
+    return key_scratch.data();
+}
+
 std::pair<uint8_t*, uint8_t*> HBTrie::get_doc_key_buffers() {
     if (doc_rawkey_scratch.empty()) {
         doc_rawkey_scratch.resize(HBTRIE_MAX_KEYLEN);
@@ -1636,7 +1659,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
     int prevchunkno, curchunkno;
     int cpt_node = 0;
     int leaf_cond = 0;
-    std::vector<uint8_t> k_storage(chunksize);
+    BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
 
     std::list<BtreeListItem> btreelist;
@@ -1652,11 +1675,10 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
 
     nchunk = get_nchunk_raw(rawkey.size());
 
-    std::vector<uint8_t> key_storage(nchunk * chunksize);
-    uint8_t* key = key_storage.data();
-    std::vector<uint8_t> buf_storage(btree_nodesize);
+    uint8_t* key = get_key_buffer(nchunk * chunksize);
+    std::span<uint8_t> buf_storage = get_node_buffer();
     uint8_t* buf = buf_storage.data();
-    std::vector<uint8_t> btree_value_storage(valuelen);
+    BTreeKVBuffer btree_value_storage{};
     uint8_t* btree_value = btree_value_storage.data();
     void *chunk, *chunk_new;
     bid_t bid_new, _bid;
@@ -1995,7 +2017,7 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                 // Hence, we set diffchunkno to minchunkno iff two keys are
                 // identified as the same key by the custom compare function.
                 // Otherwise, diffchunkno is always set to curchunkno.
-                std::vector<uint8_t> k_doc_storage(chunksize);
+                BTreeKVBuffer k_doc_storage{};
                 uint8_t* k_doc = k_doc_storage.data();
                 _set_leaf_key(k,
                               {static_cast<const uint8_t*>(chunk),

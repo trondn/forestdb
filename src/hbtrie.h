@@ -292,6 +292,25 @@ private:
      */
     std::pair<uint8_t*, uint8_t*> get_doc_key_buffers();
 
+    /**
+     * Scratch buffer for a b-tree node (its meta data), and for the
+     * reformed key of an operation, reused like the document key buffers.
+     */
+    std::vector<uint8_t> node_scratch;
+    std::vector<uint8_t> key_scratch;
+
+    /**
+     * Return the scratch buffer for a b-tree node (btree_nodesize bytes),
+     * allocating it on first use.
+     */
+    std::span<uint8_t> get_node_buffer();
+
+    /**
+     * Return the scratch buffer for the reformed key of an operation,
+     * with room for at least size bytes.
+     */
+    uint8_t* get_key_buffer(size_t size);
+
     int get_nchunk_raw(size_t rawkeylen);
     int get_nchunk(void* key, int keylen);
     int reform_key_reverse(void* key, int keylen);
@@ -390,7 +409,8 @@ struct HBTrieIterator {
 
     HBTrie trie;
     std::list<HBTrieIteratorItem> btreeit_list;
-    std::vector<uint8_t> curkey;
+    /** The current key (HBTRIE_MAX_KEYLEN bytes), null when not set. */
+    std::unique_ptr<uint8_t[]> curkey;
     size_t keylen = 0;
     uint8_t flags = 0;
 #define HBTRIE_ITERATOR_REV    0x01
