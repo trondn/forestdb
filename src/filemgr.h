@@ -317,7 +317,7 @@ struct FileMgr {
      * @param fhandle Pointer to FDB file handle.
      * @return True if successfully added.
      */
-    bool fhandle_add(void* fhandle);
+    bool fhandle_add(fdb_file_handle* fhandle);
 
     /**
      * Remove a FDB file handle from the superblock's global index.
@@ -325,7 +325,7 @@ struct FileMgr {
      * @param fhandle Pointer to FDB file handle.
      * @return True if successfully removed.
      */
-    bool fhandle_remove(void* fhandle);
+    bool fhandle_remove(fdb_file_handle* fhandle);
 
     uint64_t get_pos() {
         return pos.load();
@@ -866,7 +866,7 @@ struct FileMgr {
     /**
      * Index for fdb_file_handle belonging to the same filemgr handle.
      */
-    std::unordered_set<void*> fhandle_idx;
+    std::unordered_set<fdb_file_handle*> fhandle_idx;
     /**
      * Protects the file handle index.
      */

@@ -67,8 +67,7 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
     FileMgr* file = fhandle->root->file;
 
     std::scoped_lock fhandle_idx_guard(file->fhandle_idx_lock);
-    for (void* raw_fhandle : file->fhandle_idx) {
-        auto* file_handle = static_cast<fdb_file_handle*>(raw_fhandle);
+    for (fdb_file_handle* file_handle : file->fhandle_idx) {
         std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
         for (fdb_kvs_handle* opened_handle : file_handle->handles) {
             if ((opened_handle->kvs && opened_handle->kvs->id == kv_id) ||
@@ -1892,8 +1891,7 @@ bool _fdb_kvs_is_busy(fdb_file_handle *fhandle)
     FileMgr* file = fhandle->root->file;
 
     std::scoped_lock fhandle_idx_guard(file->fhandle_idx_lock);
-    for (void* raw_fhandle : file->fhandle_idx) {
-        auto* file_handle = static_cast<fdb_file_handle*>(raw_fhandle);
+    for (fdb_file_handle* file_handle : file->fhandle_idx) {
         std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
         if (!file_handle->handles.empty()) {
             ret = true;
@@ -2400,7 +2398,6 @@ StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
     bid_t hdr_bid, last_wal_bid;
     filemgr_header_revnum_t hdr_revnum;
     filemgr_header_revnum_t cur_revnum;
-    fdb_file_handle* fhandle = nullptr;
     StaleHeaderInfo ret;
 
     memset(hdr_buf, 0, handle->config.blocksize*sizeof(uint8_t));
@@ -2411,11 +2408,10 @@ StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
             handle->file->fhandle_idx_lock);
 
     // check all opened file handles
-    for (void* raw_fhandle : handle->file->fhandle_idx) {
-        fhandle = static_cast<fdb_file_handle*>(raw_fhandle);
-        std::unique_lock<std::mutex> fhandle_guard(fhandle->mutex);
+    for (fdb_file_handle* cur_fhandle : handle->file->fhandle_idx) {
+        std::unique_lock<std::mutex> fhandle_guard(cur_fhandle->mutex);
         // check all opened KVS handles belonging to the file handle
-        for (fdb_kvs_handle* opened_handle : fhandle->handles) {
+        for (fdb_kvs_handle* opened_handle : cur_fhandle->handles) {
             if (!opened_handle->shandle) {
                 // Only consider active snapshot handles since non-snapshot
                 // handles will get synced upon their next forestdb api call.

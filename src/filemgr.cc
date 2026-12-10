@@ -2748,12 +2748,12 @@ void FileMgr::mark_stale(bid_t offset, size_t length) {
     }
 }
 
-bool FileMgr::fhandle_add(void* fhandle) {
+bool FileMgr::fhandle_add(fdb_file_handle* fhandle) {
     std::scoped_lock fhandle_idx_guard(fhandle_idx_lock);
     return fhandle_idx.insert(fhandle).second;
 }
 
-bool FileMgr::fhandle_remove(void* fhandle) {
+bool FileMgr::fhandle_remove(fdb_file_handle* fhandle) {
     std::scoped_lock fhandle_idx_guard(fhandle_idx_lock);
     return fhandle_idx.erase(fhandle) > 0;
 }
