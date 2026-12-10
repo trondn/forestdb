@@ -17,6 +17,7 @@ cb_add_test_executable(forestdb_unit_tests
                        intrusive_gtest.cc
                        raii_utils_gtest.cc
                        state_guards_gtest.cc
+                       system_resource_stats_gtest.cc
                        ${ROOT_SRC}/blockcache.cc
                        ${ROOT_SRC}/btree.cc
                        ${ROOT_SRC}/btree_fast_str_kv.cc
@@ -34,6 +35,7 @@ cb_add_test_executable(forestdb_unit_tests
                        ${ROOT_SRC}/wal.cc
                        ${ROOT_UTILS}/crc32.cc
                        ${ROOT_UTILS}/debug.cc
+                       ${ROOT_UTILS}/system_resource_stats.cc
                        ${ROOT_UTILS}/time_utils.cc)
 target_link_libraries(forestdb_unit_tests
                       forestdb_platform
