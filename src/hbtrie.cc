@@ -1577,8 +1577,8 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
                 memcpy(key_str + pre_str_len, item.key.data(), item.key.size());
             }
             if (insert({key_str, pre_str_len + item.key.size()},
-                       item.value.data(),
-                       value_buf) ==
+                       item.value,
+                       {value_buf, valuelen}) ==
                 HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
             }
@@ -2252,13 +2252,29 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
 }
 
 HBTrieResult HBTrie::insert(std::span<const uint8_t> rawkey,
-                            void* value,
-                            void* oldvalue_out) {
-    return insert_impl(rawkey, value, oldvalue_out, 0x0);
+                            std::span<const uint8_t> value,
+                            std::span<uint8_t> oldvalue_out) {
+    fdb_assert(value.size() >= valuelen, value.size(), valuelen);
+    if (!oldvalue_out.empty()) {
+        fdb_assert(
+                oldvalue_out.size() >= valuelen, oldvalue_out.size(), valuelen);
+    }
+    return insert_impl(rawkey,
+                       const_cast<uint8_t*>(value.data()),
+                       oldvalue_out.empty() ? nullptr : oldvalue_out.data(),
+                       0x0);
 }
 
 HBTrieResult HBTrie::insert_partial(std::span<const uint8_t> rawkey,
-                                    void* value,
-                                    void* oldvalue_out) {
-    return insert_impl(rawkey, value, oldvalue_out, HBTRIE_PARTIAL_UPDATE);
+                                    std::span<const uint8_t> value,
+                                    std::span<uint8_t> oldvalue_out) {
+    fdb_assert(value.size() >= valuelen, value.size(), valuelen);
+    if (!oldvalue_out.empty()) {
+        fdb_assert(
+                oldvalue_out.size() >= valuelen, oldvalue_out.size(), valuelen);
+    }
+    return insert_impl(rawkey,
+                       const_cast<uint8_t*>(value.data()),
+                       oldvalue_out.empty() ? nullptr : oldvalue_out.data(),
+                       HBTRIE_PARTIAL_UPDATE);
 }
