@@ -3654,6 +3654,105 @@ static void rollback_after_cancelled_compaction_test() {
     TEST_RESULT("rollback after cancelled compaction");
 }
 
+/** State shared with cancel_in_delta_phase_cb(). */
+struct CancelInDeltaPhaseCtx {
+    /** Writer handle used to add delta documents during the compaction. */
+    fdb_file_handle* writer_file = nullptr;
+    fdb_kvs_handle* writer = nullptr;
+    /** Number of FDB_CS_END callbacks seen. */
+    int ends = 0;
+    /** Number of FDB_CS_BEGIN callbacks seen. */
+    int begins = 0;
+    /** Set when the delta phase starts, to make the canceller cancel. */
+    std::atomic<bool> in_delta_phase{false};
+};
+
+/**
+ * Compaction callback for cancel_in_delta_phase_test(): writes more
+ * documents when the first phase ends (so there's delta to move), and
+ * holds the delta phase at its start until it has been cancelled.
+ */
+static fdb_compact_decision cancel_in_delta_phase_cb(
+        fdb_file_handle*,
+        fdb_compaction_status status,
+        const char*,
+        fdb_doc*,
+        uint64_t,
+        uint64_t,
+        void* ctx) {
+    auto& state = *static_cast<CancelInDeltaPhaseCtx*>(ctx);
+    if (status == FDB_CS_END && state.ends++ == 0) {
+        set_compact_upto_rollback_docs(state.writer, 20, "delta");
+        fdb_commit(state.writer_file, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    } else if (status == FDB_CS_BEGIN && state.begins++ == 1) {
+        // second begin: the delta phase. fdb_cancel_compaction() blocks
+        // until the compaction stops, so it's called from another thread;
+        // give it time to request the cancellation.
+        state.in_delta_phase = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    return FDB_CS_KEEP_DOC;
+}
+
+/**
+ * Cancel a compaction while it moves the delta documents. The compaction
+ * temporarily replaces the log callback of the handle's DocioHandle with
+ * a local one, and used to return without restoring it, leaving the
+ * handle with a dangling log callback.
+ */
+static void cancel_in_delta_phase_test() {
+    TEST_INIT();
+    fdb_file_handle* compact_file;
+    CancelInDeltaPhaseCtx state;
+
+    remove_files_with_prefix("compact_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+    fconfig.compaction_threshold = 0;
+    fdb_config compact_config = fconfig;
+    compact_config.compaction_cb = cancel_in_delta_phase_cb;
+    compact_config.compaction_cb_mask = FDB_CS_BEGIN | FDB_CS_END;
+    compact_config.compaction_cb_ctx = &state;
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&state.writer_file, "./compact_test1", &fconfig));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_kvs_open_default(
+                        state.writer_file, &state.writer, &kvs_config));
+    set_compact_upto_rollback_docs(state.writer, 20, "initial");
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(state.writer_file, FDB_COMMIT_MANUAL_WAL_FLUSH));
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&compact_file, "./compact_test1", &compact_config));
+    fdb_kvs_handle* root = compact_file->root;
+    ErrLogCallback* const original_cb = root->dhandle->get_log_callback();
+
+    std::thread canceller([&]() {
+        while (!state.in_delta_phase) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_cancel_compaction(compact_file));
+    });
+    fdb_status status = fdb_compact(compact_file, "./compact_test2");
+    canceller.join();
+    TEST_CHK_EQ(FDB_RESULT_COMPACTION_CANCELLATION, status);
+    TEST_CHK(state.in_delta_phase);
+
+    // The log callback must have been restored
+    TEST_CHK(original_cb == root->dhandle->get_log_callback());
+
+    check_compact_upto_rollback_docs(
+            state.writer, 20, "delta", "cancel in delta phase");
+
+    fdb_close(compact_file);
+    fdb_close(state.writer_file);
+    fdb_shutdown();
+    TEST_RESULT("cancel compaction in delta phase");
+}
+
 void wal_delete_compact_upto_test()
 {
     TEST_INIT();
@@ -4659,6 +4758,7 @@ int main(){
     rollback_after_compaction_by_other_handle_test("kv1");
     rollback_after_compaction_by_other_handle_test(nullptr);
     rollback_after_cancelled_compaction_test();
+    cancel_in_delta_phase_test();
     compaction_callback_test(true); // multi kv instance mode
     compaction_callback_test(false); // single kv instance mode
     compact_wo_reopen_test();

@@ -5987,9 +5987,16 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
         }
     }
 
-    // Temporarily disable log callback function
+    // Temporarily disable log callback function. Restore it when leaving
+    // this function (also on early returns and exceptions), as the
+    // handle may otherwise be left pointing at dummy_cb after it's gone.
     log_callback = handle->dhandle->get_log_callback();
     handle->dhandle->set_log_callback(nullptr);
+    ErrLogCallback dummy_cb;
+    dummy_cb.callback = fdb_dummy_log_callback;
+    dummy_cb.ctx_data = nullptr;
+    ScopeExit restore_log_callback(
+            [&]() { handle->dhandle->set_log_callback(log_callback); });
 
     const auto start_time = std::chrono::steady_clock::now();
 
@@ -6208,12 +6215,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
         } else {
             bool first_doc_in_block = true;
             uint64_t offset_original = offset;
-            ErrLogCallback* original_cb;
-            ErrLogCallback dummy_cb;
-
-            original_cb = handle->dhandle->get_log_callback();
-            dummy_cb.callback = fdb_dummy_log_callback;
-            dummy_cb.ctx_data = nullptr;
+            ErrLogCallback* original_cb = handle->dhandle->get_log_callback();
 
             do {
                 uint64_t _offset;
@@ -6439,8 +6441,6 @@ move_delta_next_loop:
                                          handle->config.compaction_cb_ctx);
         }
     }
-
-    handle->dhandle->set_log_callback(log_callback);
 
     return fs;
 }
