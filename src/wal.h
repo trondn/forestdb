@@ -55,16 +55,16 @@ struct SnapHandle;
 struct WalItem {
     IntrusiveListHook<WalItem> list_elem; // for wal_item_header's 'items'
     IntrusiveAvlHook<WalItem> avl_seq; // used for indexing by sequence number
-    WalItemHeader* header;
-    Transaction* txn;
-    uint64_t txn_id; // used to track closed transactions
-    SnapHandle* shandle; // Pointer into wal_snapshot_tree for KV Store
-    wal_item_action action;
-    std::atomic<uint8_t> flag;
-    uint32_t doc_size;
-    uint64_t offset;
-    fdb_seqnum_t seqnum;
-    uint64_t old_offset;
+    WalItemHeader* header{nullptr};
+    Transaction* txn{nullptr};
+    uint64_t txn_id{0}; // used to track closed transactions
+    SnapHandle* shandle{nullptr}; // Pointer into wal_snapshot_tree for KV Store
+    wal_item_action action{WAL_ACT_INSERT};
+    std::atomic<uint8_t> flag{0};
+    uint32_t doc_size{0};
+    uint64_t offset{0};
+    fdb_seqnum_t seqnum{0};
+    uint64_t old_offset{0};
     union { // for offset-based sorting for WAL flush
         IntrusiveListHook<WalItem> list_elem_txn{}; // for transaction
         IntrusiveAvlHook<WalItem> avl_flush;
@@ -80,9 +80,9 @@ struct WalTxnItems {
 
 struct WalItemHeader {
     IntrusiveAvlHook<WalItemHeader> avl_key;
-    void* key;
-    uint16_t keylen;
-    uint8_t chunksize;
+    void* key{nullptr};
+    uint16_t keylen{0};
+    uint8_t chunksize{0};
     IntrusiveList<WalItem, &WalItem::list_elem> items;
 };
 
