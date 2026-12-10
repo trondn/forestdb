@@ -336,9 +336,40 @@ struct HBTrieIterator {
     HBTrieResult reset();
     /** Move the cursor to the end; prev() then returns the last key. */
     HBTrieResult last();
-    HBTrieResult prev(void* key_buf, size_t* keylen_arg, void* value_buf);
-    HBTrieResult next(void* key_buf, size_t* keylen_arg, void* value_buf);
-    HBTrieResult next_value_only(void* value_buf);
+    /**
+     * Move the cursor to the previous key and return it.
+     *
+     * @param key_buf receives the key; it must be large enough for the
+     *        largest key in the trie (HBTRIE_MAX_KEYLEN for a key trie)
+     * @param keylen_arg receives the length of the key in key_buf
+     * @param value_buf receives the value; at least valuelen bytes
+     * @return HBTRIE_RESULT_SUCCESS, or HBTRIE_RESULT_FAIL when there are
+     *         no more keys
+     */
+    HBTrieResult prev(std::span<uint8_t> key_buf,
+                      size_t* keylen_arg,
+                      std::span<uint8_t> value_buf);
+    /**
+     * Move the cursor to the next key and return it.
+     *
+     * @param key_buf receives the key; it must be large enough for the
+     *        largest key in the trie (HBTRIE_MAX_KEYLEN for a key trie)
+     * @param keylen_arg receives the length of the key in key_buf
+     * @param value_buf receives the value; at least valuelen bytes
+     * @return HBTRIE_RESULT_SUCCESS, or HBTRIE_RESULT_FAIL when there are
+     *         no more keys
+     */
+    HBTrieResult next(std::span<uint8_t> key_buf,
+                      size_t* keylen_arg,
+                      std::span<uint8_t> value_buf);
+    /**
+     * Move the cursor to the next key and return only its value.
+     *
+     * @param value_buf receives the value; at least valuelen bytes
+     * @return HBTRIE_RESULT_SUCCESS, or HBTRIE_RESULT_FAIL when there are
+     *         no more keys
+     */
+    HBTrieResult next_value_only(std::span<uint8_t> value_buf);
 
     HBTrie trie;
     std::list<HBTrieIteratorItem> btreeit_list;

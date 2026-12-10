@@ -5107,7 +5107,8 @@ static fdb_status _fdb_compact_move_docs(fdb_kvs_handle* handle,
     }
 
     while (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-        hr = it.next_value_only((void*)&offset);
+        hr = it.next_value_only(
+                {reinterpret_cast<uint8_t*>(&offset), sizeof(offset)});
         fs = handle->bhandle->end();
         if (fs != FDB_RESULT_SUCCESS) {
             break;
