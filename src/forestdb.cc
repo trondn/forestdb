@@ -281,8 +281,8 @@ void fdb_fetch_header(uint64_t version,
 inline filemgr_header_revnum_t _fdb_get_header_revnum(fdb_kvs_handle* handle,
                                                       bid_t bid) {
     std::vector<uint8_t> buf_storage(handle->file->blocksize);
-    uint8_t* buf = buf_storage.data();
-    auto header = handle->file->fetch_header(bid, buf, &handle->log_callback);
+    auto header =
+            handle->file->fetch_header(bid, buf_storage, &handle->log_callback);
     if (!header) {
         return 0;
     }
@@ -292,8 +292,8 @@ inline filemgr_header_revnum_t _fdb_get_header_revnum(fdb_kvs_handle* handle,
 inline filemgr_header_revnum_t _fdb_get_bmp_revnum(fdb_kvs_handle* handle,
                                                    bid_t bid) {
     std::vector<uint8_t> buf_storage(handle->file->blocksize);
-    uint8_t* buf = buf_storage.data();
-    auto header = handle->file->fetch_header(bid, buf, &handle->log_callback);
+    auto header =
+            handle->file->fetch_header(bid, buf_storage, &handle->log_callback);
     if (!header) {
         return 0;
     }
@@ -2820,7 +2820,7 @@ void fdb_sync_db_header(fdb_kvs_handle *handle)
     if (handle->cur_header_revnum != cur_revnum) {
         std::vector<uint8_t> buffer(handle->file->blocksize);
         void* header_buf = buffer.data();
-        const auto header = handle->file->get_header(header_buf);
+        const auto header = handle->file->get_header(buffer);
         const size_t header_len = header.len;
         const bid_t hdr_bid = header.bid;
         const filemgr_header_revnum_t revnum = header.revnum;
@@ -2946,7 +2946,7 @@ std::expected<file_status_t, fdb_status> fdb_check_file_reopen(
             std::string target;
             FileMgr* target_file = nullptr;
             while (true) {
-                header_len = handle->file->get_header(buf).len;
+                header_len = handle->file->get_header(buf_storage).len;
                 (void)header_len;
                 fdb_fetch_header(handle->file->version,
                                  buf,
@@ -5414,8 +5414,8 @@ static fdb_status _fdb_compact_move_docs_upto_marker(
     old_hdr_revnum = last_hdr_revnum;
 
     while (marker_revnum < old_hdr_revnum) {
-        auto prev = rhandle->file->fetch_prev_header(
-                old_hdr_bid, nullptr, log_callback);
+        auto prev =
+                rhandle->file->fetch_prev_header(old_hdr_bid, {}, log_callback);
         if (!prev) { // LCOV_EXCL_START
             return FDB_RESULT_READ_FAIL;
         } // LCOV_EXCL_STOP
@@ -5728,7 +5728,7 @@ static fdb_status _fdb_compact_replay_rollback(
         std::vector<uint8_t> hdr_buf(new_file->blocksize);
         std::optional<FileMgrHeaderInfo> header;
         if (auto latest = new_file->fetch_header(
-                    new_file->get_header_bid(), hdr_buf.data(), log_callback)) {
+                    new_file->get_header_bid(), hdr_buf, log_callback)) {
             header = *latest;
         }
         bool found = false;
@@ -5774,7 +5774,7 @@ static fdb_status _fdb_compact_replay_rollback(
                 *revnum = header->revnum;
             } else {
                 header = new_file->fetch_prev_header(
-                        header->bid, hdr_buf.data(), log_callback);
+                        header->bid, hdr_buf, log_callback);
             }
         }
         if (!found) {
@@ -6071,7 +6071,7 @@ static fdb_status _fdb_compact_move_delta(fdb_kvs_handle* handle,
                 // Read the KV sequence numbers from the old file's commit header
                 // and copy them into the new_file.
                 auto header = handle->file->fetch_header(
-                        offset / blocksize, hdr_buf, nullptr);
+                        offset / blocksize, hdr_buf_storage, nullptr);
                 if (!header) {
                     fs = header.error();
                     // Invalid and corrupted header.

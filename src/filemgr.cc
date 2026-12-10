@@ -911,12 +911,13 @@ void FileMgr::set_seqnum(fdb_seqnum_t seqnum) {
     header.seqnum = seqnum;
 }
 
-FileMgrHeaderInfo FileMgr::get_header(void* buf) {
+FileMgrHeaderInfo FileMgr::get_header(std::span<uint8_t> buf) {
     FileMgrHeaderInfo info;
     std::scoped_lock file_guard(file_lock);
 
-    if (header.size > 0) {
-        memcpy(buf, header.data, header.size);
+    if (header.size > 0 && !buf.empty()) {
+        fdb_assert(buf.size() >= header.size, buf.size(), header.size);
+        memcpy(buf.data(), header.data, header.size);
     }
     info.bid = get_header_bid();
     info.len = header.size;
@@ -928,7 +929,7 @@ FileMgrHeaderInfo FileMgr::get_header(void* buf) {
 }
 
 std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
-        bid_t bid, void* buf, ErrLogCallback* log_callback) {
+        bid_t bid, std::span<uint8_t> buf, ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
     filemgr_header_len_t hdr_len;
     uint64_t _deltasize, _bmp_revnum;
@@ -990,7 +991,10 @@ std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
            sizeof(hdr_len));
     hdr_len = _endian_decode(hdr_len);
 
-    memcpy(buf, _buf, hdr_len);
+    if (!buf.empty()) {
+        fdb_assert(buf.size() >= hdr_len, buf.size(), hdr_len);
+        memcpy(buf.data(), _buf, hdr_len);
+    }
     info.len = hdr_len;
     info.version = magic;
 
@@ -1027,7 +1031,7 @@ std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
 }
 
 std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
-        bid_t bid, void* buf, ErrLogCallback* log_callback) {
+        bid_t bid, std::span<uint8_t> buf, ErrLogCallback* log_callback) {
     uint8_t marker[BLK_MARKER_SIZE];
     fdb_seqnum_t _seqnum;
     filemgr_header_revnum_t _revnum, cur_revnum, prev_revnum;
@@ -1152,8 +1156,9 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
                sizeof(hdr_len));
         hdr_len = _endian_decode(hdr_len);
 
-        if (buf) {
-            memcpy(buf, _buf, hdr_len);
+        if (!buf.empty()) {
+            fdb_assert(buf.size() >= hdr_len, buf.size(), hdr_len);
+            memcpy(buf.data(), _buf, hdr_len);
         }
         memcpy(&_revnum, _buf + hdr_len,
                sizeof(filemgr_header_revnum_t));
