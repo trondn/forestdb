@@ -247,7 +247,11 @@ void* BTreeBlkHandle::read_impl(bid_t bid, int sb_no) {
                                   true);
     } else {
         // normal read
-        status = file->read(block->bid, block->addr, log_callback, true);
+        status = file->read(
+                block->bid,
+                {static_cast<uint8_t*>(block->addr), file->blocksize},
+                log_callback,
+                true);
     }
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(log_callback,
@@ -699,7 +703,10 @@ fdb_status BTreeBlkHandle::write_dirty_block(BTreeBlkBlock* block) {
                 block->bid, block->addr, dirty_update_writer, log_callback);
     } else {
         // normal write into file
-        status = file->write(block->bid, block->addr, log_callback);
+        status = file->write(
+                block->bid,
+                {static_cast<uint8_t*>(block->addr), file->blocksize},
+                log_callback);
     }
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(log_callback,

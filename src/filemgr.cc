@@ -946,7 +946,7 @@ std::expected<FileMgrHeaderInfo, fdb_status> FileMgr::fetch_header(
     TempBuffer temp_buffer;
     uint8_t* _buf = temp_buffer.data();
 
-    status = read(bid, _buf, log_callback, true);
+    status = read(bid, {_buf, blocksize}, log_callback, true);
 
     if (status != FDB_RESULT_SUCCESS) {
         fdb_log(log_callback,
@@ -1053,7 +1053,8 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
         // Get prev_bid from the current header.
         // Since the current header is already cached during the previous
         // operation, no disk I/O will be triggered.
-        if (read(bid, _buf, log_callback, true) != FDB_RESULT_SUCCESS) {
+        if (read(bid, {_buf, blocksize}, log_callback, true) !=
+            FDB_RESULT_SUCCESS) {
             break;
         }
 
@@ -1106,7 +1107,7 @@ std::optional<FileMgrHeaderInfo> FileMgr::fetch_prev_header(
         }
 
         // Read the prev header
-        fdb_status fs = read(bid, _buf, log_callback, true);
+        fdb_status fs = read(bid, {_buf, blocksize}, log_callback, true);
         if (fs != FDB_RESULT_SUCCESS) {
             fdb_log(log_callback,
                     fs,
@@ -1654,13 +1655,14 @@ uint64_t FileMgr::flush_immutable(ErrLogCallback* log_callback) {
 }
 
 fdb_status FileMgr::read(bid_t bid,
-                         void* buf,
+                         std::span<uint8_t> buf,
                          ErrLogCallback* log_callback,
                          bool read_on_cache_miss) {
     ssize_t r;
     uint64_t pos = bid * blocksize;
     fdb_status status = FDB_RESULT_SUCCESS;
     uint64_t curr_pos = this->pos.load();
+    fdb_assert(buf.size() >= blocksize, buf.size(), blocksize);
 
     if (pos >= curr_pos) {
         fdb_log(log_callback,
@@ -1682,10 +1684,7 @@ fdb_status FileMgr::read(bid_t bid,
             block_guard = block_locks.lock_shared(bid);
         }
 
-        r = bcache_read(
-                this,
-                bid,
-                std::span<uint8_t>(static_cast<uint8_t*>(buf), blocksize));
+        r = bcache_read(this, bid, buf.first(blocksize));
         if (r == 0) {
             // cache miss
             if (!read_on_cache_miss) {
@@ -1700,7 +1699,7 @@ fdb_status FileMgr::read(bid_t bid,
             }
 
             // if normal file, just read a block
-            auto read = filemgr_read_block(this, buf, bid);
+            auto read = filemgr_read_block(this, buf.data(), bid);
             if (!read) {
                 _log_errno_str(
                         log_callback, read.error(), "READ", filename.c_str());
@@ -1712,11 +1711,11 @@ fdb_status FileMgr::read(bid_t bid,
                         bid,
                         filename.c_str());
                 if (!log_callback || !log_callback->callback) {
-                    dbg_print_buf(buf, blocksize, true, 16);
+                    dbg_print_buf(buf.data(), blocksize, true, 16);
                 }
                 return status;
             }
-            status = _filemgr_crc32_check(this, buf);
+            status = _filemgr_crc32_check(this, buf.data());
             if (status != FDB_RESULT_SUCCESS) {
                 _log_errno_str(log_callback, status, "READ", filename.c_str());
                 fdb_log(log_callback,
@@ -1725,19 +1724,17 @@ fdb_status FileMgr::read(bid_t bid,
                         "file '{}' : marker {:x}\n",
                         bid,
                         filename.c_str(),
-                        *((uint8_t*)buf + blocksize - 1));
+                        buf[blocksize - 1]);
                 if (!log_callback || !log_callback->callback) {
-                    dbg_print_buf(buf, blocksize, true, 16);
+                    dbg_print_buf(buf.data(), blocksize, true, 16);
                 }
                 return status;
             }
-            r = bcache_write(
-                    this,
-                    bid,
-                    std::span<const uint8_t>(static_cast<const uint8_t*>(buf),
-                                             blocksize),
-                    bcache_dirty_t::BCACHE_REQ_CLEAN,
-                    false);
+            r = bcache_write(this,
+                             bid,
+                             buf.first(blocksize),
+                             bcache_dirty_t::BCACHE_REQ_CLEAN,
+                             false);
             if (r != global_config.blocksize) {
                 _log_errno_str(
                         log_callback, (fdb_status)r, "WRITE", filename.c_str());
@@ -1750,7 +1747,7 @@ fdb_status FileMgr::read(bid_t bid,
                         filename.c_str(),
                         r);
                 if (!log_callback || !log_callback->callback) {
-                    dbg_print_buf(buf, blocksize, true, 16);
+                    dbg_print_buf(buf.data(), blocksize, true, 16);
                 }
                 return status;
             }
@@ -1766,7 +1763,7 @@ fdb_status FileMgr::read(bid_t bid,
             return FDB_RESULT_READ_FAIL;
         }
 
-        auto read = filemgr_read_block(this, buf, bid);
+        auto read = filemgr_read_block(this, buf.data(), bid);
         if (!read) {
             _log_errno_str(
                     log_callback, read.error(), "READ", filename.c_str());
@@ -1778,12 +1775,12 @@ fdb_status FileMgr::read(bid_t bid,
                     bid,
                     filename.c_str());
             if (!log_callback || !log_callback->callback) {
-                dbg_print_buf(buf, blocksize, true, 16);
+                dbg_print_buf(buf.data(), blocksize, true, 16);
             }
             return status;
         }
 
-        status = _filemgr_crc32_check(this, buf);
+        status = _filemgr_crc32_check(this, buf.data());
         if (status != FDB_RESULT_SUCCESS) {
             _log_errno_str(log_callback, status, "READ", filename.c_str());
             fdb_log(log_callback,
@@ -1792,9 +1789,9 @@ fdb_status FileMgr::read(bid_t bid,
                     "'{}' : marker {:x} (block cache disabled)\n",
                     bid,
                     filename.c_str(),
-                    *((uint8_t*)buf + blocksize - 1));
+                    buf[blocksize - 1]);
             if (!log_callback || !log_callback->callback) {
-                dbg_print_buf(buf, blocksize, true, 16);
+                dbg_print_buf(buf.data(), blocksize, true, 16);
             }
             return status;
         }
@@ -1956,13 +1953,15 @@ fdb_status FileMgr::write_offset(bid_t bid,
     return FDB_RESULT_SUCCESS;
 }
 
-fdb_status FileMgr::write(bid_t bid, void* buf, ErrLogCallback* log_callback) {
-    return write_offset(
-            bid,
-            0,
-            std::span<uint8_t>(static_cast<uint8_t*>(buf), blocksize),
-            false, // TODO: track immutability of index blk
-            log_callback);
+fdb_status FileMgr::write(bid_t bid,
+                          std::span<uint8_t> buf,
+                          ErrLogCallback* log_callback) {
+    fdb_assert(buf.size() >= blocksize, buf.size(), blocksize);
+    return write_offset(bid,
+                        0,
+                        buf.first(blocksize),
+                        false, // TODO: track immutability of index blk
+                        log_callback);
 }
 
 /**
@@ -2736,7 +2735,7 @@ std::vector<StaleData> FileMgr::actual_stale_regions(bid_t offset,
 
         if (remaining) {
             // get next BID
-            read(cur_bid, buf, nullptr, true);
+            read(cur_bid, buf_storage, nullptr, true);
             memcpy(&blk_meta, buf + blocksize, sizeof(blk_meta));
             cur_bid = _endian_decode(blk_meta.next_bid);
             cur_pos = 0; // beginning of the block
@@ -2816,7 +2815,7 @@ inline void filemgr_dirty_update_flush(FileMgr* file,
     // Flush all dirty blocks belonging to this dirty update entry
     for (const auto& [bid, block] : node->dirty_blocks) {
         if (file->is_writable(bid) && !block.immutable) {
-            file->write(bid, block.addr.get(), log_callback);
+            file->write(bid, {block.addr.get(), file->blocksize}, log_callback);
         }
     }
     node->expired = true;
@@ -3000,7 +2999,10 @@ fdb_status FileMgr::read_dirty(bid_t bid,
     }
 
     // not exist in both dirty update entries .. call read()
-    return read(bid, buf, log_callback, read_on_cache_miss);
+    return read(bid,
+                {static_cast<uint8_t*>(buf), blocksize},
+                log_callback,
+                read_on_cache_miss);
 }
 
 fdb_seqnum_t _fdb_kvs_get_seqnum(KvsHeader* kv_header, fdb_kvs_id_t id) {

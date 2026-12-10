@@ -411,7 +411,7 @@ struct FileMgr {
     uint64_t flush_immutable(ErrLogCallback* log_callback);
 
     fdb_status read(bid_t bid,
-                    void* buf,
+                    std::span<uint8_t> buf,
                     ErrLogCallback* log_callback,
                     bool read_on_cache_miss);
 
@@ -421,7 +421,9 @@ struct FileMgr {
                             bool final_write,
                             ErrLogCallback* log_callback);
 
-    fdb_status write(bid_t bid, void* buf, ErrLogCallback* log_callback);
+    fdb_status write(bid_t bid,
+                     std::span<uint8_t> buf,
+                     ErrLogCallback* log_callback);
 
     /**
      * Write consecutive blocks to the file.

@@ -604,8 +604,10 @@ fdb_status DocioHandle::read_through_buffer(bid_t bid,
 
     // to reduce the overhead from memcpy the same block
     if (lastbid != bid) {
-        status = file->read(
-                bid, readbuffer.get(), log_callback, read_on_cache_miss);
+        status = file->read(bid,
+                            {readbuffer.get(), file->blocksize},
+                            log_callback,
+                            read_on_cache_miss);
         if (status != FDB_RESULT_SUCCESS) {
             if (read_on_cache_miss) {
                 fdb_log(log_callback,
