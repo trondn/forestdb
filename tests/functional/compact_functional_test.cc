@@ -3753,6 +3753,65 @@ static void cancel_in_delta_phase_test() {
     TEST_RESULT("cancel compaction in delta phase");
 }
 
+/**
+ * A handle on a compacted file is moved to the new file on its next
+ * operation. If the new file can't be opened, the operation must fail
+ * instead of carrying on with the closed handle.
+ */
+static void reopen_after_compaction_fails_test() {
+    TEST_INIT();
+    fdb_file_handle* compact_file;
+    fdb_file_handle* stale_file;
+    fdb_kvs_handle* compact_db;
+    fdb_kvs_handle* stale_db;
+
+    remove_files_with_prefix("compact_test");
+
+    fdb_config fconfig = fdb_get_default_config();
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fconfig.flags = FDB_OPEN_FLAG_CREATE;
+    fconfig.compaction_threshold = 0;
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&compact_file, "./compact_test1", &fconfig));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_kvs_open_default(compact_file, &compact_db, &kvs_config));
+    set_compact_upto_rollback_docs(compact_db, 10, "value");
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_commit(compact_file, FDB_COMMIT_MANUAL_WAL_FLUSH));
+
+    // A second handle which must not create the compacted file when it
+    // follows the compaction
+    fdb_config stale_config = fconfig;
+    stale_config.flags = 0;
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_open(&stale_file, "./compact_test1", &stale_config));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_kvs_open_default(stale_file, &stale_db, &kvs_config));
+
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS,
+                fdb_compact(compact_file, "./compact_test2"));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_close(compact_file));
+    TEST_CHK(std::filesystem::remove("./compact_test2"));
+
+    // The reopen fails, and so must the operations which trigger it
+    void* value = nullptr;
+    size_t valuelen = 0;
+    TEST_CHK(fdb_get_kv(stale_db, "key0", 4, &value, &valuelen) !=
+             FDB_RESULT_SUCCESS);
+    TEST_CHK(value == nullptr);
+
+    // The handle is closed, but can still be used (and fails) and closed
+    TEST_CHK_EQ(FDB_RESULT_FILE_NOT_OPEN,
+                fdb_get_kv(stale_db, "key0", 4, &value, &valuelen));
+    TEST_CHK_EQ(FDB_RESULT_FILE_NOT_OPEN,
+                fdb_set_kv(stale_db, "key0", 4, "new", 3));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_kvs_close(stale_db));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_close(stale_file));
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, fdb_shutdown());
+    TEST_RESULT("reopen after compaction fails");
+}
+
 void wal_delete_compact_upto_test()
 {
     TEST_INIT();
@@ -4759,6 +4818,7 @@ int main(){
     rollback_after_compaction_by_other_handle_test(nullptr);
     rollback_after_cancelled_compaction_test();
     cancel_in_delta_phase_test();
+    reopen_after_compaction_fails_test();
     compaction_callback_test(true); // multi kv instance mode
     compaction_callback_test(false); // single kv instance mode
     compact_wo_reopen_test();
