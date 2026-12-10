@@ -181,11 +181,11 @@ TEST_F(BcacheTest, Basic) {
 
     for (int idx = 0; idx < 5; ++idx) {
         file->alloc(nullptr);
-        file->write(idx, buf.data(), nullptr);
+        file->write(idx, buf, nullptr);
     }
     for (int idx = 5; idx < 10; ++idx) {
         file->alloc(nullptr);
-        file->write(idx, buf.data(), nullptr);
+        file->write(idx, buf, nullptr);
     }
     file->commit(true, nullptr);
     file->close(true, nullptr, nullptr);
