@@ -486,7 +486,9 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
                 if (count > 0 && !consecutive_blocks) {
                     // Note that this path can be only executed in flush_all case.
                     auto written = fname_item->curfile->write_blocks(
-                            buf.get(), count, start_bid);
+                            {buf.get(), count * bcache_blocksize},
+                            count,
+                            start_bid);
                     if (!written) {
                         count = 0;
                         status = written.error().status;
@@ -501,7 +503,10 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
                        bcache_blocksize);
             } else {
                 auto written = fname_item->curfile->write_blocks(
-                        dirty_block->item->addr, 1, dirty_block->item->bid);
+                        {static_cast<const uint8_t*>(dirty_block->item->addr),
+                         static_cast<size_t>(bcache_blocksize)},
+                        1,
+                        dirty_block->item->bid);
                 if (!written) {
                     if (!(dirty_block->item->flag & BCACHE_IMMUTABLE) &&
                         !(sync && o_direct)) {
@@ -543,7 +548,9 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
             if (flush_all) {
                 if (o_direct) {
                     auto written = fname_item->curfile->write_blocks(
-                            buf.get(), count, start_bid);
+                            {buf.get(), count * bcache_blocksize},
+                            count,
+                            start_bid);
                     if (!written) {
                         count = 0;
                         status = written.error().status;
@@ -563,7 +570,7 @@ static fdb_status _flush_dirty_blocks(FnameDicItem* fname_item,
     if (sync && o_direct) {
         if (count > 0) {
             auto written = fname_item->curfile->write_blocks(
-                    buf.get(), count, start_bid);
+                    {buf.get(), count * bcache_blocksize}, count, start_bid);
             if (!written) {
                 status = written.error().status;
             }
