@@ -1294,11 +1294,6 @@ HBTrieResult HBTrie::find_impl(void* key,
             btree->set_aux(aux);
         } else {
             // this is offset of document (as it is), read entire key
-
-            std::vector<uint8_t> docrawkey_buf(HBTRIE_MAX_KEYLEN);
-            std::vector<uint8_t> dockey_buf(HBTRIE_MAX_KEYLEN);
-            uint8_t* docrawkey = docrawkey_buf.data();
-            uint8_t* dockey = dockey_buf.data();
             uint32_t docrawkeylen, dockeylen;
             uint64_t offset;
             int docnchunk, diffchunkno;
@@ -1309,6 +1304,7 @@ HBTrieResult HBTrie::find_impl(void* key,
             offset = btree_kv_ops->value2bid(btree_value);
             if (!(flag_arg & HBTRIE_PREFIX_MATCH_ONLY)) {
                 // read entire key
+                auto [docrawkey, dockey] = get_doc_key_buffers();
                 docrawkeylen = readkey(doc_handle, offset, docrawkey);
                 dockeylen = reform_key({docrawkey, docrawkeylen}, dockey);
                 if ((int)dockeylen == -1) {
@@ -1612,6 +1608,14 @@ HBTrieResult HBTrie::extend_leaf_tree(std::list<BtreeListItem>& btreelist,
 
 // suppose that VALUE and OLDVALUE_OUT are based on the same endian in hb+trie
 enum { HBTRIE_PARTIAL_UPDATE = (0x1) };
+std::pair<uint8_t*, uint8_t*> HBTrie::get_doc_key_buffers() {
+    if (doc_rawkey_scratch.empty()) {
+        doc_rawkey_scratch.resize(HBTRIE_MAX_KEYLEN);
+        doc_key_scratch.resize(HBTRIE_MAX_KEYLEN);
+    }
+    return {doc_rawkey_scratch.data(), doc_key_scratch.data()};
+}
+
 HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
                                  void* value,
                                  void* oldvalue_out,
@@ -1725,16 +1729,6 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
     if (oldvalue_out) {
         memset(oldvalue_out, 0xff, valuelen);
     }
-
-    // Allocate docrawkey, dockey on the heap just for windows
-    // as stack over flow issues are sometimes seen (because of
-    // smaller process stack size).
-    // TODO: Maintaining a simple global buffer pool and reusing
-    // it would be better than allocating space for every operation.
-    std::vector<uint8_t> docrawkey_buf(HBTRIE_MAX_KEYLEN);
-    std::vector<uint8_t> dockey_buf(HBTRIE_MAX_KEYLEN);
-    uint8_t* docrawkey = docrawkey_buf.data();
-    uint8_t* dockey = dockey_buf.data();
 
     while (curchunkno < nchunk) {
         // get current chunk number
@@ -1958,7 +1952,9 @@ HBTrieResult HBTrie::insert_impl(std::span<const uint8_t> rawkey,
         // get offset value from btree_value
         offset = btree_kv_ops->value2bid(btree_value);
 
-        // read entire key
+        // read entire key (into the trie's scratch buffers, as they are
+        // too large to allocate for every insert)
+        auto [docrawkey, dockey] = get_doc_key_buffers();
         docrawkeylen = readkey(doc_handle, offset, docrawkey);
         dockeylen = reform_key({docrawkey, docrawkeylen}, dockey);
         if ((int)dockeylen == -1){

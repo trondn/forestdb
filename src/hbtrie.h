@@ -22,6 +22,7 @@
 #include <list>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 #define HBTRIE_MAX_KEYLEN (FDB_MAX_KEYLEN_INTERNAL+16)
@@ -274,6 +275,22 @@ private:
     hbtrie_cmp_map* map = nullptr;
     BTreeCmpArgs cmp_args{};
     std::vector<uint8_t> last_map_chunk;
+    /**
+     * Scratch buffers for the full raw and reformed key of a document,
+     * which are read when the trie only has the offset of a document with
+     * the key prefix. They are allocated on first use and reused by the
+     * following calls (a trie is only used by one thread at a time), and
+     * not copied with the trie.
+     */
+    std::vector<uint8_t> doc_rawkey_scratch;
+    std::vector<uint8_t> doc_key_scratch;
+
+    /**
+     * Return the scratch buffers for the raw and the reformed key of a
+     * document (HBTRIE_MAX_KEYLEN bytes each), allocating them on first
+     * use.
+     */
+    std::pair<uint8_t*, uint8_t*> get_doc_key_buffers();
 
     int get_nchunk_raw(size_t rawkeylen);
     int get_nchunk(void* key, int keylen);
