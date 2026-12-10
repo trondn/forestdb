@@ -136,26 +136,22 @@ size_t _fdb_readseq_wrap(void *handle, uint64_t offset, void *buf)
 {
     int size_id, size_seq, size_chunk;
     fdb_seqnum_t _seqnum;
-    DocioObject doc;
+    DocioScratchGuard doc_guard;
     auto* dhandle = (DocioHandle*)handle;
 
     size_id = sizeof(fdb_kvs_id_t);
     size_seq = sizeof(fdb_seqnum_t);
     size_chunk = dhandle->get_file()->config->chunksize;
-    memset(&doc, 0, sizeof(DocioObject));
 
     offset = _endian_decode(offset);
     auto meta_res = static_cast<DocioHandle*>(handle)->read_doc_key_meta(
-            offset, &doc, true);
+            offset, &doc_guard.doc, true);
     if (!meta_res || *meta_res == 0) {
         return 0;
     }
-    buf2buf(size_chunk, doc.key, size_id, buf);
-    _seqnum = _endian_encode(doc.seqnum);
+    buf2buf(size_chunk, doc_guard.doc.key, size_id, buf);
+    _seqnum = _endian_encode(doc_guard.doc.seqnum);
     memcpy((uint8_t*)buf + size_id, &_seqnum, size_seq);
-
-    free(doc.key);
-    free(doc.meta);
 
     return size_id + size_seq;
 }
@@ -418,10 +414,10 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
             // not a document block .. move to next block
         } else {
             do {
-                DocioObject doc;
+                DocioScratchGuard doc_guard;
+                DocioObject& doc = doc_guard.doc;
                 uint64_t _offset;
                 uint64_t doc_offset;
-                memset(&doc, 0, sizeof(doc));
                 auto read_res = handle->dhandle->read_doc(offset, &doc, true);
                 if (!read_res ||
                     *read_res == 0) { // reached unreadable doc, skip block
@@ -460,9 +456,6 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                                     doc_offset, &doc, true);
                             if (!doc_res || *doc_res == 0) {
                                 // doc read error
-                                free(doc.key);
-                                free(doc.meta);
-                                free(doc.body);
                                 offset = _offset;
                                 continue;
                             }
@@ -475,9 +468,6 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                         if ((mode == fdb_restore_mode_t::FDB_RESTORE_KV_INS ||
                              !handle->kvs) &&
                             doc.seqnum > handle->seqnum) {
-                            free(doc.key);
-                            free(doc.meta);
-                            free(doc.body);
                             offset = _offset;
                             continue;
                         }
@@ -525,7 +515,6 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                                                   doc_offset,
                                                   WalInsertBy::WAL_INS_WRITER);
                             }
-                            if (doc.key) free(doc.key);
                         } else {
                             // snapshot
                             if (handle->kvs) {
@@ -536,28 +525,20 @@ inline void _fdb_restore_wal(fdb_kvs_handle* handle,
                                     // snapshot: insert ID matched documents only
                                     handle->shandle->insert(wal_doc,
                                                             doc_offset);
-                                } else {
-                                    free(doc.key);
+                                    doc_guard.release_key();
                                 }
                             } else {
                                 handle->shandle->insert(wal_doc, doc_offset);
+                                doc_guard.release_key();
                             }
                         }
-                        free(doc.meta);
-                        free(doc.body);
                         offset = _offset;
                     } else {
                         // skip transactional document or system document
-                        free(doc.key);
-                        free(doc.meta);
-                        free(doc.body);
                         offset = _offset;
                         // do not break.. read next doc
                     }
                 } else {
-                    free(doc.key);
-                    free(doc.meta);
-                    free(doc.body);
                     offset = _offset;
                     break;
                 }
@@ -2634,7 +2615,6 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
     uint64_t old_offset;
     int64_t _offset;
     int64_t delta;
-    DocioObject _doc;
     FileMgr* file = handle->dhandle->get_file();
 
     if (handle->kvs) {
@@ -2709,7 +2689,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             // This block is already cached when we call HBTRIE_INSERT.
             // No additional block access.
             char dummy_key[FDB_MAX_KEYLEN];
-            _doc.meta = _doc.body = nullptr;
+            DocioScratchGuard doc_guard(false);
+            DocioObject& _doc = doc_guard.doc;
             _doc.key = &dummy_key;
             auto meta_res =
                     handle->dhandle->read_doc_key_meta(old_offset, &_doc, true);
@@ -2721,7 +2702,6 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                 // the zero-filled region in a document block.
                 return FDB_RESULT_KEY_NOT_FOUND;
             }
-            free(_doc.meta);
             file->mark_stale(old_offset, _fdb_get_docsize(_doc.length));
 
             if (!(_doc.length.flag & DOCIO_DELETED)) {//prev doc was not deleted
@@ -2769,7 +2749,8 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             // This block is already cached when we call _fdb_wal_get_old_offset
             // No additional block access should be done.
             char dummy_key[FDB_MAX_KEYLEN];
-            _doc.meta = _doc.body = nullptr;
+            DocioScratchGuard doc_guard(false);
+            DocioObject& _doc = doc_guard.doc;
             _doc.key = &dummy_key;
             auto meta_res =
                     handle->dhandle->read_doc_key_meta(old_offset, &_doc, true);
@@ -2779,7 +2760,6 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
             if (*meta_res == 0) {
                 return FDB_RESULT_KEY_NOT_FOUND;
             }
-            free(_doc.meta);
             file->mark_stale(old_offset, _fdb_get_docsize(_doc.length));
 
             if (_doc.length.flag & DOCIO_DELETED) {
@@ -4747,15 +4727,12 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
             do {
                 fdb_doc wal_doc;
                 uint8_t deleted;
-                DocioObject doc;
+                DocioScratchGuard doc_guard;
+                DocioObject& doc = doc_guard.doc;
                 uint64_t _offset;
-                memset(&doc, 0, sizeof(doc));
                 auto read_res = handle->dhandle->read_doc(offset, &doc, true);
                 if (!read_res) {
                     // Read error
-                    free(doc.key);
-                    free(doc.meta);
-                    free(doc.body);
                     if (ver_non_consecutive_doc(handle->file->version)) {
                         // Since MAGIC_002: should terminate the compaction.
                         return read_res.error();
@@ -4767,10 +4744,8 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                 _offset = *read_res;
                 if (_offset == 0 ||
                     (!doc.key && !(doc.length.flag & DOCIO_TXN_COMMITTED))) {
-                    // No more documents in this block, break and move to the next block
-                    free(doc.key);
-                    free(doc.meta);
-                    free(doc.body);
+                    // No more documents in this block, break and move to the
+                    // next block
                     break;
                 }
                 // check if the doc is transactional or not, and
@@ -4778,9 +4753,6 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                 if (doc.length.flag & DOCIO_TXN_DIRTY ||
                     doc.length.flag & DOCIO_SYSTEM) {
                     // skip transactional document or system document
-                    free(doc.key);
-                    free(doc.meta);
-                    free(doc.body);
                     offset = _offset;
                     continue;
                     // do not break.. read next doc
@@ -4792,9 +4764,6 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                     if (!committed_res ||
                         *committed_res == 0) { // doc read error
                         // Should terminate the compaction
-                        free(doc.key);
-                        free(doc.meta);
-                        free(doc.body);
                         return !committed_res ? committed_res.error()
                                               : FDB_RESULT_KEY_NOT_FOUND;
                     }
@@ -4805,9 +4774,6 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                 // any db items written past the rollback point
                 if (!handle->kvs) {
                     if (doc.seqnum > handle->seqnum) {
-                        free(doc.key);
-                        free(doc.meta);
-                        free(doc.body);
                         offset = _offset;
                         continue;
                     }
@@ -4820,9 +4786,6 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                     kv_seqnum = fdb_kvs_get_seqnum(handle->file, kv_id);
                     // Only pick up items written before any rollback
                     if (doc.seqnum > kv_seqnum) {
-                        free(doc.key);
-                        free(doc.meta);
-                        free(doc.body);
                         offset = _offset;
                         continue;
                     }
@@ -4879,9 +4842,6 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                     // Re-Write Document to new_file based on decision above
                     auto app_res = new_dhandle->append_doc(&doc, deleted);
                     if (!app_res) {
-                        free(doc.key);
-                        free(doc.meta);
-                        free(doc.body);
                         return FDB_RESULT_WRITE_FAIL;
                     }
                     new_offset = *app_res;
@@ -4896,9 +4856,6 @@ static fdb_status _fdb_move_wal_docs(fdb_kvs_handle* handle,
                                       WalInsertBy::WAL_INS_COMPACT_PHASE1);
 
                 n_moved_docs++;
-                free(doc.key);
-                free(doc.meta);
-                free(doc.body);
                 offset = _offset;
             } while (offset + sizeof(DocioLength) < doc_scan_limit);
 

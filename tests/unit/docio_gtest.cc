@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 
 namespace {
@@ -190,6 +191,52 @@ TEST_F(DocioTest, ActualStaleRegions) {
 
     file->commit(true, nullptr);
     file->close(true, nullptr, nullptr);
+}
+
+TEST(DocioScratchGuardTest, ResetFreesAndClears) {
+    DocioScratchGuard guard;
+    guard.doc.key = malloc(8);
+    guard.doc.meta = malloc(8);
+    guard.doc.body = malloc(8);
+    guard.reset();
+    EXPECT_EQ(nullptr, guard.doc.key);
+    EXPECT_EQ(nullptr, guard.doc.meta);
+    EXPECT_EQ(nullptr, guard.doc.body);
+    // Resetting an empty guard is a no-op
+    guard.reset();
+}
+
+TEST(DocioScratchGuardTest, ReleaseKeyOnlyReleasesCurrentKey) {
+    void* handed_over = nullptr;
+    {
+        DocioScratchGuard guard;
+        guard.doc.key = malloc(8);
+        handed_over = guard.doc.key;
+        guard.release_key();
+        EXPECT_EQ(nullptr, guard.doc.key);
+        EXPECT_TRUE(guard.owns_key);
+
+        // A key read into the same guard afterwards is still owned (and
+        // freed) by the guard; LeakSanitizer flags it otherwise.
+        guard.doc.key = malloc(8);
+        guard.reset();
+        EXPECT_EQ(nullptr, guard.doc.key);
+    }
+    // The released key is still valid and owned by the new owner
+    memset(handed_over, 0, 8);
+    free(handed_over);
+}
+
+TEST(DocioScratchGuardTest, BorrowedKeyIsNotFreed) {
+    std::array<char, 8> key_buffer{};
+    {
+        DocioScratchGuard guard(false);
+        guard.doc.key = key_buffer.data();
+        guard.doc.meta = malloc(8);
+        guard.reset();
+        EXPECT_EQ(key_buffer.data(), guard.doc.key);
+        EXPECT_EQ(nullptr, guard.doc.meta);
+    }
 }
 
 } // namespace
