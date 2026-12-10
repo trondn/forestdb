@@ -35,6 +35,36 @@
 #include <memory>
 #include <vector>
 
+namespace {
+/**
+ * RAII guard that frees the malloc-allocated key/meta/body buffers of an
+ * internal scratch DocioObject on scope exit.
+ */
+struct DocioScratchGuard {
+    DocioObject doc{};
+    bool owns_key = true;
+
+    explicit DocioScratchGuard(bool own_key = true) : owns_key(own_key) {
+    }
+    ~DocioScratchGuard() {
+        reset();
+    }
+    DocioScratchGuard(const DocioScratchGuard&) = delete;
+    DocioScratchGuard& operator=(const DocioScratchGuard&) = delete;
+
+    void reset() {
+        if (owns_key) {
+            free(doc.key);
+            doc.key = nullptr;
+        }
+        free(doc.meta);
+        doc.meta = nullptr;
+        free(doc.body);
+        doc.body = nullptr;
+    }
+};
+} // namespace
+
 // lexicographically compares two variable-length binary streams
 static int _fdb_keycmp(void* key1, size_t keylen1, void* key2, size_t keylen2) {
     size_t len = std::min(keylen1, keylen2);
@@ -469,7 +499,6 @@ start:
     if (iterator->_offset == BLK_NOT_FOUND) {
         // no key waiting for being returned
         // get next key from hb-trie (or idtree)
-        DocioObject _doc;
         // Move Main index Cursor backward...
         do {
             hr = iterator->hbtrie_iterator->prev(
@@ -486,19 +515,15 @@ start:
                 break;
             }
             // deletion check
-            memset(&_doc, 0x0, sizeof(DocioObject));
-            auto read_res =
-                    dhandle->read_doc_key_meta(iterator->_offset, &_doc, true);
+            DocioScratchGuard doc_guard;
+            auto read_res = dhandle->read_doc_key_meta(
+                    iterator->_offset, &doc_guard.doc, true);
             if (!read_res || *read_res == 0) { // read fail
                 continue; // get prev doc
             }
-            if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
-                free(_doc.key);
-                free(_doc.meta);
+            if (doc_guard.doc.length.flag & DOCIO_DELETED) { // deleted doc
                 continue; // get prev doc
             }
-            free(_doc.key);
-            free(_doc.meta);
             break;
         } while (true);
     }
@@ -641,7 +666,6 @@ start:
     if (iterator->_offset == BLK_NOT_FOUND) {
         // no key waiting for being returned
         // get next key from hb-trie (or idtree)
-        DocioObject _doc;
         // Move Main index Cursor forward...
         do {
             hr = iterator->hbtrie_iterator->next(
@@ -657,19 +681,15 @@ start:
                 break;
             }
             // deletion check
-            memset(&_doc, 0x0, sizeof(DocioObject));
-            auto read_res =
-                    dhandle->read_doc_key_meta(iterator->_offset, &_doc, true);
+            DocioScratchGuard doc_guard;
+            auto read_res = dhandle->read_doc_key_meta(
+                    iterator->_offset, &doc_guard.doc, true);
             if (!read_res || *read_res == 0) { // read fail
                 continue; // get next doc
             }
-            if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
-                free(_doc.key);
-                free(_doc.meta);
+            if (doc_guard.doc.length.flag & DOCIO_DELETED) { // deleted doc
                 continue; // get next doc
             }
-            free(_doc.key);
-            free(_doc.meta);
             break;
         } while (true);
     }
@@ -824,7 +844,6 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
     WalItem *snap_item = nullptr, query;
     WalItemHeader query_header;
-    DocioObject _doc;
     fdb_status ret;
     LATENCY_STAT_START();
 
@@ -941,18 +960,14 @@ fetch_hbtrie:
             while (iterator->opt & FDB_ITR_NO_DELETES &&
                    hr == HBTrieResult::HBTRIE_RESULT_SUCCESS && fetch_next) {
                 fetch_next = false;
-                memset(&_doc, 0x0, sizeof(DocioObject));
+                DocioScratchGuard doc_guard;
                 auto read_res = iterator->handle->dhandle->read_doc_key_meta(
-                        iterator->_offset, &_doc, true);
+                        iterator->_offset, &doc_guard.doc, true);
                 if (!read_res || *read_res == 0) { // read fail
                     fetch_next = true; // get next
-                } else if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
-                    free(_doc.key);
-                    free(_doc.meta);
+                } else if (doc_guard.doc.length.flag &
+                           DOCIO_DELETED) { // deleted doc
                     fetch_next = true; // get next
-                } else {
-                    free(_doc.key);
-                    free(_doc.meta);
                 }
                 if (fetch_next) {
                     hr = iterator->hbtrie_iterator->next(
@@ -1002,18 +1017,14 @@ fetch_hbtrie:
             while (iterator->opt & FDB_ITR_NO_DELETES &&
                    hr == HBTrieResult::HBTRIE_RESULT_SUCCESS && fetch_next) {
                 fetch_next = false;
-                memset(&_doc, 0x0, sizeof(DocioObject));
+                DocioScratchGuard doc_guard;
                 auto read_res = iterator->handle->dhandle->read_doc_key_meta(
-                        iterator->_offset, &_doc, true);
+                        iterator->_offset, &doc_guard.doc, true);
                 if (!read_res || *read_res == 0) { // read fail
                     fetch_next = true; // get prev
-                } else if (_doc.length.flag & DOCIO_DELETED) { // deleted doc
-                    free(_doc.key);
-                    free(_doc.meta);
+                } else if (doc_guard.doc.length.flag &
+                           DOCIO_DELETED) { // deleted doc
                     fetch_next = true; // get prev
-                } else {
-                    free(_doc.key);
-                    free(_doc.meta);
                 }
                 if (fetch_next) {
                     hr = iterator->hbtrie_iterator->prev(
@@ -1621,7 +1632,6 @@ static fdb_status _fdb_iterator_seq_prev(fdb_iterator *iterator)
     uint64_t offset = BLK_NOT_FOUND;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     HBTrieResult hr;
-    DocioObject _doc;
     DocioHandle* dhandle;
     WalItem* snap_item = nullptr;
     fdb_seqnum_t seqnum;
@@ -1723,24 +1733,20 @@ start_seq:
     // (WAL items should have already been returned in reverse iteration)
     if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
         fdb_doc doc_kv;
-        _doc.key = nullptr;
-        _doc.length.keylen = 0;
-        _doc.meta = nullptr;
-        _doc.body = nullptr;
+        DocioScratchGuard doc_guard;
 
-        auto read_res = dhandle->read_doc_key_meta(offset, &_doc, true);
+        auto read_res =
+                dhandle->read_doc_key_meta(offset, &doc_guard.doc, true);
         if (!read_res || *read_res == 0) {
             return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
-        if (_doc.length.flag & DOCIO_DELETED &&
+        if (doc_guard.doc.length.flag & DOCIO_DELETED &&
             (iterator->opt & FDB_ITR_NO_DELETES)) {
-            free(_doc.key);
-            free(_doc.meta);
             return FDB_RESULT_KEY_NOT_FOUND;
         }
 
-        doc_kv.key = _doc.key;
-        doc_kv.keylen = _doc.length.keylen;
+        doc_kv.key = doc_guard.doc.key;
+        doc_kv.keylen = doc_guard.doc.length.keylen;
         doc_kv.seqnum = SEQNUM_NOT_USED;
         auto wal_res = iterator->handle->file->wal->find(
                 iterator->handle->shandle->snap_txn,
@@ -1749,15 +1755,13 @@ start_seq:
                 &doc_kv);
         if (wal_res && iterator->start_seqnum <= doc_kv.seqnum &&
             doc_kv.seqnum <= iterator->end_seqnum) {
-            free(_doc.key);
-            free(_doc.meta);
             goto start_seq; // B-tree item exists in WAL, skip for now
         }
         // Also look in HB-Trie to eliminate duplicates
         uint64_t hboffset;
-        DocioObject _hbdoc;
         hr = iterator->handle->trie->find(
-                {static_cast<const uint8_t*>(_doc.key), _doc.length.keylen},
+                {static_cast<const uint8_t*>(doc_guard.doc.key),
+                 doc_guard.doc.length.keylen},
                 (void*)&hboffset);
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
@@ -1766,33 +1770,23 @@ start_seq:
         iterator->handle->bhandle->end();
 
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-            free(_doc.key);
-            free(_doc.meta);
             goto start_seq;
         } else { // If present in HB-trie ensure it's seqnum is in range
-            _hbdoc.key = _doc.key;
-            _hbdoc.meta = nullptr;
+            DocioScratchGuard hbdoc_guard(false);
+            hbdoc_guard.doc.key = doc_guard.doc.key;
             hboffset = _endian_decode(hboffset);
             auto hbdoc_res = iterator->handle->dhandle->read_doc_key_meta(
-                    hboffset, &_hbdoc, true);
+                    hboffset, &hbdoc_guard.doc, true);
             if (!hbdoc_res || *hbdoc_res == 0) {
-                free(_doc.key);
-                free(_doc.meta);
                 return !hbdoc_res ? hbdoc_res.error()
                                   : FDB_RESULT_KEY_NOT_FOUND;
             }
 
-            if (_doc.seqnum < _hbdoc.seqnum &&
-                _hbdoc.seqnum <= iterator->end_seqnum) {
-                free(_doc.key);
-                free(_doc.meta);
-                free(_hbdoc.meta);
+            if (doc_guard.doc.seqnum < hbdoc_guard.doc.seqnum &&
+                hbdoc_guard.doc.seqnum <= iterator->end_seqnum) {
                 goto start_seq;
             }
-            free(_hbdoc.meta);
         }
-        free(_doc.key);
-        free(_doc.meta);
     }
 
     iterator->_dhandle = dhandle; // store for fdb_iterator_get()
@@ -1809,7 +1803,6 @@ static fdb_status _fdb_iterator_seq_next(fdb_iterator *iterator)
     uint64_t offset = BLK_NOT_FOUND;
     BTreeResult br = BTreeResult::BTREE_RESULT_FAIL;
     HBTrieResult hr;
-    DocioObject _doc;
     DocioHandle* dhandle;
     WalItem* snap_item = nullptr;
     fdb_seqnum_t seqnum;
@@ -1918,23 +1911,19 @@ start_seq:
     // To prevent returning duplicate items from sequence iterator, only return
     // those b-tree items that exist in HB-trie but not WAL (visit WAL later)
     if (br == BTreeResult::BTREE_RESULT_SUCCESS) {
-        _doc.key = nullptr;
-        _doc.length.keylen = 0;
-        _doc.meta = nullptr;
-        _doc.body = nullptr;
-
+        DocioScratchGuard doc_guard;
         fdb_doc doc_kv;
-        auto read_res = dhandle->read_doc_key_meta(offset, &_doc, true);
+        auto read_res =
+                dhandle->read_doc_key_meta(offset, &doc_guard.doc, true);
         if (!read_res || *read_res == 0) {
             return !read_res ? read_res.error() : FDB_RESULT_KEY_NOT_FOUND;
         }
-        if (_doc.length.flag & DOCIO_DELETED && (iterator->opt & FDB_ITR_NO_DELETES)) {
-            free(_doc.key);
-            free(_doc.meta);
+        if (doc_guard.doc.length.flag & DOCIO_DELETED &&
+            (iterator->opt & FDB_ITR_NO_DELETES)) {
             return FDB_RESULT_KEY_NOT_FOUND;
         }
-        doc_kv.key = _doc.key;
-        doc_kv.keylen = _doc.length.keylen;
+        doc_kv.key = doc_guard.doc.key;
+        doc_kv.keylen = doc_guard.doc.length.keylen;
         doc_kv.seqnum = SEQNUM_NOT_USED; // search by key not seqnum
         auto wal_res = iterator->handle->file->wal->find(
                 iterator->handle->shandle->snap_txn,
@@ -1943,15 +1932,13 @@ start_seq:
                 &doc_kv);
         if (wal_res && iterator->start_seqnum <= doc_kv.seqnum &&
             doc_kv.seqnum <= iterator->end_seqnum) {
-            free(_doc.key);
-            free(_doc.meta);
             goto start_seq; // B-tree item exists in WAL, skip for now
         }
         // Also look in HB-Trie to eliminate duplicates
         uint64_t hboffset;
-        DocioObject _hbdoc;
         hr = iterator->handle->trie->find(
-                {static_cast<const uint8_t*>(_doc.key), _doc.length.keylen},
+                {static_cast<const uint8_t*>(doc_guard.doc.key),
+                 doc_guard.doc.length.keylen},
                 (void*)&hboffset);
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
@@ -1960,32 +1947,22 @@ start_seq:
         iterator->handle->bhandle->end();
 
         if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
-            free(_doc.key);
-            free(_doc.meta);
             goto start_seq;
         } else { // If present in HB-trie ensure it's seqnum is in range
-            _hbdoc.key = _doc.key;
-            _hbdoc.meta = nullptr;
+            DocioScratchGuard hbdoc_guard(false);
+            hbdoc_guard.doc.key = doc_guard.doc.key;
             hboffset = _endian_decode(hboffset);
             auto hbdoc_res = iterator->handle->dhandle->read_doc_key_meta(
-                    hboffset, &_hbdoc, true);
+                    hboffset, &hbdoc_guard.doc, true);
             if (!hbdoc_res || *hbdoc_res == 0) {
-                free(_doc.key);
-                free(_doc.meta);
                 return !hbdoc_res ? hbdoc_res.error()
                                   : FDB_RESULT_KEY_NOT_FOUND;
             }
-            if (_doc.seqnum < _hbdoc.seqnum &&
-                _hbdoc.seqnum <= iterator->end_seqnum) {
-                free(_doc.key);
-                free(_doc.meta);
-                free(_hbdoc.meta);
+            if (doc_guard.doc.seqnum < hbdoc_guard.doc.seqnum &&
+                hbdoc_guard.doc.seqnum <= iterator->end_seqnum) {
                 goto start_seq;
             }
-            free(_hbdoc.meta);
         }
-        free(_doc.key);
-        free(_doc.meta);
     }
 
     iterator->_dhandle = dhandle; // store for fdb_iterator_get
