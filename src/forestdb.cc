@@ -2637,8 +2637,10 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
         if (handle->trie->insert(
                     {static_cast<const uint8_t*>(item->header->key),
                      item->header->keylen},
-                    (void*)&_offset,
-                    (void*)&old_offset) ==
+                    {reinterpret_cast<const uint8_t*>(&_offset),
+                     sizeof(_offset)},
+                    {reinterpret_cast<uint8_t*>(&old_offset),
+                     sizeof(old_offset)}) ==
             HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
@@ -2662,8 +2664,10 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
                 memcpy(kvid_seqnum + size_id, &_seqnum, size_seq);
                 handle->seqtrie->insert(
                         {kvid_seqnum, static_cast<size_t>(size_id + size_seq)},
-                        (void*)&_offset,
-                        (void*)&old_offset_local);
+                        {reinterpret_cast<const uint8_t*>(&_offset),
+                         sizeof(_offset)},
+                        {reinterpret_cast<uint8_t*>(&old_offset_local),
+                         sizeof(old_offset_local)});
             } else {
                 handle->seqtree->insert((void*)&_seqnum, (void*)&_offset);
             }
@@ -5633,7 +5637,10 @@ static fdb_status _fdb_compact_reset_kvs_roots(fdb_kvs_handle* new_handle,
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             bid_t dummy;
             hr = trie->insert_partial(
-                    {kv_id_buf.data(), keylen}, &sub_root, &dummy);
+                    {kv_id_buf.data(), keylen},
+                    {reinterpret_cast<const uint8_t*>(&sub_root),
+                     sizeof(sub_root)},
+                    {reinterpret_cast<uint8_t*>(&dummy), sizeof(dummy)});
         } else {
             // the KV store was empty
             hr = trie->remove_partial({kv_id_buf.data(), keylen});

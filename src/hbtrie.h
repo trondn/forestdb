@@ -180,12 +180,36 @@ public:
 
     HBTrieResult remove(std::span<const uint8_t> rawkey);
     HBTrieResult remove_partial(std::span<const uint8_t> rawkey);
+    /**
+     * Insert a key, or update the value of an existing key.
+     *
+     * @param rawkey the key to insert
+     * @param value the value to store; at least valuelen bytes (only the
+     *        first valuelen bytes are used)
+     * @param oldvalue_out receives the previous value if the key already
+     *        existed; at least valuelen bytes. Pass an empty span if the
+     *        old value isn't needed.
+     * @return HBTRIE_RESULT_SUCCESS on success, an error code otherwise
+     */
     HBTrieResult insert(std::span<const uint8_t> rawkey,
-                        void* value,
-                        void* oldvalue_out);
+                        std::span<const uint8_t> value,
+                        std::span<uint8_t> oldvalue_out = {});
+    /**
+     * Update the value stored for a key prefix that already exists in the
+     * trie (see find_partial()). Unlike insert() it never adds a new key.
+     *
+     * @param rawkey the key prefix to update
+     * @param value the value to store; at least valuelen bytes (only the
+     *        first valuelen bytes are used)
+     * @param oldvalue_out receives the previous value if the key already
+     *        existed; at least valuelen bytes. Pass an empty span if the
+     *        old value isn't needed.
+     * @return HBTRIE_RESULT_SUCCESS on success, HBTRIE_RESULT_FAIL if the
+     *         prefix doesn't exist, or another error code
+     */
     HBTrieResult insert_partial(std::span<const uint8_t> rawkey,
-                                void* value,
-                                void* oldvalue_out);
+                                std::span<const uint8_t> value,
+                                std::span<uint8_t> oldvalue_out = {});
 
     /**
      * Convert a raw key into the chunked key format used in the trie.

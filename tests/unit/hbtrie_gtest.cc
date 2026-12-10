@@ -51,6 +51,10 @@ std::span<const uint8_t> as_bytes(const char* str) {
     return {reinterpret_cast<const uint8_t*>(str), std::strlen(str)};
 }
 
+std::span<const uint8_t> as_bytes(const uint64_t& val) {
+    return {reinterpret_cast<const uint8_t*>(&val), sizeof(val)};
+}
+
 std::span<uint8_t> as_writable_bytes(uint64_t& val) {
     return {reinterpret_cast<uint8_t*>(&val), sizeof(val)};
 }
@@ -191,8 +195,9 @@ TEST_F(HbTrieTest, Basic) {
         const uint64_t offset = *app_res;
         uint64_t encoded_offset = _endian_encode(offset);
         uint64_t offset_old = 0;
-        trie.insert(
-                as_bytes(key_bufs[idx].data()), &encoded_offset, &offset_old);
+        trie.insert(as_bytes(key_bufs[idx].data()),
+                    as_bytes(encoded_offset),
+                    as_writable_bytes(offset_old));
         bhandle.end();
     }
 
@@ -324,8 +329,8 @@ TEST_F(HbTrieTest, SkewBasic) {
         const uint64_t offset = idx;
         uint64_t encoded_offset = _endian_encode(offset);
         trie.insert(as_bytes(key_cpy_storage[idx]),
-                    &encoded_offset,
-                    value_buf.data());
+                    as_bytes(encoded_offset),
+                    value_buf);
         bhandle.end();
     }
 
@@ -387,8 +392,8 @@ TEST_F(HbTrieTest, SkewBasic) {
     offset = 3;
     uint64_t encoded_offset = _endian_encode(offset);
     hr = trie.insert(as_bytes(key_cpy_storage[offset]),
-                     &encoded_offset,
-                     value_buf.data());
+                     as_bytes(encoded_offset),
+                     value_buf);
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
     bhandle.end();
 
@@ -399,8 +404,8 @@ TEST_F(HbTrieTest, SkewBasic) {
     offset = 1;
     encoded_offset = _endian_encode(offset);
     hr = trie.insert(as_bytes(key_cpy_storage[offset]),
-                     &encoded_offset,
-                     value_buf.data());
+                     as_bytes(encoded_offset),
+                     value_buf);
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
     EXPECT_NE(0, std::memcmp(value_buf.data(), ff_str.data(), 8));
     bhandle.end();
@@ -409,8 +414,8 @@ TEST_F(HbTrieTest, SkewBasic) {
     offset = 16;
     encoded_offset = _endian_encode(offset);
     hr = trie.insert(as_bytes(key_cpy_storage[offset]),
-                     &encoded_offset,
-                     value_buf.data());
+                     as_bytes(encoded_offset),
+                     value_buf);
     EXPECT_EQ(HBTrieResult::HBTRIE_RESULT_SUCCESS, hr);
     EXPECT_NE(0, std::memcmp(value_buf.data(), ff_str.data(), 8));
     bhandle.end();
@@ -490,7 +495,9 @@ TEST_F(HbTrieTest, ReverseIterator) {
     for (uint64_t idx = 0; idx < static_cast<uint64_t>(num_keys); ++idx) {
         val = _endian_encode(idx);
         format_buf(key, "key{:06d}", static_cast<int>(idx));
-        trie.insert(as_bytes(key.data()), &val, &val_out);
+        trie.insert(as_bytes(key.data()),
+                    as_bytes(val),
+                    as_writable_bytes(val_out));
         bhandle.end();
     }
 
@@ -649,7 +656,9 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.insert(as_bytes(key.data()), &val, &val_out);
+        trie.insert(as_bytes(key.data()),
+                    as_bytes(val),
+                    as_writable_bytes(val_out));
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -689,7 +698,9 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.insert(as_bytes(key.data()), &val, &val_out);
+        trie.insert(as_bytes(key.data()),
+                    as_bytes(val),
+                    as_writable_bytes(val_out));
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -697,7 +708,9 @@ TEST_F(HbTrieTest, PartialUpdate) {
     // Replace the first-level chunks by old values.
     for (int idx = 0; idx < 3; ++idx) {
         format_buf(key, "key{:05d}", idx);
-        trie.insert_partial(as_bytes(key.data()), &saved_level1[idx], &val_out);
+        trie.insert_partial(as_bytes(key.data()),
+                            as_bytes(saved_level1[idx]),
+                            as_writable_bytes(val_out));
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -723,7 +736,9 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.insert(as_bytes(key.data()), &val, &val_out);
+        trie.insert(as_bytes(key.data()),
+                    as_bytes(val),
+                    as_writable_bytes(val_out));
         bhandle.end();
     }
     file->commit(true, nullptr);
@@ -731,7 +746,9 @@ TEST_F(HbTrieTest, PartialUpdate) {
     // Replace the second-level chunks by old values.
     for (int idx = 0; idx < 9; ++idx) {
         format_buf(key, "key{:05d}{:08d}", idx / 3, idx % 3);
-        trie.insert_partial(as_bytes(key.data()), &saved_level2[idx], &val_out);
+        trie.insert_partial(as_bytes(key.data()),
+                            as_bytes(saved_level2[idx]),
+                            as_writable_bytes(val_out));
         bhandle.end();
     }
     file->commit(true, nullptr);
