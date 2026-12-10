@@ -350,7 +350,7 @@ struct FileMgr {
      *        bytes).
      * @return The header information (len is 0 if there is no header).
      */
-    FileMgrHeaderInfo get_header(void* buf);
+    FileMgrHeaderInfo get_header(std::span<uint8_t> buf);
 
     /**
      * Get the current bitmap revision number of superblock.
@@ -371,20 +371,20 @@ struct FileMgr {
      *         read or isn't a valid DB header.
      */
     std::expected<FileMgrHeaderInfo, fdb_status> fetch_header(
-            bid_t bid, void* buf, ErrLogCallback* log_callback);
+            bid_t bid, std::span<uint8_t> buf, ErrLogCallback* log_callback);
 
     /**
      * Read the DB header which precedes the one in the given block.
      *
      * @param bid The block ID of the current header.
      * @param buf The buffer to copy the header data to (at least blocksize
-     *        bytes), or nullptr.
+     *        bytes), or empty span.
      * @param log_callback Pointer to the log callback function.
      * @return The previous header, or std::nullopt if there is none (or it
      *         can't be read, which is logged).
      */
     std::optional<FileMgrHeaderInfo> fetch_prev_header(
-            bid_t bid, void* buf, ErrLogCallback* log_callback);
+            bid_t bid, std::span<uint8_t> buf, ErrLogCallback* log_callback);
 
     fdb_status invalidate_dbheader(bid_t bid, ErrLogCallback* log_callback);
 

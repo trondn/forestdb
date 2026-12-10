@@ -994,7 +994,8 @@ fdb_seqnum_t fdb_kvs_get_committed_seqnum(fdb_kvs_handle *handle)
     }
 
     // read header
-    auto header = file->fetch_header(hdr_bid, buf, &handle->log_callback);
+    auto header =
+            file->fetch_header(hdr_bid, buf_storage, &handle->log_callback);
     if (!header) {
         // the header can't be read
         return seqnum;
@@ -2458,7 +2459,7 @@ StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
 
         for (i=0; i<n_headers; ++i) {
             auto prev = handle->file->fetch_prev_header(
-                    hdr_bid, hdr_buf, &handle->log_callback);
+                    hdr_bid, hdr_buf_storage, &handle->log_callback);
             if (!prev) {
                 break;
             }
@@ -2479,8 +2480,8 @@ StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
     // file yet), there is no WAL flushing header to preserve (BID 0), and
     // the revnum of the previous header (hdr_revnum) is used.
     last_wal_bid = 0;
-    auto header =
-            handle->file->fetch_header(ret.bid, hdr_buf, &handle->log_callback);
+    auto header = handle->file->fetch_header(
+            ret.bid, hdr_buf_storage, &handle->log_callback);
     if (header && header->len) {
         fdb_fetch_header(header->version,
                          hdr_buf,
@@ -2500,7 +2501,7 @@ StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
 
     if (last_wal_bid != BLK_NOT_FOUND) {
         auto wal_header = handle->file->fetch_header(
-                last_wal_bid, hdr_buf, &handle->log_callback);
+                last_wal_bid, hdr_buf_storage, &handle->log_callback);
         if (wal_header && wal_header->len) {
             hdr_revnum = wal_header->revnum;
         }
