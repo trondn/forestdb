@@ -2039,7 +2039,9 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
         _kv_id_storage.resize(size_chunk);
         _kv_id = _kv_id_storage.data();
         kvid2buf(size_chunk, handle->kvs->id, _kv_id);
-        hr = handle->trie->find_partial({_kv_id, size_chunk}, &id_root);
+        hr = handle->trie->find_partial(
+                {_kv_id, size_chunk},
+                {reinterpret_cast<uint8_t*>(&id_root), sizeof(id_root)});
         handle->bhandle->end();
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle_in);
@@ -2072,7 +2074,9 @@ fdb_status fdb_kvs_rollback(fdb_kvs_handle **handle_ptr, fdb_seqnum_t seqnum)
             _kv_id_storage.resize(size_id);
             _kv_id = _kv_id_storage.data();
             kvid2buf(size_id, handle->kvs->id, _kv_id);
-            hr = handle->seqtrie->find_partial({_kv_id, size_id}, &seq_root);
+            hr = handle->seqtrie->find_partial(
+                    {_kv_id, size_id},
+                    {reinterpret_cast<uint8_t*>(&seq_root), sizeof(seq_root)});
             handle->bhandle->end();
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 _fdb_invalidate_dbheader(handle_in);

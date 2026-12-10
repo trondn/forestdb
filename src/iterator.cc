@@ -1732,7 +1732,7 @@ start_seq:
         hr = iterator->handle->trie->find(
                 {static_cast<const uint8_t*>(doc_guard.doc.key),
                  doc_guard.doc.length.keylen},
-                (void*)&hboffset);
+                {reinterpret_cast<uint8_t*>(&hboffset), sizeof(hboffset)});
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;
@@ -1909,7 +1909,7 @@ start_seq:
         hr = iterator->handle->trie->find(
                 {static_cast<const uint8_t*>(doc_guard.doc.key),
                  doc_guard.doc.length.keylen},
-                (void*)&hboffset);
+                {reinterpret_cast<uint8_t*>(&hboffset), sizeof(hboffset)});
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(iterator->handle);
             return FDB_RECOVERABLE_ERR;

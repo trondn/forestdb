@@ -146,9 +146,37 @@ public:
     void set_leaf_cmp(btree_cmp_func* cmp);
     void set_map_function(hbtrie_cmp_map* map_func);
 
-    HBTrieResult find(std::span<const uint8_t> rawkey, void* valuebuf);
-    HBTrieResult find_offset(std::span<const uint8_t> rawkey, void* valuebuf);
-    HBTrieResult find_partial(std::span<const uint8_t> rawkey, void* valuebuf);
+    /**
+     * Look up the value stored for a key.
+     *
+     * @param rawkey the key to look up
+     * @param valuebuf receives the value; at least valuelen bytes
+     * @return HBTRIE_RESULT_SUCCESS if found, an error code otherwise
+     */
+    HBTrieResult find(std::span<const uint8_t> rawkey,
+                      std::span<uint8_t> valuebuf);
+    /**
+     * Look up the value (document offset) for a key by matching the
+     * chunks indexed in the trie only, without reading the full key of
+     * the document to verify it.
+     *
+     * @param rawkey the key to look up
+     * @param valuebuf receives the value; at least valuelen bytes
+     * @return HBTRIE_RESULT_SUCCESS if found, an error code otherwise
+     */
+    HBTrieResult find_offset(std::span<const uint8_t> rawkey,
+                             std::span<uint8_t> valuebuf);
+    /**
+     * Look up the value stored for a key prefix by matching the indexed
+     * chunks only, such as the root of a KV store's sub-tree when the
+     * prefix is a KV store id.
+     *
+     * @param rawkey the key prefix to look up
+     * @param valuebuf receives the value; at least valuelen bytes
+     * @return HBTRIE_RESULT_SUCCESS if found, an error code otherwise
+     */
+    HBTrieResult find_partial(std::span<const uint8_t> rawkey,
+                              std::span<uint8_t> valuebuf);
 
     HBTrieResult remove(std::span<const uint8_t> rawkey);
     HBTrieResult remove_partial(std::span<const uint8_t> rawkey);

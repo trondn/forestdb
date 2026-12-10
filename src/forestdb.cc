@@ -2517,7 +2517,8 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
         // so that we should get an exact value.
         if (handle->trie->find({static_cast<const uint8_t*>(item->header->key),
                                 item->header->keylen},
-                               (void*)&old_offset) ==
+                               {reinterpret_cast<uint8_t*>(&old_offset),
+                                sizeof(old_offset)}) ==
             HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
@@ -2526,7 +2527,8 @@ inline fdb_status _fdb_wal_get_old_offset(fdb_kvs_handle* handle,
         if (handle->trie->find_offset(
                     {static_cast<const uint8_t*>(item->header->key),
                      item->header->keylen},
-                    (void*)&old_offset) ==
+                    {reinterpret_cast<uint8_t*>(&old_offset),
+                     sizeof(old_offset)}) ==
             HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             _fdb_invalidate_dbheader(handle);
             return FDB_RECOVERABLE_ERR;
@@ -3069,7 +3071,7 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         if (handle->kvs) {
             hr = handle->trie->find(
                     {static_cast<const uint8_t*>(doc_kv.key), doc_kv.keylen},
-                    (void*)&offset);
+                    {reinterpret_cast<uint8_t*>(&offset), sizeof(offset)});
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
@@ -3078,7 +3080,7 @@ static fdb_status fdb_get_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         } else {
             hr = handle->trie->find(
                     {static_cast<const uint8_t*>(doc->key), doc->keylen},
-                    (void*)&offset);
+                    {reinterpret_cast<uint8_t*>(&offset), sizeof(offset)});
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
@@ -3222,7 +3224,7 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         if (handle->kvs) {
             hr = handle->trie->find(
                     {static_cast<const uint8_t*>(doc_kv.key), doc_kv.keylen},
-                    (void*)&offset);
+                    {reinterpret_cast<uint8_t*>(&offset), sizeof(offset)});
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
@@ -3231,7 +3233,7 @@ static fdb_status fdb_get_metaonly_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
         } else {
             hr = handle->trie->find(
                     {static_cast<const uint8_t*>(doc->key), doc->keylen},
-                    (void*)&offset);
+                    {reinterpret_cast<uint8_t*>(&offset), sizeof(offset)});
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
@@ -3378,7 +3380,7 @@ static fdb_status fdb_get_byseq_impl(fdb_kvs_handle* handle, fdb_doc* doc) {
             memcpy(kv_seqnum + size_id, &_seqnum, size_seq);
             hr = handle->seqtrie->find(
                     {kv_seqnum, static_cast<size_t>(size_id + size_seq)},
-                    (void*)&offset);
+                    {reinterpret_cast<uint8_t*>(&offset), sizeof(offset)});
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
@@ -3551,7 +3553,7 @@ static fdb_status fdb_get_metaonly_byseq_impl(fdb_kvs_handle* handle,
             memcpy(kv_seqnum + size_id, &_seqnum, size_seq);
             hr = handle->seqtrie->find(
                     {kv_seqnum, static_cast<size_t>(size_id + size_seq)},
-                    (void*)&offset);
+                    {reinterpret_cast<uint8_t*>(&offset), sizeof(offset)});
             if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                 busy_guard.release();
                 _fdb_invalidate_dbheader(handle);
@@ -5621,7 +5623,9 @@ static fdb_status _fdb_compact_reset_kvs_roots(fdb_kvs_handle* new_handle,
         if (root != BLK_NOT_FOUND) {
             HBTrie old_trie(*trie);
             old_trie.set_root_bid(root);
-            hr = old_trie.find_partial({kv_id_buf.data(), keylen}, &sub_root);
+            hr = old_trie.find_partial(
+                    {kv_id_buf.data(), keylen},
+                    {reinterpret_cast<uint8_t*>(&sub_root), sizeof(sub_root)});
         }
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             return FDB_RECOVERABLE_ERR;

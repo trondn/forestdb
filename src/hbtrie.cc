@@ -1319,7 +1319,9 @@ HBTrieResult HBTrie::find_impl(void* key,
     return HBTrieResult::HBTRIE_RESULT_FAIL;
 }
 
-HBTrieResult HBTrie::find(std::span<const uint8_t> rawkey, void* valuebuf) {
+HBTrieResult HBTrie::find(std::span<const uint8_t> rawkey,
+                          std::span<uint8_t> valuebuf) {
+    fdb_assert(valuebuf.size() >= valuelen, valuebuf.size(), valuelen);
     int nchunk = get_nchunk_raw(rawkey.size());
     std::vector<uint8_t> key_storage(nchunk * chunksize);
     uint8_t* key = key_storage.data();
@@ -1329,11 +1331,12 @@ HBTrieResult HBTrie::find(std::span<const uint8_t> rawkey, void* valuebuf) {
     if (keylen == -1){
         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
-    return find_impl(key, keylen, valuebuf, nullptr, 0x0);
+    return find_impl(key, keylen, valuebuf.data(), nullptr, 0x0);
 }
 
 HBTrieResult HBTrie::find_offset(std::span<const uint8_t> rawkey,
-                                 void* valuebuf) {
+                                 std::span<uint8_t> valuebuf) {
+    fdb_assert(valuebuf.size() >= valuelen, valuebuf.size(), valuelen);
     int nchunk = get_nchunk_raw(rawkey.size());
     std::vector<uint8_t> key_storage(nchunk * chunksize);
     uint8_t* key = key_storage.data();
@@ -1343,11 +1346,13 @@ HBTrieResult HBTrie::find_offset(std::span<const uint8_t> rawkey,
     if (keylen == -1){
         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
-    return find_impl(key, keylen, valuebuf, nullptr, HBTRIE_PREFIX_MATCH_ONLY);
+    return find_impl(
+            key, keylen, valuebuf.data(), nullptr, HBTRIE_PREFIX_MATCH_ONLY);
 }
 
 HBTrieResult HBTrie::find_partial(std::span<const uint8_t> rawkey,
-                                  void* valuebuf) {
+                                  std::span<uint8_t> valuebuf) {
+    fdb_assert(valuebuf.size() >= valuelen, valuebuf.size(), valuelen);
     int nchunk = get_nchunk_raw(rawkey.size());
     std::vector<uint8_t> key_storage(nchunk * chunksize);
     uint8_t* key = key_storage.data();
@@ -1357,7 +1362,8 @@ HBTrieResult HBTrie::find_partial(std::span<const uint8_t> rawkey,
     if (keylen == -1){
         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
     }
-    return find_impl(key, keylen, valuebuf, nullptr, HBTRIE_PARTIAL_MATCH);
+    return find_impl(
+            key, keylen, valuebuf.data(), nullptr, HBTRIE_PARTIAL_MATCH);
 }
 
 HBTrieResult HBTrie::remove_impl(std::span<const uint8_t> rawkey,

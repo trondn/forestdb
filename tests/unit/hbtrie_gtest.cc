@@ -51,6 +51,10 @@ std::span<const uint8_t> as_bytes(const char* str) {
     return {reinterpret_cast<const uint8_t*>(str), std::strlen(str)};
 }
 
+std::span<uint8_t> as_writable_bytes(uint64_t& val) {
+    return {reinterpret_cast<uint8_t*>(&val), sizeof(val)};
+}
+
 uint32_t set_doc(DocioObject* doc,
                  const char* key,
                  const char* meta,
@@ -200,7 +204,7 @@ TEST_F(HbTrieTest, Basic) {
     for (int idx = 0; idx < num_keys; ++idx) {
         if (idx != 2) {
             const HBTrieResult res =
-                    trie.find(as_bytes(key_bufs[idx].data()), valuebuf.data());
+                    trie.find(as_bytes(key_bufs[idx].data()), valuebuf);
             if (idx > 0) {
                 EXPECT_NE(HBTrieResult::HBTRIE_RESULT_FAIL, res);
                 uint64_t offset = 0;
@@ -328,7 +332,7 @@ TEST_F(HbTrieTest, SkewBasic) {
     // Find all keys.
     for (int idx = 0; idx < num_keys; ++idx) {
         uint64_t offset = 0;
-        trie.find(as_bytes(key_cpy_storage[idx]), &offset);
+        trie.find(as_bytes(key_cpy_storage[idx]), as_writable_bytes(offset));
         bhandle.end();
         offset = _endian_decode(offset);
         std::printf("%s\n", key_cpy_storage[offset]);
@@ -657,7 +661,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.find(as_bytes(key.data()), &val);
+        trie.find(as_bytes(key.data()), as_writable_bytes(val));
         bhandle.end();
         val = _endian_decode(val);
         EXPECT_EQ(idx, val);
@@ -666,13 +670,13 @@ TEST_F(HbTrieTest, PartialUpdate) {
     // Retrieve partial key & temporarily save.
     for (int idx = 0; idx < 3; ++idx) {
         format_buf(key, "key{:05d}", idx);
-        trie.find_partial(as_bytes(key.data()), &val);
+        trie.find_partial(as_bytes(key.data()), as_writable_bytes(val));
         bhandle.end();
         saved_level1[idx] = val;
     }
     for (int idx = 0; idx < 9; ++idx) {
         format_buf(key, "key{:05d}{:08d}", idx / 3, idx % 3);
-        trie.find_partial(as_bytes(key.data()), &val);
+        trie.find_partial(as_bytes(key.data()), as_writable_bytes(val));
         bhandle.end();
         saved_level2[idx] = val;
     }
@@ -705,7 +709,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.find(as_bytes(key.data()), &val);
+        trie.find(as_bytes(key.data()), as_writable_bytes(val));
         bhandle.end();
         val = _endian_decode(val);
         EXPECT_EQ(idx, val);
@@ -739,7 +743,7 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        trie.find(as_bytes(key.data()), &val);
+        trie.find(as_bytes(key.data()), as_writable_bytes(val));
         bhandle.end();
         val = _endian_decode(val);
         EXPECT_EQ(idx, val);
@@ -762,7 +766,8 @@ TEST_F(HbTrieTest, PartialUpdate) {
                    static_cast<int>(idx / 9),
                    static_cast<int>((idx / 3) % 3),
                    static_cast<int>(idx % 3));
-        const HBTrieResult hr = trie.find(as_bytes(key.data()), &val);
+        const HBTrieResult hr =
+                trie.find(as_bytes(key.data()), as_writable_bytes(val));
         bhandle.end();
         val = _endian_decode(val);
 
