@@ -2694,10 +2694,12 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
         } else { // update or logical delete
             // This block is already cached when we call HBTRIE_INSERT.
             // No additional block access.
-            char dummy_key[FDB_MAX_KEYLEN];
+            // read_doc_key_meta() accepts keys up to FDB_MAX_KEYLEN_INTERNAL
+            // (the internal key includes the KV store id)
+            std::array<uint8_t, FDB_MAX_KEYLEN_INTERNAL> dummy_key;
             DocioScratchGuard doc_guard(false);
             DocioObject& _doc = doc_guard.doc;
-            _doc.key = &dummy_key;
+            _doc.key = dummy_key.data();
             auto meta_res =
                     handle->dhandle->read_doc_key_meta(old_offset, &_doc, true);
             if (!meta_res) {
@@ -2754,10 +2756,12 @@ inline fdb_status _fdb_wal_flush_func(fdb_kvs_handle* handle,
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             // This block is already cached when we call _fdb_wal_get_old_offset
             // No additional block access should be done.
-            char dummy_key[FDB_MAX_KEYLEN];
+            // read_doc_key_meta() accepts keys up to FDB_MAX_KEYLEN_INTERNAL
+            // (the internal key includes the KV store id)
+            std::array<uint8_t, FDB_MAX_KEYLEN_INTERNAL> dummy_key;
             DocioScratchGuard doc_guard(false);
             DocioObject& _doc = doc_guard.doc;
-            _doc.key = &dummy_key;
+            _doc.key = dummy_key.data();
             auto meta_res =
                     handle->dhandle->read_doc_key_meta(old_offset, &_doc, true);
             if (!meta_res) {

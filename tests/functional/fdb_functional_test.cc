@@ -26,6 +26,7 @@
 #include <ctime>
 #include <filesystem>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -404,6 +405,71 @@ void set_get_max_keylen()
     fdb_shutdown();
 
     TEST_RESULT("set get max keylen");
+}
+
+/**
+ * Update and delete a max-length key in a named KV store. Its internal key
+ * (KV store id + key) is longer than FDB_MAX_KEYLEN, and flushing the WAL
+ * reads the old version of the document into a stack buffer which used to
+ * be only FDB_MAX_KEYLEN bytes (detected by AddressSanitizer).
+ */
+void update_delete_max_keylen_named_kvs() {
+    TEST_INIT();
+
+    fdb_status status;
+    fdb_file_handle* dbfile;
+    fdb_kvs_handle* db;
+    fdb_kvs_config kvs_config = fdb_get_default_kvs_config();
+    fdb_config fconfig = fdb_get_default_config();
+    fconfig.multi_kv_instances = true;
+    fconfig.wal_flush_before_commit = false;
+
+    remove_files_with_prefix("dummy");
+
+    std::vector<char> keybuf(FDB_MAX_KEYLEN, 'k');
+    const std::string value1 = "value1";
+    const std::string value2 = "value2";
+
+    status = fdb_open(&dbfile, "./dummy1", &fconfig);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_kvs_open(dbfile, &db, "kv1", &kvs_config);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    // insert and flush to the main index
+    status = fdb_set_kv(
+            db, keybuf.data(), keybuf.size(), value1.data(), value1.size());
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    // update: the WAL flush reads the key of the old version
+    status = fdb_set_kv(
+            db, keybuf.data(), keybuf.size(), value2.data(), value2.size());
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    void* rvalue = nullptr;
+    size_t rvalue_len = 0;
+    status = fdb_get_kv(db, keybuf.data(), keybuf.size(), &rvalue, &rvalue_len);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    TEST_CHK_EQ(value2.size(), rvalue_len);
+    TEST_CMP(rvalue, value2.data(), rvalue_len);
+    fdb_free_block(rvalue);
+
+    // delete
+    status = fdb_del_kv(db, keybuf.data(), keybuf.size());
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+    status = fdb_commit(dbfile, FDB_COMMIT_MANUAL_WAL_FLUSH);
+    TEST_CHK_EQ(FDB_RESULT_SUCCESS, status);
+
+    status = fdb_get_kv(db, keybuf.data(), keybuf.size(), &rvalue, &rvalue_len);
+    TEST_CHK_EQ(FDB_RESULT_KEY_NOT_FOUND, status);
+
+    fdb_close(dbfile);
+    fdb_shutdown();
+
+    TEST_RESULT("update delete max keylen in named kvs");
 }
 
 void config_test()
@@ -5252,6 +5318,7 @@ int main(){
     init_test();
     init_with_default_config_test();
     set_get_max_keylen();
+    update_delete_max_keylen_named_kvs();
     config_test();
     delete_reopen_test();
     deleted_doc_get_api_test();
