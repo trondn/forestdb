@@ -226,7 +226,7 @@ private:
                    bid_t* bid,
                    idx_t* idx,
                    int i,
-                   std::vector<std::vector<KVInsItem>>& kv_ins_list,
+                   std::span<std::vector<KVInsItem>> kv_ins_list,
                    size_t nsplitnode,
                    void* k,
                    void* v,
