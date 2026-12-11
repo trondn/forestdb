@@ -25,11 +25,30 @@
 
 // blockpool helpers follow
 
+namespace {
+
+constexpr size_t max_tls_blockpool_size = 16;
+
+std::vector<AlignedBufferPtr>& tls_blockpool() {
+    thread_local std::vector<AlignedBufferPtr> pool;
+    return pool;
+}
+
+} // namespace
+
 void BTreeBlkHandle::get_aligned_block(BTreeBlkBlock* block) {
     if (!blockpool.empty()) {
         block->addr = blockpool.back().release();
         blockpool.pop_back();
         return;
+    }
+    if (file->blocksize == FDB_BLOCKSIZE) {
+        auto& pool = tls_blockpool();
+        if (!pool.empty()) {
+            block->addr = pool.back().release();
+            pool.pop_back();
+            return;
+        }
     }
     // no free addr .. create
     block->addr = make_aligned_buffer(file->blocksize).release();
@@ -849,7 +868,8 @@ void BTreeBlkHandle::init(FileMgr* file_arg, uint32_t nodesize_arg) {
 
     file = file_arg;
     nodesize = nodesize_arg;
-    nnodeperblock = file->blocksize / nodesize;
+    blocksize = file->blocksize;
+    nnodeperblock = blocksize / nodesize;
     nlivenodes = 0;
     ndeltanodes = 0;
     dirty_update = nullptr;
@@ -922,7 +942,15 @@ void BTreeBlkHandle::reset() {
         block = next_block;
     }
 
-    // free all blocks in the block pool
+    // return up to max_tls_blockpool_size standard blocks to the thread-local
+    // pool, and free the rest
+    if (blocksize == FDB_BLOCKSIZE) {
+        auto& pool = tls_blockpool();
+        while (!blockpool.empty() && pool.size() < max_tls_blockpool_size) {
+            pool.emplace_back(std::move(blockpool.back()));
+            blockpool.pop_back();
+        }
+    }
     blockpool.clear();
 
     sb.clear();

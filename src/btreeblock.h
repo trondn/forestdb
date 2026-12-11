@@ -101,6 +101,7 @@ struct BTreeBlkHandle {
     void set_dirty(bid_t bid);
 
     uint32_t nodesize = 0;
+    uint32_t blocksize = 0;
     uint16_t nnodeperblock = 0;
     int64_t nlivenodes = 0;
     int64_t ndeltanodes = 0;
