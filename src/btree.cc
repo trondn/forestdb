@@ -12,7 +12,40 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <vector>
+
+namespace {
+
+/**
+ * Small stack-allocated buffer for per-level B+tree arrays, falling back to
+ * std::vector only when the tree height or split fanout exceeds InlineCap.
+ */
+template <typename T, size_t InlineCap = 16>
+struct BTreeLevelBuffer {
+    std::array<T, InlineCap> inline_buf{};
+    std::vector<T> heap_buf;
+    T* ptr;
+
+    explicit BTreeLevelBuffer(size_t count) {
+        if (count <= InlineCap) {
+            ptr = inline_buf.data();
+        } else {
+            heap_buf.resize(count);
+            ptr = heap_buf.data();
+        }
+    }
+
+    T* data() {
+        return ptr;
+    }
+
+    std::span<T> span(size_t count) {
+        return {ptr, count};
+    }
+};
+
+} // namespace
 
 #define METASIZE_ALIGN_UNIT (16)
 #ifdef METASIZE_ALIGN_UNIT
@@ -630,11 +663,11 @@ BTreeResult BTree::find(void* key, void* value_buf) {
     uint8_t* k = k_storage.data();
     BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
-    std::vector<idx_t> idx_storage(height);
+    BTreeLevelBuffer<idx_t> idx_storage(height);
     idx_t* idx = idx_storage.data();
-    std::vector<bid_t> bid_storage(height);
+    BTreeLevelBuffer<bid_t> bid_storage(height);
     bid_t* bid = bid_storage.data();
-    std::vector<BNode*> node_storage(height);
+    BTreeLevelBuffer<BNode*> node_storage(height);
     BNode** node = node_storage.data();
     int i;
 
@@ -697,7 +730,7 @@ int BTree::split_node(void* key,
                       bid_t* bid,
                       idx_t* idx,
                       int i,
-                      std::vector<std::vector<KVInsItem>>& kv_ins_list,
+                      std::span<std::vector<KVInsItem>> kv_ins_list,
                       size_t nsplitnode,
                       void* k,
                       void* v,
@@ -707,16 +740,16 @@ int BTree::split_node(void* key,
     void *addr;
     size_t nnode = nsplitnode;
     size_t j;
-    std::vector<int> nentry_storage(nnode);
+    BTreeLevelBuffer<int> nentry_storage(nnode);
     int* nentry = nentry_storage.data();
     bid_t _bid;
-    std::vector<bid_t> new_bid_storage(nnode);
+    BTreeLevelBuffer<bid_t> new_bid_storage(nnode);
     bid_t* new_bid = new_bid_storage.data();
-    std::vector<idx_t> split_idx_storage(nnode + 1);
+    BTreeLevelBuffer<idx_t> split_idx_storage(nnode + 1);
     idx_t* split_idx = split_idx_storage.data();
-    std::vector<idx_t> idx_ins_storage(height);
+    BTreeLevelBuffer<idx_t> idx_ins_storage(height);
     idx_t* idx_ins = idx_ins_storage.data();
-    std::vector<BNode*> new_node_storage(nnode);
+    BTreeLevelBuffer<BNode*> new_node_storage(nnode);
     BNode** new_node = new_node_storage.data();
 
     // allocate new block(s)
@@ -878,29 +911,30 @@ BTreeResult BTree::insert(void* key, void* value) {
     BTreeKVBuffer v_storage{};
     uint8_t* v = v_storage.data();
     // index# and block ID for each level
-    std::vector<idx_t> idx_storage(height);
+    BTreeLevelBuffer<idx_t> idx_storage(height);
     idx_t* idx = idx_storage.data();
-    std::vector<bid_t> bid_storage(height);
+    BTreeLevelBuffer<bid_t> bid_storage(height);
     bid_t* bid = bid_storage.data();
     bid_t _bid;
     // flags
-    std::vector<int8_t> modified_storage(height);
+    BTreeLevelBuffer<int8_t> modified_storage(height);
     int8_t* modified = modified_storage.data();
-    std::vector<int8_t> moved_storage(height);
+    BTreeLevelBuffer<int8_t> moved_storage(height);
     int8_t* moved = moved_storage.data();
-    std::vector<int8_t> ins_storage(height);
+    BTreeLevelBuffer<int8_t> ins_storage(height);
     int8_t* ins = ins_storage.data();
-    std::vector<int8_t> minkey_replace_storage(height);
+    BTreeLevelBuffer<int8_t> minkey_replace_storage(height);
     int8_t* minkey_replace = minkey_replace_storage.data();
     int8_t height_growup;
 
     // key, value to be inserted
-    std::vector<std::vector<KVInsItem>> kv_ins_list(height);
+    BTreeLevelBuffer<std::vector<KVInsItem>> kv_ins_list_storage(height);
+    auto kv_ins_list = kv_ins_list_storage.span(height);
 
     // index# where kv is inserted
-    std::vector<idx_t> idx_ins_storage(height);
+    BTreeLevelBuffer<idx_t> idx_ins_storage(height);
     idx_t* idx_ins = idx_ins_storage.data();
-    std::vector<BNode*> node_storage(height);
+    BTreeLevelBuffer<BNode*> node_storage(height);
     BNode** node = node_storage.data();
     int i, _is_update = 0;
 
@@ -1107,22 +1141,22 @@ BTreeResult BTree::remove(void* key) {
     BTreeKVBuffer vv_storage{};
     uint8_t* vv = vv_storage.data();
     // index# and block ID for each level
-    std::vector<idx_t> idx_storage(height);
+    BTreeLevelBuffer<idx_t> idx_storage(height);
     idx_t* idx = idx_storage.data();
-    std::vector<bid_t> bid_storage(height);
+    BTreeLevelBuffer<bid_t> bid_storage(height);
     bid_t* bid = bid_storage.data();
     bid_t _bid;
     // flags
-    std::vector<int8_t> modified_storage(height);
+    BTreeLevelBuffer<int8_t> modified_storage(height);
     int8_t* modified = modified_storage.data();
-    std::vector<int8_t> moved_storage(height);
+    BTreeLevelBuffer<int8_t> moved_storage(height);
     int8_t* moved = moved_storage.data();
-    std::vector<int8_t> rmv_storage(height);
+    BTreeLevelBuffer<int8_t> rmv_storage(height);
     int8_t* rmv = rmv_storage.data();
     // index# of removed key
-    std::vector<idx_t> idx_rmv_storage(height);
+    BTreeLevelBuffer<idx_t> idx_rmv_storage(height);
     idx_t* idx_rmv = idx_rmv_storage.data();
-    std::vector<BNode*> node_storage(height);
+    BTreeLevelBuffer<BNode*> node_storage(height);
     BNode** node = node_storage.data();
     int i;
 
