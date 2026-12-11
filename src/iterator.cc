@@ -154,7 +154,9 @@ static fdb_status fdb_iterator_init_impl(fdb_kvs_handle* handle,
     }
     iterator->opt = opt;
 
-    iterator->_key.assign(FDB_MAX_KEYLEN_INTERNAL, 0);
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
+    iterator->_key =
+            std::make_unique_for_overwrite<uint8_t[]>(FDB_MAX_KEYLEN_INTERNAL);
     iterator->_keylen = 0;
     iterator->_offset = BLK_NOT_FOUND;
 
@@ -342,7 +344,7 @@ static fdb_status fdb_iterator_sequence_init_impl(fdb_kvs_handle* handle,
     }
 
     iterator->hbtrie_iterator.reset();
-    iterator->_key.clear();
+    iterator->_key.reset();
     iterator->_keylen = 0;
     iterator->opt = opt;
     iterator->_offset = BLK_NOT_FOUND;
@@ -466,7 +468,7 @@ static fdb_status _fdb_iterator_prev(fdb_iterator *iterator)
         } // else Don't move - seek()/init() has already positioned cursor
     }
 start:
-    key = iterator->_key.data();
+    key = iterator->_key.get();
     dhandle = iterator->handle->dhandle;
 
     // retrieve from hb-trie
@@ -476,7 +478,7 @@ start:
         // Move Main index Cursor backward...
         do {
             hr = iterator->hbtrie_iterator->prev(
-                    iterator->_key,
+                    iterator->key_span(),
                     &iterator->_keylen,
                     {reinterpret_cast<uint8_t*>(&iterator->_offset),
                      sizeof(iterator->_offset)});
@@ -636,7 +638,7 @@ static fdb_status _fdb_iterator_next(fdb_iterator *iterator)
     }
 
 start:
-    key = iterator->_key.data();
+    key = iterator->_key.get();
     dhandle = iterator->handle->dhandle;
 
     // retrieve from hb-trie
@@ -646,7 +648,7 @@ start:
         // Move Main index Cursor forward...
         do {
             hr = iterator->hbtrie_iterator->next(
-                    iterator->_key,
+                    iterator->key_span(),
                     &iterator->_keylen,
                     {reinterpret_cast<uint8_t*>(&iterator->_offset),
                      sizeof(iterator->_offset)});
@@ -829,7 +831,7 @@ static fdb_status _fdb_iterator_seek(fdb_iterator *iterator,
 
     iterator->_dhandle = nullptr; // setup for get() to return FAIL
 
-    if (!seek_key || iterator->_key.empty() || seek_keylen > FDB_MAX_KEYLEN ||
+    if (!seek_key || !iterator->_key || seek_keylen > FDB_MAX_KEYLEN ||
         (iterator->handle->kvs_config.custom_cmp &&
          seek_keylen > iterator->handle->config.blocksize - HBTRIE_HEADROOM)) {
         return FDB_RESULT_INVALID_ARGS;
@@ -910,7 +912,7 @@ fetch_hbtrie:
     if (seek_pref == FDB_ITR_SEEK_HIGHER) {
         // fetch next key
         hr = iterator->hbtrie_iterator->next(
-                iterator->_key,
+                iterator->key_span(),
                 &iterator->_keylen,
                 {reinterpret_cast<uint8_t*>(&iterator->_offset),
                  sizeof(iterator->_offset)});
@@ -922,14 +924,14 @@ fetch_hbtrie:
 
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             cmp = _fdb_key_cmp(iterator,
-                               iterator->_key.data(),
+                               iterator->_key.get(),
                                iterator->_keylen,
                                seek_key_kv,
                                seek_keylen_kv);
             if (cmp < 0) {
                 // key[HB+trie] < seek_key .. move forward
                 hr = iterator->hbtrie_iterator->next(
-                        iterator->_key,
+                        iterator->key_span(),
                         &iterator->_keylen,
                         {reinterpret_cast<uint8_t*>(&iterator->_offset),
                          sizeof(iterator->_offset)});
@@ -955,7 +957,7 @@ fetch_hbtrie:
                 }
                 if (fetch_next) {
                     hr = iterator->hbtrie_iterator->next(
-                            iterator->_key,
+                            iterator->key_span(),
                             &iterator->_keylen,
                             {reinterpret_cast<uint8_t*>(&iterator->_offset),
                              sizeof(iterator->_offset)});
@@ -971,7 +973,7 @@ fetch_hbtrie:
     } else {
         // fetch prev key
         hr = iterator->hbtrie_iterator->prev(
-                iterator->_key,
+                iterator->key_span(),
                 &iterator->_keylen,
                 {reinterpret_cast<uint8_t*>(&iterator->_offset),
                  sizeof(iterator->_offset)});
@@ -983,14 +985,14 @@ fetch_hbtrie:
         iterator->handle->bhandle->end();
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
             cmp = _fdb_key_cmp(iterator,
-                               iterator->_key.data(),
+                               iterator->_key.get(),
                                iterator->_keylen,
                                seek_key_kv,
                                seek_keylen_kv);
             if (cmp > 0) {
                 // key[HB+trie] > seek_key .. move backward
                 hr = iterator->hbtrie_iterator->prev(
-                        iterator->_key,
+                        iterator->key_span(),
                         &iterator->_keylen,
                         {reinterpret_cast<uint8_t*>(&iterator->_offset),
                          sizeof(iterator->_offset)});
@@ -1017,7 +1019,7 @@ fetch_hbtrie:
                 }
                 if (fetch_next) {
                     hr = iterator->hbtrie_iterator->prev(
-                            iterator->_key,
+                            iterator->key_span(),
                             &iterator->_keylen,
                             {reinterpret_cast<uint8_t*>(&iterator->_offset),
                              sizeof(iterator->_offset)});
@@ -1037,14 +1039,14 @@ fetch_hbtrie:
                                                      // range limits..
         !next_op) { // only if caller is not seek_to_max/min (handled later)
         if (!_validate_range_limits(
-                    iterator, iterator->_key.data(), iterator->_keylen)) {
+                    iterator, iterator->_key.get(), iterator->_keylen)) {
             hr = HBTrieResult::HBTRIE_RESULT_FAIL;
         }
     }
 
     if (iterator->handle->kvs) {
         fdb_kvs_id_t kv_id;
-        buf2kvid(size_chunk, iterator->_key.data(), &kv_id);
+        buf2kvid(size_chunk, iterator->_key.get(), &kv_id);
         if (iterator->handle->kvs->id != kv_id) {
             // seek is done beyond the KV ID
             hr = HBTrieResult::HBTRIE_RESULT_FAIL;
@@ -1091,7 +1093,7 @@ fetch_hbtrie:
                         cmp = _fdb_key_cmp(iterator,
                                            snap_item->header->key,
                                            snap_item->header->keylen,
-                                           iterator->_key.data(),
+                                           iterator->_key.get(),
                                            iterator->_keylen);
                         if (cmp == 0) {
                             // same doc exists in HB+trie
@@ -1163,7 +1165,7 @@ fetch_hbtrie:
                         cmp = _fdb_key_cmp(iterator,
                                            snap_item->header->key,
                                            snap_item->header->keylen,
-                                           iterator->_key.data(),
+                                           iterator->_key.get(),
                                            iterator->_keylen);
                         if (cmp == 0) {
                             // same doc exists in HB+trie
@@ -1226,7 +1228,7 @@ fetch_hbtrie:
             cmp = _fdb_key_cmp(iterator,
                                snap_item->header->key,
                                snap_item->header->keylen,
-                               iterator->_key.data(),
+                               iterator->_key.get(),
                                iterator->_keylen);
 
             if (cmp == 0) {
@@ -1250,7 +1252,7 @@ fetch_hbtrie:
                         // do not call prev() next.
                         if (iterator->end_key.has_value()) {
                             cmp2 = _fdb_key_cmp(iterator,
-                                                iterator->_key.data(),
+                                                iterator->_key.get(),
                                                 iterator->_keylen,
                                                 iterator->end_key->data(),
                                                 iterator->end_key->size());
@@ -1276,7 +1278,7 @@ fetch_hbtrie:
                             cmp2 = _fdb_key_cmp(iterator,
                                                 iterator->start_key->data(),
                                                 iterator->start_key->size(),
-                                                iterator->_key.data(),
+                                                iterator->_key.get(),
                                                 iterator->_keylen);
                         } else {
                             cmp2 = -1;
@@ -1359,7 +1361,7 @@ static fdb_status fdb_iterator_seek_to_min_impl(fdb_iterator* iterator) {
         return FDB_RESULT_INVALID_HANDLE;
     }
 
-    if (iterator->_key.empty()) {
+    if (!iterator->_key) {
         return FDB_RESULT_INVALID_ARGS;
     }
 
@@ -1431,7 +1433,7 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
         return FDB_RESULT_INVALID_HANDLE;
     }
 
-    if (iterator->_key.empty()) {
+    if (!iterator->_key) {
         return FDB_RESULT_INVALID_ARGS;
     }
 
@@ -1478,7 +1480,7 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
                 std::span<const uint8_t>(*iterator->end_key));
         // get first key
         if (iterator->hbtrie_iterator->prev(
-                    iterator->_key,
+                    iterator->key_span(),
                     &iterator->_keylen,
                     {reinterpret_cast<uint8_t*>(&iterator->_offset),
                      sizeof(iterator->_offset)}) ==
@@ -1490,7 +1492,7 @@ fdb_status _fdb_iterator_seek_to_max_key(fdb_iterator *iterator) {
         cmp = _fdb_key_cmp(iterator,
                            iterator->end_key->data(),
                            iterator->end_key->size(),
-                           iterator->_key.data(),
+                           iterator->_key.get(),
                            iterator->_keylen);
         if (cmp < 0) {
             // returned key is larger than the end key .. skip

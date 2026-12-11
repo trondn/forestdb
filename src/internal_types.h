@@ -26,6 +26,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -580,9 +581,18 @@ struct _fdb_iterator {
      */
     bool snapshot_handle = false;
     /**
-     * Current key pointed by the iterator.
+     * Current key pointed by the iterator (allocated on key-iterator init
+     * without zero-initialization).
      */
-    std::vector<uint8_t> _key;
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
+    std::unique_ptr<uint8_t[]> _key;
+
+    /**
+     * Return a mutable span over the iterator's key buffer.
+     */
+    std::span<uint8_t> key_span() const {
+        return {_key.get(), FDB_MAX_KEYLEN_INTERNAL};
+    }
     /**
      * Length of key pointed by the iterator.
      */
