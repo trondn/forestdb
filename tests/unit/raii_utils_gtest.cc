@@ -56,3 +56,27 @@ TEST(RaiiUtilsTest, MallocPtr) {
     ASSERT_NE(moved, nullptr);
     EXPECT_STREQ("forestdb", moved.get());
 }
+
+TEST(RaiiUtilsTest, PooledKeyBuffer) {
+    uint8_t* first_raw = nullptr;
+    {
+        auto buf = acquire_key_buffer();
+        ASSERT_NE(buf, nullptr);
+        first_raw = buf.get();
+        buf[0] = 0xaa;
+        buf[pooled_key_buffer_size - 1] = 0x55;
+        EXPECT_EQ(uint8_t{0xaa}, buf[0]);
+        EXPECT_EQ(uint8_t{0x55}, buf[pooled_key_buffer_size - 1]);
+    }
+    // Re-acquiring on the same thread should reuse the pooled buffer.
+    auto reused = acquire_key_buffer();
+    EXPECT_EQ(first_raw, reused.get());
+
+    // Acquiring more than max_pooled buffers should still succeed and release
+    // the excess cleanly when they go out of scope.
+    std::vector<PooledKeyBufferPtr> buffers;
+    for (size_t idx = 0; idx < PooledKeyBufferDeleter::max_pooled + 2; ++idx) {
+        buffers.push_back(acquire_key_buffer());
+        ASSERT_NE(buffers.back(), nullptr);
+    }
+}

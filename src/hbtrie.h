@@ -18,6 +18,7 @@
 
 #include "btree.h"
 #include "common.h"
+#include "raii_utils.h"
 
 #include <list>
 #include <memory>
@@ -410,7 +411,7 @@ struct HBTrieIterator {
     HBTrie trie;
     std::list<HBTrieIteratorItem> btreeit_list;
     /** The current key (HBTRIE_MAX_KEYLEN bytes), null when not set. */
-    std::unique_ptr<uint8_t[]> curkey;
+    PooledKeyBufferPtr curkey;
     size_t keylen = 0;
     uint8_t flags = 0;
 #define HBTRIE_ITERATOR_REV    0x01
