@@ -154,9 +154,8 @@ static fdb_status fdb_iterator_init_impl(fdb_kvs_handle* handle,
     }
     iterator->opt = opt;
 
-    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
-    iterator->_key =
-            std::make_unique_for_overwrite<uint8_t[]>(FDB_MAX_KEYLEN_INTERNAL);
+    static_assert(FDB_MAX_KEYLEN_INTERNAL <= pooled_key_buffer_size);
+    iterator->_key = acquire_key_buffer();
     iterator->_keylen = 0;
     iterator->_offset = BLK_NOT_FOUND;
 

@@ -320,10 +320,8 @@ HBTrieResult HBTrieIterator::init(HBTrie* trie_arg,
     trie.last_map_chunk.assign(trie.chunksize, 0xff);
 
     if (!curkey) {
-        // Not zeroed (like the original malloc), as only the part of the
-        // 64 KiB buffer which is written is read
-        // NOLINTNEXTLINE(modernize-avoid-c-arrays)
-        curkey = std::make_unique_for_overwrite<uint8_t[]>(HBTRIE_MAX_KEYLEN);
+        static_assert(HBTRIE_MAX_KEYLEN <= pooled_key_buffer_size);
+        curkey = acquire_key_buffer();
     }
 
     if (!initial_key.empty()) {
@@ -366,8 +364,8 @@ HBTrieResult HBTrieIterator::last() {
     trie.last_map_chunk.assign(trie.chunksize, 0xff);
 
     if (!curkey) {
-        // NOLINTNEXTLINE(modernize-avoid-c-arrays)
-        curkey = std::make_unique_for_overwrite<uint8_t[]>(HBTRIE_MAX_KEYLEN);
+        static_assert(HBTRIE_MAX_KEYLEN <= pooled_key_buffer_size);
+        curkey = acquire_key_buffer();
     }
     // init with the infinite (0xff..) key without reforming
     memset(curkey.get(), 0xff, trie.chunksize);

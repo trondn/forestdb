@@ -19,6 +19,7 @@
 #include "common.h"
 #include "intrusive.h"
 #include "libforestdb/fdb_types.h"
+#include "raii_utils.h"
 
 #include <atomic>
 #include <cstddef>
@@ -584,8 +585,7 @@ struct _fdb_iterator {
      * Current key pointed by the iterator (allocated on key-iterator init
      * without zero-initialization).
      */
-    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
-    std::unique_ptr<uint8_t[]> _key;
+    PooledKeyBufferPtr _key;
 
     /**
      * Return a mutable span over the iterator's key buffer.

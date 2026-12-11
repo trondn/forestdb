@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <vector>
 
 /**
  * Custom deleter for memory allocated via malloc_align().
@@ -67,3 +68,54 @@ struct MallocDeleter {
  */
 template <typename T = uint8_t>
 using MallocPtr = std::unique_ptr<T, MallocDeleter>;
+
+/**
+ * Fixed capacity (in bytes) of buffers managed by PooledKeyBufferPtr.
+ */
+inline constexpr size_t pooled_key_buffer_size = 65536;
+
+/**
+ * Custom deleter that returns 64 KiB key buffers to a bounded thread-local
+ * pool so short-lived iterators avoid repeated large heap allocations.
+ */
+struct PooledKeyBufferDeleter {
+    void operator()(uint8_t* ptr) const noexcept {
+        if (!ptr) {
+            return;
+        }
+        auto& pool = local_pool();
+        if (pool.size() < max_pooled) {
+            pool.emplace_back(ptr);
+        } else {
+            // NOLINTNEXTLINE(modernize-avoid-c-arrays)
+            delete[] ptr;
+        }
+    }
+
+    static constexpr size_t max_pooled = 4;
+    static std::vector<std::unique_ptr<uint8_t[]>>& local_pool() {
+        // NOLINTNEXTLINE(modernize-avoid-c-arrays)
+        thread_local std::vector<std::unique_ptr<uint8_t[]>> pool;
+        return pool;
+    }
+};
+
+/**
+ * Smart pointer owning a pooled 64 KiB key buffer.
+ */
+using PooledKeyBufferPtr = std::unique_ptr<uint8_t[], PooledKeyBufferDeleter>;
+
+/**
+ * Acquire an uninitialized 64 KiB key buffer from the thread-local pool,
+ * allocating a new one if the pool is empty.
+ */
+inline PooledKeyBufferPtr acquire_key_buffer() {
+    auto& pool = PooledKeyBufferDeleter::local_pool();
+    if (!pool.empty()) {
+        uint8_t* ptr = pool.back().release();
+        pool.pop_back();
+        return PooledKeyBufferPtr(ptr);
+    }
+    // NOLINTNEXTLINE(modernize-avoid-c-arrays)
+    return PooledKeyBufferPtr(new uint8_t[pooled_key_buffer_size]);
+}
