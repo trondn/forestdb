@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include "adaptive_mutex.h"
 #include "internal_types.h"
 #include "intrusive.h"
 #include "libforestdb/fdb_errors.h"
@@ -265,7 +266,7 @@ template <typename T, IntrusiveAvlHook<T> T::* Hook>
 struct WalShard {
     IntrusiveAvlTree<T, Hook> _map{};
     // protects _map
-    std::mutex mutex;
+    AdaptiveMutex mutex;
 };
 
 using WalKeyShard = WalShard<WalItemHeader, &WalItemHeader::avl_key>;
@@ -375,7 +376,7 @@ struct Wal {
     // Global shared WAL Snapshot Data
     IntrusiveAvlTree<SnapHandle, &SnapHandle::avl_id> wal_snapshot_tree;
     // protects the transaction list and the snapshot tree
-    std::mutex mutex;
+    AdaptiveMutex mutex;
 
 private:
     SnapHandle* get_latest_snapshot(fdb_kvs_id_t kv_id);

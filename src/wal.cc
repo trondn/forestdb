@@ -297,8 +297,8 @@ fdb_status Wal::insert_impl(Transaction* txn,
     query.keylen = keylen;
     chk_sum = get_checksum((uint8_t*)key, keylen);
     shard_num = chk_sum % num_shards;
-    std::unique_lock<std::mutex> shard_guard(key_shards[shard_num].mutex,
-                                             std::defer_lock);
+    std::unique_lock<AdaptiveMutex> shard_guard(key_shards[shard_num].mutex,
+                                                std::defer_lock);
     if (caller == WalInsertBy::WAL_INS_WRITER) {
         shard_guard.lock();
     }
@@ -326,7 +326,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
                 if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                     // Re-index the item by new sequence number..
                     size_t seq_shard_num = item->seqnum % num_shards;
-                    std::unique_lock<std::mutex> seq_shard_guard(
+                    std::unique_lock<AdaptiveMutex> seq_shard_guard(
                             seq_shards[seq_shard_num].mutex, std::defer_lock);
                     if (caller == WalInsertBy::WAL_INS_WRITER) {
                         seq_shard_guard.lock();
@@ -338,7 +338,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
 
                     item->seqnum = doc->seqnum;
                     seq_shard_num = doc->seqnum % num_shards;
-                    std::unique_lock<std::mutex> new_seq_shard_guard(
+                    std::unique_lock<AdaptiveMutex> new_seq_shard_guard(
                             seq_shards[seq_shard_num].mutex, std::defer_lock);
                     if (caller == WalInsertBy::WAL_INS_WRITER) {
                         new_seq_shard_guard.lock();
@@ -451,7 +451,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
 
             if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
                 size_t seq_shard_num = doc->seqnum % num_shards;
-                std::unique_lock<std::mutex> seq_shard_guard(
+                std::unique_lock<AdaptiveMutex> seq_shard_guard(
                         seq_shards[seq_shard_num].mutex, std::defer_lock);
                 if (caller == WalInsertBy::WAL_INS_WRITER) {
                     seq_shard_guard.lock();
@@ -529,7 +529,7 @@ fdb_status Wal::insert_impl(Transaction* txn,
 
         if (file->config->seqtree_opt == FDB_SEQTREE_USE) {
             size_t seq_shard_num = doc->seqnum % num_shards;
-            std::unique_lock<std::mutex> seq_shard_guard(
+            std::unique_lock<AdaptiveMutex> seq_shard_guard(
                     seq_shards[seq_shard_num].mutex, std::defer_lock);
             if (caller == WalInsertBy::WAL_INS_WRITER) {
                 seq_shard_guard.lock();
@@ -638,7 +638,8 @@ std::expected<uint64_t, fdb_status> Wal::find_impl(Transaction* txn,
     if (doc->seqnum == SEQNUM_NOT_USED || (key && keylen>0)) {
         size_t chk_sum = get_checksum((uint8_t*)key, keylen);
         size_t shard_num = chk_sum % num_shards;
-        std::unique_lock<std::mutex> shard_guard(key_shards[shard_num].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(
+                key_shards[shard_num].mutex);
         // search by key
         query.key = key;
         query.keylen = keylen;
@@ -736,7 +737,7 @@ std::expected<uint64_t, fdb_status> Wal::find_impl(Transaction* txn,
         item_query.seqnum = doc->seqnum;
 
         size_t shard_num = doc->seqnum % num_shards;
-        std::unique_lock<std::mutex> seq_shard_guard(
+        std::unique_lock<AdaptiveMutex> seq_shard_guard(
                 seq_shards[shard_num].mutex);
         auto cmp_byseq = [](const WalItem& lhs, const WalItem& rhs) -> int {
             return __wal_cmp_byseq(lhs, rhs);
@@ -823,7 +824,8 @@ fdb_status Wal::commit(Transaction* txn, ErrLogCallback* log_callback) {
         shard_num = get_checksum((uint8_t*)item->header->key,
                                  item->header->keylen) %
                     num_shards;
-        std::unique_lock<std::mutex> shard_guard(key_shards[shard_num].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(
+                key_shards[shard_num].mutex);
 
         if (!(item->flag & WAL_ITEM_COMMITTED)) {
             // get KVS ID
@@ -1125,7 +1127,7 @@ fdb_status Wal::flush_impl(fdb_kvs_handle* handle,
     _wal_backup_root_info(handle, &root_info);
 
     for (; i < num_shards_arg; ++i) {
-        std::unique_lock<std::mutex> shard_guard(key_shards[i].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(key_shards[i].mutex);
         header = key_shards[i]._map.first();
         while (header) {
             WalItemHeader* next_header =
@@ -1388,7 +1390,8 @@ void SnapHandle::copy_from_wal(FileMgr& file, bool is_multi_kv) {
 
     // Get the list of active transactions now
     for (; i < num_shards; ++i) {
-        std::unique_lock<std::mutex> shard_guard(file.wal->key_shards[i].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(
+                file.wal->key_shards[i].mutex);
         header = file.wal->key_shards[i]._map.first();
         while (header) {
             if (is_multi_kv) {
@@ -1566,7 +1569,7 @@ WalItem* WalIterator::search_greater_bykey(WalItem* query) {
     merge_tree.clear();
     for (size_t i = 0; i < num_shards; ++i) {
         WalItem* item = nullptr;
-        std::unique_lock<std::mutex> shard_guard(key_shards[i].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(key_shards[i].mutex);
         WalItemHeader* header = query ? key_shards[i]._map.search_greater(
                                                 *query->header, key_cmp)
                                       : key_shards[i]._map.first();
@@ -1612,7 +1615,7 @@ WalItem* WalIterator::search_greater_byseq(WalItem* query) {
     merge_tree.clear();
     for (size_t i = 0; i < num_shards; ++i) {
         WalItem *item = nullptr, *_item;
-        std::unique_lock<std::mutex> shard_guard(seq_shards[i].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(seq_shards[i].mutex);
         WalItem* cur = query ? seq_shards[i]._map.search_greater(
                                        *query, __wal_cmp_byseq)
                              : seq_shards[i]._map.first();
@@ -1689,7 +1692,7 @@ WalItem* WalIterator::search_smaller_bykey(WalItem* query) {
     merge_tree.clear();
     for (size_t i = 0; i < num_shards; ++i) {
         WalItem* item = nullptr;
-        std::unique_lock<std::mutex> shard_guard(key_shards[i].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(key_shards[i].mutex);
         WalItemHeader* header = query ? key_shards[i]._map.search_smaller(
                                                 *query->header, key_cmp)
                                       : key_shards[i]._map.last();
@@ -1736,7 +1739,7 @@ WalItem* WalIterator::search_smaller_byseq(WalItem* query) {
     merge_tree.clear();
     for (size_t i = 0; i < num_shards; ++i) {
         WalItem *item = nullptr, *_item;
-        std::unique_lock<std::mutex> shard_guard(seq_shards[i].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(seq_shards[i].mutex);
         WalItem* cur = query ? seq_shards[i]._map.search_smaller(
                                        *query, __wal_cmp_byseq)
                              : seq_shards[i]._map.last();
@@ -1816,7 +1819,8 @@ WalItem* WalIterator::next_bykey() {
 
     item_prev = cursor->item; // save for direction change
 
-    std::unique_lock<std::mutex> shard_guard(key_shards[cur_shard_num].mutex);
+    std::unique_lock<AdaptiveMutex> shard_guard(
+            key_shards[cur_shard_num].mutex);
     header = IntrusiveAvlTree<WalItemHeader, &WalItemHeader::avl_key>::next(
             header);
     while (header) {
@@ -1860,7 +1864,8 @@ WalItem* WalIterator::next_byseq() {
 
     item_prev = cursor->item; // save for direction change
 
-    std::unique_lock<std::mutex> shard_guard(seq_shards[cur_shard_num].mutex);
+    std::unique_lock<AdaptiveMutex> shard_guard(
+            seq_shards[cur_shard_num].mutex);
     WalItem* cur =
             IntrusiveAvlTree<WalItem, &WalItem::avl_seq>::next(cur_item.item);
     while (cur) {
@@ -1948,7 +1953,8 @@ WalItem* WalIterator::prev_bykey() {
 
     item_prev = cursor->item; // save for direction change
 
-    std::unique_lock<std::mutex> shard_guard(key_shards[cur_shard_num].mutex);
+    std::unique_lock<AdaptiveMutex> shard_guard(
+            key_shards[cur_shard_num].mutex);
     header = IntrusiveAvlTree<WalItemHeader, &WalItemHeader::avl_key>::prev(
             header);
     while (header) {
@@ -1992,7 +1998,8 @@ WalItem* WalIterator::prev_byseq() {
 
     item_prev = cursor->item; // save for direction change
 
-    std::unique_lock<std::mutex> shard_guard(seq_shards[cur_shard_num].mutex);
+    std::unique_lock<AdaptiveMutex> shard_guard(
+            seq_shards[cur_shard_num].mutex);
     WalItem* cur =
             IntrusiveAvlTree<WalItem, &WalItem::avl_seq>::prev(cur_item.item);
     while (cur) {
@@ -2205,7 +2212,7 @@ fdb_status Wal::close_impl(WalDiscardType type,
     }
 
     for (; i < num_shards_arg; ++i) {
-        std::unique_lock<std::mutex> shard_guard(key_shards[i].mutex);
+        std::unique_lock<AdaptiveMutex> shard_guard(key_shards[i].mutex);
         header = key_shards[i]._map.first();
         while (header) {
             if (type == WalDiscardType::KvIns) { // multi KV ins mode
@@ -2333,7 +2340,7 @@ size_t Wal::get_datasize() {
 }
 
 void Wal::set_dirty_status(WalDirtyStatus status, bool set_on_non_pending) {
-    std::unique_lock<std::mutex> wal_guard(mutex);
+    std::unique_lock<AdaptiveMutex> wal_guard(mutex);
     if (set_on_non_pending && wal_dirty == WalDirtyStatus::Pending) {
         wal_guard.unlock();
         return;
