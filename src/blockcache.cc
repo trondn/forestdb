@@ -144,6 +144,13 @@ static uint64_t _bcache_now() {
             .count();
 }
 
+static void _bcache_touch(FnameDicItem* fname) {
+    thread_local uint32_t access_tick = 0;
+    if ((++access_tick & 63U) == 0) {
+        fname->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
+    }
+}
+
 static std::unique_ptr<uint8_t[]> buffercache_addr;
 
 inline int _dirty_cmp(const DirtyItem& lhs, const DirtyItem& rhs) {
@@ -797,7 +804,7 @@ int bcache_read(FileMgr* file, bid_t bid, std::span<uint8_t> buf) {
 
     if (fname) {
         // Update the access timestamp.
-        fname->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
+        _bcache_touch(fname);
 
         size_t shard_num = bid % fname->num_shards;
         std::scoped_lock shard_guard(fname->shards[shard_num].mutex);
@@ -842,7 +849,7 @@ bool bcache_invalidate_block(FileMgr* file, bid_t bid) {
 
     if (fname) {
         // Update the access timestamp.
-        fname->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
+        _bcache_touch(fname);
 
         size_t shard_num = bid % fname->num_shards;
         std::unique_lock<AdaptiveMutex> shard_guard(
@@ -903,7 +910,7 @@ int bcache_write(FileMgr* file,
     }
 
     // Update the access timestamp.
-    fname_new->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
+    _bcache_touch(fname_new);
 
     size_t shard_num = bid % fname_new->num_shards;
 
@@ -1016,7 +1023,7 @@ int bcache_write_partial(FileMgr* file,
     }
 
     // Update the access timestamp.
-    fname_new->access_timestamp.store(_bcache_now(), std::memory_order_relaxed);
+    _bcache_touch(fname_new);
 
     size_t shard_num = bid % fname_new->num_shards;
 
