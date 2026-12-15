@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include "adaptive_mutex.h"
 #include "block_lock_table.h"
 #include "checksum.h"
 #include "common.h"
@@ -872,7 +873,7 @@ struct FileMgr {
     /**
      * Protects the file handle index.
      */
-    std::mutex fhandle_idx_lock;
+    AdaptiveMutex fhandle_idx_lock;
 
 private:
     /**

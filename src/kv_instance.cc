@@ -68,7 +68,7 @@ static bool _fdb_kvs_any_handle_opened(fdb_file_handle *fhandle,
 
     std::scoped_lock fhandle_idx_guard(file->fhandle_idx_lock);
     for (fdb_file_handle* file_handle : file->fhandle_idx) {
-        std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
+        std::unique_lock<AdaptiveMutex> fhandle_guard(file_handle->mutex);
         for (fdb_kvs_handle* opened_handle : file_handle->handles) {
             if ((opened_handle->kvs && opened_handle->kvs->id == kv_id) ||
                 (kv_id == 0 &&
@@ -186,7 +186,7 @@ fdb_status fdb_kvs_cmp_check(fdb_kvs_handle *handle)
     FileMgr* file = handle->file;
     KvsNode *kvs, query;
 
-    std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
+    std::unique_lock<AdaptiveMutex> kv_header_guard(file->kv_header->mutex);
     ori_flag = file->kv_header->custom_cmp_enabled;
     ori_custom_cmp = file->kv_header->default_kvs_cmp;
 
@@ -379,7 +379,7 @@ void fdb_kvs_info_create(fdb_kvs_handle* root_handle,
         handle->kvs->root = root_handle;
 
         if (kvs_name) {
-            std::unique_lock<std::mutex> kv_header_guard(
+            std::unique_lock<AdaptiveMutex> kv_header_guard(
                     file->kv_header->mutex);
             query.kvs_name = (char*)kvs_name;
             kvs = file->kv_header->idx_name.search(query, _kvs_cmp_name);
@@ -488,7 +488,7 @@ void fdb_kvs_header_copy(fdb_kvs_handle* handle,
         fdb_kvs_header_reset_all_stats(new_file);
     }
 
-    std::unique_lock<std::mutex> kv_header_guard(
+    std::unique_lock<AdaptiveMutex> kv_header_guard(
             handle->file->kv_header->mutex);
     {
         std::scoped_lock new_kv_header_guard(new_file->kv_header->mutex);
@@ -1161,7 +1161,7 @@ fdb_kvs_create_start:
     }
 
     kv_header = file->kv_header;
-    std::unique_lock<std::mutex> kv_header_guard(kv_header->mutex);
+    std::unique_lock<AdaptiveMutex> kv_header_guard(kv_header->mutex);
 
     // find existing KV instance
     // search by name
@@ -1283,7 +1283,7 @@ char* _fdb_kvs_get_name(fdb_kvs_handle* handle, FileMgr* file) {
     if (query.id == 0) { // default KV instance
         return nullptr;
     }
-    std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
+    std::unique_lock<AdaptiveMutex> kv_header_guard(file->kv_header->mutex);
     node = file->kv_header->idx_id.search(query, _kvs_cmp_id);
     if (node) {
         kv_header_guard.unlock();
@@ -1312,7 +1312,7 @@ const char* _fdb_kvs_extract_name_off(fdb_kvs_handle *handle, void *keybuf,
     if (query.id == 0) { // default KV instance in multi kvs mode
         return default_kvs_name;
     }
-    std::unique_lock<std::mutex> kv_header_guard(file->kv_header->mutex);
+    std::unique_lock<AdaptiveMutex> kv_header_guard(file->kv_header->mutex);
     node = file->kv_header->idx_id.search(query, _kvs_cmp_id);
     if (node) {
         const char *kvs_name = node->kvs_name;
@@ -1469,7 +1469,7 @@ static fdb_status fdb_kvs_open_impl(fdb_file_handle* fhandle,
 
     if (kvs_name == nullptr || !strcmp(kvs_name, default_kvs_name)) {
         // return the default KV store handle
-        std::unique_lock<std::mutex> fhandle_guard(fhandle->mutex);
+        std::unique_lock<AdaptiveMutex> fhandle_guard(fhandle->mutex);
         if (!(fhandle->flags & FHANDLE_ROOT_OPENED)) {
             // the root handle is not opened yet
             // sync up the root handle
@@ -1613,7 +1613,7 @@ fdb_status fdb_kvs_close_all(fdb_kvs_handle *root_handle)
 {
     fdb_status fs;
 
-    std::unique_lock<std::mutex> fhandle_guard(root_handle->fhandle->mutex);
+    std::unique_lock<AdaptiveMutex> fhandle_guard(root_handle->fhandle->mutex);
     while (!root_handle->fhandle->handles.empty()) {
         fdb_kvs_handle* handle = root_handle->fhandle->handles.front();
         root_handle->fhandle->handles.erase(
@@ -1672,7 +1672,7 @@ static fdb_status fdb_kvs_close_impl(fdb_kvs_handle* handle) {
 
         fdb_assert(handle->fhandle->root != handle, handle, nullptr);
         // the default KV store but not the root handle .. normally close
-        std::unique_lock<std::mutex> fhandle_guard(handle->fhandle->mutex);
+        std::unique_lock<AdaptiveMutex> fhandle_guard(handle->fhandle->mutex);
         fs = _fdb_close(handle);
         if (fs == FDB_RESULT_SUCCESS) {
             // remove from 'handles' list in the root node
@@ -1793,7 +1793,7 @@ fdb_kvs_remove_start:
         file->set_seqnum(0);
     } else {
         kv_header = file->kv_header;
-        std::unique_lock<std::mutex> kv_header_guard(kv_header->mutex);
+        std::unique_lock<AdaptiveMutex> kv_header_guard(kv_header->mutex);
         query.kvs_name = (char*)kvs_name;
         node = kv_header->idx_name.search(query, _kvs_cmp_name);
         if (node == nullptr) { // KV name doesn't exist
@@ -1901,7 +1901,7 @@ bool _fdb_kvs_is_busy(fdb_file_handle *fhandle)
 
     std::scoped_lock fhandle_idx_guard(file->fhandle_idx_lock);
     for (fdb_file_handle* file_handle : file->fhandle_idx) {
-        std::unique_lock<std::mutex> fhandle_guard(file_handle->mutex);
+        std::unique_lock<AdaptiveMutex> fhandle_guard(file_handle->mutex);
         if (!file_handle->handles.empty()) {
             ret = true;
             fhandle_guard.unlock();
@@ -2427,12 +2427,12 @@ StaleHeaderInfo fdb_get_smallest_active_header(fdb_kvs_handle* handle) {
     ret.revnum = cur_revnum = handle->fhandle->root->cur_header_revnum;
     ret.bid = handle->fhandle->root->last_hdr_bid;
 
-    std::unique_lock<std::mutex> fhandle_idx_guard(
+    std::unique_lock<AdaptiveMutex> fhandle_idx_guard(
             handle->file->fhandle_idx_lock);
 
     // check all opened file handles
     for (fdb_file_handle* cur_fhandle : handle->file->fhandle_idx) {
-        std::unique_lock<std::mutex> fhandle_guard(cur_fhandle->mutex);
+        std::unique_lock<AdaptiveMutex> fhandle_guard(cur_fhandle->mutex);
         // check all opened KVS handles belonging to the file handle
         for (fdb_kvs_handle* opened_handle : cur_fhandle->handles) {
             if (!opened_handle->shandle) {

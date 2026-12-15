@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include "adaptive_mutex.h"
 #include "common.h"
 #include "intrusive.h"
 #include "libforestdb/fdb_types.h"
@@ -256,7 +257,7 @@ struct _fdb_file_handle {
      * Protects the list of open KV store handles and the custom compare
      * function list.
      */
-    std::mutex mutex;
+    AdaptiveMutex mutex;
 };
 
 /**
@@ -718,7 +719,7 @@ struct KvsHeader {
      * Protects the idx_name and idx_id trees above (and the KV stores'
      * stats in them).
      */
-    std::mutex mutex;
+    AdaptiveMutex mutex;
 };
 
 /**
