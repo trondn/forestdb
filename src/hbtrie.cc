@@ -339,17 +339,17 @@ HBTrieResult HBTrieIterator::init(HBTrie* trie_arg,
         keylen = 0;
         memset(curkey.get(), 0, trie_arg->chunksize);
     }
-    btreeit_list.clear();
+    clear_levels();
     flags = 0;
 
     return HBTrieResult::HBTRIE_RESULT_SUCCESS;
 }
 
 HBTrieResult HBTrieIterator::reset() {
-    for (auto& item : btreeit_list) {
-        item.btree_it.reset();
+    for (size_t idx = 0; idx < num_levels; ++idx) {
+        level_at(idx).btree_it.reset();
     }
-    btreeit_list.clear();
+    clear_levels();
     trie.last_map_chunk.clear();
     curkey.reset();
     return HBTrieResult::HBTRIE_RESULT_SUCCESS;
@@ -371,7 +371,7 @@ HBTrieResult HBTrieIterator::last() {
     memset(curkey.get(), 0xff, trie.chunksize);
     keylen = trie.chunksize;
 
-    btreeit_list.clear();
+    clear_levels();
     flags = 0;
 
     return HBTrieResult::HBTRIE_RESULT_SUCCESS;
@@ -379,12 +379,11 @@ HBTrieResult HBTrieIterator::last() {
 
 // recursive function
 enum { HBTRIE_PREFIX_MATCH_ONLY = (0x1), HBTRIE_PARTIAL_MATCH = (0x2) };
-HBTrieResult HBTrieIterator::prev_impl(
-        std::list<HBTrieIteratorItem>::iterator item_it,
-        void* key_buf,
-        size_t* keylen_arg,
-        void* value_buf,
-        uint8_t flag) {
+HBTrieResult HBTrieIterator::prev_impl(size_t level,
+                                       void* key_buf,
+                                       size_t* keylen_arg,
+                                       void* value_buf,
+                                       uint8_t flag) {
     HBTrie* trie_arg = &trie;
     BTree btree;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
@@ -395,7 +394,7 @@ HBTrieResult HBTrieIterator::prev_impl(
     void *chunk;
     // Buffer for the largest possible chunk (all 0xff), used as the start
     // key when moving to the previous B+tree.
-    std::vector<uint8_t> largest_chunk;
+    SmallBuffer<uint8_t, 16> largest_chunk;
     BTreeKVBuffer k_storage{};
     uint8_t* k = k_storage.data();
     BTreeKVBuffer v_storage{};
@@ -403,7 +402,7 @@ HBTrieResult HBTrieIterator::prev_impl(
     bid_t bid;
     uint64_t offset;
 
-    if (item_it == btreeit_list.end()) {
+    if (level == num_levels) {
         // this happens only when first call
         // create iterator for root b-tree
         if (trie.root_bid == BLK_NOT_FOUND)
@@ -428,22 +427,21 @@ HBTrieResult HBTrieIterator::prev_impl(
             return HBTrieResult::HBTRIE_RESULT_INDEX_CORRUPTED;
         }
 
-        item_it = btreeit_list.emplace(btreeit_list.end());
-        item_it->chunkno = 0;
-        item_it->leaf = 0;
+        auto* first_item = &push_level();
+        first_item->chunkno = 0;
+        first_item->leaf = 0;
 
-        br = item_it->btree_it.init(&btree, chunk);
+        br = first_item->btree_it.init(&btree, chunk);
         if (br == BTreeResult::BTREE_RESULT_FAIL) {
-            btreeit_list.erase(item_it);
+            pop_level();
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
     }
 
-    auto* item = &(*item_it);
-    auto next_it = std::next(item_it);
-    if (next_it != btreeit_list.end()) {
+    auto* item = &level_at(level);
+    if (level + 1 < num_levels) {
         // if prev sub b-tree exists
-        hr = prev_impl(next_it, key_buf, keylen_arg, value_buf, flag);
+        hr = prev_impl(level + 1, key_buf, keylen_arg, value_buf, flag);
         if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS ||
             hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR)
             return hr;
@@ -469,7 +467,7 @@ HBTrieResult HBTrieIterator::prev_impl(
         if (br == BTreeResult::BTREE_RESULT_FAIL) {
             // no more KV pair in the b-tree
             item->btree_it.reset();
-            btreeit_list.erase(item_it);
+            pop_level();
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
 
@@ -493,8 +491,7 @@ HBTrieResult HBTrieIterator::prev_impl(
                                           trie_arg->btree_nodesize});
             trie_arg->fetch_meta(bmeta_size, &hbmeta, bmeta_data);
 
-            HBTrieIteratorItem item_new_val{};
-            auto* item_new = &item_new_val;
+            uint8_t new_leaf = 0;
             if (_is_leaf_btree(hbmeta.chunkno)) {
                 fdb_custom_cmp_variable custom_cmp;
 
@@ -520,29 +517,25 @@ HBTrieResult HBTrieIterator::prev_impl(
                 }
 
                 btree.set_kv_ops(trie_arg->btree_leaf_kv_ops);
-                item_new->leaf = 1;
-            } else {
-                item_new->leaf = 0;
+                new_leaf = 1;
             }
             btree.set_aux(trie_arg->aux);
             hbmeta.chunkno = _get_chunkno(hbmeta.chunkno);
-            item_new->chunkno = hbmeta.chunkno;
+            const chunkno_t new_chunkno = hbmeta.chunkno;
 
             // Note: if user's key is exactly aligned to chunk size, then the
             //       dummy chunk will be a zero-filled value, and it is used
             //       as a key in the next level of B+tree. Hence, there will be
             //       no problem to assign the dummy chunk to the 'chunk' variable.
-            if ((unsigned)((item_new->chunkno + 1) * trie_arg->chunksize) <=
-                keylen) {
+            if ((unsigned)((new_chunkno + 1) * trie_arg->chunksize) <= keylen) {
                 // happen only once for the first call (for each level of b-trees)
-                chunk = curkey.get() +
-                        (item_new->chunkno * trie_arg->chunksize);
-                if (item->chunkno+1 < item_new->chunkno) {
+                chunk = curkey.get() + (new_chunkno * trie_arg->chunksize);
+                if (item->chunkno + 1 < new_chunkno) {
                     // skipped prefix exists
                     // Note: all skipped chunks should be compared using the default
                     //       cmp function
                     int i, offset_meta = 0, offset_key = 0, chunkcmp = 0;
-                    for (i=item->chunkno+1; i<item_new->chunkno; ++i) {
+                    for (i = item->chunkno + 1; i < new_chunkno; ++i) {
                         offset_meta =
                                 trie_arg->chunksize * (i - (item->chunkno + 1));
                         offset_key = trie_arg->chunksize * i;
@@ -592,9 +585,9 @@ HBTrieResult HBTrieIterator::prev_impl(
                 chunk = largest_chunk.data();
             }
 
-            auto item_new_it =
-                    btreeit_list.emplace(btreeit_list.end(), item_new_val);
-            item_new = &(*item_new_it);
+            auto* item_new = &push_level();
+            item_new->chunkno = new_chunkno;
+            item_new->leaf = new_leaf;
 
             if (item_new->leaf && chunk && trie_arg->chunksize > 0) {
                 BTreeKVBuffer k_temp_storage{};
@@ -607,7 +600,7 @@ HBTrieResult HBTrieIterator::prev_impl(
                     _leaf_keylen_raw =
                             trie_arg->reform_key_reverse(chunk, _leaf_keylen);
                     if ((int)_leaf_keylen_raw == -1) {
-                        btreeit_list.erase(item_new_it);
+                        pop_level();
                         return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                     }
                     _set_leaf_key(k_temp,
@@ -646,8 +639,7 @@ HBTrieResult HBTrieIterator::prev_impl(
                 memcpy(value_buf, &offset, trie_arg->valuelen);
                 hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
             } else {
-                hr = prev_impl(
-                        item_new_it, key_buf, keylen_arg, value_buf, flag);
+                hr = prev_impl(level + 1, key_buf, keylen_arg, value_buf, flag);
                 if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
                     mempool_free(bmeta_data);
                     return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
@@ -698,11 +690,7 @@ HBTrieResult HBTrieIterator::prev(std::span<uint8_t> key_buf,
         return HBTrieResult::HBTRIE_RESULT_FAIL;
     }
 
-    hr = prev_impl(btreeit_list.begin(),
-                   key_buf.data(),
-                   keylen_arg,
-                   value_buf.data(),
-                   0x0);
+    hr = prev_impl(0, key_buf.data(), keylen_arg, value_buf.data(), 0x0);
     HBTRIE_ITR_SET_REV(this);
     if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         // The key is copied (or read) into key_buf without a bound, so
@@ -717,12 +705,11 @@ HBTrieResult HBTrieIterator::prev(std::span<uint8_t> key_buf,
 }
 
 // recursive function
-HBTrieResult HBTrieIterator::next_impl(
-        std::list<HBTrieIteratorItem>::iterator item_it,
-        void* key_buf,
-        size_t* keylen_arg,
-        void* value_buf,
-        uint8_t flag) {
+HBTrieResult HBTrieIterator::next_impl(size_t level,
+                                       void* key_buf,
+                                       size_t* keylen_arg,
+                                       void* value_buf,
+                                       uint8_t flag) {
     HBTrie* trie_arg = &trie;
     BTree btree;
     HBTrieResult hr = HBTrieResult::HBTRIE_RESULT_FAIL;
@@ -738,7 +725,7 @@ HBTrieResult HBTrieIterator::next_impl(
     bid_t bid;
     uint64_t offset;
 
-    if (item_it == btreeit_list.end()) {
+    if (level == num_levels) {
         // this happens only when first call
         // create iterator for root b-tree
         if (trie.root_bid == BLK_NOT_FOUND)
@@ -763,22 +750,21 @@ HBTrieResult HBTrieIterator::next_impl(
             return HBTrieResult::HBTRIE_RESULT_INDEX_CORRUPTED;
         }
 
-        item_it = btreeit_list.emplace(btreeit_list.end());
-        item_it->chunkno = 0;
-        item_it->leaf = 0;
+        auto* first_item = &push_level();
+        first_item->chunkno = 0;
+        first_item->leaf = 0;
 
-        br = item_it->btree_it.init(&btree, chunk);
+        br = first_item->btree_it.init(&btree, chunk);
         if (br == BTreeResult::BTREE_RESULT_FAIL) {
-            btreeit_list.erase(item_it);
+            pop_level();
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
     }
 
-    auto* item = &(*item_it);
-    auto next_it = std::next(item_it);
-    if (next_it != btreeit_list.end()) {
+    auto* item = &level_at(level);
+    if (level + 1 < num_levels) {
         // if next sub b-tree exists
-        hr = next_impl(next_it, key_buf, keylen_arg, value_buf, flag);
+        hr = next_impl(level + 1, key_buf, keylen_arg, value_buf, flag);
         if (hr == HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR) {
             return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
         }
@@ -806,7 +792,7 @@ HBTrieResult HBTrieIterator::next_impl(
         if (br == BTreeResult::BTREE_RESULT_FAIL) {
             // no more KV pair in the b-tree
             item->btree_it.reset();
-            btreeit_list.erase(item_it);
+            pop_level();
             return HBTrieResult::HBTRIE_RESULT_FAIL;
         }
 
@@ -838,8 +824,7 @@ HBTrieResult HBTrieIterator::next_impl(
                                           trie_arg->btree_nodesize});
             trie_arg->fetch_meta(bmeta_size, &hbmeta, bmeta_data);
 
-            HBTrieIteratorItem item_new_val{};
-            auto* item_new = &item_new_val;
+            uint8_t new_leaf = 0;
             if (_is_leaf_btree(hbmeta.chunkno)) {
                 fdb_custom_cmp_variable custom_cmp;
 
@@ -865,29 +850,25 @@ HBTrieResult HBTrieIterator::next_impl(
                 }
 
                 btree.set_kv_ops(trie_arg->btree_leaf_kv_ops);
-                item_new->leaf = 1;
-            } else {
-                item_new->leaf = 0;
+                new_leaf = 1;
             }
             btree.set_aux(trie_arg->aux);
             hbmeta.chunkno = _get_chunkno(hbmeta.chunkno);
-            item_new->chunkno = hbmeta.chunkno;
+            const chunkno_t new_chunkno = hbmeta.chunkno;
 
             // Note: if user's key is exactly aligned to chunk size, then the
             //       dummy chunk will be a zero-filled value, and it is used
             //       as a key in the next level of B+tree. Hence, there will be
             //       no problem to assign the dummy chunk to the 'chunk' variable.
-            if ((unsigned)((item_new->chunkno + 1) * trie_arg->chunksize) <=
-                keylen) {
+            if ((unsigned)((new_chunkno + 1) * trie_arg->chunksize) <= keylen) {
                 // happen only once for the first call (for each level of b-trees)
-                chunk = curkey.get() +
-                        (item_new->chunkno * trie_arg->chunksize);
-                if (item->chunkno+1 < item_new->chunkno) {
+                chunk = curkey.get() + (new_chunkno * trie_arg->chunksize);
+                if (item->chunkno + 1 < new_chunkno) {
                     // skipped prefix exists
                     // Note: all skipped chunks should be compared using the default
                     //       cmp function
                     int i, offset_meta = 0, offset_key = 0, chunkcmp = 0;
-                    for (i=item->chunkno+1; i<item_new->chunkno; ++i) {
+                    for (i = item->chunkno + 1; i < new_chunkno; ++i) {
                         offset_meta =
                                 trie_arg->chunksize * (i - (item->chunkno + 1));
                         offset_key = trie_arg->chunksize * i;
@@ -924,9 +905,9 @@ HBTrieResult HBTrieIterator::next_impl(
                 chunk = nullptr;
             }
 
-            auto item_new_it =
-                    btreeit_list.emplace(btreeit_list.end(), item_new_val);
-            item_new = &(*item_new_it);
+            auto* item_new = &push_level();
+            item_new->chunkno = new_chunkno;
+            item_new->leaf = new_leaf;
 
             if (item_new->leaf && chunk && trie_arg->chunksize > 0) {
                 BTreeKVBuffer k_temp_storage{};
@@ -940,7 +921,7 @@ HBTrieResult HBTrieIterator::next_impl(
                             trie_arg->reform_key_reverse(chunk, _leaf_keylen);
                 }
                 if ((int)_leaf_keylen_raw == -1) {
-                    btreeit_list.erase(item_new_it);
+                    pop_level();
                     return HBTrieResult::HBTRIE_CORRUPTED_RECOVERING_ERR;
                 }
                 if (_leaf_keylen_raw) {
@@ -1004,8 +985,7 @@ HBTrieResult HBTrieIterator::next_impl(
                 memcpy(value_buf, &offset, trie_arg->valuelen);
                 hr = HBTrieResult::HBTRIE_RESULT_SUCCESS;
             } else {
-                hr = next_impl(
-                        item_new_it, key_buf, keylen_arg, value_buf, flag);
+                hr = next_impl(level + 1, key_buf, keylen_arg, value_buf, flag);
             }
             mempool_free(bmeta_data);
             if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
@@ -1058,11 +1038,7 @@ HBTrieResult HBTrieIterator::next(std::span<uint8_t> key_buf,
         return HBTrieResult::HBTRIE_RESULT_FAIL;
     }
 
-    hr = next_impl(btreeit_list.begin(),
-                   key_buf.data(),
-                   keylen_arg,
-                   value_buf.data(),
-                   0x0);
+    hr = next_impl(0, key_buf.data(), keylen_arg, value_buf.data(), 0x0);
     HBTRIE_ITR_SET_FWD(this);
     if (hr == HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         // The key is copied (or read) into key_buf without a bound, so
@@ -1085,11 +1061,8 @@ HBTrieResult HBTrieIterator::next_value_only(std::span<uint8_t> value_buf) {
     if (!curkey)
         return HBTrieResult::HBTRIE_RESULT_FAIL;
 
-    hr = next_impl(btreeit_list.begin(),
-                   nullptr,
-                   nullptr,
-                   value_buf.data(),
-                   HBTRIE_PREFIX_MATCH_ONLY);
+    hr = next_impl(
+            0, nullptr, nullptr, value_buf.data(), HBTRIE_PREFIX_MATCH_ONLY);
     if (hr != HBTrieResult::HBTRIE_RESULT_SUCCESS) {
         // this iterator reaches the end of hb-trie
         curkey.reset();

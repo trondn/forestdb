@@ -20,6 +20,9 @@
 #include "common.h"
 #include "raii_utils.h"
 
+#include <array>
+#include <cstddef>
+#include <deque>
 #include <list>
 #include <memory>
 #include <span>
@@ -409,7 +412,10 @@ struct HBTrieIterator {
     HBTrieResult next_value_only(std::span<uint8_t> value_buf);
 
     HBTrie trie;
-    std::list<HBTrieIteratorItem> btreeit_list;
+    static constexpr size_t inline_level_count = 6;
+    std::array<HBTrieIteratorItem, inline_level_count> inline_levels{};
+    std::deque<HBTrieIteratorItem> overflow_levels;
+    size_t num_levels = 0;
     /** The current key (HBTRIE_MAX_KEYLEN bytes), null when not set. */
     PooledKeyBufferPtr curkey;
     size_t keylen = 0;
@@ -419,12 +425,39 @@ struct HBTrieIterator {
 #define HBTRIE_ITERATOR_MOVED  0x04
 
 private:
-    HBTrieResult prev_impl(std::list<HBTrieIteratorItem>::iterator item_it,
+    HBTrieIteratorItem& level_at(size_t level) {
+        return level < inline_level_count
+                       ? inline_levels[level]
+                       : overflow_levels[level - inline_level_count];
+    }
+
+    HBTrieIteratorItem& push_level() {
+        if (num_levels < inline_level_count) {
+            return inline_levels[num_levels++];
+        }
+        overflow_levels.emplace_back();
+        num_levels++;
+        return overflow_levels.back();
+    }
+
+    void pop_level() {
+        if (num_levels > inline_level_count) {
+            overflow_levels.pop_back();
+        }
+        num_levels--;
+    }
+
+    void clear_levels() {
+        overflow_levels.clear();
+        num_levels = 0;
+    }
+
+    HBTrieResult prev_impl(size_t level,
                            void* key_buf,
                            size_t* keylen_arg,
                            void* value_buf,
                            uint8_t flag);
-    HBTrieResult next_impl(std::list<HBTrieIteratorItem>::iterator item_it,
+    HBTrieResult next_impl(size_t level,
                            void* key_buf,
                            size_t* keylen_arg,
                            void* value_buf,
