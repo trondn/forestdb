@@ -551,7 +551,7 @@ struct _fdb_iterator {
      * Iterator start key (std::nullopt if the caller didn't pass one; a
      * zero-length key is a valid start key).
      */
-    std::optional<std::vector<uint8_t>> start_key;
+    std::optional<SmallBuffer<uint8_t, 128>> start_key;
     /**
      * Iterator start seqnum.
      */
@@ -560,7 +560,7 @@ struct _fdb_iterator {
      * Iterator end key (std::nullopt if the caller didn't pass one; a
      * zero-length key is a valid end key).
      */
-    std::optional<std::vector<uint8_t>> end_key;
+    std::optional<SmallBuffer<uint8_t, 128>> end_key;
     /**
      * Iterator end seqnum.
      */

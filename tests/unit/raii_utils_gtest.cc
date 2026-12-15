@@ -80,3 +80,32 @@ TEST(RaiiUtilsTest, PooledKeyBuffer) {
         ASSERT_NE(buffers.back(), nullptr);
     }
 }
+
+TEST(RaiiUtilsTest, SmallBuffer) {
+    SmallBuffer<uint8_t, 8> buf;
+    EXPECT_TRUE(buf.empty());
+    EXPECT_EQ(size_t{0}, buf.size());
+
+    // Inline path
+    buf.assign(4, 0x11);
+    EXPECT_EQ(size_t{4}, buf.size());
+    EXPECT_EQ(uint8_t{0x11}, buf[0]);
+    EXPECT_EQ(uint8_t{0x11}, buf[3]);
+
+    // Copy on inline path
+    SmallBuffer<uint8_t, 8> copy(buf);
+    EXPECT_EQ(size_t{4}, copy.size());
+    EXPECT_EQ(uint8_t{0x11}, copy[3]);
+
+    // Heap fallback path
+    const uint8_t src[12] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+    buf.assign(src, src + 12);
+    EXPECT_EQ(size_t{12}, buf.size());
+    EXPECT_EQ(uint8_t{11}, buf[11]);
+
+    // Shrinking back to inline size
+    buf.resize(2);
+    EXPECT_EQ(size_t{2}, buf.size());
+    EXPECT_EQ(uint8_t{0}, buf[0]);
+    EXPECT_EQ(uint8_t{1}, buf[1]);
+}

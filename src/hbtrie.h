@@ -275,7 +275,7 @@ private:
     hbtrie_func_readkey* readkey = nullptr;
     hbtrie_cmp_map* map = nullptr;
     BTreeCmpArgs cmp_args{};
-    std::vector<uint8_t> last_map_chunk;
+    SmallBuffer<uint8_t, 16> last_map_chunk;
     /**
      * Scratch buffers for the full raw and reformed key of a document,
      * which are read when the trie only has the offset of a document with

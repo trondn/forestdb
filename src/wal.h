@@ -20,6 +20,7 @@
 #include "internal_types.h"
 #include "intrusive.h"
 #include "libforestdb/fdb_errors.h"
+#include "raii_utils.h"
 
 #include <atomic>
 #include <cstdint>
@@ -521,7 +522,7 @@ private:
             nullptr; // points to shard that returns current item
     WalItem* snap_cursor_pos = nullptr; // cursor for persisted snapshot trees
     WalItem* item_prev = nullptr; // points to previous iterator item returned
-    std::vector<WalCursor> cursors; // cursor to item from each shard's tree
+    SmallBuffer<WalCursor, 64> cursors; // cursor to item from each shard's tree
 };
 
 struct WalFlushItems {
