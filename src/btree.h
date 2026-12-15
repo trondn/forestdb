@@ -324,6 +324,15 @@ struct BTreeIterator {
 #define BTREE_ITERATOR_NONE_MASK  0x03
 
 private:
+    static constexpr size_t inline_levels = 8;
+    static constexpr size_t inline_key_bytes = 64;
+
+    std::array<uint8_t, inline_key_bytes> curkey_inline{};
+    std::array<bid_t, inline_levels> bid_inline{};
+    std::array<idx_t, inline_levels> idx_inline{};
+    std::array<BNode*, inline_levels> node_inline{};
+    std::array<void*, inline_levels> addr_inline{};
+
     BTreeResult prev_impl(void* key_buf, void* value_buf, int depth);
     BTreeResult next_impl(void* key_buf, void* value_buf, int depth);
 };

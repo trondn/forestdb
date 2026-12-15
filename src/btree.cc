@@ -1355,7 +1355,9 @@ BTreeResult BTreeIterator::init(BTree* btree_arg, void* initial_key) {
     int i;
 
     btree = *btree_arg;
-    curkey = mempool_alloc(btree_arg->ksize);
+    curkey = (btree_arg->ksize <= inline_key_bytes)
+                     ? curkey_inline.data()
+                     : mempool_alloc(btree_arg->ksize);
     if (btree_arg->kv_ops->init_kv_var) {
         btree_arg->kv_ops->init_kv_var(btree_arg, curkey, nullptr);
     }
@@ -1368,10 +1370,17 @@ BTreeResult BTreeIterator::init(BTree* btree_arg, void* initial_key) {
         // replaced by kv_ops->init_kv_var
         //memset(it->curkey, 0, btree->ksize);
     }
-    bid = (bid_t*)mempool_alloc(sizeof(bid_t) * btree_arg->height);
-    idx = (idx_t*)mempool_alloc(sizeof(idx_t) * btree_arg->height);
-    node = (BNode**)mempool_alloc(sizeof(BNode*) * btree_arg->height);
-    addr = (void**)mempool_alloc(sizeof(void*) * btree_arg->height);
+    if (btree_arg->height <= static_cast<int>(inline_levels)) {
+        bid = bid_inline.data();
+        idx = idx_inline.data();
+        node = node_inline.data();
+        addr = addr_inline.data();
+    } else {
+        bid = (bid_t*)mempool_alloc(sizeof(bid_t) * btree_arg->height);
+        idx = (idx_t*)mempool_alloc(sizeof(idx_t) * btree_arg->height);
+        node = (BNode**)mempool_alloc(sizeof(BNode*) * btree_arg->height);
+        addr = (void**)mempool_alloc(sizeof(void*) * btree_arg->height);
+    }
 
     for (i = 0; i < btree_arg->height; ++i) {
         bid[i] = BTREE_BLK_NOT_FOUND;
@@ -1390,15 +1399,25 @@ BTreeResult BTreeIterator::reset() {
     if (btree.kv_ops->free_kv_var) {
         btree.kv_ops->free_kv_var(&btree, curkey, nullptr);
     }
-    mempool_free(curkey);
-    mempool_free(bid);
-    mempool_free(idx);
-    for (i = 0; i < btree.height; ++i) {
-        if (node[i])
-            mempool_free(addr[i]);
+    if (curkey != curkey_inline.data()) {
+        mempool_free(curkey);
     }
-    mempool_free(node);
-    mempool_free(addr);
+    for (i = 0; i < btree.height; ++i) {
+        if (node[i]) {
+            mempool_free(addr[i]);
+        }
+    }
+    if (bid != bid_inline.data()) {
+        mempool_free(bid);
+        mempool_free(idx);
+        mempool_free(node);
+        mempool_free(addr);
+    }
+    curkey = nullptr;
+    bid = nullptr;
+    idx = nullptr;
+    node = nullptr;
+    addr = nullptr;
     return BTreeResult::BTREE_RESULT_SUCCESS;
 }
 
